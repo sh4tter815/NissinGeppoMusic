@@ -202,6 +202,12 @@ class MusicController(
 @Composable
 fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
     val context = LocalContext.current
+    // ホーム画面ウィジェットへ、現在の曲・行・アートワークを流す
+    LaunchedEffect(music.trackTitle, music.currentLineText, music.art) {
+        com.example.nissingeppomusic.widget.LyricsWidgetUpdater.update(
+            context, music.trackTitle, music.trackArtist, music.currentLineText, music.art
+        )
+    }
 // 再生中セッションの曲情報を定期取得する（歌詞の照合用）
     LaunchedEffect(Unit) {
         val mediaSessionManager = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager

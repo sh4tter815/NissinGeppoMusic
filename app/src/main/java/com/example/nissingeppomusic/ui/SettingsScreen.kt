@@ -829,6 +829,13 @@ fun SettingsScreen(
     var lyricsBold by remember { mutableStateOf(repo.prefManager.isLyricsBold()) }
     var bandwidthExt by remember { mutableStateOf(repo.prefManager.isBandwidthExtensionEnabled()) }
     var bandwidthExtLevel by remember { mutableStateOf(repo.prefManager.getBandwidthExtensionLevel()) }
+    var vocalCancel by remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
+    var vocalCancelLevel by remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
+    var cassetteMode by remember { mutableStateOf(repo.prefManager.isCassetteModeEnabled()) }
+    var cassetteLevel by remember { mutableStateOf(repo.prefManager.getCassetteLevel()) }
+    var playbackSpeed by remember { mutableStateOf(repo.prefManager.getPlaybackSpeed()) }
+    var keyShift by remember { mutableStateOf(repo.prefManager.getKeySemitones().toFloat()) }
+    var bitPerfect by remember { mutableStateOf(repo.prefManager.isBitPerfectEnabled()) }
     var librarySort by remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
     var excludedFolders by remember { mutableStateOf(repo.prefManager.getExcludedFolders().sorted()) }
     var showExcludedFoldersDialog by remember { mutableStateOf(false) }
@@ -853,6 +860,7 @@ fun SettingsScreen(
     var dopagakiMode by remember { mutableStateOf(repo.prefManager.isDopagakiEnabled()) }
     var dopaBlackFont by remember { mutableStateOf(repo.prefManager.isDopaBlackFontEnabled()) }
     var statusBarMode by remember { mutableStateOf(repo.prefManager.getStatusBarMode()) }
+    var pvOverlay by remember { mutableStateOf(repo.prefManager.isPvOverlayEnabled()) }
         var pageSwitchStyle by remember { mutableStateOf(repo.prefManager.getPageSwitchStyle()) }
     var isUpdatingApps by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
@@ -1176,6 +1184,7 @@ fun SettingsScreen(
         val glyph: String? = null,
         val catIcon: Boolean = false,
         val item: SettingItem? = null,
+        val desc: String = "",
         val children: List<SettingNode> = emptyList()
     )
 
@@ -1195,6 +1204,10 @@ fun SettingsScreen(
         "matchWallpaper" to Pair({ matchWallpaper }, { v: Boolean -> matchWallpaper = v; repo.prefManager.setMatchWallpaperColor(v); onChanged() }),
         "lyricsBold" to Pair({ lyricsBold }, { v: Boolean -> lyricsBold = v; repo.prefManager.setLyricsBold(v); onChanged() }),
         "bandwidthExt" to Pair({ bandwidthExt }, { v: Boolean -> bandwidthExt = v; repo.prefManager.setBandwidthExtensionEnabled(v); onChanged() }),
+        "vocalCancel" to Pair({ vocalCancel }, { v: Boolean -> vocalCancel = v; repo.prefManager.setVocalCancelEnabled(v); onChanged() }),
+        "cassetteMode" to Pair({ cassetteMode }, { v: Boolean -> cassetteMode = v; repo.prefManager.setCassetteModeEnabled(v); onChanged() }),
+        "bitPerfect" to Pair({ bitPerfect }, { v: Boolean -> bitPerfect = v; repo.prefManager.setBitPerfectEnabled(v); onChanged() }),
+        "pvOverlay" to Pair({ pvOverlay }, { v: Boolean -> pvOverlay = v; repo.prefManager.setPvOverlayEnabled(v); if (v && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
         "pvPartsEntry" to Pair({ pvPartsEntry }, { v: Boolean -> pvPartsEntry = v; repo.prefManager.setPvPartsEntryEnabled(v); onChanged() }),
         "dopagaki" to Pair({ dopagakiMode }, { v: Boolean -> dopagakiMode = v; repo.prefManager.setDopagakiEnabled(v); onChanged() }),
         "dopaBlackFont" to Pair({ dopaBlackFont }, { v: Boolean -> dopaBlackFont = v; repo.prefManager.setDopaBlackFontEnabled(v); onChanged() }),
@@ -1295,6 +1308,10 @@ fun SettingsScreen(
         "pvFontScale" to Pair({ pvFontScale }, { v: Float -> pvFontScale = v; repo.prefManager.setPvFontScale(v); onChanged() }),
         "karaokeHalo" to Pair({ karaokeHalo }, { v: Float -> karaokeHalo = v; repo.prefManager.setKaraokeUnderlayHalo(v); onChanged() }),
         "bandwidthExtLevel" to Pair({ bandwidthExtLevel }, { v: Float -> bandwidthExtLevel = v; repo.prefManager.setBandwidthExtensionLevel(v); onChanged() }),
+        "vocalCancelLevel" to Pair({ vocalCancelLevel }, { v: Float -> vocalCancelLevel = v; repo.prefManager.setVocalCancelLevel(v); onChanged() }),
+        "cassetteLevel" to Pair({ cassetteLevel }, { v: Float -> cassetteLevel = v; repo.prefManager.setCassetteLevel(v); onChanged() }),
+        "playbackSpeed" to Pair({ playbackSpeed }, { v: Float -> playbackSpeed = v; repo.prefManager.setPlaybackSpeed(v); onChanged() }),
+        "keyShift" to Pair({ keyShift }, { v: Float -> keyShift = v; repo.prefManager.setKeySemitones(v.toInt()); onChanged() }),
         "iconCorner" to Pair({ iconCornerRatio }, { v: Float -> iconCornerRatio = v; repo.prefManager.setIconCornerRatio(v); onChanged() }),
         "powerSaveBatteryThreshold" to Pair({ powerSaveBatteryThreshold }, { v: Float -> powerSaveBatteryThreshold = v; repo.prefManager.setPowerSaveBatteryThreshold(v); onChanged() }),
         "powerSaveNightStart" to Pair({ powerSaveNightStart }, { v: Float -> powerSaveNightStart = v; repo.prefManager.setPowerSaveNightStart(v); onChanged() }),
@@ -1318,7 +1335,9 @@ fun SettingsScreen(
         "x" to { v: Float -> String.format(java.util.Locale.ROOT, "×%.1f", v) },
         "pct" to { v: Float -> "${(v * 100).toInt()}%" },
         "hour" to { v: Float -> "${v.toInt()}時" },
-        "mb" to { v: Float -> if (v <= 0f) "無制限" else "${v.toInt()} MB" }
+        "mb" to { v: Float -> if (v <= 0f) "無制限" else "${v.toInt()} MB" },
+        "speed" to { v: Float -> String.format(java.util.Locale.ROOT, "%.2f倍", v) },
+        "semi" to { v: Float -> val i = v.toInt(); when { i > 0 -> "+$i"; i < 0 -> "$i"; else -> "±0" } }
     )
 
     val fontResolvers: Map<String, Pair<() -> FontFamily?, (String) -> FontFamily?>> = mapOf(
@@ -1752,10 +1771,10 @@ fun SettingsScreen(
             val itemDef = treeData.items[def.itemId] ?: return null
             if (itemDef.visibleIf == "wallpaperSet" && backgroundPath == null) return null
             val item = buildItem(itemDef) ?: return null
-            return SettingNode(itemDef.id, itemDef.label, glyph = itemDef.glyph, item = item)
+            return SettingNode(itemDef.id, itemDef.label, glyph = itemDef.glyph, item = item, desc = itemDef.desc)
         }
         val kids = def.children.mapNotNull { buildNode(it) }
-        return SettingNode(def.id, def.label, glyph = def.glyph, catIcon = def.cat, children = kids)
+        return SettingNode(def.id, def.label, glyph = def.glyph, catIcon = def.cat, desc = def.desc, children = kids)
     }
     val settingsTree: List<SettingNode> = treeData.tree.mapNotNull { buildNode(it) }
     LaunchedEffect(treeData.version) {
@@ -1793,6 +1812,25 @@ fun SettingsScreen(
         node
     }
     backLabelState.value = focusedNode?.label
+
+    // ===== 設定の説明エリア: 最後に触った側（左=カテゴリ/項目、右=子/選択肢）の説明を表示 =====
+    var descSideRight by remember { mutableStateOf(false) }
+    LaunchedEffect(leftDiscState?.isScrolling, rightDiscState?.isScrolling, leftHeld) {
+        if (rightDiscState?.isScrolling == true) descSideRight = true
+        else if (leftDiscState?.isScrolling == true || leftHeld) descSideRight = false
+    }
+    val rightFocusChild: SettingNode? = run {
+        val st = rightDiscState
+        val kids = focusedNode?.children ?: emptyList()
+        if (st == null || kids.isEmpty() || currentItem != null) null
+        else kids[((-st.rawRotation / st.stepAngle).roundToInt()).coerceIn(0, kids.size - 1)]
+    }
+    val descText: String = when {
+        backFocused -> ownerNode?.desc ?: ""
+        descSideRight && rightFocusChild != null -> rightFocusChild.desc
+        descSideRight && currentItem != null -> currentItem.desc
+        else -> focusedNode?.desc ?: ""
+    }
 
     val leftEntryClick: (Int) -> Unit = { idx ->
         if (idx >= currentList.size) {
@@ -2038,6 +2076,26 @@ key("disc-choices-${currentItem.id}") {
                             .padding(start = 8.dp)
                     )
                 }
+            }
+        }
+
+        // --- 説明エリア（チップの下。最後に触った側の説明を出す） ---
+        if (descText.isNotBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusTopDp + 142.dp + headerOffY.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Text(
+                    text = descText,
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(330.dp)
+                )
             }
         }
 
