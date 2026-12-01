@@ -565,4 +565,11 @@ class MusicRepository(private val context: Context) {
             if (code in 0x30A1..0x30FA) (code - 0x60).toChar() else ch
         }.joinToString("")
     }
+
+    // ランチャー版 SettingsScreen との互換スタブ（音楽アプリではアイコンパック／アプリ一覧更新は使わない）
+    suspend fun getInstalledApps(forceRefresh: Boolean = false): List<AppInfo> = emptyList()
+
+    fun refreshIconsThen(onDone: () -> Unit) {
+        onDone()
+    }
 }
