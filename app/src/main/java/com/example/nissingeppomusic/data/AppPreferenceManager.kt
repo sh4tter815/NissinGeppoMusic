@@ -464,6 +464,8 @@ class AppPreferenceManager(private val context: Context) {
     // ステータスバー歌詞の窓の中のアートワーク位置: "none" / "left" / "right"
     fun getStatusBarArtworkPosition(): String = prefs.getString("sb_artwork_position", "none") ?: "none"
     fun setStatusBarArtworkPosition(v: String) = prefs.edit().putString("sb_artwork_position", v).apply()
+    fun isStatusBarTouchEnabled(): Boolean = prefs.getBoolean("sb_touch_enabled", true)
+    fun setStatusBarTouchEnabled(v: Boolean) = prefs.edit().putBoolean("sb_touch_enabled", v).apply()
     // 下ダイヤルの表示方法: "auto"（ラック中などは隠れる） / "always" / "hidden"
     fun getDialVisibility(): String {
         val v = prefs.getString("dial_visibility", "auto") ?: "auto"
