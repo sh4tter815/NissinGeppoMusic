@@ -127,6 +127,7 @@ class MusicController(
     val context: android.content.Context,
     val prefManager: com.example.nissingeppomusic.data.AppPreferenceManager
 ) {
+    var sourceAppName by mutableStateOf("")
     var trackTitle by mutableStateOf("")
     var trackArtist by mutableStateOf("")
     var trackAlbum by mutableStateOf("")
@@ -223,12 +224,19 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                     it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
                 } ?: controllers?.firstOrNull()
                 val metadata = activeController?.metadata
+                music.sourceAppName = try {
+                    val pkg = activeController?.packageName
+                    if (pkg.isNullOrBlank()) "" else context.packageManager.getApplicationLabel(
+                        context.packageManager.getApplicationInfo(pkg, 0)
+                    ).toString()
+                } catch (e: Exception) { "" }
                 music.trackTitle = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: ""
                 music.trackArtist = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: ""
                 music.trackAlbum = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
                 music.durationMs = metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                 music.isPlaying = activeController?.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } catch (e: Exception) {
+                music.sourceAppName = ""
                 music.trackTitle = ""
                 music.trackArtist = ""
                 music.trackAlbum = ""
