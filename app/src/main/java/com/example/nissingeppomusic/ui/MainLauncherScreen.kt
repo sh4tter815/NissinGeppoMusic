@@ -3167,7 +3167,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             fontFamily = lyricsFontFamily,
                             lyricWeight = pagesLyricWeight,
                             accentColor = accentColor,
-                            accentGlow = accentGlow,
+                            accentGlow = accentGlow && !karaokeUnderlay,
                             topPaddingDp = topPaddingDp,
                             source = activeLyricsSource,
                             translationEnabled = translationEnabled,
