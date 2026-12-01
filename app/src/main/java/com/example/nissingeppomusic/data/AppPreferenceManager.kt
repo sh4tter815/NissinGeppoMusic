@@ -886,6 +886,68 @@ class AppPreferenceManager(private val context: Context) {
         BandwidthExtensionConfig.level = v
     }
 
+    // ===== カラオケ系DSP（ボーカルキャンセル／カセット）と再生チューニング、ビットパーフェクト =====
+
+    fun isVocalCancelEnabled(): Boolean = prefs.getBoolean("vocal_cancel", false)
+
+    fun setVocalCancelEnabled(v: Boolean) {
+        prefs.edit().putBoolean("vocal_cancel", v).apply()
+        VocalCancelConfig.enabled = v
+    }
+
+    fun getVocalCancelLevel(): Float = prefs.getFloat("vocal_cancel_level", 0.7f)
+
+    fun setVocalCancelLevel(v: Float) {
+        prefs.edit().putFloat("vocal_cancel_level", v).apply()
+        VocalCancelConfig.level = v
+    }
+
+    fun isCassetteModeEnabled(): Boolean = prefs.getBoolean("cassette_mode", false)
+
+    fun setCassetteModeEnabled(v: Boolean) {
+        prefs.edit().putBoolean("cassette_mode", v).apply()
+        CassetteConfig.enabled = v
+    }
+
+    fun getCassetteLevel(): Float = prefs.getFloat("cassette_level", 0.5f)
+
+    fun setCassetteLevel(v: Float) {
+        prefs.edit().putFloat("cassette_level", v).apply()
+        CassetteConfig.level = v
+    }
+
+    fun getPlaybackSpeed(): Float = prefs.getFloat("playback_speed", 1.0f)
+
+    fun setPlaybackSpeed(v: Float) {
+        prefs.edit().putFloat("playback_speed", v).apply()
+        PlaybackTuningConfig.speed = v
+    }
+
+    fun getKeySemitones(): Int = prefs.getInt("key_semitones", 0)
+
+    fun setKeySemitones(v: Int) {
+        prefs.edit().putInt("key_semitones", v).apply()
+        PlaybackTuningConfig.keySemitones = v
+    }
+
+    fun isBitPerfectEnabled(): Boolean = prefs.getBoolean("bit_perfect", false)
+
+    // ===== PVオーバーレイ（対象ランチャーのホーム画面の上に出す） =====
+
+    fun isPvOverlayEnabled(): Boolean = prefs.getBoolean("pv_overlay", false)
+
+    fun setPvOverlayEnabled(v: Boolean) = prefs.edit().putBoolean("pv_overlay", v).apply()
+
+    /** オーバーレイを表示する対象ランチャーのパッケージ名（空 = 現在のデフォルトホームアプリ） */
+    fun getOverlayTargetLauncher(): String = prefs.getString("overlay_target_launcher", "") ?: ""
+
+    fun setOverlayTargetLauncher(pkg: String) = prefs.edit().putString("overlay_target_launcher", pkg).apply()
+
+    fun setBitPerfectEnabled(v: Boolean) {
+        prefs.edit().putBoolean("bit_perfect", v).apply()
+        BitPerfectConfig.enabled = v
+    }
+
     fun setLibrarySortDescending(v: Boolean) = prefs.edit().putBoolean("library_sort_descending", v).apply()
 
 

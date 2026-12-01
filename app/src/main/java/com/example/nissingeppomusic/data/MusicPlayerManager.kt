@@ -434,6 +434,14 @@ class MusicPlayerManager(context: Context) {
         }
     }
 
+    /** 再生速度とキーを現在の設定値でプレイヤーへ反映する（ビットパーフェクト時は等倍・±0に固定）。 */
+    fun applyPlaybackTuning() {
+        val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
+        val semi = if (BitPerfectConfig.enabled) 0 else PlaybackTuningConfig.keySemitones
+        val pitch = Math.pow(2.0, semi / 12.0).toFloat()
+        exoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
+    }
+
     fun seekTo(positionMs: Long) {
         try {
             exoPlayer.seekTo(positionMs)

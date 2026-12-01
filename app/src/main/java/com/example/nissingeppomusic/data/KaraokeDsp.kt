@@ -1,0 +1,267 @@
+package com.example.nissingeppomusic.data
+
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.tanh
+
+/**
+ * ビットパーフェクトモードのライブ設定。
+ * ON の間は全 DSP プロセッサが無条件で素通しになり、速度・キーも 1.0 / ±0 に固定される。
+ * Android のミキサー自体はアプリから完全には素通りできないため、これは
+ * 「アプリ側では一切手を触れない」ことを保証するモード。
+ */
+object BitPerfectConfig {
+    @Volatile var enabled: Boolean = false
+}
+
+/** 再生速度とキーのライブ設定。プレイヤーへの反映は MusicPlayerManager.applyPlaybackTuning() が行う。 */
+object PlaybackTuningConfig {
+    @Volatile var speed: Float = 1.0f
+    @Volatile var keySemitones: Int = 0
+}
+
+/** ボーカルキャンセルのライブ設定（帯域拡張と同じ流儀: setter 経由で即反映）。 */
+object VocalCancelConfig {
+    @Volatile var enabled: Boolean = false
+    @Volatile var level: Float = 0.7f
+}
+
+/**
+ * ボーカルキャンセルプロセッサ（センター除去方式）。
+ * ボーカルは中央定位で左右同一という前提で、サイド成分 (L−R) を取り出す。
+ * 低域だけはセンター (L+R) を残して、ベースやキックまで消えてスカスカになるのを防ぐ。
+ * ステレオ専用（モノラルや多チャンネルはそのまま通す）。
+ */
+class VocalCancelProcessor : BaseAudioProcessor() {
+
+    private var lpState = 0f
+    private var aLp = 0f
+
+    private fun lpAlpha(fc: Float, fs: Float): Float {
+        val rc = 1f / (2f * Math.PI.toFloat() * fc)
+        val dt = 1f / fs
+        return dt / (rc + dt)
+    }
+
+    override fun onConfigure(format: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (format.encoding != C.ENCODING_PCM_16BIT && format.encoding != C.ENCODING_PCM_FLOAT) {
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+        aLp = lpAlpha(180f, format.sampleRate.toFloat())
+        return format
+    }
+
+    override fun onFlush() {
+        lpState = 0f
+    }
+
+    override fun onReset() {
+        lpState = 0f
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val size = inputBuffer.remaining()
+        if (size == 0) return
+        val out = replaceOutputBuffer(size)
+        val format = inputAudioFormat
+        val active = VocalCancelConfig.enabled && !BitPerfectConfig.enabled && format.channelCount == 2
+        if (!active) {
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
+        val isFloat = format.encoding == C.ENCODING_PCM_FLOAT
+        val frameSize = format.channelCount * if (isFloat) 4 else 2
+        if (frameSize <= 0) {
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
+        val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
+        val frames = size / frameSize
+        val t = VocalCancelConfig.level.coerceIn(0f, 1f)
+        for (f in 0 until frames) {
+            val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
+            val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
+            val mid = (l + r) * 0.5f
+            val side = (l - r) * 0.5f
+            // 低域だけセンターを残す
+            lpState += aLp * (mid - lpState)
+            val lowMid = lpState
+            val pl = lowMid + side
+            val pr = lowMid - side
+            val ol = (l + (pl - l) * t).coerceIn(-1f, 1f)
+            val orr = (r + (pr - r) * t).coerceIn(-1f, 1f)
+            if (isFloat) {
+                out.putFloat(ol); out.putFloat(orr)
+            } else {
+                out.putShort((ol * 32767f).toInt().toShort())
+                out.putShort((orr * 32767f).toInt().toShort())
+            }
+        }
+        if (src.hasRemaining()) out.put(src)
+        inputBuffer.position(inputBuffer.limit())
+        out.flip()
+    }
+}
+
+/** カセットモードのライブ設定。 */
+object CassetteConfig {
+    @Volatile var enabled: Boolean = false
+    @Volatile var level: Float = 0.5f
+}
+
+/**
+ * カセットモードプロセッサ（劣化したテープの再現）。
+ * 可変ディレイで再生速度を揺らし（ワウ＆フラッター＋ゆるいドリフト）、
+ * tanh のソフトクリップで軽く歪ませ、帯域を絞って、薄くヒスノイズを混ぜる。
+ * 強さ (level) で揺れ・歪み・帯域・ノイズがまとめて深くなる。
+ */
+class CassetteProcessor : BaseAudioProcessor() {
+
+    private var channelCount = 0
+    private var sampleRate = 44100
+    private var delayBuf = FloatArray(0)
+    private var writePos = 0
+    private var phaseWow = 0.0
+    private var phaseFlutter = 0.0
+    private var drift = 0.0
+    private var driftTarget = 0.0
+    private var driftCounter = 0
+    private var lpState = FloatArray(0)
+    private var hpPrevIn = FloatArray(0)
+    private var hpPrevOut = FloatArray(0)
+    private var aLp = 0f
+    private var aHp = 0f
+    private var fadeIn = 0
+    private var noiseSeed = 0x12345678
+
+    private fun lpAlpha(fc: Float, fs: Float): Float {
+        val rc = 1f / (2f * Math.PI.toFloat() * fc)
+        val dt = 1f / fs
+        return dt / (rc + dt)
+    }
+
+    private fun hpAlpha(fc: Float, fs: Float): Float {
+        val rc = 1f / (2f * Math.PI.toFloat() * fc)
+        val dt = 1f / fs
+        return rc / (rc + dt)
+    }
+
+    private fun nextNoise(): Float {
+        // 簡易 LCG のホワイトノイズ
+        noiseSeed = noiseSeed * 1103515245 + 12345
+        return ((noiseSeed ushr 16) and 0x7FFF) / 16384f - 1f
+    }
+
+    override fun onConfigure(format: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (format.encoding != C.ENCODING_PCM_16BIT && format.encoding != C.ENCODING_PCM_FLOAT) {
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+        channelCount = format.channelCount
+        sampleRate = format.sampleRate
+        // ディレイは最大 60ms 分を確保する
+        val len = (sampleRate * 0.06f).toInt() * channelCount
+        delayBuf = FloatArray(len)
+        writePos = 0
+        lpState = FloatArray(channelCount)
+        hpPrevIn = FloatArray(channelCount)
+        hpPrevOut = FloatArray(channelCount)
+        aLp = lpAlpha(12000f, sampleRate.toFloat())
+        aHp = hpAlpha(90f, sampleRate.toFloat())
+        fadeIn = 0
+        return format
+    }
+
+    override fun onFlush() {
+        delayBuf.fill(0f)
+        lpState.fill(0f); hpPrevIn.fill(0f); hpPrevOut.fill(0f)
+        writePos = 0
+        fadeIn = 0
+    }
+
+    override fun onReset() {
+        channelCount = 0
+    }
+
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val size = inputBuffer.remaining()
+        if (size == 0) return
+        val out = replaceOutputBuffer(size)
+        val format = inputAudioFormat
+        val active = CassetteConfig.enabled && !BitPerfectConfig.enabled && channelCount > 0 && delayBuf.isNotEmpty()
+        if (!active) {
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
+        val isFloat = format.encoding == C.ENCODING_PCM_FLOAT
+        val frameSize = format.channelCount * if (isFloat) 4 else 2
+        if (frameSize <= 0) {
+            out.put(inputBuffer)
+            out.flip()
+            return
+        }
+        val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
+        val frames = size / frameSize
+        val level = CassetteConfig.level.coerceIn(0f, 1f)
+        // 帯域の絞りは強さに連動させる（バッファごとに更新して再生中の変更も効かせる）
+        aLp = lpAlpha(12000f + (6500f - 12000f) * level, sampleRate.toFloat())
+        val fs = sampleRate.toDouble()
+        // 揺れの深さ: ワウ（遅い・深い）＋フラッター（速い・浅い）＋ドリフト（たるみ）
+        val wowDepthMs = 4.5 * level
+        val flutterDepthMs = 0.7 * level
+        val baseDelayMs = 25.0
+        val drive = 1f + 1.6f * level
+        val hissAmp = 0.0045f * level
+        val bufFrames = delayBuf.size / channelCount
+        for (f in 0 until frames) {
+            phaseWow += 2.0 * Math.PI * 0.6 / fs
+            phaseFlutter += 2.0 * Math.PI * 5.5 / fs
+            driftCounter++
+            if (driftCounter >= 2048) {
+                driftCounter = 0
+                driftTarget = (nextNoise() * 3.0 * level).toDouble()
+            }
+            drift += (driftTarget - drift) * 0.002
+            val delayMs = baseDelayMs + sin(phaseWow) * wowDepthMs + sin(phaseFlutter) * flutterDepthMs + drift
+            val delayFrames = (delayMs * fs / 1000.0).coerceIn(1.0, (bufFrames - 2).toDouble())
+            val readBase = writePos - delayFrames
+            val i0 = Math.floor(readBase).toInt()
+            val frac = (readBase - i0).toFloat()
+            // 有効化直後はドライから短くクロスフェードして、ディレイの溜まりを目立たせない
+            val wet = min(1f, fadeIn / 512f)
+            fadeIn++
+            for (c in 0 until channelCount) {
+                val x = if (isFloat) src.getFloat() else src.getShort() / 32768f
+                delayBuf[writePos * channelCount + c] = x
+                val idx0 = ((i0 % bufFrames + bufFrames) % bufFrames) * channelCount + c
+                val idx1 = (((i0 + 1) % bufFrames + bufFrames) % bufFrames) * channelCount + c
+                val delayed = delayBuf[idx0] + (delayBuf[idx1] - delayBuf[idx0]) * frac
+                var y = x + (delayed - x) * wet
+                // 帯域制限（高域を落としてから低域を切る）
+                lpState[c] += aLp * (y - lpState[c])
+                y = lpState[c]
+                val hp = aHp * (hpPrevOut[c] + y - hpPrevIn[c])
+                hpPrevIn[c] = y
+                hpPrevOut[c] = hp
+                y = hp
+                // ソフトクリップで軽く歪ませる
+                y = tanh(y * drive) / tanh(drive * 0.8f)
+                // ヒスノイズ
+                y += nextNoise() * hissAmp
+                y = y.coerceIn(-1f, 1f)
+                if (isFloat) out.putFloat(y) else out.putShort((y * 32767f).toInt().toShort())
+            }
+            writePos = (writePos + 1) % bufFrames
+        }
+        if (src.hasRemaining()) out.put(src)
+        inputBuffer.position(inputBuffer.limit())
+        out.flip()
+    }
+}
