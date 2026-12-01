@@ -61,11 +61,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppRepository
+import com.example.nissingeppomusic.service.LyricsOverlayService
 import com.example.nissingeppomusic.ui.components.DiscEntry
+import com.example.nissingeppomusic.ui.components.pressScale
+import com.example.nissingeppomusic.data.IconPackManager
+import com.example.nissingeppomusic.data.LyricsManager
 import com.example.nissingeppomusic.data.SettingsTreeData
 import com.example.nissingeppomusic.data.SettingItemDef
 import com.example.nissingeppomusic.data.SettingNodeDef
 import com.example.nissingeppomusic.ui.components.DiscInfoChip
+import com.example.nissingeppomusic.ui.components.BlurDialog
+import com.example.nissingeppomusic.ui.components.VinylRuntimeStats
+import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.DiscValueWheel
 import com.example.nissingeppomusic.ui.components.DiscGlyph
 import com.example.nissingeppomusic.ui.components.WhiteSearchIcon
@@ -75,7 +82,6 @@ import com.example.nissingeppomusic.ui.components.DiscSide
 import com.example.nissingeppomusic.ui.components.DiscCarouselState
 import com.example.nissingeppomusic.ui.components.DiscTouchHalf
 import com.example.nissingeppomusic.ui.components.DiscWheel
-import com.example.nissingeppomusic.ui.components.pressScale
 import com.example.nissingeppomusic.ui.components.rememberDiscCarouselState
 import com.example.nissingeppomusic.ui.components.parseFontFamily
 import kotlinx.coroutines.launch
@@ -133,6 +139,12 @@ data class SettingItem(
     val currentFont: FontFamily? = null,
     val currentColorHex: String? = null
 )
+
+/** 診断用: 前回キャッシュダイアログを開いた時点のCPU累計と時刻（区間のCPU率を出すため） */
+private object CpuDiagBaseline {
+    var cpuMs: Long = -1L
+    var uptimeMs: Long = 0L
+}
 
 fun parseHexColor(hex: String, fallback: Color = Color(0xFFE53935)): Color {
     return try {
@@ -363,6 +375,125 @@ fun ChoiceIllustration(kind: String, accentColor: Color, selected: Boolean) {
                 drawCircle(color = ink.copy(alpha = 0.35f), radius = w * 0.20f, center = Offset(w * 0.62f, h * 0.42f))
                 drawCircle(color = Color(0xFF9AA0A6).copy(alpha = 0.40f), radius = w * 0.20f, center = Offset(w * 0.50f, h * 0.63f))
             }
+            "disc_digital" -> {
+                drawCircle(color = accentColor, radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f))
+                drawCircle(color = ink, radius = w * 0.05f, center = Offset(w * 0.5f, h * 0.5f))
+            }
+            "disc_vinyl" -> {
+                drawCircle(color = Color(0xFF0A0A0C), radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f))
+                drawCircle(color = ink.copy(alpha = 0.28f), radius = w * 0.27f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = w * 0.03f))
+                drawCircle(color = ink.copy(alpha = 0.28f), radius = w * 0.21f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = w * 0.03f))
+                drawCircle(color = accentColor, radius = w * 0.13f, center = Offset(w * 0.5f, h * 0.5f))
+            }
+            "disc_clear" -> {
+                drawCircle(color = accentColor.copy(alpha = 0.45f), radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f))
+                drawCircle(color = ink.copy(alpha = 0.35f), radius = w * 0.27f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = w * 0.03f))
+                drawCircle(color = ink.copy(alpha = 0.35f), radius = w * 0.21f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = w * 0.03f))
+                drawCircle(color = accentColor, radius = w * 0.13f, center = Offset(w * 0.5f, h * 0.5f))
+            }
+            "disc_cd" -> {
+                drawCircle(color = Color(0xFFD7DCE2), radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f))
+                drawArc(color = Color(0xFFFF8A80).copy(alpha = 0.55f), startAngle = -30f, sweepAngle = 90f, useCenter = false, topLeft = Offset(w * 0.20f, h * 0.20f), size = Size(w * 0.60f, h * 0.60f), style = Stroke(width = w * 0.07f))
+                drawArc(color = Color(0xFF82B1FF).copy(alpha = 0.55f), startAngle = 80f, sweepAngle = 90f, useCenter = false, topLeft = Offset(w * 0.20f, h * 0.20f), size = Size(w * 0.60f, h * 0.60f), style = Stroke(width = w * 0.07f))
+                drawArc(color = Color(0xFFB9F6CA).copy(alpha = 0.55f), startAngle = 190f, sweepAngle = 90f, useCenter = false, topLeft = Offset(w * 0.20f, h * 0.20f), size = Size(w * 0.60f, h * 0.60f), style = Stroke(width = w * 0.07f))
+                drawCircle(color = Color(0xFF37474F), radius = w * 0.06f, center = Offset(w * 0.5f, h * 0.5f))
+            }
+            "disc_glow" -> {
+                drawCircle(color = Color(0xFF8FFFD6), radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f))
+                drawCircle(color = Color(0xFF1B7A5A).copy(alpha = 0.35f), radius = w * 0.27f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = w * 0.03f))
+                drawCircle(color = Color(0xFF1B7A5A).copy(alpha = 0.35f), radius = w * 0.21f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = w * 0.03f))
+                drawCircle(color = ink, radius = w * 0.13f, center = Offset(w * 0.5f, h * 0.5f))
+            }
+            "disc_md" -> {
+                drawRoundRect(color = accentColor.copy(alpha = 0.55f), topLeft = Offset(w * 0.16f, h * 0.16f), size = Size(w * 0.68f, h * 0.68f), cornerRadius = CornerRadius(w * 0.07f, w * 0.07f))
+                drawCircle(color = Color(0xFFD7DCE2), radius = w * 0.16f, center = Offset(w * 0.41f, h * 0.44f))
+                drawCircle(color = Color(0xFF37474F), radius = w * 0.045f, center = Offset(w * 0.41f, h * 0.44f))
+                drawRoundRect(color = Color(0xFFC9CED4), topLeft = Offset(w * 0.56f, h * 0.34f), size = Size(w * 0.26f, h * 0.32f), cornerRadius = CornerRadius(w * 0.03f, w * 0.03f))
+                val triM = Path()
+                triM.moveTo(w * 0.44f, h * 0.20f)
+                triM.lineTo(w * 0.56f, h * 0.20f)
+                triM.lineTo(w * 0.50f, h * 0.28f)
+                triM.close()
+                drawPath(path = triM, color = ink.copy(alpha = 0.8f))
+            }
+            "disc_reel" -> {
+                drawRoundRect(color = Color(0xFF23242A), topLeft = Offset(w * 0.10f, h * 0.12f), size = Size(w * 0.80f, h * 0.76f), cornerRadius = CornerRadius(w * 0.06f, w * 0.06f))
+                for (cx in listOf(0.32f, 0.68f)) {
+                    val c = Offset(w * cx, h * 0.42f)
+                    drawCircle(color = Color(0xFF4A3220), radius = w * 0.15f, center = c)
+                    drawCircle(color = Color(0xFFC9CED4), radius = w * 0.155f, center = c, style = Stroke(width = w * 0.035f))
+                    drawCircle(color = Color(0xFFD7DCE2), radius = w * 0.045f, center = c)
+                }
+                drawLine(color = Color(0xFF4A3220), start = Offset(w * 0.32f, h * 0.60f), end = Offset(w * 0.44f, h * 0.78f), strokeWidth = w * 0.03f)
+                drawLine(color = Color(0xFF4A3220), start = Offset(w * 0.44f, h * 0.78f), end = Offset(w * 0.56f, h * 0.78f), strokeWidth = w * 0.03f)
+                drawLine(color = Color(0xFF4A3220), start = Offset(w * 0.56f, h * 0.78f), end = Offset(w * 0.68f, h * 0.60f), strokeWidth = w * 0.03f)
+            }
+            "disc_floppy" -> {
+                drawRoundRect(color = accentColor.copy(alpha = 0.55f), topLeft = Offset(w * 0.14f, h * 0.13f), size = Size(w * 0.72f, h * 0.74f), cornerRadius = CornerRadius(w * 0.05f, w * 0.05f))
+                drawRoundRect(color = Color(0xFFD7DCE2), topLeft = Offset(w * 0.26f, h * 0.16f), size = Size(w * 0.44f, h * 0.24f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                drawRoundRect(color = Color(0xFF3A3F45), topLeft = Offset(w * 0.56f, h * 0.21f), size = Size(w * 0.09f, h * 0.14f), cornerRadius = CornerRadius(w * 0.01f, w * 0.01f))
+                drawRoundRect(color = Color(0xFFF2EDE3), topLeft = Offset(w * 0.19f, h * 0.50f), size = Size(w * 0.62f, h * 0.32f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                drawLine(color = accentColor, start = Offset(w * 0.19f, h * 0.53f), end = Offset(w * 0.81f, h * 0.53f), strokeWidth = w * 0.03f)
+                drawLine(color = Color(0xFFB9B2A4), start = Offset(w * 0.24f, h * 0.64f), end = Offset(w * 0.76f, h * 0.64f), strokeWidth = w * 0.02f)
+                drawLine(color = Color(0xFFB9B2A4), start = Offset(w * 0.24f, h * 0.73f), end = Offset(w * 0.76f, h * 0.73f), strokeWidth = w * 0.02f)
+            }
+            "disc_dat" -> {
+                drawRoundRect(color = Color(0xFF23242A), topLeft = Offset(w * 0.08f, h * 0.24f), size = Size(w * 0.84f, h * 0.52f), cornerRadius = CornerRadius(w * 0.04f, w * 0.04f))
+                drawLine(color = accentColor, start = Offset(w * 0.08f, h * 0.30f), end = Offset(w * 0.92f, h * 0.30f), strokeWidth = w * 0.03f)
+                drawRoundRect(color = Color(0xFF101014), topLeft = Offset(w * 0.24f, h * 0.52f), size = Size(w * 0.52f, h * 0.20f), cornerRadius = CornerRadius(w * 0.03f, w * 0.03f))
+                for (cx in listOf(0.40f, 0.60f)) {
+                    val c = Offset(w * cx, h * 0.62f)
+                    drawCircle(color = ink, radius = w * 0.055f, center = c)
+                    drawCircle(color = Color(0xFF37474F), radius = w * 0.018f, center = c)
+                }
+            }
+            "disc_eight" -> {
+                drawRoundRect(color = Color(0xFFEDEAE2), topLeft = Offset(w * 0.10f, h * 0.18f), size = Size(w * 0.80f, h * 0.64f), cornerRadius = CornerRadius(w * 0.05f, w * 0.05f))
+                drawRoundRect(color = Color(0xFFFBF8F1), topLeft = Offset(w * 0.16f, h * 0.24f), size = Size(w * 0.68f, h * 0.36f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                drawLine(color = accentColor, start = Offset(w * 0.16f, h * 0.28f), end = Offset(w * 0.84f, h * 0.28f), strokeWidth = w * 0.035f)
+                drawRoundRect(color = Color(0xFF26262B), topLeft = Offset(w * 0.20f, h * 0.66f), size = Size(w * 0.60f, h * 0.11f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                drawLine(color = Color(0xFF4A3220), start = Offset(w * 0.20f, h * 0.715f), end = Offset(w * 0.80f, h * 0.715f), strokeWidth = w * 0.03f)
+            }
+            "disc_random" -> {
+                drawArc(color = accentColor.copy(alpha = 0.85f), startAngle = -90f, sweepAngle = 90f, useCenter = true, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f))
+                drawArc(color = Color(0xFF88C0FF), startAngle = 0f, sweepAngle = 90f, useCenter = true, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f))
+                drawArc(color = Color(0xFFFFD54F), startAngle = 90f, sweepAngle = 90f, useCenter = true, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f))
+                drawArc(color = Color(0xFF81C784), startAngle = 180f, sweepAngle = 90f, useCenter = true, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f))
+                drawCircle(color = Color.White, radius = w * 0.07f, center = Offset(w * 0.50f, h * 0.50f))
+            }
+            "disc_umd" -> {
+                drawRoundRect(color = Color(0xFFF2F3F5), topLeft = Offset(w * 0.14f, h * 0.14f), size = Size(w * 0.72f, h * 0.72f), cornerRadius = CornerRadius(w * 0.10f, w * 0.10f))
+                drawCircle(color = Color(0xFF2A2D31), radius = w * 0.27f, center = Offset(w * 0.50f, h * 0.47f))
+                drawCircle(color = accentColor.copy(alpha = 0.75f), radius = w * 0.24f, center = Offset(w * 0.50f, h * 0.47f))
+                drawCircle(color = Color(0xFFF7F8F9), radius = w * 0.135f, center = Offset(w * 0.50f, h * 0.47f))
+                drawCircle(color = Color(0xFFC9CDD4), radius = w * 0.02f, center = Offset(w * 0.50f, h * 0.47f))
+            }
+            "cassette_color", "cassette_clear", "cassette_black" -> {
+                val shell = when (kind) {
+                    "cassette_color" -> accentColor.copy(alpha = 0.50f)
+                    "cassette_black" -> Color(0xFF26262D)
+                    else -> ink.copy(alpha = 0.30f)
+                }
+                drawRoundRect(color = shell, topLeft = Offset(w * 0.08f, h * 0.22f), size = Size(w * 0.84f, h * 0.56f), cornerRadius = CornerRadius(w * 0.05f, w * 0.05f))
+                drawRoundRect(color = Color(0xFFF2EDE3), topLeft = Offset(w * 0.13f, h * 0.27f), size = Size(w * 0.74f, h * 0.15f), cornerRadius = CornerRadius(w * 0.02f, w * 0.02f))
+                drawRoundRect(color = Color(0xFF101014).copy(alpha = 0.55f), topLeft = Offset(w * 0.20f, h * 0.46f), size = Size(w * 0.60f, h * 0.20f), cornerRadius = CornerRadius(w * 0.03f, w * 0.03f))
+                for (cx in listOf(0.36f, 0.64f)) {
+                    val c = Offset(w * cx, h * 0.56f)
+                    drawCircle(color = ink, radius = w * 0.075f, center = c)
+                    for (a in listOf(0.0, 60.0, 120.0)) {
+                        val rad = Math.toRadians(a)
+                        drawLine(color = Color(0xFF37474F), start = Offset(c.x - (Math.cos(rad) * w * 0.065f).toFloat(), c.y - (Math.sin(rad) * w * 0.065f).toFloat()), end = Offset(c.x + (Math.cos(rad) * w * 0.065f).toFloat(), c.y + (Math.sin(rad) * w * 0.065f).toFloat()), strokeWidth = w * 0.028f)
+                    }
+                    drawCircle(color = Color(0xFF37474F), radius = w * 0.022f, center = c)
+                }
+                val trap = Path()
+                trap.moveTo(w * 0.30f, h * 0.70f)
+                trap.lineTo(w * 0.70f, h * 0.70f)
+                trap.lineTo(w * 0.64f, h * 0.78f)
+                trap.lineTo(w * 0.36f, h * 0.78f)
+                trap.close()
+                drawPath(path = trap, color = ink.copy(alpha = 0.35f))
+            }
         }
     }
 }
@@ -567,7 +698,16 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var accentHex by remember { mutableStateOf(repo.prefManager.getAccentColorHex()) }
+    var subHex by remember { mutableStateOf(repo.prefManager.getSubColorHex()) }
+    var iconStyle by remember { mutableStateOf(repo.prefManager.getIconStyle()) }
+    var themedForceMono by remember { mutableStateOf(repo.prefManager.isForcedMonoEnabled()) }
+    var iconRefreshing by remember { mutableStateOf(false) }
+    var monoBgMode by remember { mutableStateOf(repo.prefManager.getMonoBgMode()) }
+    var monoFgMode by remember { mutableStateOf(repo.prefManager.getMonoFgMode()) }
+    var thirdHex by remember { mutableStateOf(repo.prefManager.getThirdColorHex()) }
     var matchArtwork by remember { mutableStateOf(repo.prefManager.isMatchArtworkColor()) }
+    var matchWallpaper by remember { mutableStateOf(repo.prefManager.isMatchWallpaperColor()) }
+    var bgMode by remember { mutableStateOf(repo.prefManager.getBackgroundMode()) }
     var liquidBackground by remember { mutableStateOf(repo.prefManager.isLiquidBackgroundEnabled()) }
     var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
     var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
@@ -575,12 +715,15 @@ fun SettingsScreen(
     var dateDisplayMode by remember { mutableStateOf(repo.prefManager.getDateDisplayMode()) }
     // 配色をアートワークに合わせるONのときは、画面側で算出されたアートワーク由来の
     // アクセント色（accentColor引数）を設定UIの色にも使う。OFFのときは手動色
-    val currentAccentColor = if (matchArtwork) accentColor else parseHexColor(accentHex)
+    val currentAccentColor = if (accentHex.isNotEmpty()) parseHexColor(accentHex) else accentColor
 
     var iconSize by remember { mutableFloatStateOf(repo.prefManager.getAppDiscIconSizeDp()) }
     var textSize by remember { mutableFloatStateOf(repo.prefManager.getAppDiscTextSizeSp()) }
     var letterSpacing by remember { mutableFloatStateOf(repo.prefManager.getAppDiscLetterSpacingSp()) }
     var stepAngle by remember { mutableFloatStateOf(repo.prefManager.getAppDiscStepAngle()) }
+    val discOffX = repo.prefManager.getDiscOffsetX()
+    val discOffY = repo.prefManager.getDiscOffsetY()
+    val headerOffY = repo.prefManager.getHeaderOffsetY()
     // 2026-11-23 一括追加分の状態
     var lyricsEnabled by remember { mutableStateOf(repo.prefManager.isLyricsEnabled()) }
     var lyricTranslation by remember { mutableStateOf(repo.prefManager.isLyricTranslationEnabled()) }
@@ -589,61 +732,79 @@ fun SettingsScreen(
     var haptics by remember { mutableStateOf(repo.prefManager.isHapticsEnabled()) }
     var clockSeconds by remember { mutableStateOf(repo.prefManager.isClockShowSeconds()) }
     var clock12h by remember { mutableStateOf(repo.prefManager.isClock12h()) }
+    var clockHorizontal by remember { mutableStateOf(repo.prefManager.isClockHorizontal()) }
     var clockBattery by remember { mutableStateOf(repo.prefManager.isClockShowBattery()) }
     var dateWareki by remember { mutableStateOf(repo.prefManager.isDateWareki()) }
     var keepScreenOn by remember { mutableStateOf(repo.prefManager.isKeepScreenOn()) }
-    var librarySort by remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
     var pvTextColor by remember { mutableStateOf(repo.prefManager.getPvTextColor()) }
     var startupPage by remember { mutableStateOf(repo.prefManager.getStartupPage()) }
     var dialVisibility by remember { mutableStateOf(repo.prefManager.getDialVisibility()) }
     var discInertia by remember { mutableFloatStateOf(repo.prefManager.getDiscInertia()) }
     var pvFontScale by remember { mutableFloatStateOf(repo.prefManager.getPvFontScale()) }
+    var iconCornerRatio by remember { mutableFloatStateOf(repo.prefManager.getIconCornerRatio()) }
     var pvTopOffset by remember { mutableFloatStateOf(repo.prefManager.getPvTopOffsetDp()) }
     var liquidSpeed by remember { mutableFloatStateOf(repo.prefManager.getLiquidSpeed()) }
     var liquidAlpha by remember { mutableFloatStateOf(repo.prefManager.getLiquidAlpha()) }
+    var statusBarWidth by remember { mutableFloatStateOf(repo.prefManager.getStatusBarWidthFactor()) }
     var pageTransitionSpeed by remember { mutableFloatStateOf(repo.prefManager.getPageTransitionSpeed()) }
     var wallpaperBlur by remember { mutableFloatStateOf(repo.prefManager.getWallpaperBlurDp()) }
     var pageWallpapers by remember { mutableStateOf((0..3).map { repo.prefManager.getPageWallpaperPath(it) }) }
+    var nightWallpaperPath by remember { mutableStateOf(repo.prefManager.getNightWallpaperPath()) }
+    var nightWallpaperEnabled by remember { mutableStateOf(repo.prefManager.isNightWallpaperEnabled()) }
+    var lyricsCacheLimitMb by remember { mutableStateOf(repo.prefManager.getLyricsCacheLimitMb()) }
     var pendingWallpaperPage by remember { mutableIntStateOf(-1) }
     var artworkVisible by remember { mutableStateOf(repo.prefManager.isArtworkEnabled()) }
-    var rackReverse by remember { mutableStateOf(repo.prefManager.isRackReverseScroll()) }
     var artworkOutline by remember { mutableStateOf(repo.prefManager.isArtworkOutlineEnabled()) }
-    var discOutline by remember { mutableStateOf(repo.prefManager.isDiscOutlineEnabled()) }
-    var appIconHidden by remember { mutableStateOf(repo.prefManager.isAppIconHidden()) }
+    var curvedTitle by remember { mutableStateOf(repo.prefManager.isCurvedTitleEnabled()) }
+    var caseCircleClip by remember { mutableStateOf(repo.prefManager.isCaseCircleClipEnabled()) }
+    var tonearmEnabled by remember { mutableStateOf(repo.prefManager.isTonearmEnabled()) }
+    var tonearmStyle by remember { mutableStateOf(repo.prefManager.getTonearmStyle()) }
+    var cassetteStyle by remember { mutableStateOf(repo.prefManager.getCassetteStyle()) }
     var powerSaveMode by remember { mutableStateOf(repo.prefManager.getPowerSaveMode()) }
+    var cacheSizes by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var iconPackPkg by remember { mutableStateOf(repo.prefManager.getIconPackPackage()) }
+    var showFavSortDialog by remember { mutableStateOf(false) }
+    var favSortList by remember { mutableStateOf<List<String>>(emptyList()) }
+    var iconPackList by remember { mutableStateOf<List<IconPackManager.PackInfo>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        iconPackList = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { IconPackManager.listPacks(context) }
+    }
+    var showCacheDialog by remember { mutableStateOf(false) }
     var powerSaveChargingExempt by remember { mutableStateOf(repo.prefManager.isPowerSaveChargingExempt()) }
     var powerSaveBatteryThreshold by remember { mutableStateOf(repo.prefManager.getPowerSaveBatteryThreshold() / 100f) }
     var powerSaveNight by remember { mutableStateOf(repo.prefManager.isPowerSaveNightEnabled()) }
     var powerSaveNightStart by remember { mutableStateOf(repo.prefManager.getPowerSaveNightStart()) }
     var powerSaveNightEnd by remember { mutableStateOf(repo.prefManager.getPowerSaveNightEnd()) }
-    var curvedTitle by remember { mutableStateOf(repo.prefManager.isCurvedTitleEnabled()) }
-    var caseCircleClip by remember { mutableStateOf(repo.prefManager.isCaseCircleClipEnabled()) }
-    var discStyle by remember { mutableStateOf(repo.prefManager.getDiscStyle()) }
-    var tonearmStyle by remember { mutableStateOf(repo.prefManager.getTonearmStyle()) }
+    var discOutline by remember { mutableStateOf(repo.prefManager.isDiscOutlineEnabled()) }
+    var labelsWhilePlaying by remember { mutableStateOf(repo.prefManager.isLabelsWhilePlayingEnabled()) }
+    var appIconHidden by remember { mutableStateOf(repo.prefManager.isAppIconHidden()) }
+    var dialOutline by remember { mutableStateOf(repo.prefManager.isDialOutlineEnabled()) }
+    var discDropOnPv by remember { mutableStateOf(repo.prefManager.isDiscDropOnPvEnabled()) }
+    var widgetLongPressAction by remember { mutableStateOf(repo.prefManager.getWidgetLongPressAction()) }
     var widgetTapAction by remember { mutableStateOf(repo.prefManager.getWidgetTapAction()) }
     var widgetDoubleTapAction by remember { mutableStateOf(repo.prefManager.getWidgetDoubleTapAction()) }
-    var widgetTripleTapAction by remember { mutableStateOf(repo.prefManager.getWidgetTripleTapAction()) }
-    var widgetLongPressAction by remember { mutableStateOf(repo.prefManager.getWidgetLongPressAction()) }
     var widgetDoubleTapHoldAction by remember { mutableStateOf(repo.prefManager.getWidgetDoubleTapHoldAction()) }
+    var widgetTripleTapAction by remember { mutableStateOf(repo.prefManager.getWidgetTripleTapAction()) }
+    var discStyle by remember { mutableStateOf(repo.prefManager.getDiscStyle()) }
+    var showRandomPoolDialog by remember { mutableStateOf(false) }
+    val discPoolLabels = listOf(
+        "digital" to "デジタル", "vinyl" to "レコード", "clear" to "クリアレコード", "cd" to "CD",
+        "glow" to "蓄光レコード", "md" to "MD", "cassette_color" to "カセット（色付き）",
+        "cassette_clear" to "カセット（クリア）", "cassette_black" to "カセット（ブラック）",
+        "reel" to "オープンリール", "floppy" to "フロッピー", "dat" to "DATカセット",
+        "eighttrack" to "8トラック", "umd" to "UMD"
+    )
+    var randomPoolSel by remember { mutableStateOf(repo.prefManager.getDiscRandomPool().ifEmpty { discPoolLabels.map { it.first }.toSet() }) }
+    var deckStyle by remember { mutableStateOf(repo.prefManager.getDeckStyle()) }
+    var notificationBadges by remember { mutableStateOf(repo.prefManager.isNotificationBadgesEnabled()) }
+    var appSortMode by remember { mutableStateOf(repo.prefManager.getAppSortMode()) }
+    var englishAppSort by remember { mutableStateOf(repo.prefManager.getEnglishAppSort()) }
+    var indexShowEnglish by remember { mutableStateOf(repo.prefManager.isIndexShowEnglish()) }
+    var indexHideEmpty by remember { mutableStateOf(repo.prefManager.isIndexHideEmptyEnabled()) }
+    var indexMode by remember { mutableStateOf(repo.prefManager.getIndexMode()) }
+    var rackReverse by remember { mutableStateOf(repo.prefManager.isRackReverseScroll()) }
     var backgroundPath by remember { mutableStateOf(repo.prefManager.getCustomBackgroundPath()) }
     var wallpaperAlpha by remember { mutableFloatStateOf(repo.prefManager.getHomeWallpaperAlpha()) }
-    var excludedFolders by remember { mutableStateOf(repo.prefManager.getExcludedFolders().sorted()) }
-    var showExcludedFoldersDialog by remember { mutableStateOf(false) }
-    val excludedFolderPickerLauncher = rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
-    ) { uri: android.net.Uri? ->
-        if (uri != null) {
-            val path = treeUriToPath(uri)
-            if (path != null) {
-                repo.prefManager.addExcludedFolder(path)
-                excludedFolders = repo.prefManager.getExcludedFolders().sorted()
-                onAppsUpdated()
-                android.widget.Toast.makeText(context, "除外フォルダに追加しました", android.widget.Toast.LENGTH_SHORT).show()
-            } else {
-                android.widget.Toast.makeText(context, "フォルダの場所を特定できませんでした", android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
     var showPasscodeChangeDialog by remember { mutableStateOf(false) }
     var newPasscodeField by remember { mutableStateOf(repo.prefManager.getPasscode()) }
 
@@ -668,12 +829,45 @@ fun SettingsScreen(
     var lyricsBold by remember { mutableStateOf(repo.prefManager.isLyricsBold()) }
     var bandwidthExt by remember { mutableStateOf(repo.prefManager.isBandwidthExtensionEnabled()) }
     var bandwidthExtLevel by remember { mutableStateOf(repo.prefManager.getBandwidthExtensionLevel()) }
+    var librarySort by remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
+    var excludedFolders by remember { mutableStateOf(repo.prefManager.getExcludedFolders().sorted()) }
+    var showExcludedFoldersDialog by remember { mutableStateOf(false) }
+    val excludedFolderPickerLauncher = rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            val path = treeUriToPath(uri)
+            if (path != null) {
+                repo.prefManager.addExcludedFolder(path)
+                excludedFolders = repo.prefManager.getExcludedFolders().sorted()
+                onAppsUpdated()
+                android.widget.Toast.makeText(context, "除外フォルダに追加しました", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                android.widget.Toast.makeText(context, "フォルダの場所を特定できませんでした", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    var karaokeHalo by remember { mutableFloatStateOf(repo.prefManager.getKaraokeUnderlayHalo()) }
+    var lyricsBoldScope by remember { mutableStateOf(repo.prefManager.getLyricsBoldScope()) }
     var pvPartsEntry by remember { mutableStateOf(repo.prefManager.isPvPartsEntryEnabled()) }
     var dopagakiMode by remember { mutableStateOf(repo.prefManager.isDopagakiEnabled()) }
     var dopaBlackFont by remember { mutableStateOf(repo.prefManager.isDopaBlackFontEnabled()) }
+    var statusBarMode by remember { mutableStateOf(repo.prefManager.getStatusBarMode()) }
         var pageSwitchStyle by remember { mutableStateOf(repo.prefManager.getPageSwitchStyle()) }
     var isUpdatingApps by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
+    fun refreshCacheSizes() {
+        settingsScope.launch {
+            val sizes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val lyrics = LyricsManager.lyricsCacheSizeBytes(context)
+                val tmp = if (context.cacheDir.exists()) context.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+                Pair(lyrics, tmp)
+            }
+            cacheSizes = sizes
+        }
+    }
+    LaunchedEffect(Unit) { refreshCacheSizes() }
+
 
     val switchColors = SwitchDefaults.colors(
         checkedThumbColor = currentAccentColor,
@@ -684,7 +878,7 @@ fun SettingsScreen(
 
     // システム環境設定風 2段階ナビゲーション ("behavior", "appearance", "security", "tutorial")
     // 円盤ナビの状態（1: カテゴリ/項目, 2: 選択肢/スライダー）
-    var navPath by remember { mutableStateOf(repo.prefManager.getSettingsNavPath()) }
+    var navPath by remember { mutableStateOf(repo.prefManager.consumeSettingsPath().ifEmpty { repo.prefManager.getSettingsNavPath() }) }
     LaunchedEffect(navPath) {
         repo.prefManager.saveSettingsNavPath(navPath)
     }
@@ -729,7 +923,7 @@ fun SettingsScreen(
         }
     }
     var updateChecking by remember { mutableStateOf(false) }
-    var knownBuild by remember { mutableStateOf(0) }
+    var knownBuild by remember { mutableStateOf(com.example.nissingeppomusic.data.UpdateChecker.lastKnownBuild(context)) }
     var updateInfo by remember { mutableStateOf<com.example.nissingeppomusic.data.UpdateChecker.LatestRelease?>(null) }
     var fxChecking by remember { mutableStateOf(false) }
     var fxVersion by remember { mutableStateOf(LyricEffectsData.appliedVersion) }
@@ -844,6 +1038,46 @@ fun SettingsScreen(
         pendingWallpaperPage = -1
     }
 
+    // 夜用壁紙ピッカー（共通ピッカーと同じ手順で、保存先だけ夜用に分ける）
+    val nightImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeStream(inputStream, null, options)
+                    var sampleSize = 1
+                    val maxDimension = 1920
+                    while (options.outWidth / sampleSize > maxDimension || options.outHeight / sampleSize > maxDimension) {
+                        sampleSize *= 2
+                    }
+                    val decodeOptions = BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    context.contentResolver.openInputStream(uri)?.use { stream2 ->
+                        val bitmap = BitmapFactory.decodeStream(stream2, null, decodeOptions)
+                        if (bitmap != null) {
+                            val destFile = File(context.filesDir, "custom_bg_night.png")
+                            FileOutputStream(destFile).use { out ->
+                                bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
+                            }
+                            bitmap.recycle()
+                            val path = destFile.absolutePath
+                            repo.prefManager.setNightWallpaperPath(path)
+                            nightWallpaperPath = path
+                            onChanged()
+                            Toast.makeText(context, "夜用壁紙を変更しました", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                Toast.makeText(context, "壁紙の読み込みに失敗しました", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     // 設定バックアップ: 書き出し（作成先を選ぶ）と読み込み（ファイルを選ぶ）
     val settingsExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -949,6 +1183,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) {
         val newer = SettingsTreeData.refresh(context)
         if (newer != null) treeData = newer
+        if (com.example.nissingeppomusic.data.AppYomiData.refresh(context)) onAppsUpdated()
     }
 
     val boolBinds: Map<String, Pair<() -> Boolean, (Boolean) -> Unit>> = mapOf(
@@ -957,6 +1192,7 @@ fun SettingsScreen(
         "disc3dTilt" to Pair({ disc3dTilt }, { v: Boolean -> disc3dTilt = v; repo.prefManager.setDisc3dTiltEnabled(v); onChanged() }),
         "liquidBackground" to Pair({ liquidBackground }, { v: Boolean -> liquidBackground = v; repo.prefManager.setLiquidBackgroundEnabled(v); onChanged() }),
         "matchArtwork" to Pair({ matchArtwork }, { v: Boolean -> matchArtwork = v; repo.prefManager.setMatchArtworkColor(v); onChanged() }),
+        "matchWallpaper" to Pair({ matchWallpaper }, { v: Boolean -> matchWallpaper = v; repo.prefManager.setMatchWallpaperColor(v); onChanged() }),
         "lyricsBold" to Pair({ lyricsBold }, { v: Boolean -> lyricsBold = v; repo.prefManager.setLyricsBold(v); onChanged() }),
         "bandwidthExt" to Pair({ bandwidthExt }, { v: Boolean -> bandwidthExt = v; repo.prefManager.setBandwidthExtensionEnabled(v); onChanged() }),
         "pvPartsEntry" to Pair({ pvPartsEntry }, { v: Boolean -> pvPartsEntry = v; repo.prefManager.setPvPartsEntryEnabled(v); onChanged() }),
@@ -970,25 +1206,63 @@ fun SettingsScreen(
         "haptics" to Pair({ haptics }, { v: Boolean -> haptics = v; repo.prefManager.setHapticsEnabled(v); onChanged() }),
         "clockSeconds" to Pair({ clockSeconds }, { v: Boolean -> clockSeconds = v; repo.prefManager.setClockShowSeconds(v); onChanged() }),
         "clock12h" to Pair({ clock12h }, { v: Boolean -> clock12h = v; repo.prefManager.setClock12h(v); onChanged() }),
+        "clockHorizontal" to Pair({ clockHorizontal }, { v: Boolean -> clockHorizontal = v; repo.prefManager.setClockHorizontal(v); onChanged() }),
         "clockBattery" to Pair({ clockBattery }, { v: Boolean -> clockBattery = v; repo.prefManager.setClockShowBattery(v); onChanged() }),
         "dateWareki" to Pair({ dateWareki }, { v: Boolean -> dateWareki = v; repo.prefManager.setDateWareki(v); onChanged() }),
         "keepScreenOn" to Pair({ keepScreenOn }, { v: Boolean -> keepScreenOn = v; repo.prefManager.setKeepScreenOn(v); onChanged() }),
         "artworkEnabled" to Pair({ artworkVisible }, { v: Boolean -> artworkVisible = v; repo.prefManager.setArtworkEnabled(v); onChanged() }),
-        "rackReverse" to Pair({ rackReverse }, { v: Boolean -> rackReverse = v; repo.prefManager.setRackReverseScroll(v); onChanged() }),
         "artworkOutline" to Pair({ artworkOutline }, { v: Boolean -> artworkOutline = v; repo.prefManager.setArtworkOutlineEnabled(v); onChanged() }),
-        "discOutline" to Pair({ discOutline }, { v: Boolean -> discOutline = v; repo.prefManager.setDiscOutlineEnabled(v); onChanged() }),
-        "appIconHidden" to Pair({ appIconHidden }, { v: Boolean -> appIconHidden = v; repo.prefManager.setAppIconHidden(v); onChanged() }),
         "powerSaveChargingExempt" to Pair({ powerSaveChargingExempt }, { v: Boolean -> powerSaveChargingExempt = v; repo.prefManager.setPowerSaveChargingExempt(v); onChanged() }),
         "powerSaveNight" to Pair({ powerSaveNight }, { v: Boolean -> powerSaveNight = v; repo.prefManager.setPowerSaveNightEnabled(v); onChanged() }),
+        "nightWallpaperEnabled" to Pair({ nightWallpaperEnabled }, { v: Boolean -> nightWallpaperEnabled = v; repo.prefManager.setNightWallpaperEnabled(v); onChanged() }),
+        "discOutline" to Pair({ discOutline }, { v: Boolean -> discOutline = v; repo.prefManager.setDiscOutlineEnabled(v); onChanged() }),
+        "labelsWhilePlaying" to Pair({ labelsWhilePlaying }, { v: Boolean -> labelsWhilePlaying = v; repo.prefManager.setLabelsWhilePlayingEnabled(v); onChanged() }),
+        "appIconHidden" to Pair({ appIconHidden }, { v: Boolean -> appIconHidden = v; repo.prefManager.setAppIconHidden(v); onChanged() }),
+        "themedForceMono" to Pair({ themedForceMono }, { v: Boolean ->
+            themedForceMono = v
+            repo.prefManager.setForcedMonoEnabled(v)
+            iconRefreshing = true
+            repo.refreshIconsThen {
+                iconRefreshing = false
+                onAppsUpdated()
+                onChanged()
+                android.widget.Toast.makeText(context, "アイコンを更新しました", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }),
+        "dialOutline" to Pair({ dialOutline }, { v: Boolean -> dialOutline = v; repo.prefManager.setDialOutlineEnabled(v); onChanged() }),
         "curvedTitle" to Pair({ curvedTitle }, { v: Boolean -> curvedTitle = v; repo.prefManager.setCurvedTitleEnabled(v); onChanged() }),
-        "caseCircleClip" to Pair({ caseCircleClip }, { v: Boolean -> caseCircleClip = v; repo.prefManager.setCaseCircleClipEnabled(v); onChanged() })
+        "caseCircleClip" to Pair({ caseCircleClip }, { v: Boolean -> caseCircleClip = v; repo.prefManager.setCaseCircleClipEnabled(v); onChanged() }),
+        "tonearmEnabled" to Pair({ tonearmEnabled }, { v: Boolean -> tonearmEnabled = v; repo.prefManager.setTonearmEnabled(v); onChanged() }),
+        "discDropOnPv" to Pair({ discDropOnPv }, { v: Boolean -> discDropOnPv = v; repo.prefManager.setDiscDropOnPvEnabled(v); onChanged() }),
+        "notificationBadges" to Pair({ notificationBadges }, { v: Boolean -> notificationBadges = v; repo.prefManager.setNotificationBadgesEnabled(v); onChanged() }),
+        "indexShowEnglish" to Pair({ indexShowEnglish }, { v: Boolean -> indexShowEnglish = v; repo.prefManager.setIndexShowEnglish(v); onChanged() }),
+        "indexHideEmpty" to Pair({ indexHideEmpty }, { v: Boolean -> indexHideEmpty = v; repo.prefManager.setIndexHideEmptyEnabled(v); onChanged() }),
+        "rackReverse" to Pair({ rackReverse }, { v: Boolean -> rackReverse = v; repo.prefManager.setRackReverseScroll(v); onChanged() })
     )
 
     val stringBinds: Map<String, Pair<() -> String, (String) -> Unit>> = mapOf(
         "pageSwitchStyle" to Pair({ pageSwitchStyle }, { v: String -> pageSwitchStyle = v; repo.prefManager.setPageSwitchStyle(v); onChanged() }),
+        "boldScope" to Pair({ lyricsBoldScope }, { v: String -> lyricsBoldScope = v; repo.prefManager.setLyricsBoldScope(v); onChanged() }),
+        "librarySort" to Pair({ librarySort }, { v: String -> librarySort = v; repo.prefManager.setLibrarySortMode(v); onChanged(); onAppsUpdated() }),
         "homeDiscLayout" to Pair({ homeDiscLayout }, { v: String -> homeDiscLayout = v; repo.prefManager.setHomeDiscLayout(v); onChanged() }),
         "dateDisplayMode" to Pair({ dateDisplayMode }, { v: String -> dateDisplayMode = v; repo.prefManager.setDateDisplayMode(v); onChanged() }),
+        "bgMode" to Pair({ bgMode }, { v: String -> bgMode = v; repo.prefManager.setBackgroundMode(v); onChanged() }),
         "accentHex" to Pair({ accentHex }, { v: String -> accentHex = v; repo.prefManager.setAccentColorHex(v); onChanged() }),
+        "subHex" to Pair({ subHex }, { v: String -> subHex = v; repo.prefManager.setSubColorHex(v); onChanged() }),
+        "thirdHex" to Pair({ thirdHex }, { v: String -> thirdHex = v; repo.prefManager.setThirdColorHex(v); onChanged() }),
+        "iconStyle" to Pair({ iconStyle }, { v: String ->
+            iconStyle = v
+            repo.prefManager.setIconStyle(v)
+            iconRefreshing = true
+            repo.refreshIconsThen {
+                iconRefreshing = false
+                onAppsUpdated()
+                onChanged()
+                android.widget.Toast.makeText(context, "アイコンを更新しました", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }),
+        "monoBgMode" to Pair({ monoBgMode }, { v: String -> monoBgMode = v; repo.prefManager.setMonoBgMode(v); onChanged() }),
+        "monoFgMode" to Pair({ monoFgMode }, { v: String -> monoFgMode = v; repo.prefManager.setMonoFgMode(v); onChanged() }),
         "fontChoice" to Pair({ currentFontChoice }, { v: String -> currentFontChoice = v; repo.prefManager.setFontChoice(v); useCustomFont = v == "custom"; repo.prefManager.setUseCustomFont(v == "custom"); onChanged() }),
         "lyricsDisplayMode" to Pair({ lyricsDisplayMode }, { v: String -> lyricsDisplayMode = v; repo.prefManager.setLyricsDisplayMode(v); onChanged() }),
         "lyricsPvFont" to Pair({ lyricsPvFont }, { v: String -> lyricsPvFont = v; repo.prefManager.setLyricsPvFont(v); onChanged() }),
@@ -996,15 +1270,19 @@ fun SettingsScreen(
         "pvTextColor" to Pair({ pvTextColor }, { v: String -> pvTextColor = v; repo.prefManager.setPvTextColor(v); onChanged() }),
         "startupPage" to Pair({ startupPage }, { v: String -> startupPage = v; repo.prefManager.setStartupPage(v); onChanged() }),
         "dialVisibility" to Pair({ dialVisibility }, { v: String -> dialVisibility = v; repo.prefManager.setDialVisibility(v); onChanged() }),
-        "librarySort" to Pair({ librarySort }, { v: String -> librarySort = v; repo.prefManager.setLibrarySortMode(v); onChanged(); onAppsUpdated() }),
-        "discStyle" to Pair({ discStyle }, { v: String -> discStyle = v; repo.prefManager.setDiscStyle(v); onChanged() }),
-        "powerSaveMode" to Pair({ powerSaveMode }, { v: String -> powerSaveMode = v; repo.prefManager.setPowerSaveMode(v); onChanged() }),
-        "tonearmStyle" to Pair({ tonearmStyle }, { v: String -> tonearmStyle = v; repo.prefManager.setTonearmStyle(v); onChanged() }),
+        "appSort" to Pair({ appSortMode }, { v: String -> appSortMode = v; repo.prefManager.setAppSortMode(v); onChanged() }),
+        "englishAppSort" to Pair({ englishAppSort }, { v: String -> englishAppSort = v; repo.prefManager.setEnglishAppSort(v); onChanged(); onAppsUpdated() }),
+        "indexMode" to Pair({ indexMode }, { v: String -> indexMode = v; repo.prefManager.setIndexMode(v); onChanged() }),
+        "widgetLongPressAction" to Pair({ widgetLongPressAction }, { v: String -> widgetLongPressAction = v; repo.prefManager.setWidgetLongPressAction(v); onChanged() }),
         "widgetTapAction" to Pair({ widgetTapAction }, { v: String -> widgetTapAction = v; repo.prefManager.setWidgetTapAction(v); onChanged() }),
         "widgetDoubleTapAction" to Pair({ widgetDoubleTapAction }, { v: String -> widgetDoubleTapAction = v; repo.prefManager.setWidgetDoubleTapAction(v); onChanged() }),
+        "widgetDoubleTapHoldAction" to Pair({ widgetDoubleTapHoldAction }, { v: String -> widgetDoubleTapHoldAction = v; repo.prefManager.setWidgetDoubleTapHoldAction(v); onChanged() }),
         "widgetTripleTapAction" to Pair({ widgetTripleTapAction }, { v: String -> widgetTripleTapAction = v; repo.prefManager.setWidgetTripleTapAction(v); onChanged() }),
-        "widgetLongPressAction" to Pair({ widgetLongPressAction }, { v: String -> widgetLongPressAction = v; repo.prefManager.setWidgetLongPressAction(v); onChanged() }),
-        "widgetDoubleTapHoldAction" to Pair({ widgetDoubleTapHoldAction }, { v: String -> widgetDoubleTapHoldAction = v; repo.prefManager.setWidgetDoubleTapHoldAction(v); onChanged() })
+        "discStyle" to Pair({ discStyle }, { v: String -> discStyle = v; repo.prefManager.setDiscStyle(v); onChanged() }),
+        "tonearmStyle" to Pair({ tonearmStyle }, { v: String -> tonearmStyle = v; repo.prefManager.setTonearmStyle(v); onChanged() }),
+        "cassetteStyle" to Pair({ cassetteStyle }, { v: String -> cassetteStyle = v; repo.prefManager.setCassetteStyle(v); onChanged() }),
+        "powerSaveMode" to Pair({ powerSaveMode }, { v: String -> powerSaveMode = v; repo.prefManager.setPowerSaveMode(v); onChanged() }),
+        "deckStyle" to Pair({ deckStyle }, { v: String -> deckStyle = v; repo.prefManager.setDeckStyle(v); onChanged() })
     )
 
     val floatBinds: Map<String, Pair<() -> Float, (Float) -> Unit>> = mapOf(
@@ -1015,20 +1293,25 @@ fun SettingsScreen(
         "stepAngle" to Pair({ stepAngle }, { v: Float -> stepAngle = v; repo.prefManager.setAppDiscStepAngle(v); onChanged() }),
         "discInertia" to Pair({ discInertia }, { v: Float -> discInertia = v; repo.prefManager.setDiscInertia(v); onChanged() }),
         "pvFontScale" to Pair({ pvFontScale }, { v: Float -> pvFontScale = v; repo.prefManager.setPvFontScale(v); onChanged() }),
+        "karaokeHalo" to Pair({ karaokeHalo }, { v: Float -> karaokeHalo = v; repo.prefManager.setKaraokeUnderlayHalo(v); onChanged() }),
         "bandwidthExtLevel" to Pair({ bandwidthExtLevel }, { v: Float -> bandwidthExtLevel = v; repo.prefManager.setBandwidthExtensionLevel(v); onChanged() }),
+        "iconCorner" to Pair({ iconCornerRatio }, { v: Float -> iconCornerRatio = v; repo.prefManager.setIconCornerRatio(v); onChanged() }),
+        "powerSaveBatteryThreshold" to Pair({ powerSaveBatteryThreshold }, { v: Float -> powerSaveBatteryThreshold = v; repo.prefManager.setPowerSaveBatteryThreshold(v); onChanged() }),
+        "powerSaveNightStart" to Pair({ powerSaveNightStart }, { v: Float -> powerSaveNightStart = v; repo.prefManager.setPowerSaveNightStart(v); onChanged() }),
+        "powerSaveNightEnd" to Pair({ powerSaveNightEnd }, { v: Float -> powerSaveNightEnd = v; repo.prefManager.setPowerSaveNightEnd(v); onChanged() }),
         "pvTopOffset" to Pair({ pvTopOffset }, { v: Float -> pvTopOffset = v; repo.prefManager.setPvTopOffsetDp(v); onChanged() }),
         "liquidSpeed" to Pair({ liquidSpeed }, { v: Float -> liquidSpeed = v; repo.prefManager.setLiquidSpeed(v); onChanged() }),
         "liquidAlpha" to Pair({ liquidAlpha }, { v: Float -> liquidAlpha = v; repo.prefManager.setLiquidAlpha(v); onChanged() }),
+        "statusBarWidth" to Pair({ statusBarWidth }, { v: Float -> statusBarWidth = v; repo.prefManager.setStatusBarWidthFactor(v); if (statusBarMode != "off" && Settings.canDrawOverlays(context)) { LyricsOverlayService.stop(context); LyricsOverlayService.start(context) }; onChanged() }),
         "pageTransitionSpeed" to Pair({ pageTransitionSpeed }, { v: Float -> pageTransitionSpeed = v; repo.prefManager.setPageTransitionSpeed(v); onChanged() }),
         "wallpaperBlur" to Pair({ wallpaperBlur }, { v: Float -> wallpaperBlur = v; repo.prefManager.setWallpaperBlurDp(v); onChanged() }),
-        "powerSaveBatteryThreshold" to Pair({ powerSaveBatteryThreshold }, { v: Float -> powerSaveBatteryThreshold = v; repo.prefManager.setPowerSaveBatteryThreshold(v); onChanged() }),
-        "powerSaveNightStart" to Pair({ powerSaveNightStart }, { v: Float -> powerSaveNightStart = v; repo.prefManager.setPowerSaveNightStart(v); onChanged() }),
-        "powerSaveNightEnd" to Pair({ powerSaveNightEnd }, { v: Float -> powerSaveNightEnd = v; repo.prefManager.setPowerSaveNightEnd(v); onChanged() })
+        "lyricsCacheLimit" to Pair({ lyricsCacheLimitMb }, { v: Float -> lyricsCacheLimitMb = v; repo.prefManager.setLyricsCacheLimitMb(v); onChanged() })
     )
 
     val sliderFormats: Map<String, (Float) -> String> = mapOf(
         "percentInv" to { v: Float -> "${((1f - v) * 100).toInt()}%" },
         "dp" to { v: Float -> "${v.toInt()} dp" },
+        "dp1" to { v: Float -> String.format(java.util.Locale.ROOT, "%.1f dp", v) },
         "sp" to { v: Float -> "${v.toInt()} sp" },
         "sp1" to { v: Float -> String.format(java.util.Locale.ROOT, "%.1f sp", v) },
         "deg" to { v: Float -> String.format(java.util.Locale.ROOT, "%.1f°", v) },
@@ -1072,6 +1355,13 @@ fun SettingsScreen(
     )
 
     val actionBuilders: Map<String, (SettingItemDef) -> SettingItem> = mapOf(
+        "discRandomPool" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "選択中 " + randomPoolSel.size + "種",
+                onAction = { showRandomPoolDialog = true }
+            )
+        },
         "wallpaperPick" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph,
@@ -1105,6 +1395,23 @@ fun SettingsScreen(
                 }
             )
         },
+        "wallpaperNightPick" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = if (nightWallpaperPath != null) "設定済み" else "未設定",
+                onAction = { nightImagePickerLauncher.launch("image/*") }
+            )
+        },
+        "wallpaperNightClear" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph, valueText = "",
+                onAction = {
+                    repo.prefManager.setNightWallpaperPath(null)
+                    nightWallpaperPath = null
+                    onChanged()
+                }
+            )
+        },
         "wallpaperClear" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph, valueText = "",
@@ -1115,7 +1422,24 @@ fun SettingsScreen(
                 }
             )
         },
-        "updateLibrary" to { def: SettingItemDef ->
+        "updateApps" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "差分更新",
+                onAction = {
+                    if (!isUpdatingApps) {
+                        isUpdatingApps = true
+                        settingsScope.launch {
+                            val apps = repo.getInstalledApps(forceRefresh = true)
+                            isUpdatingApps = false
+                            android.widget.Toast.makeText(context, "アプリ一覧を更新しました（全 ${apps.size} 件）", android.widget.Toast.LENGTH_SHORT).show()
+                            onAppsUpdated()
+                        }
+                    }
+                }
+            )
+        },
+"updateLibrary" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph,
                 valueText = "差分更新",
@@ -1132,11 +1456,49 @@ fun SettingsScreen(
                 }
             )
         },
-        "excludedFolders" to { def: SettingItemDef ->
+"excludedFolders" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph,
                 valueText = if (excludedFolders.isEmpty()) "なし" else "${excludedFolders.size}件",
                 onAction = { showExcludedFoldersDialog = true }
+            )
+        },
+        "iconPack" to { def: SettingItemDef ->
+            val selectPack: (String?) -> Unit = { pkg ->
+                iconPackPkg = pkg
+                repo.prefManager.setIconPackPackage(pkg)
+                iconRefreshing = true
+                repo.refreshIconsThen {
+                    iconRefreshing = false
+                    onAppsUpdated()
+                    android.widget.Toast.makeText(context, "アイコンを更新しました", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = iconPackPkg?.let { pkg -> iconPackList.firstOrNull { it.packageName == pkg }?.label ?: pkg } ?: "なし",
+                choices = listOf(
+                    SettingChoice(id = "", label = "なし", checked = iconPackPkg == null) { selectPack(null) }
+                ) + iconPackList.map { pack ->
+                    SettingChoice(id = pack.packageName, label = pack.label, checked = iconPackPkg == pack.packageName) { selectPack(pack.packageName) }
+                }
+            )
+        },
+        "favoriteFolderSort" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "",
+                onAction = {
+                    favSortList = repo.prefManager.getFavoriteFolderIds()
+                    showFavSortDialog = true
+                }
+            )
+        },
+        "cacheInfo" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = cacheSizes?.let { formatBytes(it.first + it.second) } ?: "…",
+                onAction = { refreshCacheSizes(); showCacheDialog = true }
             )
         },
         "layoutEdit" to { def: SettingItemDef ->
@@ -1146,6 +1508,17 @@ fun SettingsScreen(
                     repo.prefManager.requestLayoutEdit()
                     onChanged()
                     android.widget.Toast.makeText(context, "ホームで編集モードを開きます", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            )
+        },
+        "usageAccess" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph, valueText = "",
+                onAction = {
+                    try {
+                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) {
+                    }
                 }
             )
         },
@@ -1159,6 +1532,23 @@ fun SettingsScreen(
             SettingItem(
                 def.id, def.label, def.desc, def.glyph, valueText = "",
                 onAction = { settingsImportLauncher.launch("*/*") }
+            )
+        },
+        "yomiUpdate" to { def: SettingItemDef ->
+            com.example.nissingeppomusic.data.AppYomiData.load(context)
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "v${com.example.nissingeppomusic.data.AppYomiData.appliedVersion}",
+                onAction = {
+                    settingsScope.launch {
+                        if (com.example.nissingeppomusic.data.AppYomiData.refresh(context)) {
+                            onAppsUpdated()
+                            android.widget.Toast.makeText(context, "読み仮名データを更新しました（v${com.example.nissingeppomusic.data.AppYomiData.appliedVersion}）", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            android.widget.Toast.makeText(context, "読み仮名データは最新です", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
             )
         },
         "treeUpdate" to { def: SettingItemDef ->
@@ -1266,6 +1656,44 @@ fun SettingsScreen(
                 }
             )
         },
+        "statusBar" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = when (statusBarMode) { "pv" -> "PVミニ"; "line" -> "1行"; else -> "オフ" },
+                choices = listOf(
+                    SettingChoice("off", "オフ", statusBarMode == "off") {
+                        statusBarMode = "off"
+                        repo.prefManager.setStatusBarMode("off")
+                        LyricsOverlayService.stop(context)
+                        onChanged()
+                    },
+                    SettingChoice("line", "1行", statusBarMode == "line") {
+                        statusBarMode = "line"
+                        repo.prefManager.setStatusBarMode("line")
+                        if (Settings.canDrawOverlays(context)) {
+                            LyricsOverlayService.stop(context)
+                            LyricsOverlayService.start(context)
+                        } else {
+                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+                            try { context.startActivity(intent) } catch (e: Exception) { }
+                        }
+                        onChanged()
+                    },
+                    SettingChoice("pv", "PVミニ", statusBarMode == "pv") {
+                        statusBarMode = "pv"
+                        repo.prefManager.setStatusBarMode("pv")
+                        if (Settings.canDrawOverlays(context)) {
+                            LyricsOverlayService.stop(context)
+                            LyricsOverlayService.start(context)
+                        } else {
+                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+                            try { context.startActivity(intent) } catch (e: Exception) { }
+                        }
+                        onChanged()
+                    }
+                )
+            )
+        }
     )
 
     fun buildItem(def: SettingItemDef): SettingItem? {
@@ -1419,6 +1847,7 @@ fun SettingsScreen(
                         ),
                         side = DiscSide.LEFT,
                         accentColor = currentAccentColor,
+                        centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                         modifier = Modifier.fillMaxSize(),
                         state = lState, gesturesEnabled = false, stepAngle = stepAngle, iconSizeDp = iconSize, textSizeSp = textSize, letterSpacingSp = letterSpacing,
                         focusedLabelOnly = true, fadeLabelsOnScroll = false, showValues = false, verticalRestLabel = true,
@@ -1443,6 +1872,7 @@ fun SettingsScreen(
                             entries = fNode.children.map { nodeEntry(it) },
                             side = DiscSide.RIGHT,
                             accentColor = currentAccentColor,
+                            centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                             modifier = Modifier.fillMaxSize(),
                             state = rState, gesturesEnabled = true, stepAngle = stepAngle, iconSizeDp = iconSize, textSizeSp = textSize, letterSpacingSp = letterSpacing,
                             accentSelectedLabel = true, fadeLabelsOnScroll = false, dimmed = leftDiscState?.isScrolling == true,
@@ -1480,6 +1910,7 @@ fun SettingsScreen(
                             steps = currentItem.slider.steps,
                             format = currentItem.slider.format,
                             accentColor = currentAccentColor,
+                            centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                             modifier = Modifier.fillMaxSize(),
                             onSave = { v -> currentItem.slider.onSave(v) }
                         )
@@ -1512,6 +1943,7 @@ key("disc-choices-${currentItem.id}") {
                         },
                         side = DiscSide.RIGHT,
                         accentColor = currentAccentColor,
+                        centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                         modifier = Modifier.fillMaxSize(),
                         state = choiceState, gesturesEnabled = true, stepAngle = stepAngle, iconSizeDp = iconSize, textSizeSp = textSize, letterSpacingSp = letterSpacing, accentSelectedLabel = true, fadeLabelsOnScroll = false, tapToApply = true, dimmed = leftDiscState?.isScrolling == true, contentKey = "c-${currentItem.id}", forceSlideOut = discExiting,
                         initialFocus = currentItem.choices.indexOfFirst { it.checked }.coerceAtLeast(0),
@@ -1524,9 +1956,9 @@ key("disc-choices-${currentItem.id}") {
 
         // --- タッチ操作パネル（左円駆動＋タップ判定＋ホールド信号。円盤レイヤーの上） ---
         val panelRadiusPx = with(LocalDensity.current) { 165.dp.toPx() }
-        val discCenterXPx = with(LocalDensity.current) { (-80).dp.toPx() }
+        val discCenterXPx = with(LocalDensity.current) { (-80f + discOffX).dp.toPx() }
         val screenHDp = LocalConfiguration.current.screenHeightDp.toFloat()
-        val discCenterYPx = with(LocalDensity.current) { (screenHDp / 2f - statusTopDp.value - 104f).dp.toPx() }
+        val discCenterYPx = with(LocalDensity.current) { (screenHDp / 2f - statusTopDp.value - 104f + discOffY).dp.toPx() }
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -1552,7 +1984,7 @@ key("disc-choices-${currentItem.id}") {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = statusTopDp + 10.dp),
+                .padding(top = statusTopDp + 10.dp + headerOffY.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             Row(
@@ -1613,7 +2045,7 @@ key("disc-choices-${currentItem.id}") {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = statusTopDp + 106.dp),
+                .padding(top = statusTopDp + 106.dp + headerOffY.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             if (searchQuery.isNotBlank()) {
@@ -1670,6 +2102,215 @@ key("disc-choices-${currentItem.id}") {
             }
         }
 
+        if (iconRefreshing) {
+            BlurDialog(onDismissRequest = { }) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp).align(androidx.compose.ui.Alignment.CenterHorizontally))
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("アイコンを更新しています…", color = Color.White, fontSize = 14.sp, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally))
+            }
+        }
+
+        if (showRandomPoolDialog) {
+            BlurDialog(onDismissRequest = { showRandomPoolDialog = false }) {
+                Text("ランダムに入れるディスク", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row {
+                    discPoolLabels.chunked(7).forEach { half ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            half.forEach { (styleId, label) ->
+                        val checked = styleId in randomPoolSel
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = if (checked) randomPoolSel - styleId else randomPoolSel + styleId
+                                    if (next.isNotEmpty()) {
+                                        randomPoolSel = next
+                                        repo.prefManager.setDiscRandomPool(next)
+                                    }
+                                }
+                                .padding(vertical = 7.dp)
+                        ) {
+                            Text(if (checked) "☑" else "☐", color = if (checked) currentAccentColor else Color.LightGray, fontSize = 17.sp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                                Text(label, color = Color.White, fontSize = 14.sp)
+                            }
+                        }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { showRandomPoolDialog = false })
+            }
+        }
+
+        if (showFavSortDialog) {
+            val foldersById = repo.prefManager.getFoldersMap()
+                        BlurDialog(onDismissRequest = { showFavSortDialog = false }) {
+                Text("お気に入りフォルダの並び替え", color = Color.White)
+                Spacer(modifier = Modifier.height(10.dp))
+                Column {
+                        if (favSortList.isEmpty()) {
+                            Text("お気に入りのフォルダがありません。フォルダページでフォルダを長押しすると追加できます。", color = Color.LightGray, fontSize = 13.sp)
+                        }
+                        favSortList.forEachIndexed { idx, fid ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = foldersById[fid]?.first ?: fid,
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        if (idx > 0) {
+                                            val next = favSortList.toMutableList()
+                                            val tmp = next[idx - 1]; next[idx - 1] = next[idx]; next[idx] = tmp
+                                            favSortList = next
+                                            repo.prefManager.setFavoriteFolderIds(next)
+                                        }
+                                    },
+                                    enabled = idx > 0
+                                ) { Text("↑", color = if (idx > 0) currentAccentColor else Color.Gray) }
+                                TextButton(
+                                    onClick = {
+                                        if (idx < favSortList.lastIndex) {
+                                            val next = favSortList.toMutableList()
+                                            val tmp = next[idx + 1]; next[idx + 1] = next[idx]; next[idx] = tmp
+                                            favSortList = next
+                                            repo.prefManager.setFavoriteFolderIds(next)
+                                        }
+                                    },
+                                    enabled = idx < favSortList.lastIndex
+                                ) { Text("↓", color = if (idx < favSortList.lastIndex) currentAccentColor else Color.Gray) }
+                            }
+                        }
+                    }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showFavSortDialog = false }) {
+                        Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        if (showCacheDialog) {
+                        BlurDialog(onDismissRequest = { showCacheDialog = false }) {
+                Text("キャッシュ容量", color = Color.White)
+                Spacer(modifier = Modifier.height(10.dp))
+                Column {
+                        val cs = cacheSizes
+                        Text("歌詞キャッシュ: ${cs?.let { formatBytes(it.first) } ?: "…"}", color = Color.LightGray, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("一時キャッシュ: ${cs?.let { formatBytes(it.second) } ?: "…"}", color = Color.LightGray, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("合計: ${cs?.let { formatBytes(it.first + it.second) } ?: "…"}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        val rt = Runtime.getRuntime()
+                        val heapUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+                        val heapMaxMb = rt.maxMemory() / (1024 * 1024)
+                        val pssMb = try {
+                            val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                            am.getProcessMemoryInfo(intArrayOf(android.os.Process.myPid()))[0].totalPss / 1024
+                        } catch (e: Exception) { -1 }
+                        val procUpMin = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()) / 60000L
+                        } else -1L
+                        val rackCounts = VinylRuntimeStats.rackCacheCounts()
+                        Text("プロセスメモリ: PSS ${pssMb} MB / ヒープ ${heapUsedMb} / ${heapMaxMb} MB", color = Color.LightGray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val memStats = try {
+                            val mi = android.os.Debug.MemoryInfo()
+                            android.os.Debug.getMemoryInfo(mi)
+                            mi.memoryStats
+                        } catch (e: Exception) { emptyMap<String, String>() }
+                        fun statMb(key: String): Long = (memStats[key]?.toLongOrNull() ?: 0L) / 1024
+                        Text("内訳: グラフィックス ${statMb("summary.graphics")} MB / ネイティブ ${statMb("summary.native-heap")} MB / Java ${statMb("summary.java-heap")} MB", color = Color.LightGray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("内訳2: コード ${statMb("summary.code")} MB / スタック ${statMb("summary.stack")} MB / システム ${statMb("summary.system")} MB", color = Color.LightGray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("起動してから: ${if (procUpMin >= 0) "${procUpMin / 60}時間${procUpMin % 60}分" else "不明"}", color = Color.LightGray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val cpuSec = try {
+                            val rawStat = java.io.File("/proc/self/stat").readText()
+                            val f = rawStat.substring(rawStat.lastIndexOf(')') + 2).split(' ')
+                            (f[11].toLong() + f[12].toLong()) / 100L
+                        } catch (e: Exception) { -1L }
+                        val upSec = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()) / 1000L
+                        } else -1L
+                        val cpuPct = if (cpuSec >= 0 && upSec > 0) cpuSec * 100 / upSec else -1L
+                        Text("CPU累計: ${if (cpuSec >= 0) "${cpuSec}秒（起動から平均 ${cpuPct}%）" else "不明"}", color = Color.LightGray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        var diagExtra by remember { mutableStateOf("") }
+                        LaunchedEffect(Unit) {
+                            val extra = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val cpuNow = try {
+                                    val rawStat = java.io.File("/proc/self/stat").readText()
+                                    val f = rawStat.substring(rawStat.lastIndexOf(')') + 2).split(' ')
+                                    (f[11].toLong() + f[12].toLong()) * 10L
+                                } catch (e: Exception) { -1L }
+                                val upNow = android.os.SystemClock.uptimeMillis()
+                                val ratePct = if (CpuDiagBaseline.cpuMs >= 0 && cpuNow >= 0 && upNow > CpuDiagBaseline.uptimeMs) {
+                                    (cpuNow - CpuDiagBaseline.cpuMs).toFloat() / (upNow - CpuDiagBaseline.uptimeMs).toFloat() * 100f
+                                } else -1f
+                                if (cpuNow >= 0) {
+                                    CpuDiagBaseline.cpuMs = cpuNow
+                                    CpuDiagBaseline.uptimeMs = upNow
+                                }
+                                val threads = try {
+                                    val list = mutableListOf<Pair<String, Long>>()
+                                    java.io.File("/proc/self/task").listFiles()?.forEach { tf ->
+                                        try {
+                                            val st = java.io.File(tf, "stat").readText()
+                                            val comm = st.substring(st.indexOf('(') + 1, st.lastIndexOf(')'))
+                                            val ff = st.substring(st.lastIndexOf(')') + 2).split(' ')
+                                            val sec = (ff[11].toLong() + ff[12].toLong()) / 100L
+                                            if (sec > 0) list.add(comm to sec)
+                                        } catch (e: Exception) { }
+                                    }
+                                    list.sortByDescending { it.second }
+                                    list.take(5).joinToString(" / ") { "${it.first} ${it.second}秒" }
+                                } catch (e: Exception) { "" }
+                                buildString {
+                                    if (ratePct >= 0f) append("前回開いてからCPU: ${ratePct.toInt()}%")
+                                    if (threads.isNotEmpty()) {
+                                        if (isNotEmpty()) append("\n")
+                                        append("スレッド別: $threads")
+                                    }
+                                }
+                            }
+                            diagExtra = extra
+                        }
+                        if (diagExtra.isNotEmpty()) {
+                            Text(diagExtra, color = Color.LightGray, fontSize = 13.sp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                        }
+                        Text("アイコン ${AppRepository.iconCacheEntryCount()}件 / ラック色 ${rackCounts.first}件 / 線画 ${rackCounts.second}件 / キュー画像 ${VinylRuntimeStats.queueArtCount}件", color = Color.LightGray, fontSize = 13.sp)
+                    }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        settingsScope.launch {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LyricsManager.clearLyricsCache(context) }
+                            refreshCacheSizes()
+                            android.widget.Toast.makeText(context, "歌詞キャッシュを消去しました", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }) {
+                        Text("歌詞キャッシュを消去", color = Color(0xFFEF5350))
+                    }
+                    TextButton(onClick = { showCacheDialog = false }) {
+                        Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         if (showExcludedFoldersDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showExcludedFoldersDialog = false },
@@ -1708,28 +2349,10 @@ key("disc-choices-${currentItem.id}") {
         )
     }
     if (showPasscodeChangeDialog) {
-            AlertDialog(
-                onDismissRequest = { showPasscodeChangeDialog = false },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            if (newPasscodeField.isNotBlank()) {
-                                repo.prefManager.setPasscode(newPasscodeField)
-                                showPasscodeChangeDialog = false
-                            }
-                        }
-                    ) {
-                        Text("保存", color = currentAccentColor, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showPasscodeChangeDialog = false }) {
-                        Text("キャンセル", color = Color.Gray)
-                    }
-                },
-                title = { Text("パスコードの変更 (PIN)") },
-                text = {
-                    Column {
+                        BlurDialog(onDismissRequest = { showPasscodeChangeDialog = false }) {
+                Text("パスコードの変更 (PIN)", color = Color.White)
+                Spacer(modifier = Modifier.height(10.dp))
+                Column {
                         Text("非表示リスト解除用の新しいパスコードを入力してください。", color = Color.LightGray, fontSize = 13.sp)
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
@@ -1744,12 +2367,35 @@ key("disc-choices-${currentItem.id}") {
                             )
                         )
                     }
-                },
-                containerColor = Color(0xFF141C2E),
-                titleContentColor = Color.White
-            )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showPasscodeChangeDialog = false }) {
+                        Text("キャンセル", color = Color.Gray)
+                    }
+                    TextButton(
+                        onClick = {
+                            if (newPasscodeField.isNotBlank()) {
+                                repo.prefManager.setPasscode(newPasscodeField)
+                                showPasscodeChangeDialog = false
+                            }
+                        }
+                    ) {
+                        Text("保存", color = currentAccentColor, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
+}
+
+
+fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(java.util.Locale.ROOT, "%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format(java.util.Locale.ROOT, "%.1f MB", mb)
+    val gb = mb / 1024.0
+    return String.format(java.util.Locale.ROOT, "%.2f GB", gb)
 }
 
 fun treeUriToPath(uri: android.net.Uri): String? {

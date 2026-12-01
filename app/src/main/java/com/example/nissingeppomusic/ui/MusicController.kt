@@ -142,6 +142,8 @@ class MusicController(
     var translationsHead by mutableStateOf<List<String>?>(null)
     var art by mutableStateOf<Bitmap?>(null)
     var artKey by mutableStateOf("")
+    // 音楽アプリ用: 再生中のローカルファイルのパス（同フォルダ .lrc の優先取得に使う。Main がセットする）
+    var lyricsFilePath by mutableStateOf<String?>(null)
 
     var refreshTick by mutableIntStateOf(0)
         private set
@@ -232,7 +234,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
     }
 
 // 曲が変わったら同期歌詞を取り直す
-    LaunchedEffect(music.trackTitle, music.trackArtist, music.refreshTick) {
+    LaunchedEffect(music.trackTitle, music.trackArtist, music.refreshTick, music.lyricsFilePath) {
         // 曲が変わったら前の歌詞を即リセットして、読み込み表示にする（音楽アプリと同じ挙動）
         music.lyricLines = emptyList()
         music.lyricsSource = ""
@@ -244,7 +246,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
         music.lyricsLoading = true
         delay(600)
         val lines = LyricsManager.getSyncedLyrics(
-            context, music.trackTitle, music.trackArtist, music.trackAlbum, music.durationMs, null
+            context, music.trackTitle, music.trackArtist, music.trackAlbum, music.durationMs, music.lyricsFilePath
         )
         music.lyricLines = lines ?: emptyList()
         music.lyricsSource = if (lines != null) LyricsManager.lastFetchSource else ""

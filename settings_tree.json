@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 72,
   "items": {
     "reverse": {
       "label": "スクロール方向の反転",
@@ -13,6 +13,13 @@
       "desc": "設定した時間が過ぎたら、再生中の音楽を自動で一時停止します",
       "glyph": "timer",
       "type": "special"
+    },
+    "updateApps": {
+      "label": "アプリ情報を更新",
+      "desc": "追加・削除・更新されたアプリをチェックして、一覧に反映します（差分更新）。通常は起動時に自動でチェックされます",
+      "glyph": "layout-grid",
+      "type": "action",
+      "action": "updateApps"
     },
     "pageSwitch": {
       "label": "ページ切替方法",
@@ -93,6 +100,30 @@
         }
       ]
     },
+    "bgMode": {
+      "label": "音楽再生時の背景",
+      "desc": "アートワークを選ぶと、再生中は曲のアートワーク由来の背景になります",
+      "glyph": "eye",
+      "type": "choices",
+      "bind": "bgMode",
+      "choices": [
+        {
+          "v": "wallpaper",
+          "label": "壁紙",
+          "illo": "bg_wallpaper"
+        },
+        {
+          "v": "artwork_solid",
+          "label": "単色",
+          "illo": "bg_solid"
+        },
+        {
+          "v": "artwork_blur",
+          "label": "ぼかし",
+          "illo": "bg_blur"
+        }
+      ]
+    },
     "liquid": {
       "label": "液体グラデーション効果",
       "desc": "壁紙がないときや再生中のアートワーク背景の上で、グラデーションがゆっくり動きます",
@@ -133,13 +164,120 @@
       "type": "toggle",
       "bind": "matchArtwork"
     },
+    "matchWallpaper": {
+      "label": "壁紙に合わせる",
+      "desc": "音楽を再生していないとき、壁紙の色からアクセントとサブの色を自動で決めます",
+      "glyph": "image",
+      "type": "toggle",
+      "bind": "matchWallpaper"
+    },
     "accentColor": {
-      "label": "アクセントカラー",
-      "desc": "UIの差し色です（アートワーク連動がオンのときは自動の色が優先されます）",
+      "label": "第1カラー",
+      "desc": "UIの差し色です。「自動」では再生中はアートワーク、普段は壁紙の色になります。固定色では常にその色です",
       "glyph": "palette",
       "type": "choices",
       "bind": "accentHex",
       "choices": [
+        {
+          "v": "",
+          "label": "自動"
+        },
+        {
+          "v": "#E53935",
+          "label": "赤",
+          "colorHex": "#E53935"
+        },
+        {
+          "v": "#88C0FF",
+          "label": "青",
+          "colorHex": "#88C0FF"
+        },
+        {
+          "v": "#4CAF50",
+          "label": "緑",
+          "colorHex": "#4CAF50"
+        },
+        {
+          "v": "#AB47BC",
+          "label": "紫",
+          "colorHex": "#AB47BC"
+        },
+        {
+          "v": "#FF9800",
+          "label": "オレンジ",
+          "colorHex": "#FF9800"
+        },
+        {
+          "v": "#00E5FF",
+          "label": "シアン",
+          "colorHex": "#00E5FF"
+        },
+        {
+          "v": "#FF4081",
+          "label": "ピンク",
+          "colorHex": "#FF4081"
+        }
+      ]
+    },
+    "subColor": {
+      "label": "第2カラー",
+      "desc": "索引・グループ文字・ケースの差し色などに使う2色目です。「自動」ではアートワークや壁紙から決まります",
+      "glyph": "palette",
+      "type": "choices",
+      "bind": "subHex",
+      "choices": [
+        {
+          "v": "",
+          "label": "自動"
+        },
+        {
+          "v": "#E53935",
+          "label": "赤",
+          "colorHex": "#E53935"
+        },
+        {
+          "v": "#88C0FF",
+          "label": "青",
+          "colorHex": "#88C0FF"
+        },
+        {
+          "v": "#4CAF50",
+          "label": "緑",
+          "colorHex": "#4CAF50"
+        },
+        {
+          "v": "#AB47BC",
+          "label": "紫",
+          "colorHex": "#AB47BC"
+        },
+        {
+          "v": "#FF9800",
+          "label": "オレンジ",
+          "colorHex": "#FF9800"
+        },
+        {
+          "v": "#00E5FF",
+          "label": "シアン",
+          "colorHex": "#00E5FF"
+        },
+        {
+          "v": "#FF4081",
+          "label": "ピンク",
+          "colorHex": "#FF4081"
+        }
+      ]
+    },
+    "thirdColor": {
+      "label": "第3カラー",
+      "desc": "液体の3色目とケースの差し色に使う、装飾専用の色です。「自動」ではアートワークや壁紙から決まります",
+      "glyph": "palette",
+      "type": "choices",
+      "bind": "thirdHex",
+      "choices": [
+        {
+          "v": "",
+          "label": "自動"
+        },
         {
           "v": "#E53935",
           "label": "赤",
@@ -230,6 +368,17 @@
       "max": 32,
       "steps": 15,
       "format": "dp"
+    },
+    "iconCorner": {
+      "label": "アイコンの角丸",
+      "desc": "アプリアイコンの角の丸みです。0%で四角、100%で丸になります",
+      "glyph": "box",
+      "type": "slider",
+      "bind": "iconCorner",
+      "min": 0,
+      "max": 1,
+      "steps": 20,
+      "format": "pct"
     },
     "textSize": {
       "label": "UIの文字サイズ",
@@ -416,6 +565,12 @@
       "type": "toggle",
       "bind": "dopaBlackFont"
     },
+    "statusBar": {
+      "label": "ステータスバーに歌詞を表示",
+      "desc": "他のアプリの上にも歌詞を重ねます（1行／PVミニ）※重ねて表示の権限が必要",
+      "glyph": "panel-top",
+      "type": "special"
+    },
     "fxUpdate": {
       "label": "歌詞エフェクト更新",
       "desc": "単語アイコンや色の対応表を最新にします",
@@ -529,6 +684,17 @@
       "type": "toggle",
       "bind": "pvInterludeArt"
     },
+    "statusBarWidth": {
+      "label": "ステータスバー歌詞の幅",
+      "desc": "ステータスバー歌詞の窓の横幅（画面幅に対する割合）です",
+      "glyph": "move-horizontal",
+      "type": "slider",
+      "bind": "statusBarWidth",
+      "min": 0.25,
+      "max": 0.5,
+      "steps": 10,
+      "format": "pct"
+    },
     "inertia": {
       "label": "慣性の強さ",
       "desc": "円盤を弾いたときの惰性の強さです",
@@ -572,10 +738,6 @@
         {
           "v": "always",
           "label": "常時表示"
-        },
-        {
-          "v": "hidden",
-          "label": "非表示"
         }
       ]
     },
@@ -727,81 +889,304 @@
       "type": "action",
       "action": "settingsImport"
     },
+    "yomiUpdate": {
+      "label": "読み仮名データを更新",
+      "desc": "主要アプリの読み仮名辞書を最新にします",
+      "glyph": "languages",
+      "type": "action",
+      "action": "yomiUpdate"
+    },
+    "notificationBadges": {
+      "label": "通知バッジ",
+      "desc": "アプリアイコンの右上に通知の数を表示します",
+      "glyph": "sparkles",
+      "type": "toggle",
+      "bind": "notificationBadges"
+    },
+    "appSort": {
+      "label": "アプリの並び順",
+      "desc": "アプリ一覧の並べ方です",
+      "glyph": "arrow-up-down",
+      "type": "choices",
+      "bind": "appSort",
+      "choices": [
+        {
+          "v": "name",
+          "label": "名前順",
+          "short": "名前順"
+        },
+        {
+          "v": "usage",
+          "label": "よく使う順",
+          "short": "よく使う順"
+        },
+        {
+          "v": "recent",
+          "label": "最近使った順",
+          "short": "最近順"
+        }
+      ]
+    },
+    "englishAppSort": {
+      "label": "英語名アプリの並び",
+      "desc": "InstagramやXなど、英語名のアプリを読み仮名で並べるか、スペルで並べるかです",
+      "glyph": "languages",
+      "type": "choices",
+      "bind": "englishAppSort",
+      "choices": [
+        {
+          "v": "yomi",
+          "label": "読み仮名で並べる",
+          "short": "読み仮名"
+        },
+        {
+          "v": "spell",
+          "label": "スペルで並べる",
+          "short": "スペル"
+        }
+      ]
+    },
+    "usageAccess": {
+      "label": "使用状況へのアクセスを許可",
+      "desc": "「よく使う順」「最近使った順」に必要です。システム設定が開きます",
+      "glyph": "eye",
+      "type": "action",
+      "action": "usageAccess"
+    },
+    "indexShowEnglish": {
+      "label": "インデックスに英語を表示",
+      "desc": "アプリ一覧の索引に A〜Z を含めます。オフで あ〜わ と ＃ だけになります",
+      "glyph": "a-large-small",
+      "type": "toggle",
+      "bind": "indexShowEnglish"
+    },
     "layoutEdit": {
       "label": "レイアウトを編集",
-      "desc": "ホームの時計とPVの位置をドラッグで動かします（時計の長押しでも開けます）",
+      "desc": "時計・日付・秒・バッテリー・PV・円盤・ヘッダーの位置をドラッグで動かし、時計パーツ・ウィジェット・PVは枠の左上の矢印で移動、右下の矢印で大きさも変えられます。レコード針の大きさも変えられます。ホームでは＋ボタンから他社製ウィジェットも置けます（時計の長押しでも開けます）",
       "glyph": "move-diagonal",
       "type": "action",
       "action": "layoutEdit"
     },
-    "updateLibrary": {
-      "label": "曲データを更新",
-      "desc": "追加・削除された曲を反映します",
-      "glyph": "update",
-      "type": "action",
-      "action": "updateLibrary"
-    },
-    "librarySort": {
-      "label": "曲の並び順",
-      "desc": "曲一覧の並べ方です",
-      "glyph": "arrow-up-down",
+    "indexMode": {
+      "label": "インデックスの単位",
+      "desc": "アプリ一覧の索引を「あかさたな」の行単位にするか、「あいうえお」の文字単位にするかです",
+      "glyph": "a-large-small",
       "type": "choices",
-      "bind": "librarySort",
+      "bind": "indexMode",
       "choices": [
         {
-          "v": "title",
-          "label": "曲名順",
-          "short": "曲名順"
+          "v": "row",
+          "label": "あかさたな（行単位）",
+          "short": "あかさたな"
         },
         {
-          "v": "artist",
-          "label": "アーティスト順",
-          "short": "アーティスト順"
-        },
-        {
-          "v": "album",
-          "label": "アルバム順",
-          "short": "アルバム順"
-        },
-        {
-          "v": "usage",
-          "label": "再生数順",
-          "short": "再生数順"
-        },
-        {
-          "v": "recent",
-          "label": "最近再生順",
-          "short": "最近再生順"
+          "v": "kana",
+          "label": "あいうえお（文字単位）",
+          "short": "あいうえお"
         }
       ]
     },
-    "excludedFolders": {
-      "label": "除外フォルダ",
-      "desc": "ライブラリに読み込まないフォルダを選びます",
-      "glyph": "box",
-      "type": "action",
-      "action": "excludedFolders"
+    "clockHorizontal": {
+      "label": "時計を横向きに表示",
+      "desc": "時刻を「10:34」のように1行で表示します",
+      "glyph": "clock",
+      "type": "toggle",
+      "bind": "clockHorizontal"
     },
-    "artworkOutline": {
-      "label": "円の輪郭",
-      "desc": "左円の外周の白い輪郭線です",
+    "discStyle": {
+      "label": "ディスク",
+      "desc": "左円盤の見た目です",
       "glyph": "disc",
-      "type": "toggle",
-      "bind": "artworkOutline"
+      "type": "choices",
+      "bind": "discStyle",
+      "choices": [
+        {
+          "v": "random",
+          "label": "ランダム",
+          "illo": "disc_random"
+        },
+        {
+          "v": "digital",
+          "label": "デジタル",
+          "illo": "disc_digital"
+        },
+        {
+          "v": "vinyl",
+          "label": "レコード",
+          "illo": "disc_vinyl"
+        },
+        {
+          "v": "clear",
+          "label": "クリアレコード",
+          "illo": "disc_clear"
+        },
+        {
+          "v": "cd",
+          "label": "CD",
+          "illo": "disc_cd"
+        },
+        {
+          "v": "glow",
+          "label": "蓄光レコード",
+          "illo": "disc_glow"
+        },
+        {
+          "v": "md",
+          "label": "MD",
+          "illo": "disc_md"
+        },
+        {
+          "v": "cassette_color",
+          "label": "カセット（色付き）",
+          "illo": "cassette_color"
+        },
+        {
+          "v": "cassette_clear",
+          "label": "カセット（クリア）",
+          "illo": "cassette_clear"
+        },
+        {
+          "v": "cassette_black",
+          "label": "カセット（ブラック）",
+          "illo": "cassette_black"
+        },
+        {
+          "v": "reel",
+          "label": "オープンリール",
+          "illo": "disc_reel"
+        },
+        {
+          "v": "floppy",
+          "label": "フロッピー",
+          "illo": "disc_floppy"
+        },
+        {
+          "v": "dat",
+          "label": "DATカセット",
+          "illo": "disc_dat"
+        },
+        {
+          "v": "eighttrack",
+          "label": "8トラック",
+          "illo": "disc_eight"
+        },
+        {
+          "v": "umd",
+          "label": "UMD",
+          "illo": "disc_umd"
+        }
+      ]
     },
-    "curvedTitle": {
-      "label": "カーブ曲名",
-      "desc": "円の周りにカーブして表示される曲名です",
-      "glyph": "text",
-      "type": "toggle",
-      "bind": "curvedTitle"
+    "widgetLongPress": {
+      "label": "左円盤の長押し",
+      "desc": "ホーム左のレコード盤を長押ししたときの動作です",
+      "glyph": "cursor",
+      "type": "choices",
+      "bind": "widgetLongPressAction",
+      "choices": [
+        {
+          "v": "rack",
+          "label": "ラックを開く"
+        },
+        {
+          "v": "grab",
+          "label": "掴んで3D回転"
+        },
+        {
+          "v": "app",
+          "label": "再生中のアプリを開く"
+        },
+        {
+          "v": "toggle",
+          "label": "再生／停止"
+        }
+      ]
     },
-    "caseCircleClip": {
-      "label": "ケースを円形に切り抜く",
-      "desc": "オンにするとカセットやMDなどのケースも円形に切り抜いて表示します",
-      "glyph": "disc",
+    "widgetTap": {
+      "label": "左円盤のタップ",
+      "desc": "ホーム左のレコード盤をタップしたときの動作です",
+      "glyph": "cursor",
+      "type": "choices",
+      "bind": "widgetTapAction",
+      "choices": [
+        {
+          "v": "app",
+          "label": "再生中のアプリを開く"
+        },
+        {
+          "v": "toggle",
+          "label": "再生／停止"
+        }
+      ]
+    },
+    "widgetDoubleTap": {
+      "label": "左円盤のダブルタップ",
+      "desc": "ホーム左のレコード盤をダブルタップしたときの動作です",
+      "glyph": "cursor",
+      "type": "choices",
+      "bind": "widgetDoubleTapAction",
+      "choices": [
+        {
+          "v": "app",
+          "label": "再生中のアプリを開く"
+        },
+        {
+          "v": "toggle",
+          "label": "再生／停止"
+        },
+        {
+          "v": "next",
+          "label": "次の曲"
+        },
+        {
+          "v": "prev",
+          "label": "前の曲"
+        },
+        {
+          "v": "none",
+          "label": "なし"
+        }
+      ]
+    },
+    "discDropOnPv": {
+      "label": "PV表示時に円を下げる",
+      "desc": "歌詞のPVや複数行表示のとき、円盤を自動で下へ逃がします",
+      "glyph": "arrow-up-down",
       "type": "toggle",
-      "bind": "caseCircleClip"
+      "bind": "discDropOnPv"
+    },
+    "widgetTripleTap": {
+      "label": "左円盤のトリプルタップ",
+      "desc": "ホーム左のレコード盤を3回タップしたときの動作です",
+      "glyph": "cursor",
+      "type": "choices",
+      "bind": "widgetTripleTapAction",
+      "choices": [
+        {
+          "v": "theme",
+          "label": "テーマ設定を開く"
+        },
+        {
+          "v": "app",
+          "label": "再生中のアプリを開く"
+        },
+        {
+          "v": "toggle",
+          "label": "再生／停止"
+        },
+        {
+          "v": "next",
+          "label": "次の曲"
+        },
+        {
+          "v": "prev",
+          "label": "前の曲"
+        },
+        {
+          "v": "none",
+          "label": "なし"
+        }
+      ]
     },
     "tonearmStyle": {
       "label": "針",
@@ -852,109 +1237,40 @@
         }
       ]
     },
-    "widgetTap": {
-      "label": "左円盤のタップ",
-      "desc": "ホーム左のレコード盤をタップしたときの動作です",
-      "glyph": "cursor",
+    "powerSaveMode": {
+      "label": "省電力モード",
+      "desc": "アニメーションや更新間隔を抑えて電池を節約します。「システムに連動」では端末の電池セーバーが入ったときだけ有効になります",
+      "glyph": "timer",
       "type": "choices",
-      "bind": "widgetTapAction",
+      "bind": "powerSaveMode",
       "choices": [
         {
-          "v": "app",
-          "label": "再生中のアプリを開く"
+          "v": "auto",
+          "label": "システムに連動"
         },
         {
-          "v": "toggle",
-          "label": "再生／停止"
+          "v": "on",
+          "label": "常にオン"
+        },
+        {
+          "v": "off",
+          "label": "オフ"
         }
       ]
     },
-    "widgetDoubleTap": {
-      "label": "左円盤のダブルタップ",
-      "desc": "ホーム左のレコード盤をダブルタップしたときの動作です",
-      "glyph": "cursor",
-      "type": "choices",
-      "bind": "widgetDoubleTapAction",
-      "choices": [
-        {
-          "v": "app",
-          "label": "再生中のアプリを開く"
-        },
-        {
-          "v": "toggle",
-          "label": "再生／停止"
-        },
-        {
-          "v": "next",
-          "label": "次の曲"
-        },
-        {
-          "v": "prev",
-          "label": "前の曲"
-        },
-        {
-          "v": "none",
-          "label": "なし"
-        }
-      ]
+    "artworkOutline": {
+      "label": "円の輪郭",
+      "desc": "左円の外周の白い輪郭線です",
+      "glyph": "disc",
+      "type": "toggle",
+      "bind": "artworkOutline"
     },
-    "widgetTripleTap": {
-      "label": "左円盤のトリプルタップ",
-      "desc": "ホーム左のレコード盤を3回タップしたときの動作です",
-      "glyph": "cursor",
-      "type": "choices",
-      "bind": "widgetTripleTapAction",
-      "choices": [
-        {
-          "v": "theme",
-          "label": "テーマ設定を開く"
-        },
-        {
-          "v": "app",
-          "label": "再生中のアプリを開く"
-        },
-        {
-          "v": "toggle",
-          "label": "再生／停止"
-        },
-        {
-          "v": "next",
-          "label": "次の曲"
-        },
-        {
-          "v": "prev",
-          "label": "前の曲"
-        },
-        {
-          "v": "none",
-          "label": "なし"
-        }
-      ]
-    },
-    "widgetLongPress": {
-      "label": "左円盤の長押し",
-      "desc": "ホーム左のレコード盤を長押ししたときの動作です",
-      "glyph": "cursor",
-      "type": "choices",
-      "bind": "widgetLongPressAction",
-      "choices": [
-        {
-          "v": "rack",
-          "label": "ラックを開く"
-        },
-        {
-          "v": "grab",
-          "label": "掴んで3D回転"
-        },
-        {
-          "v": "app",
-          "label": "再生中のアプリを開く"
-        },
-        {
-          "v": "toggle",
-          "label": "再生／停止"
-        }
-      ]
+    "curvedTitle": {
+      "label": "カーブ曲名",
+      "desc": "円の周りにカーブして表示される曲名です",
+      "glyph": "text",
+      "type": "toggle",
+      "bind": "curvedTitle"
     },
     "widgetDoubleTapHold": {
       "label": "左円盤のダブルタップ長押し",
@@ -993,66 +1309,12 @@
         }
       ]
     },
-    "discStyle": {
-      "label": "ディスク",
-      "desc": "左円盤の見た目です",
-      "glyph": "disc",
-      "type": "choices",
-      "bind": "discStyle",
-      "choices": [
-        {
-          "v": "digital",
-          "label": "デジタル"
-        },
-        {
-          "v": "vinyl",
-          "label": "レコード"
-        },
-        {
-          "v": "clear",
-          "label": "クリアレコード"
-        },
-        {
-          "v": "cd",
-          "label": "CD"
-        },
-        {
-          "v": "glow",
-          "label": "蓄光レコード"
-        },
-        {
-          "v": "md",
-          "label": "MD"
-        },
-        {
-          "v": "cassette_color",
-          "label": "カセット（色付き）"
-        },
-        {
-          "v": "cassette_clear",
-          "label": "カセット（クリア）"
-        },
-        {
-          "v": "cassette_black",
-          "label": "カセット（ブラック）"
-        },
-        {
-          "v": "reel",
-          "label": "オープンリール"
-        },
-        {
-          "v": "floppy",
-          "label": "フロッピー"
-        },
-        {
-          "v": "dat",
-          "label": "DATカセット"
-        },
-        {
-          "v": "eighttrack",
-          "label": "8トラック"
-        }
-      ]
+    "powerSaveCharging": {
+      "label": "充電中は省電力を解除",
+      "desc": "充電している間は省電力モードを一時的に解除します",
+      "glyph": "timer",
+      "type": "toggle",
+      "bind": "powerSaveChargingExempt"
     },
     "discOutline": {
       "label": "左右の円の輪郭",
@@ -1061,33 +1323,19 @@
       "type": "toggle",
       "bind": "discOutline"
     },
-    "appIconHidden": {
-      "label": "アイコンなし（名前だけ）",
-      "desc": "アプリのアイコンを出さず、名前だけを表示します",
-      "glyph": "text",
+    "labelsWhilePlaying": {
+      "label": "再生中も項目名を表示",
+      "desc": "オフにすると、再生中で左の円が大きい間は右の円の項目名が消えます（アプリ・フォルダ共通）",
+      "glyph": "tag",
       "type": "toggle",
-      "bind": "appIconHidden"
+      "bind": "labelsWhilePlaying"
     },
-    "powerSaveMode": {
-      "label": "省電力モード",
-      "desc": "アニメーションや更新間隔を抑えて電池を節約します。「システムに連動」では端末の電池セーバーが入ったときだけ有効になります",
-      "glyph": "timer",
-      "type": "choices",
-      "bind": "powerSaveMode",
-      "choices": [
-        {
-          "v": "auto",
-          "label": "システムに連動"
-        },
-        {
-          "v": "on",
-          "label": "常にオン"
-        },
-        {
-          "v": "off",
-          "label": "オフ"
-        }
-      ]
+    "dialOutline": {
+      "label": "ページダイヤルの輪郭",
+      "desc": "下部のページダイヤルの輪郭線です",
+      "glyph": "disc",
+      "type": "toggle",
+      "bind": "dialOutline"
     },
     "powerSaveBattery": {
       "label": "電池残量で省電力",
@@ -1099,6 +1347,13 @@
       "max": 0.5,
       "steps": 50,
       "format": "pct"
+    },
+    "cacheInfo": {
+      "label": "キャッシュ容量",
+      "desc": "歌詞キャッシュと一時キャッシュの使用量です。タップで詳細と消去ができます",
+      "glyph": "database",
+      "type": "action",
+      "action": "cacheInfo"
     },
     "powerSaveNight": {
       "label": "夜間は省電力",
@@ -1129,12 +1384,271 @@
       "steps": 23,
       "format": "hour"
     },
-    "powerSaveCharging": {
-      "label": "充電中は省電力を解除",
-      "desc": "充電している間は省電力モードを一時的に解除します",
-      "glyph": "timer",
+    "iconStyle": {
+      "label": "アイコンのスタイル",
+      "desc": "テーマ（単色）では、各アプリの単色アイコンをアクセントカラーで描きます。対応していないアプリとカスタムアイコンは通常のままです",
+      "glyph": "palette",
+      "type": "choices",
+      "bind": "iconStyle",
+      "choices": [
+        {
+          "v": "standard",
+          "label": "標準"
+        },
+        {
+          "v": "themed",
+          "label": "テーマ（単色）"
+        }
+      ]
+    },
+    "monoBgColor": {
+      "label": "単色アイコンの背景色",
+      "desc": "単色アイコンの後ろの色です。どれを選んでも半透明で表示されます",
+      "glyph": "palette",
+      "type": "choices",
+      "bind": "monoBgMode",
+      "choices": [
+        {
+          "v": "primary",
+          "label": "第1カラー"
+        },
+        {
+          "v": "sub",
+          "label": "第2カラー"
+        },
+        {
+          "v": "third",
+          "label": "第3カラー"
+        },
+        {
+          "v": "icon",
+          "label": "アプリアイコン色に合わせる"
+        },
+        {
+          "v": "white",
+          "label": "白"
+        },
+        {
+          "v": "black",
+          "label": "黒"
+        },
+        {
+          "v": "#E53935",
+          "label": "赤",
+          "colorHex": "#E53935"
+        },
+        {
+          "v": "#88C0FF",
+          "label": "青",
+          "colorHex": "#88C0FF"
+        },
+        {
+          "v": "#4CAF50",
+          "label": "緑",
+          "colorHex": "#4CAF50"
+        },
+        {
+          "v": "#AB47BC",
+          "label": "紫",
+          "colorHex": "#AB47BC"
+        },
+        {
+          "v": "#FF9800",
+          "label": "オレンジ",
+          "colorHex": "#FF9800"
+        },
+        {
+          "v": "#00E5FF",
+          "label": "水色",
+          "colorHex": "#00E5FF"
+        },
+        {
+          "v": "#FF4081",
+          "label": "ピンク",
+          "colorHex": "#FF4081"
+        }
+      ]
+    },
+    "monoFgColor": {
+      "label": "単色アイコンの前景色",
+      "desc": "単色アイコンの柄の色です",
+      "glyph": "palette",
+      "type": "choices",
+      "bind": "monoFgMode",
+      "choices": [
+        {
+          "v": "primary",
+          "label": "第1カラー"
+        },
+        {
+          "v": "sub",
+          "label": "第2カラー"
+        },
+        {
+          "v": "third",
+          "label": "第3カラー"
+        },
+        {
+          "v": "icon",
+          "label": "アプリアイコン色に合わせる"
+        },
+        {
+          "v": "white",
+          "label": "白"
+        },
+        {
+          "v": "black",
+          "label": "黒"
+        },
+        {
+          "v": "#E53935",
+          "label": "赤",
+          "colorHex": "#E53935"
+        },
+        {
+          "v": "#88C0FF",
+          "label": "青",
+          "colorHex": "#88C0FF"
+        },
+        {
+          "v": "#4CAF50",
+          "label": "緑",
+          "colorHex": "#4CAF50"
+        },
+        {
+          "v": "#AB47BC",
+          "label": "紫",
+          "colorHex": "#AB47BC"
+        },
+        {
+          "v": "#FF9800",
+          "label": "オレンジ",
+          "colorHex": "#FF9800"
+        },
+        {
+          "v": "#00E5FF",
+          "label": "水色",
+          "colorHex": "#00E5FF"
+        },
+        {
+          "v": "#FF4081",
+          "label": "ピンク",
+          "colorHex": "#FF4081"
+        }
+      ]
+    },
+    "themedForceMono": {
+      "label": "未対応アプリも単色化する",
+      "desc": "単色アイコンが無いアプリも、通常アイコンから背景を取り除いて単色化します。アイコンによっては柄が欠けることがあります",
+      "glyph": "image",
       "type": "toggle",
-      "bind": "powerSaveChargingExempt"
+      "bind": "themedForceMono"
+    },
+    "iconPack": {
+      "label": "アイコンパック",
+      "desc": "インストール済みアイコンパックのアイコンでアプリを表示します",
+      "glyph": "palette",
+      "type": "action",
+      "action": "iconPack"
+    },
+    "appIconHidden": {
+      "label": "アイコンなし（名前だけ）",
+      "desc": "アプリのアイコンを出さず、名前だけを表示します",
+      "glyph": "text",
+      "type": "toggle",
+      "bind": "appIconHidden"
+    },
+    "favoriteFolderSort": {
+      "label": "お気に入りフォルダの並び替え",
+      "desc": "フォルダページで先頭に来る順番を変えます",
+      "glyph": "chevrons-up-down",
+      "type": "action",
+      "action": "favoriteFolderSort"
+    },
+    "nightWallpaper": {
+      "label": "夜用壁紙に切り替え",
+      "desc": "省電力の夜間スケジュールの時間帯は夜用壁紙になります",
+      "glyph": "clock",
+      "type": "toggle",
+      "bind": "nightWallpaperEnabled"
+    },
+    "wallpaperNightPick": {
+      "label": "夜用壁紙を選択",
+      "desc": "夜間に表示する壁紙画像を選びます",
+      "glyph": "image",
+      "type": "action",
+      "action": "wallpaperNightPick"
+    },
+    "wallpaperNightClear": {
+      "label": "夜用壁紙を消去",
+      "desc": "夜用壁紙の設定を消します",
+      "glyph": "trash",
+      "type": "action",
+      "action": "wallpaperNightClear"
+    },
+    "cacheLimit": {
+      "label": "歌詞キャッシュの上限",
+      "desc": "超えた分は古い順に自動で消えます。0は無制限です",
+      "glyph": "database",
+      "type": "slider",
+      "bind": "lyricsCacheLimit",
+      "min": 0,
+      "max": 2000,
+      "steps": 39,
+      "format": "mb"
+    },
+    "caseCircleClip": {
+      "label": "ケースを円形に切り抜く",
+      "desc": "オンにするとカセットやMDなどのケースも円形に切り抜いて表示します",
+      "glyph": "disc",
+      "type": "toggle",
+      "bind": "caseCircleClip"
+    },
+    "indexHideEmpty": {
+      "label": "存在しない文字を隠す",
+      "desc": "アプリが1つも無い行・文字を、アプリ一覧の索引から取り除きます",
+      "glyph": "a-large-small",
+      "type": "toggle",
+      "bind": "indexHideEmpty"
+    },
+    "discRandomPool": {
+      "label": "ランダムに入れるディスク",
+      "desc": "ディスクを「ランダム」にしたとき、候補に入れる種類を選べます",
+      "glyph": "disc",
+      "type": "action",
+      "action": "discRandomPool"
+    },
+    "karaokeHalo": {
+      "label": "カラオケ風の白枠の太さ",
+      "desc": "カラオケ風表示で、歌った部分の下に敷く白い縁取りの太さです",
+      "glyph": "square",
+      "type": "slider",
+      "bind": "karaokeHalo",
+      "min": 0,
+      "max": 2,
+      "steps": 8,
+      "format": "dp1"
+    },
+    "boldScope": {
+      "label": "太字の適用範囲",
+      "desc": "太字をホームと歌詞ページのどちらに効かせるかです",
+      "glyph": "bold",
+      "type": "choices",
+      "bind": "boldScope",
+      "choices": [
+        {
+          "v": "both",
+          "label": "両方"
+        },
+        {
+          "v": "pages",
+          "label": "歌詞ページのみ"
+        },
+        {
+          "v": "home",
+          "label": "ホームのみ"
+        }
+      ]
     },
     "bandwidthExt": {
       "label": "帯域拡張（DSP）",
@@ -1153,6 +1667,54 @@
       "max": 1.0,
       "steps": 20,
       "format": "pct"
+    },
+    "excludedFolders": {
+      "label": "除外フォルダ",
+      "desc": "ライブラリに読み込まないフォルダを選びます",
+      "glyph": "box",
+      "type": "action",
+      "action": "excludedFolders"
+    },
+    "librarySort": {
+      "label": "曲の並び順",
+      "desc": "曲一覧の並べ方です",
+      "glyph": "arrow-up-down",
+      "type": "choices",
+      "bind": "librarySort",
+      "choices": [
+        {
+          "v": "title",
+          "label": "曲名順",
+          "short": "曲名順"
+        },
+        {
+          "v": "artist",
+          "label": "アーティスト順",
+          "short": "アーティスト順"
+        },
+        {
+          "v": "album",
+          "label": "アルバム順",
+          "short": "アルバム順"
+        },
+        {
+          "v": "usage",
+          "label": "再生数順",
+          "short": "再生数順"
+        },
+        {
+          "v": "recent",
+          "label": "最近再生順",
+          "short": "最近再生順"
+        }
+      ]
+    },
+    "updateLibrary": {
+      "label": "曲データを更新",
+      "desc": "追加・削除された曲を反映します",
+      "glyph": "update",
+      "type": "action",
+      "action": "updateLibrary"
     }
   },
   "tree": [
@@ -1161,6 +1723,9 @@
       "label": "背景",
       "cat": true,
       "children": [
+        {
+          "item": "bgMode"
+        },
         {
           "id": "bg_image",
           "label": "壁紙",
@@ -1196,6 +1761,15 @@
                   "item": "wallpaperClearPages"
                 }
               ]
+            },
+            {
+              "item": "nightWallpaper"
+            },
+            {
+              "item": "wallpaperNightPick"
+            },
+            {
+              "item": "wallpaperNightClear"
             }
           ]
         },
@@ -1234,7 +1808,16 @@
               "item": "accentColor"
             },
             {
+              "item": "subColor"
+            },
+            {
+              "item": "thirdColor"
+            },
+            {
               "item": "matchArtwork"
+            },
+            {
+              "item": "matchWallpaper"
             }
           ]
         },
@@ -1244,50 +1827,88 @@
           "glyph": "disc",
           "children": [
             {
-              "item": "reverse"
+              "id": "ui_disc_look",
+              "label": "外観",
+              "glyph": "eye",
+              "children": [
+                {
+                  "id": "ui_disc_look_all",
+                  "label": "全体",
+                  "glyph": "scaling",
+                  "children": [
+                    {
+                      "item": "disc3d"
+                    },
+                    {
+                      "item": "disc3dTilt"
+                    }
+                  ]
+                },
+                {
+                  "id": "ui_disc_look_side",
+                  "label": "左右",
+                  "glyph": "arrow-left-right",
+                  "children": [
+                    {
+                      "item": "discOutline"
+                    },
+                    {
+                      "item": "discLayout"
+                    },
+                    {
+                      "item": "discDropOnPv"
+                    },
+                    {
+                      "item": "labelsWhilePlaying"
+                    }
+                  ]
+                },
+                {
+                  "id": "ui_disc_look_bottom",
+                  "label": "下部",
+                  "glyph": "panel-top",
+                  "children": [
+                    {
+                      "item": "dialVisibility"
+                    },
+                    {
+                      "item": "dialOutline"
+                    }
+                  ]
+                }
+              ]
             },
             {
-              "item": "discLayout"
+              "id": "ui_disc_ops",
+              "label": "操作とフィードバック",
+              "glyph": "cursor",
+              "children": [
+                {
+                  "item": "reverse"
+                },
+                {
+                  "item": "stepAngle"
+                },
+                {
+                  "item": "inertia"
+                },
+                {
+                  "item": "haptics"
+                }
+              ]
             },
             {
-              "item": "iconSize"
-            },
-            {
-              "item": "stepAngle"
-            },
-            {
-              "item": "disc3d"
-            },
-            {
-              "item": "disc3dTilt"
-            },
-            {
-              "item": "pageSwitch"
-            },
-            {
-              "item": "inertia"
-            },
-            {
-              "item": "haptics"
-            },
-            {
-              "item": "pageTransitionSpeed"
-            },
-            {
-              "item": "dialVisibility"
-            },
-            {
-              "item": "discOutline"
-            }
-          ]
-        },
-        {
-          "id": "ui_icons",
-          "label": "アプリアイコン",
-          "glyph": "image",
-          "children": [
-            {
-              "item": "appIconHidden"
+              "id": "ui_disc_page",
+              "label": "ページ切替",
+              "glyph": "swap",
+              "children": [
+                {
+                  "item": "pageSwitch"
+                },
+                {
+                  "item": "pageTransitionSpeed"
+                }
+              ]
             }
           ]
         },
@@ -1313,21 +1934,41 @@
           "glyph": "clock",
           "children": [
             {
-              "item": "dateMode"
+              "id": "ui_clock_date",
+              "label": "日付",
+              "glyph": "calendar",
+              "children": [
+                {
+                  "item": "dateMode"
+                },
+                {
+                  "item": "dateWareki"
+                }
+              ]
             },
             {
-              "item": "clockSeconds"
-            },
-            {
-              "item": "clock12h"
+              "id": "ui_clock_time",
+              "label": "時刻",
+              "glyph": "clock",
+              "children": [
+                {
+                  "item": "clockSeconds"
+                },
+                {
+                  "item": "clock12h"
+                },
+                {
+                  "item": "clockHorizontal"
+                }
+              ]
             },
             {
               "item": "clockBattery"
-            },
-            {
-              "item": "dateWareki"
             }
           ]
+        },
+        {
+          "item": "layoutEdit"
         }
       ]
     },
@@ -1354,15 +1995,15 @@
               "item": "caseCircleClip"
             },
             {
-              "item": "rackReverse"
-            },
-            {
               "id": "music_theme",
               "label": "テーマ",
-              "glyph": "disc",
+              "glyph": "sparkles",
               "children": [
                 {
                   "item": "discStyle"
+                },
+                {
+                  "item": "discRandomPool"
                 },
                 {
                   "item": "tonearmStyle"
@@ -1384,10 +2025,13 @@
                   "item": "widgetTripleTap"
                 },
                 {
+                  "item": "widgetDoubleTapHold"
+                },
+                {
                   "item": "widgetLongPress"
                 },
                 {
-                  "item": "widgetDoubleTapHold"
+                  "item": "rackReverse"
                 }
               ]
             }
@@ -1448,6 +2092,12 @@
                   "item": "bold"
                 },
                 {
+                  "item": "karaokeHalo"
+                },
+                {
+                  "item": "boldScope"
+                },
+                {
                   "item": "dopaBlack"
                 },
                 {
@@ -1464,6 +2114,19 @@
                 },
                 {
                   "item": "pvTopOffset"
+                }
+              ]
+            },
+            {
+              "id": "ly_status",
+              "label": "ステータスバー",
+              "glyph": "panel-top",
+              "children": [
+                {
+                  "item": "statusBar"
+                },
+                {
+                  "item": "statusBarWidth"
                 }
               ]
             }
@@ -1515,9 +2178,6 @@
           "item": "startupPage"
         },
         {
-          "item": "layoutEdit"
-        },
-        {
           "id": "tools_power",
           "label": "省電力",
           "glyph": "timer",
@@ -1550,22 +2210,42 @@
       "cat": true,
       "children": [
         {
-          "item": "checkUpdate"
+          "id": "other_update",
+          "label": "更新",
+          "glyph": "update",
+          "children": [
+            {
+              "item": "checkUpdate"
+            },
+            {
+              "item": "fxUpdate"
+            },
+            {
+              "item": "treeUpdate"
+            }
+          ]
         },
         {
-          "item": "fxUpdate"
-        },
-        {
-          "item": "treeUpdate"
+          "id": "other_backup",
+          "label": "バックアップ",
+          "glyph": "database",
+          "children": [
+            {
+              "item": "settingsExport"
+            },
+            {
+              "item": "settingsImport"
+            }
+          ]
         },
         {
           "item": "guideReshow"
         },
         {
-          "item": "settingsExport"
+          "item": "cacheInfo"
         },
         {
-          "item": "settingsImport"
+          "item": "cacheLimit"
         }
       ]
     }

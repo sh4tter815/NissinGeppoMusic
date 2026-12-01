@@ -180,6 +180,7 @@ fun MainLauncherScreen() {
 
     val coroutineScope = rememberCoroutineScope()
     val repo = remember { AppRepository(context) }
+    val music = remember { MusicController(context.applicationContext, repo.prefManager) }
     val musicPlayerManager = remember { MusicPlayerManager(context) }
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -469,6 +470,69 @@ fun MainLauncherScreen() {
             )
         }
     }
+
+    // 外部セッション（Spotify等）の歌詞・再生状態は MusicController が担う
+    MusicSessionEffects(music, translationEnabled)
+
+    // ローカル再生中は、その曲のファイルパスを MusicController に渡す（同フォルダ .lrc の優先取得用）
+    LaunchedEffect(musicPlayerManager.currentSongUri, allApps) {
+        val uri = musicPlayerManager.currentSongUri
+        music.lyricsFilePath = if (uri == null) null else allApps.firstOrNull { it.packageName == uri }?.filePath
+    }
+
+    // 表示用の歌詞ソース: ローカル再生中は従来の取得フロー、そうでなければ外部セッション
+    val isLocalPlayback = musicPlayerManager.currentSongUri != null
+    val activeLyricsLines: List<LyricLine>? = if (isLocalPlayback) lyricsLines else music.lyricLines.takeIf { it.isNotEmpty() }
+    val activePositionMs: Long = if (isLocalPlayback) musicPlayerManager.currentPosition else music.positionMs
+    val activeOffsetMs: Long = if (isLocalPlayback) lyricOffsetMs else music.lyricOffsetMs
+    val activeLyricsSource: String = if (isLocalPlayback) lyricsSource else music.lyricsSource
+    val activeLyricsLoading: Boolean = if (isLocalPlayback) lyricsLoading else music.lyricsLoading
+    val activeTranslations: List<String>? = if (isLocalPlayback) lyricTranslations else music.translations
+    val activeTitle: String = if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle
+    val activeArtist: String = if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist
+    val activeAlbum: String = if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum
+    val activeDurationMs: Long = if (isLocalPlayback) musicPlayerManager.duration else music.durationMs
+    // 歌詞ブラウズのメニュー用トグル状態（ランチャー版ブラウズのフル機能に必要）
+    var karaokeUnderlay by remember { mutableStateOf(repo.prefManager.isKaraokeUnderlayEnabled()) }
+    var karaokeHalo by remember { mutableFloatStateOf(repo.prefManager.getKaraokeUnderlayHalo()) }
+    var pvEnabled by remember { mutableStateOf(repo.prefManager.isPvEnabled()) }
+    var lyricsBoldUi by remember { mutableStateOf(repo.prefManager.isLyricsBold()) }
+    var boldScopeUi by remember { mutableStateOf(repo.prefManager.getLyricsBoldScope()) }
+    // 音質（DSP帯域拡張）: ホームの音質ボタン用
+    var bandwidthExtEnabled by remember { mutableStateOf(repo.prefManager.isBandwidthExtensionEnabled()) }
+    var bandwidthExtLevel by remember { mutableFloatStateOf(repo.prefManager.getBandwidthExtensionLevel()) }
+    var showAudioQualityDialog by remember { mutableStateOf(false) }
+
+    // ステータスバー歌詞オーバーレイ: 設定がONで権限があればサービスを起動しておく
+LaunchedEffect(Unit) {
+        if (repo.prefManager.isLyricsEnabled() && repo.prefManager.isStatusBarLyricsEnabled() && android.provider.Settings.canDrawOverlays(context)) {
+            // 自己修復: サービスが死んでいる・応答していないときは、トグルし直さなくても再起動する
+            val svc = com.example.nissingeppomusic.service.LyricsOverlayService
+            // 再起動は start の呼び直しだけで行う。stop を挟むと前景サービスの開始が競合し、
+            // 制限時間内に前景化できずアプリごと落ちることがあるため、ここでは止めない
+            svc.start(context)
+        }
+    }
+
+// 権限画面から戻った直後など、画面が再表示されるタイミングでも起動を確認する
+    // （初回起動チェックだけだと、許可した後にサービスが始まらないことがあった）
+    val overlayLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+DisposableEffect(overlayLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                com.example.nissingeppomusic.service.LyricsOverlayService.launcherInForeground = true
+                if (repo.prefManager.isLyricsEnabled() && repo.prefManager.isStatusBarLyricsEnabled() && android.provider.Settings.canDrawOverlays(context)) {
+                    val svc = com.example.nissingeppomusic.service.LyricsOverlayService
+                    svc.start(context)
+                }
+            } else if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                com.example.nissingeppomusic.service.LyricsOverlayService.launcherInForeground = false
+            }
+        }
+        overlayLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { overlayLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(lyricsDisabledUri) {
         if (lyricsDisabledUri != null) {
             notFoundMsgVisible = true
@@ -705,7 +769,16 @@ fun MainLauncherScreen() {
     val indexItems: List<String> = when {
         usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
         recentIndexActive -> recentIndexOrder.filter { label -> allApps.any { !it.isHidden && (recentLabelOf[it.packageName] ?: "未再生") == label } }
-        else -> INDEX_ITEMS
+        else -> {
+            // 索引の英語行の表示と、該当する曲がない行の非表示（ランチャー版の索引仕様を移行）
+            val showEn = repo.prefManager.isIndexShowEnglish()
+            val base = if (showEn) INDEX_ITEMS else INDEX_ITEMS.filter { it[0].code > 128 }
+            if (!repo.prefManager.isIndexHideEmptyEnabled()) base else base.filter { c ->
+                allApps.any { app ->
+                    !app.isHidden && (app.initialJapanese.ifBlank { "＃" } == c || app.initialEnglish == c)
+                }
+            }.ifEmpty { base }
+        }
     }
     val indexGroupOf: (AppInfo) -> String = { app ->
         when {
@@ -851,19 +924,19 @@ fun MainLauncherScreen() {
             val lyricsBold = repo.prefManager.isLyricsBold()
             val lyricWeight = if (lyricsBold) FontWeight.Bold else FontWeight.Normal
             if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing) {
-                val pvLines = lyricsLines
+                val pvLines = activeLyricsLines
                 if (pvLines != null) {
                     Box(modifier = Modifier.offset(x = pvOffsetX.dp)) {
                         LyricsPvLayer(
                             lines = pvLines,
-                            positionMs = musicPlayerManager.currentPosition,
-                            lyricOffsetMs = lyricOffsetMs,
+                            positionMs = activePositionMs,
+                            lyricOffsetMs = activeOffsetMs,
                             bold = lyricsBold,
                             fontFamily = lyricsFontFamily,
                             accentColor = effectiveAccent,
                             screenWidthDp = screenWidthDp,
                             translationEnabled = translationEnabled,
-                            translations = lyricTranslations,
+                            translations = activeTranslations,
                             pvTopDp = (195f + pvTopOffset).dp,
                             interludeTopDp = (175f + pvTopOffset).dp,
                             translationTopDp = 350.dp,
@@ -874,10 +947,12 @@ fun MainLauncherScreen() {
                             dopagaki = dopagakiMode,
                             tiltX = discTiltX,
                             tiltY = discTiltY,
-                            onSeek = { ms -> musicPlayerManager.seekTo(ms) },
+                            onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
                             onNextTrack = {
-                                val qi = musicPlayerManager.currentQueueIndex
-                                if (qi >= 0) musicPlayerManager.playAtQueuePosition(qi + 1)
+                                if (isLocalPlayback) {
+                                    val qi = musicPlayerManager.currentQueueIndex
+                                    if (qi >= 0) musicPlayerManager.playAtQueuePosition(qi + 1)
+                                }
                             },
                             pvFontScale = pvFontScale,
                             pvBaseColor = when (pvTextColorMode) {
@@ -893,7 +968,7 @@ fun MainLauncherScreen() {
             }
 
             // 歌詞の取得中は、PV／複数行モードでも前の曲の歌詞を残さず読み込み表示を出す
-            if (showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && lyricsLoading && lyricsLines == null && lyricsDisplayMode != "line") {
+            if (showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLoading && activeLyricsLines == null && lyricsDisplayMode != "line") {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(top = 215.dp),
                     contentAlignment = Alignment.Center
@@ -926,19 +1001,21 @@ fun MainLauncherScreen() {
 
             // 複数行モード: 円を下げてできた上の空白に、前・今・次の3行を表示（今の行が大きめ）
             if (lyricsDisplayMode == "multi" && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing) {
-                val multiLines = lyricsLines
+                val multiLines = activeLyricsLines
                 if (multiLines != null) {
-                    MusicMultiLineLyrics(
+                    LauncherMultiLineLyrics(
                         lines = multiLines,
-                        positionMs = musicPlayerManager.currentPosition,
-                        lyricOffsetMs = lyricOffsetMs,
+                        positionMs = activePositionMs,
+                        lyricOffsetMs = activeOffsetMs,
                         translationEnabled = translationEnabled,
-                        translations = lyricTranslations,
+                        translations = activeTranslations,
                         fontFamily = lyricsFontFamily,
                         enFontFamily = lyricsEnFontFamily,
                         lyricWeight = lyricWeight,
                         accentColor = accentColor,
-                        screenWidthDp = screenWidthDp
+                        screenWidthDp = screenWidthDp,
+                        topPaddingDp = topPaddingDp,
+                        dopagaki = dopagakiMode
                     )
                 }
             }
@@ -999,9 +1076,9 @@ fun MainLauncherScreen() {
                 1 -> {
                     // --- 1: ホーム画面 ---
                     var focusedTrackPreview by remember { mutableStateOf<AppInfo?>(null) }
-                    val displayTitle = focusedTrackPreview?.label ?: musicPlayerManager.currentTitle.ifBlank { "楽曲未選択" }
-                    val displayArtist = focusedTrackPreview?.artist ?: musicPlayerManager.currentArtist.ifBlank { "アーティスト名" }
-                    val displayAlbum = focusedTrackPreview?.album ?: musicPlayerManager.currentAlbum.ifBlank { "アルバム名" }
+                    val displayTitle = focusedTrackPreview?.label ?: (if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle).ifBlank { "楽曲未選択" }
+                    val displayArtist = focusedTrackPreview?.artist ?: (if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist).ifBlank { "アーティスト名" }
+                    val displayAlbum = focusedTrackPreview?.album ?: (if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum).ifBlank { "アルバム名" }
 
                     Column(
                         modifier = Modifier
@@ -1047,9 +1124,9 @@ fun MainLauncherScreen() {
                         }
                         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
                             Spacer(modifier = Modifier.height(10.dp))
-                            val lines = lyricsLines
+                            val lines = activeLyricsLines
                             when {
-                                lyricsLoading -> {
+                                activeLyricsLoading -> {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         CircularProgressIndicator(color = accentColor, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                         Text(
@@ -1065,7 +1142,7 @@ fun MainLauncherScreen() {
                                 lines != null -> {
                                     // 同期歌詞の現在の1行を、行の切り替わりにフェードをかけて表示
                                     // 間奏（次の行まで間が空いている区間）では歌詞の代わりに音符マークを出す
-                                    val posNow = musicPlayerManager.currentPosition + lyricOffsetMs
+                                    val posNow = activePositionMs + activeOffsetMs
                                     val currentLyricIndex = lines.indexOfLast { it.timeMs <= posNow }
                                     val curLine = lines.getOrNull(currentLyricIndex)
                                     val nextLine = lines.getOrNull(currentLyricIndex + 1)
@@ -1083,7 +1160,7 @@ fun MainLauncherScreen() {
                                         if (fadeLineObj != null && fadeLineObj.words.isNotEmpty()) {
                                             KaraokeLyricText(
                                                 line = fadeLineObj,
-                                                positionMs = musicPlayerManager.currentPosition + lyricOffsetMs,
+                                                positionMs = activePositionMs + activeOffsetMs,
                                                 sungColor = accentColor,
                                                 baseColor = Color.White,
                                                 fontSize = fitFontSizeSp(fadeLineObj.text, 15f, screenWidthDp - 116f).sp,
@@ -1123,7 +1200,7 @@ fun MainLauncherScreen() {
                                         }
                                     }
                                     if (translationEnabled && !inInterlude && currentLyricIndex >= 0) {
-                                        val tr = lyricTranslations?.getOrNull(currentLyricIndex)
+                                        val tr = activeTranslations?.getOrNull(currentLyricIndex)
                                         if (!tr.isNullOrBlank()) {
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
@@ -1202,56 +1279,98 @@ fun MainLauncherScreen() {
                     }
 
                     // 歌詞ブラウズ中: 歌詞全文をラック表示のように上から下へ並べる
-                    if (isLyricsBrowsing && lyricsLines != null) {
+                    if (isLyricsBrowsing && activeLyricsLines != null) {
                         LyricsBrowseOverlay(
-                            lines = lyricsLines!!,
+                            lines = activeLyricsLines!!,
                             startIndex = lyricsBrowseStartIndex,
-                            positionMs = musicPlayerManager.currentPosition,
-                            lyricOffsetMs = lyricOffsetMs,
+                            positionMs = activePositionMs,
+                            lyricOffsetMs = activeOffsetMs,
                             onOffsetChange = { newOffset ->
-                                lyricOffsetMs = newOffset
-                                repo.prefManager.setLyricOffsetMs(
-                                    musicPlayerManager.currentTitle,
-                                    musicPlayerManager.currentArtist,
-                                    newOffset
-                                )
+                                if (isLocalPlayback) {
+                                    lyricOffsetMs = newOffset
+                                    repo.prefManager.setLyricOffsetMs(activeTitle, activeArtist, newOffset)
+                                } else {
+                                    music.lyricOffsetMs = newOffset
+                                    repo.prefManager.setLyricOffsetMs(music.trackTitle, music.trackArtist, newOffset)
+                                }
                             },
                             fontFamily = lyricsFontFamily,
                             lyricWeight = lyricWeight,
                             accentColor = accentColor,
                             accentGlow = accentGlow,
                             topPaddingDp = topPaddingDp,
-                            source = lyricsSource,
+                            source = activeLyricsSource,
                             translationEnabled = translationEnabled,
-                            translations = lyricTranslations,
+                            translations = activeTranslations,
                             onToggleTranslation = {
                                 translationEnabled = !translationEnabled
                                 repo.prefManager.setLyricTranslationEnabled(translationEnabled)
                             },
                             reverseScroll = repo.prefManager.isReverseScroll(),
-                            onSeek = { pos -> musicPlayerManager.seekTo(pos) },
+                            onSeek = { pos -> if (isLocalPlayback) musicPlayerManager.seekTo(pos) else music.seekTo(pos) },
                             onRefresh = {
-                                LyricsManager.invalidateCache(context, musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, musicPlayerManager.currentAlbum)
-                                lyricsSongUri = null
-                                lyricsLines = null
-                                lyricsRefreshTick++
+                                LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
+                                if (isLocalPlayback) {
+                                    lyricsSongUri = null
+                                    lyricsLines = null
+                                    lyricsRefreshTick++
+                                } else {
+                                    music.lyricLines = emptyList()
+                                    music.currentLineText = ""
+                                    music.refreshLyrics()
+                                }
                                 isLyricsBrowsing = false
                             },
                             onOpenSearch = { showLyricSearch = true },
                             enFontFamily = lyricsEnFontFamily,
+                            uiFontFamily = currentFontFamily,
                             onSaveEditedLyrics = { editedText ->
-                                LyricsManager.saveEditedLyrics(context, musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, musicPlayerManager.currentAlbum, editedText)
-                                lyricsRefreshTick++
+                                LyricsManager.saveEditedLyrics(context, activeTitle, activeArtist, activeAlbum, editedText)
+                                if (isLocalPlayback) lyricsRefreshTick++ else music.refreshLyrics()
                             },
                             onPublishLyrics = { lrcText, report ->
                                 coroutineScope.launch {
                                     val err = LyricsManager.publishToLrclib(
-                                        musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, musicPlayerManager.currentAlbum,
-                                        (musicPlayerManager.duration / 1000).toInt(), lrcText
+                                        activeTitle, activeArtist, activeAlbum,
+                                        (activeDurationMs / 1000).toInt(), lrcText
                                     )
                                     report(if (err == null) "OK" else err)
                                 }
                             },
+                            artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+                            trackTitle = activeTitle,
+                            trackArtist = activeArtist,
+                            dopagaki = dopagakiMode,
+                            onToggleDopagaki = {
+                                dopagakiMode = !dopagakiMode
+                                repo.prefManager.setDopagakiEnabled(dopagakiMode)
+                            },
+                            pvEnabled = pvEnabled,
+                            onTogglePv = {
+                                pvEnabled = !pvEnabled
+                                repo.prefManager.setPvEnabled(pvEnabled)
+                            },
+                            homeLyricsEnabled = lyricsMasterEnabled,
+                            onToggleHomeLyrics = {
+                                lyricsMasterEnabled = !lyricsMasterEnabled
+                                repo.prefManager.setLyricsEnabled(lyricsMasterEnabled)
+                            },
+                            karaokeUnderlay = karaokeUnderlay,
+                            onToggleKaraokeUnderlay = {
+                                karaokeUnderlay = !karaokeUnderlay
+                                repo.prefManager.setKaraokeUnderlayEnabled(karaokeUnderlay)
+                            },
+                            boldEnabled = lyricsBoldUi,
+                            onToggleBold = {
+                                lyricsBoldUi = !lyricsBoldUi
+                                repo.prefManager.setLyricsBold(lyricsBoldUi)
+                            },
+                            boldScope = boldScopeUi,
+                            onBoldScopeChange = { s ->
+                                boldScopeUi = s
+                                repo.prefManager.setLyricsBoldScope(s)
+                            },
+                            underlayHaloDp = karaokeHalo,
                             onClose = { isLyricsBrowsing = false }
                         )
                     }
@@ -1872,7 +1991,7 @@ fun MainLauncherScreen() {
         }
 
         // 歌詞ボタン: 曲名と同じ高さ、画面右側。タップで歌詞全文表示（歌詞が無いときはタグ検索）、長押しで歌詞を再取得
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && musicPlayerManager.currentSongUri != null) {
+        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1882,13 +2001,13 @@ fun MainLauncherScreen() {
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = {
-                                val lines = lyricsLines
+                                val lines = activeLyricsLines
                                 if (lines == null) {
                                     // 歌詞が取得できていないときは、タグを指定して手動検索できるようにする
                                     showLyricSearch = true
                                 } else {
                                     lyricsBrowseStartIndex = lines.indexOfLast {
-                                        it.timeMs <= musicPlayerManager.currentPosition + lyricOffsetMs
+                                        it.timeMs <= activePositionMs + activeOffsetMs
                                     }.coerceAtLeast(0)
                                     isLyricsBrowsing = true
                                 }
@@ -1896,10 +2015,16 @@ fun MainLauncherScreen() {
                             onLongPress = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 // 歌詞の再取得（誤った歌詞を掴んだとき用）: キャッシュを消して取り直す
-                                LyricsManager.invalidateCache(context, musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, musicPlayerManager.currentAlbum)
-                                lyricsSongUri = null
-                                lyricsLines = null
-                                lyricsRefreshTick++
+                                LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
+                                if (isLocalPlayback) {
+                                    lyricsSongUri = null
+                                    lyricsLines = null
+                                    lyricsRefreshTick++
+                                } else {
+                                    music.lyricLines = emptyList()
+                                    music.currentLineText = ""
+                                    music.refreshLyrics()
+                                }
                                 showLyrics = true
                             }
                         )
@@ -1924,7 +2049,7 @@ fun MainLauncherScreen() {
         }
 
         // フルスクリーンボタン: 歌詞ボタンの下。押すと横画面で歌詞だけの画面になる
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && musicPlayerManager.currentSongUri != null) {
+        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -1943,12 +2068,40 @@ fun MainLauncherScreen() {
             }
         }
 
+        // 音質ボタン: フルスクリーンボタンの下。帯域拡張（DSP）のON/OFFと強さをその場で切り替える
+        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = topPaddingDp + 152.dp, end = 22.dp)
+                    .size(44.dp)
+                    .zIndex(95f)
+                    .clickable { showAudioQualityDialog = true },
+                contentAlignment = Alignment.Center
+            ) {
+                if (accentGlow && bandwidthExtEnabled) {
+                    Icon(
+                        imageVector = LucideSparkles,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(24.dp).blur(6.dp)
+                    )
+                }
+                Icon(
+                    imageVector = LucideSparkles,
+                    contentDescription = "音質",
+                    tint = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
         if (pvFullscreen && currentLauncherPage == 1) {
             LyricsFullscreenOverlay(
-                lines = lyricsLines,
-                positionMs = musicPlayerManager.currentPosition,
-                lyricOffsetMs = lyricOffsetMs,
+                lines = activeLyricsLines,
+                positionMs = activePositionMs,
+                lyricOffsetMs = activeOffsetMs,
                 displayMode = lyricsDisplayMode,
                 bold = lyricsBold,
                 fontFamily = lyricsFontFamily,
@@ -1957,13 +2110,25 @@ fun MainLauncherScreen() {
                 pvTilt3d = disc3d,
                 lyricWeight = lyricWeight,
                 accentColor = accentColor,
-                artwork = musicPlayerManager.currentAlbumArt,
+                karaokeUnderlay = karaokeUnderlay,
+                underlayHaloDp = karaokeHalo,
+                artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
                 artworkBackground = artworkBackground,
                 liquidEnabled = liquidBackground,
-                title = musicPlayerManager.currentTitle,
-                artist = musicPlayerManager.currentArtist,
-                album = musicPlayerManager.currentAlbum,
-                onClose = { pvFullscreen = false }
+                title = activeTitle,
+                artist = activeArtist,
+                album = activeAlbum,
+                onClose = { pvFullscreen = false },
+                dopagaki = dopagakiMode,
+                onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
+                pvFontScale = pvFontScale,
+                pvBaseColor = when (pvTextColorMode) {
+                    "accent" -> effectiveAccent
+                    "black" -> Color.Black
+                    else -> Color.White
+                },
+                pvRuby = pvRuby,
+                pvInterludeArt = pvInterludeArt
             )
         }
 
@@ -2658,27 +2823,79 @@ fun MainLauncherScreen() {
 
 
 
+        // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用
+        if (showAudioQualityDialog) {
+            BlurDialog(onDismissRequest = { showAudioQualityDialog = false }) {
+                BlurDialogTitle(text = "音質")
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        bandwidthExtEnabled = !bandwidthExtEnabled
+                        repo.prefManager.setBandwidthExtensionEnabled(bandwidthExtEnabled)
+                    }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("帯域拡張（DSP）", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        if (bandwidthExtEnabled) "ON" else "OFF",
+                        color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.5f),
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Text("強さ", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                Slider(
+                    value = bandwidthExtLevel,
+                    onValueChange = { v ->
+                        bandwidthExtLevel = v
+                        repo.prefManager.setBandwidthExtensionLevel(v)
+                    },
+                    valueRange = 0f..1f,
+                    enabled = bandwidthExtEnabled,
+                    colors = SliderDefaults.colors(
+                        thumbColor = accentColor,
+                        activeTrackColor = accentColor,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                    )
+                )
+                BlurDialogButtonRow(
+                    confirmText = "閉じる",
+                    onConfirm = { showAudioQualityDialog = false },
+                    confirmColor = accentColor
+                )
+            }
+        }
+
         // タグ指定で歌詞を検索するダイアログ
         if (showLyricSearch) {
             LyricTagSearchDialog(
-                currentTitle = musicPlayerManager.currentTitle,
-                currentArtist = musicPlayerManager.currentArtist,
-                currentAlbum = musicPlayerManager.currentAlbum,
-                currentLines = lyricsLines ?: emptyList(),
+                currentTitle = activeTitle,
+                currentArtist = activeArtist,
+                currentAlbum = activeAlbum,
+                currentLines = activeLyricsLines ?: emptyList(),
                 onApply = { applied, source ->
-                    lyricsLines = applied
-                    lyricsSource = source
-                    lyricsSongUri = musicPlayerManager.currentSongUri
-                    if (lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsDisabledUri = null
+                    if (isLocalPlayback) {
+                        lyricsLines = applied
+                        lyricsSource = source
+                        lyricsSongUri = musicPlayerManager.currentSongUri
+                        if (lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsDisabledUri = null
+                    } else {
+                        music.lyricLines = applied
+                        music.lyricsSource = source
+                    }
                     showLyrics = true
                 },
                 onCleared = {
-                    lyricsLines = null
-                    lyricsSongUri = null
-                    lyricsSource = ""
-                    lyricsNotFound = false
-                    if (lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsDisabledUri = null
-                    lyricsRefreshTick++
+                    if (isLocalPlayback) {
+                        lyricsLines = null
+                        lyricsSongUri = null
+                        lyricsSource = ""
+                        lyricsNotFound = false
+                        if (lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsDisabledUri = null
+                        lyricsRefreshTick++
+                    } else {
+                        music.lyricLines = emptyList()
+                        music.lyricsSource = ""
+                        music.refreshLyrics()
+                    }
                 },
                 onDismiss = { showLyricSearch = false }
             )
