@@ -77,6 +77,7 @@ class MusicPlayerManager(context: Context) {
     private val playerScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var progressJob: Job? = null
     private var queueBuildJob: Job? = null
+    private var queueArtJob: Job? = null
     private var queueRequestId = 0
 
     init {
@@ -276,6 +277,27 @@ class MusicPlayerManager(context: Context) {
                 exoPlayer.play()
                 isPlaying = true
             }
+            // キュー内の他曲のアートが未読込なら裏で補完する（ラック表示用）。
+            // 一覧の構築は高速化のため保存済みキャッシュしか使わないので、ここで取り直す
+            queueArtJob?.cancel()
+            queueArtJob = playerScope.launch {
+                val artRepo = MusicRepository(appContext)
+                // 重くならないよう、補完は最大20秒で打ち切る（残りは再生されたときに個別に読まれる）
+                val artDeadline = System.currentTimeMillis() + 20_000L
+                items.forEachIndexed { idx, item ->
+                    if (System.currentTimeMillis() > artDeadline) return@launch
+                    if (item.albumArt != null) return@forEachIndexed
+                    val bmp = withContext(Dispatchers.IO) {
+                        artRepo.loadArtworkForTrack(item.filePath, item.uriString)
+                    }
+                    if (bmp != null && myRequestId == queueRequestId && idx in queue.indices && queue[idx].uriString == item.uriString) {
+                        val updated = queue.toMutableList()
+                        updated[idx] = updated[idx].copy(albumArt = bmp)
+                        queue = updated
+                        if (idx == currentQueueIndex && currentAlbumArt == null) currentAlbumArt = bmp
+                    }
+                }
+            }
         } catch (_: Exception) {}
     }
 
@@ -283,6 +305,7 @@ class MusicPlayerManager(context: Context) {
     fun stopPlayback() {
         try {
             queueBuildJob?.cancel()
+            queueArtJob?.cancel()
             stopProgressTicker()
             exoPlayer.stop()
             exoPlayer.clearMediaItems()

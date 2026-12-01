@@ -48,8 +48,8 @@ class MusicRepository(private val context: Context) {
         val track: Int = 0
     ) {
         /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
-        fun artKey(): String = if (albumId > 0) "album_$albumId" else "track_$id"
-        fun memKey(): Long = if (albumId > 0) albumId else -id
+        fun artKey(): String = "track_$id"
+        fun memKey(): Long = id
     }
 
     suspend fun getInstalledApps(): List<AppInfo> = getMusicTracks()
@@ -443,6 +443,18 @@ class MusicRepository(private val context: Context) {
     private val hiResArtCache = LruCache<String, Bitmap>(6)
 
     /**
+     * キュー表示用: 1曲分のアートをその場で読み込む。
+     * 一覧の構築では高速化のため保存済みキャッシュしか使わないので、キューの他曲で
+     * アートが欠けている場合にこちらで補完する（未保存ならソースからデコードして保存）。
+     * 過去に「アートなし」と判定された曲も取り直す（forceRetry）。
+     */
+    fun loadArtworkForTrack(filePath: String, uriString: String): Bitmap? {
+        val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return null
+        if (isExcluded(rec.filePath)) return null
+        return loadArtBitmap(rec, allowSourceDecode = true, forceRetry = true)
+    }
+
+    /**
      * 選択中の曲用: 原画を最大1000pxで読み込む（ホームの大円盤表示専用）。
      * ファイルパス／URIから該当レコードを探し、ソースから直接デコードする。
      */
@@ -470,6 +482,22 @@ class MusicRepository(private val context: Context) {
     }
 
     private fun decodeArtFromSource(albumId: Long, filePath: String): Bitmap? {
+        // まず曲ファイル自体に埋め込まれた絵を読む（アルバム単位の絵だと、同じアルバムタグの
+        // ダウンロード音源が全部同じ絵になってしまうため）。無い場合だけアルバムアートへ寄せる
+        try {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(filePath)
+                val artBytes = retriever.embeddedPicture
+                if (artBytes != null) {
+                    return BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
+                }
+            } finally {
+                retriever.release()
+            }
+        } catch (_: Exception) {
+            // 埋め込み絵が読めない場合はアルバムアートへフォールバックする
+        }
         val albumArtUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -483,17 +511,7 @@ class MusicRepository(private val context: Context) {
                 MediaStore.Images.Media.getBitmap(context.contentResolver, albumArtUri)
             }
         } catch (_: Exception) {
-            try {
-                val retriever = android.media.MediaMetadataRetriever()
-                retriever.setDataSource(filePath)
-                val artBytes = retriever.embeddedPicture
-                retriever.release()
-                if (artBytes != null) {
-                    BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
-                } else null
-            } catch (_: Exception) {
-                null
-            }
+            null
         }
     }
 
