@@ -213,6 +213,10 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
     LaunchedEffect(Unit) {
         val mediaSessionManager = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
         val listenerComponent = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
+        var lastArtKey = ""
+        var artMissKey = ""
+        var artMissCount = 0
+        var artPollTick = 0
         while (true) {
             if (!(context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) {
                 delay(2000)
@@ -235,6 +239,82 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                 music.trackAlbum = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
                 music.durationMs = metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                 music.isPlaying = activeController?.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                // アートワークもセッションから取得する（ランチャーの SessionArtPoller と同一方式）。
+                // 曲が変わったときだけ取り直し、まだ届いていない間は間隔を空けて再試行する。
+                // これが無いと music.art が常に null のままで、歌詞ページや全画面のアートワークが出なかった
+                val artKey = listOf(
+                    metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "",
+                    metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "",
+                    metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+                ).joinToString("|")
+                if (artKey.isBlank() || artKey == "||") {
+                    if (lastArtKey.isNotBlank()) {
+                        lastArtKey = ""
+                        music.art = null
+                        music.artKey = ""
+                    }
+                    artMissKey = ""
+                    artMissCount = 0
+                } else if (artKey != lastArtKey && (artMissKey != artKey || artMissCount < 10 || artPollTick % 10 == 0)) {
+                    val loaded = withContext(Dispatchers.IO) {
+                        try {
+                            metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+                                ?: metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
+                                ?: metadata?.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                                ?: run {
+                                    val uriStr = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+                                        ?: metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ART_URI)
+                                        ?: metadata?.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+                                    val uri = uriStr?.let { Uri.parse(it) }
+                                    when {
+                                        uri == null -> null
+                                        uriStr != null && uriStr.startsWith("spotify:image:") -> try {
+                                            java.net.URL("https://i.scdn.co/image/" + uriStr.removePrefix("spotify:image:")).openStream().use { BitmapFactory.decodeStream(it) }
+                                        } catch (e: Exception) {
+                                            null
+                                        }
+                                        uri.scheme == "http" || uri.scheme == "https" -> try {
+                                            java.net.URL(uriStr).openStream().use { BitmapFactory.decodeStream(it) }
+                                        } catch (e: Exception) {
+                                            null
+                                        }
+                                        else -> try {
+                                            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                                        } catch (e: Exception) {
+                                            null
+                                        }
+                                    }
+                                }
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
+                    val effectiveLoaded = loaded ?: run {
+                        // セッションから取れなかったときは、メディア通知のジャケットで代用する
+                        val nArt = com.example.nissingeppomusic.service.LauncherMediaListenerService.mediaArtBitmap
+                        val nTitle = com.example.nissingeppomusic.service.LauncherMediaListenerService.mediaArtTitle
+                        val curTitle = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: ""
+                        if (nArt != null && com.example.nissingeppomusic.service.LauncherMediaListenerService.mediaArtPackage == activeController?.packageName &&
+                            (nTitle.isNullOrBlank() || curTitle.isBlank() || nTitle == curTitle)
+                        ) nArt else null
+                    }
+                    if (effectiveLoaded != null) {
+                        lastArtKey = artKey
+                        music.art = effectiveLoaded
+                        music.artKey = artKey
+                        artMissKey = ""
+                        artMissCount = 0
+                    } else {
+                        if (artMissKey != artKey) {
+                            // この曲で初めて取りに行って空だった。前の曲の画像は残さない
+                            artMissKey = artKey
+                            artMissCount = 0
+                            music.art = null
+                        }
+                        artMissCount++
+                    }
+                }
+                artPollTick++
             } catch (e: Exception) {
                 music.sourceAppName = ""
                 music.trackTitle = ""
