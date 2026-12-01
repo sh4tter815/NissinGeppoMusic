@@ -27,6 +27,9 @@ class MusicRepository(private val context: Context) {
         private var cachedRecords: List<TrackRecord>? = null
         private val albumArtCache = LruCache<Long, Bitmap>(24)
 
+        /** 診断表示用: アイコン（アートワーク）キャッシュの件数 */
+        fun iconCacheEntryCount(): Int = albumArtCache.size()
+
         fun invalidateCache() {
             cachedTracks = null
         }
