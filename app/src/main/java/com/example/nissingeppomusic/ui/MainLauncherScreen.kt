@@ -516,6 +516,15 @@ fun MainLauncherScreen() {
     var isLyricsBrowsing by remember { mutableStateOf(false) }
     // 歌詞フルスクリーン（横画面）: PVモードではPVだけ、1行/複数行モードでは曲名などと一緒に表示
     var pvFullscreen by remember { mutableStateOf(false) }
+    // 歌詞ページ内: PV表示モードとフルスクリーン（横画面）の状態。歌詞ページを閉じたら戻す
+    var browsePvMode by remember { mutableStateOf(false) }
+    var browseFullscreen by remember { mutableStateOf(false) }
+    LaunchedEffect(isLyricsBrowsing) {
+        if (!isLyricsBrowsing) {
+            browsePvMode = false
+            browseFullscreen = false
+        }
+    }
 
     // アプリ内アップデート: 起動時に新ビルドを確認する（6時間に1回まで）
     var updateInfo by remember { mutableStateOf<UpdateChecker.LatestRelease?>(null) }
@@ -535,8 +544,8 @@ fun MainLauncherScreen() {
         LyricEffectsData.init(context)
     }
     val pvActivity = LocalContext.current as? android.app.Activity
-    LaunchedEffect(pvFullscreen) {
-        pvActivity?.requestedOrientation = if (pvFullscreen) {
+    LaunchedEffect(pvFullscreen, browseFullscreen) {
+        pvActivity?.requestedOrientation = if (pvFullscreen || browseFullscreen) {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -2278,13 +2287,46 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
+        // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）
+        if (isLyricsBrowsing) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomPaddingDp + 30.dp)
+                    .zIndex(300f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xE6101728))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(false to "標準", true to "PV").forEach { (pv, label) ->
+                    val selected = browsePvMode == pv
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) accentColor else Color.Transparent)
+                            .clickable { browsePvMode = pv }
+                            .padding(horizontal = 22.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
-        if (pvFullscreen && currentLauncherPage == 1) {
+        if ((pvFullscreen && currentLauncherPage == 1) || browsePvMode) {
             LyricsFullscreenOverlay(
                 lines = activeLyricsLines,
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
-                displayMode = lyricsDisplayMode,
+                displayMode = if (browsePvMode) "video" else lyricsDisplayMode,
                 bold = lyricsBold && boldScope != "home",
                 fontFamily = lyricsFontFamily,
                 enFontFamily = lyricsEnFontFamily,
@@ -2302,7 +2344,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 title = activeTitle,
                 artist = activeArtist,
                 album = activeAlbum,
-                onClose = { pvFullscreen = false },
+                onClose = { if (browsePvMode) browsePvMode = false else pvFullscreen = false },
                 dopagaki = dopagakiMode,
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
                 pvFontScale = pvFontScale,
@@ -3502,6 +3544,8 @@ DisposableEffect(overlayLifecycleOwner) {
                             artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
                             trackTitle = activeTitle,
                             trackArtist = activeArtist,
+                            isFullscreen = browseFullscreen,
+                            onToggleFullscreen = { browseFullscreen = !browseFullscreen },
                             dopagaki = dopagakiMode,
                             onToggleDopagaki = {
                                 dopagakiMode = !dopagakiMode

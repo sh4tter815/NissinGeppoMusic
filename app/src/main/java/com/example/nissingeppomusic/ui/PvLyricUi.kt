@@ -3707,6 +3707,8 @@ fun LyricsBrowseOverlay(
     onSaveEditedLyrics: ((String) -> Unit)? = null,
     onPublishLyrics: ((String, (String) -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
     artwork: Bitmap? = null,
     trackTitle: String = "",
     trackArtist: String = "",
@@ -4120,6 +4122,19 @@ fun LyricsBrowseOverlay(
         } else {
             Spacer(Modifier.weight(1f))
         }
+    }
+    // フルスクリーン（横画面）切り替え: ✕の左隣
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = topPaddingDp + 48.dp, end = 74.dp)
+            .size(44.dp)
+            .zIndex(95f)
+            .pressScale()
+            .clickable { onToggleFullscreen() },
+        contentAlignment = Alignment.Center
+    ) {
+        LucideIcon(if (isFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
     }
     // 閉じる（従来どおり右上の独立した✕）
     Box(
