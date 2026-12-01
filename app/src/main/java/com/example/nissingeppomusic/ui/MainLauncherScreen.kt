@@ -2419,7 +2419,7 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // --- 検索の行き先パネル（ローカル / 外部サービス） ---
-        if (currentLauncherPage == 2 && searchPanelOpen && !isHideMode) {
+        if (currentLauncherPage == 2 && searchPanelOpen && searchQuery.isNotEmpty() && !isHideMode) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
