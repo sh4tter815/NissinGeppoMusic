@@ -255,7 +255,6 @@ class MusicController(
     // 「前回のページ」を覚える（起動時に開くページ設定用）
 }
 
-@Composable
 // フレームワークの MediaController から、リピート／シャッフルを扱える MediaControllerCompat を作る。
 // フレームワーク側の PlaybackState にはリピート／シャッフルの情報が無いため、Compat 経由で読み書きする。
 private fun compatControllerOf(context: android.content.Context, framework: android.media.session.MediaController?): android.support.v4.media.session.MediaControllerCompat? {
@@ -267,6 +266,7 @@ private fun compatControllerOf(context: android.content.Context, framework: andr
     }
 }
 
+@Composable
 fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
     val context = LocalContext.current
     // ホーム画面ウィジェットへ、現在の曲・行・アートワークを流す
