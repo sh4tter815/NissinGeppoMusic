@@ -313,18 +313,6 @@ class AppPreferenceManager(private val context: Context) {
     fun setDopagakiEnabled(value: Boolean) { prefs.edit().putBoolean("dopagaki_mode", value).apply() }
     fun isDopaBlackFontEnabled(): Boolean = prefs.getBoolean("dopagaki_black_font", true)
     fun setDopaBlackFontEnabled(value: Boolean) { prefs.edit().putBoolean("dopagaki_black_font", value).apply() }
-    fun isStatusBarLyricsEnabled(): Boolean = prefs.getBoolean("status_bar_lyrics", false)
-    fun setStatusBarLyricsEnabled(value: Boolean) { prefs.edit().putBoolean("status_bar_lyrics", value).apply() }
-    // ステータスバー歌詞のモード: "off" / "line"(1行) / "pv"(PVミニ)。未設定なら旧オンオフから引き継ぐ
-    fun getStatusBarMode(): String {
-        val m = prefs.getString("status_bar_mode", null)
-        if (m != null) return m
-        return if (isStatusBarLyricsEnabled()) "line" else "off"
-    }
-    fun setStatusBarMode(value: String) {
-        prefs.edit().putString("status_bar_mode", value)
-            .putBoolean("status_bar_lyrics", value != "off").apply()
-    }
     // スリープタイマー: 終了時刻（epoch ms、0=無効）と選択中の分数
     fun getSleepTimerEndMs(): Long = prefs.getLong("sleep_timer_end_ms", 0L)
     fun setSleepTimerEndMs(value: Long) { prefs.edit().putLong("sleep_timer_end_ms", value).apply() }
@@ -418,7 +406,7 @@ class AppPreferenceManager(private val context: Context) {
     fun setClockShowBattery(v: Boolean) = prefs.edit().putBoolean("clock_show_battery", v).apply()
     fun isDateWareki(): Boolean = prefs.getBoolean("date_wareki", false)
     fun setDateWareki(v: Boolean) = prefs.edit().putBoolean("date_wareki", v).apply()
-    // 歌詞マスター（オフでPV・時計下・ステータスバーの歌詞を全部消す）
+    // 歌詞マスター（オフでPV・時計下の歌詞を全部消す）
     fun isLyricsEnabled(): Boolean = prefs.getBoolean("lyrics_enabled", true)
     fun setLyricsEnabled(v: Boolean) = prefs.edit().putBoolean("lyrics_enabled", v).apply()
 
@@ -453,21 +441,6 @@ class AppPreferenceManager(private val context: Context) {
     fun setStartupPage(v: String) = prefs.edit().putString("startup_page", v).apply()
     fun getLastPage(): Int = prefs.getInt("last_page", 1)
     fun setLastPage(v: Int) = prefs.edit().putInt("last_page", v).apply()
-    // ステータスバー歌詞の横幅（画面幅に対する割合）
-    fun getStatusBarWidthFactor(): Float = prefs.getFloat("status_bar_width", 0.33f)
-    fun setStatusBarWidthFactor(v: Float) = prefs.edit().putFloat("status_bar_width", v).apply()
-    // ステータスバー歌詞を出すアプリの制限: "none"（制限しない）/ "blacklist" / "whitelist"
-    fun getStatusBarAppFilterMode(): String = prefs.getString("sb_app_filter_mode", "none") ?: "none"
-    fun setStatusBarAppFilterMode(v: String) = prefs.edit().putString("sb_app_filter_mode", v).apply()
-    fun getStatusBarBlockedApps(): Set<String> = prefs.getStringSet("sb_blocked_apps", emptySet()) ?: emptySet()
-    fun setStatusBarBlockedApps(v: Set<String>) = prefs.edit().putStringSet("sb_blocked_apps", v).apply()
-    fun getStatusBarAllowedApps(): Set<String> = prefs.getStringSet("sb_allowed_apps", emptySet()) ?: emptySet()
-    fun setStatusBarAllowedApps(v: Set<String>) = prefs.edit().putStringSet("sb_allowed_apps", v).apply()
-    // ステータスバー歌詞の窓の中のアートワーク位置: "none" / "left" / "right"
-    fun getStatusBarArtworkPosition(): String = prefs.getString("sb_artwork_position", "none") ?: "none"
-    fun setStatusBarArtworkPosition(v: String) = prefs.edit().putString("sb_artwork_position", v).apply()
-    fun isStatusBarTouchEnabled(): Boolean = prefs.getBoolean("sb_touch_enabled", true)
-    fun setStatusBarTouchEnabled(v: Boolean) = prefs.edit().putBoolean("sb_touch_enabled", v).apply()
     // 下ダイヤルの表示方法: "auto"（ラック中などは隠れる） / "always" / "hidden"
     fun getDialVisibility(): String {
         val v = prefs.getString("dial_visibility", "auto") ?: "auto"
@@ -653,13 +626,6 @@ class AppPreferenceManager(private val context: Context) {
     fun setOverlayPvGeometry(x: Float, y: Float, w: Float, h: Float) = prefs.edit()
         .putFloat("overlay_pv_offset_x", x).putFloat("overlay_pv_offset_y", y)
         .putFloat("overlay_pv_w", w).putFloat("overlay_pv_h", h).apply()
-    fun getOverlaySbX(): Float = prefs.getFloat("overlay_sb_x", -1f)
-    fun getOverlaySbY(): Float = prefs.getFloat("overlay_sb_y", 0f)
-    fun getOverlaySbW(): Float = prefs.getFloat("overlay_sb_w", 0f)
-    fun getOverlaySbH(): Float = prefs.getFloat("overlay_sb_h", 0f)
-    fun setOverlaySbGeometry(x: Float, y: Float, w: Float, h: Float) = prefs.edit()
-        .putFloat("overlay_sb_x", x).putFloat("overlay_sb_y", y)
-        .putFloat("overlay_sb_w", w).putFloat("overlay_sb_h", h).apply()
     fun getHeaderOffsetY(): Float = prefs.getFloat("header_offset_y", 0f)
     fun setHeaderOffsetY(v: Float) = prefs.edit().putFloat("header_offset_y", v).apply()
     fun getArtHealVersion(): Int = prefs.getInt("art_heal_version", 0)
