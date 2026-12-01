@@ -128,6 +128,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import com.example.nissingeppomusic.ui.components.LocalLauncherFontFamily
 import com.example.nissingeppomusic.ui.components.parseFontFamily
 import kotlin.math.roundToInt
 import androidx.core.graphics.toColorInt
@@ -3083,6 +3084,7 @@ fun LyricsModePreviewCard(
 /** タグ（曲名・アーティスト名）を指定して歌詞候補を検索し、選んで適用するダイアログ */
 @Composable
 fun LyricTagSearchDialog(
+    accentColor: Color = Color(0xFFE53935),
     currentTitle: String,
     currentArtist: String,
     currentAlbum: String,
@@ -3155,14 +3157,15 @@ fun LyricTagSearchDialog(
                             searched = true
                         }
                     },
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (searching) "検索中…" else "検索") }
+                ) { Text(if (searching) "検索中…" else "検索", fontFamily = LocalLauncherFontFamily.current) }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { onReload(); onDismiss() },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("歌詞を再読み込み") }
+                ) { Text("歌詞を再読み込み", fontFamily = LocalLauncherFontFamily.current) }
                 if (hasOverride) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
@@ -3176,7 +3179,7 @@ fun LyricTagSearchDialog(
                         },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("歌詞を外す（歌詞なしにする）") }
+                    ) { Text("歌詞を外す（歌詞なしにする）", fontFamily = LocalLauncherFontFamily.current) }
                 }
                 message?.let {
                     Spacer(Modifier.height(8.dp))
@@ -3816,7 +3819,7 @@ fun LyricsBrowseOverlay(
                         Spacer(Modifier.height(12.dp))
                         when (publishPhase) {
                             0 -> TextButton(onClick = { publishPhase = 1 }) {
-                                Text("この歌詞を LRCLIB に投稿する", color = Color(0xFF88C0FF), fontSize = 13.sp)
+                                Text("この歌詞を LRCLIB に投稿する", color = accentColor, fontSize = 13.sp, fontFamily = uiFontFamily)
                             }
                             1 -> Column {
                                 Text(
@@ -3831,8 +3834,8 @@ fun LyricsBrowseOverlay(
                                             publishMessage = msg
                                             publishPhase = if (msg == "OK") 3 else 4
                                         }
-                                    }) { Text("投稿する", color = Color(0xFF88C0FF)) }
-                                    TextButton(onClick = { publishPhase = 0 }) { Text("やめる", color = Color.Gray) }
+                                    }) { Text("投稿する", color = accentColor, fontFamily = uiFontFamily) }
+                                    TextButton(onClick = { publishPhase = 0 }) { Text("やめる", color = Color.Gray, fontFamily = uiFontFamily) }
                                 }
                             }
                             2 -> Text("投稿中…（計算パズルを解くため、数十秒かかることがあります）", color = Color.Gray, fontSize = 12.sp)
@@ -3842,7 +3845,7 @@ fun LyricsBrowseOverlay(
                     }
                 }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { showLyricEditor = false }) { Text("キャンセル", color = Color.Gray) }
+                TextButton(onClick = { showLyricEditor = false }) { Text("キャンセル", color = Color.Gray, fontFamily = uiFontFamily) }
                 TextButton(onClick = {
                     val ok = editText.lines().any { Regex("^\\[\\d{1,2}:\\d{2}").containsMatchIn(it) }
                     if (!ok) {
@@ -3851,7 +3854,7 @@ fun LyricsBrowseOverlay(
                         onSaveEditedLyrics?.invoke(editText)
                         showLyricEditor = false
                     }
-                }) { Text("保存", color = Color(0xFF88C0FF)) }
+                }) { Text("保存", color = accentColor, fontFamily = uiFontFamily) }
             }
         }
     }

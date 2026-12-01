@@ -3403,6 +3403,7 @@ DisposableEffect(overlayLifecycleOwner) {
         // タグ指定で歌詞を検索するダイアログ
         if (showLyricSearch) {
             LyricTagSearchDialog(
+                accentColor = accentColor,
                 currentTitle = activeTitle,
                 currentArtist = activeArtist,
                 currentAlbum = activeAlbum,
@@ -3440,6 +3441,7 @@ DisposableEffect(overlayLifecycleOwner) {
         // アップデート通知ダイアログ
         if (showUpdateDialog && updateInfo != null) {
             UpdateDialog(
+                accentColor = accentColor,
                 info = updateInfo!!,
                 onDismiss = {
                     showUpdateDialog = false
