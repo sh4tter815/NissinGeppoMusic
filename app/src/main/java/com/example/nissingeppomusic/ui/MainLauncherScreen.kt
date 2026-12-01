@@ -3582,6 +3582,12 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     // 歌詞ブラウズ中: 歌詞全文をラック表示のように上から下へ並べる
                     if (isLyricsBrowsing) {
+                        val timingSaveLocal: ((String, (String) -> Unit) -> Unit)? = if (isLocalPlayback) {
+                            { text: String, report: (String) -> Unit ->
+                                val localPath = musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath ?: ""
+                                report(if (LyricsManager.saveLocalLrcFile(localPath, text)) "OK" else "保存できませんでした")
+                            }
+                        } else null
                         LyricsBrowseOverlay(
                             lines = activeLyricsLines ?: emptyList(),
                             emptyMessage = when {
@@ -3646,6 +3652,13 @@ DisposableEffect(overlayLifecycleOwner) {
                                     report(if (err == null) "OK" else err)
                                 }
                             },
+                            isPlaying = if (isLocalPlayback) musicPlayerManager.isPlaying else music.isPlaying,
+                            onPlayPause = { if (isLocalPlayback) musicPlayerManager.togglePlayPause() else music.togglePlayback() },
+                            durationMs = activeDurationMs,
+                            isLocal = isLocalPlayback,
+                            playbackSpeed = repo.prefManager.getPlaybackSpeed(),
+                            onSetSpeed = { repo.prefManager.setPlaybackSpeed(it) },
+                            onSaveLocalLrc = timingSaveLocal,
                             artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
                             trackTitle = activeTitle,
                             trackArtist = activeArtist,
