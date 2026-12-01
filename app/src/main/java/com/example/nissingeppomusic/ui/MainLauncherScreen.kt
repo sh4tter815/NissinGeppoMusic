@@ -2080,18 +2080,17 @@ DisposableEffect(overlayLifecycleOwner) {
                 contentAlignment = Alignment.Center
             ) {
                 if (accentGlow && bandwidthExtEnabled) {
-                    Icon(
-                        imageVector = LucideSparkles,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(24.dp).blur(6.dp)
+                    LucideIcon(
+                        icon = LucideSparkles,
+                        size = 24.dp,
+                        color = accentColor,
+                        modifier = Modifier.blur(6.dp)
                     )
                 }
-                Icon(
-                    imageVector = LucideSparkles,
-                    contentDescription = "音質",
-                    tint = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f),
-                    modifier = Modifier.size(24.dp)
+                LucideIcon(
+                    icon = LucideSparkles,
+                    size = 24.dp,
+                    color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f)
                 )
             }
         }
