@@ -725,8 +725,8 @@ DisposableEffect(overlayLifecycleOwner) {
     val pvDiscShiftY by animateFloatAsState(
         targetValue = when {
             !discDropOnPv -> 0f
-            lyricsDisplayMode == "multi" && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && lyricsLines != null -> 120f
-            lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && lyricsLines != null -> 80f
+            lyricsDisplayMode == "multi" && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLines != null -> 120f
+            lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLines != null -> 80f
             else -> 0f
         },
         animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
