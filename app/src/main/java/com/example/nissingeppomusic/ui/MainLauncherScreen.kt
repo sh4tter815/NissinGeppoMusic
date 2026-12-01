@@ -525,6 +525,7 @@ fun MainLauncherScreen() {
     var updateInfo by remember { mutableStateOf<UpdateChecker.LatestRelease?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var showLyricSearch by remember { mutableStateOf(false) }
+    var artworkViewerOpen by remember { mutableStateOf(false) }
     var lyricsSource by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         val info = UpdateChecker.checkIfDue(context)
@@ -1265,52 +1266,69 @@ DisposableEffect(overlayLifecycleOwner) {
                             .fillMaxWidth()
                             .heightIn(min = 190.dp)
                     ) {
-                        if (focusedTrackPreview != null || musicPlayerManager.currentTitle.isNotBlank() || music.trackTitle.isNotBlank()) {
-                        Text(
-                            text = displayTitle,
-                            color = Color.White,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.5.sp,
-                            textAlign = TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = 76.dp)
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = displayArtist,
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 14.sp,
-                            letterSpacing = 1.5.sp,
-                            textAlign = TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = 76.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = displayAlbum,
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 12.sp,
-                            letterSpacing = 1.0.sp,
-                            textAlign = TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = 76.dp)
-                        )
-                        if (focusedTrackPreview == null && !isLocalPlayback && music.sourceAppName.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "From ${music.sourceAppName}",
-                                color = Color.White.copy(alpha = 0.45f),
-                                fontSize = 11.sp,
-                                letterSpacing = 1.0.sp,
-                                textAlign = TextAlign.Start,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(end = 76.dp)
-                            )
+                        Row(verticalAlignment = Alignment.Top) {
+                            val headerArt = if (focusedTrackPreview != null) null else if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
+                            if (headerArt != null) {
+                                Image(
+                                    bitmap = headerArt.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { artworkViewerOpen = true }
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                            }
+                            Column {
+                                if (focusedTrackPreview != null || musicPlayerManager.currentTitle.isNotBlank() || music.trackTitle.isNotBlank()) {
+                                Text(
+                                    text = displayTitle,
+                                    color = Color.White,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 2.5.sp,
+                                    textAlign = TextAlign.Start,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(end = 76.dp)
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = displayArtist,
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 14.sp,
+                                    letterSpacing = 1.5.sp,
+                                    textAlign = TextAlign.Start,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(end = 76.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = displayAlbum,
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    fontSize = 12.sp,
+                                    letterSpacing = 1.0.sp,
+                                    textAlign = TextAlign.Start,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(end = 76.dp)
+                                )
+                                if (focusedTrackPreview == null && !isLocalPlayback && music.sourceAppName.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "From ${music.sourceAppName}",
+                                        color = Color.White.copy(alpha = 0.45f),
+                                        fontSize = 11.sp,
+                                        letterSpacing = 1.0.sp,
+                                        textAlign = TextAlign.Start,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(end = 76.dp)
+                                    )
+                                }
+                            }
                         }
                         }
                         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
@@ -3280,6 +3298,25 @@ DisposableEffect(overlayLifecycleOwner) {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = browseDimAlpha)))
             }
         }
+                    // アートワーク拡大表示: ホームのヘッダーにあるサムネイルをタップで開く
+                    if (artworkViewerOpen) {
+                        val viewerArt = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
+                        if (viewerArt != null) {
+                            BlurDialog(onDismissRequest = { artworkViewerOpen = false }) {
+                                Image(
+                                    bitmap = viewerArt.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .align(Alignment.CenterHorizontally)
+                                        .clickable { artworkViewerOpen = false }
+                                )
+                            }
+                        }
+                    }
                     // 歌詞ブラウズ中: 歌詞全文をラック表示のように上から下へ並べる
                     if (isLyricsBrowsing) {
                         LyricsBrowseOverlay(
