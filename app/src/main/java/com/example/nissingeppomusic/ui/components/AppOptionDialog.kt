@@ -7,6 +7,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,6 +67,8 @@ fun AppOptionDialog(
                         mmr.setDataSource(path)
                         fun m(key: Int): String = mmr.extractMetadata(key)?.trim().orEmpty()
                         val items = mutableListOf<Pair<String, String>>()
+                        val author = m(android.media.MediaMetadataRetriever.METADATA_KEY_AUTHOR)
+                        if (author.isNotBlank() && author != app.artist) items += "著者" to author
                         val composer = m(android.media.MediaMetadataRetriever.METADATA_KEY_COMPOSER)
                         if (composer.isNotBlank()) items += "作曲者" to composer
                         val writer = m(android.media.MediaMetadataRetriever.METADATA_KEY_WRITER)
@@ -102,7 +106,35 @@ fun AppOptionDialog(
                             val sec = durMs / 1000
                             items += "再生時間" to "%d:%02d".format(sec / 60, sec % 60)
                         }
-                        items.take(8)
+                        // サンプルレートとチャンネル数（MediaExtractor でトラック情報から読む）
+                        runCatching {
+                            val ex = android.media.MediaExtractor()
+                            try {
+                                ex.setDataSource(path)
+                                for (i in 0 until ex.trackCount) {
+                                    val fmt = ex.getTrackFormat(i)
+                                    val mimeT = fmt.getString(android.media.MediaFormat.KEY_MIME) ?: ""
+                                    if (mimeT.startsWith("audio")) {
+                                        if (fmt.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) {
+                                            val sr = fmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                                            items += "サンプルレート" to if (sr % 1000 == 0) "${sr / 1000} kHz" else "%.1f kHz".format(sr / 1000.0)
+                                        }
+                                        if (fmt.containsKey(android.media.MediaFormat.KEY_CHANNEL_COUNT)) {
+                                            val ch = fmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+                                            items += "チャンネル" to if (ch == 1) "モノラル" else if (ch == 2) "ステレオ" else "${ch}ch"
+                                        }
+                                        break
+                                    }
+                                }
+                            } finally {
+                                ex.release()
+                            }
+                        }
+                        val fileSize = java.io.File(path).length()
+                        if (fileSize > 0) {
+                            items += "ファイルサイズ" to if (fileSize >= 1024 * 1024) "%.1f MB".format(fileSize / 1048576.0) else "${fileSize / 1024} KB"
+                        }
+                        items
                     } finally {
                         mmr.release()
                     }
@@ -420,28 +452,28 @@ fun AppOptionDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 20.dp, end = 20.dp, top = 74.dp)
-                            .height(88.dp),
+                            .height(88.dp)
+                            .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        tagInfo.chunked(2).forEach { rowItems ->
+                        tagInfo.forEach { (label, value) ->
                             Row(modifier = Modifier.fillMaxWidth()) {
-                                rowItems.forEach { (label, value) ->
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(text = label, color = Color.White.copy(alpha = 0.45f), fontSize = 9.5.sp, fontFamily = fontFamily, fontWeight = fontWeight)
-                                        Text(
-                                            text = value,
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            fontSize = 11.5.sp,
-                                            fontFamily = fontFamily,
-                                            fontWeight = fontWeight,
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                if (rowItems.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
+                                Text(
+                                    text = label,
+                                    color = Color.White.copy(alpha = 0.45f),
+                                    fontSize = 10.sp,
+                                    fontFamily = fontFamily,
+                                    fontWeight = fontWeight,
+                                    modifier = Modifier.width(104.dp)
+                                )
+                                Text(
+                                    text = value,
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 11.5.sp,
+                                    fontFamily = fontFamily,
+                                    fontWeight = fontWeight,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
