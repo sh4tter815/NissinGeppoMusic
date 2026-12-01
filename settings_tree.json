@@ -1,5 +1,5 @@
 {
- "version": 79,
+ "version": 80,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -121,6 +121,31 @@
      "v": "artwork_blur",
      "label": "ぼかし",
      "illo": "bg_blur"
+    }
+   ]
+  },
+ "bgOverlay": {
+   "label": "オーバーレイ",
+   "desc": "背景の上に重ねる画像です。壁紙は設定中の壁紙、アートワークは再生中の曲の絵そのもの、ぼかしはぼかした絵を、それぞれ薄く重ねます",
+   "glyph": "image",
+   "type": "choices",
+   "bind": "bgOverlay",
+   "choices": [
+    {
+     "v": "off",
+     "label": "オフ"
+    },
+    {
+     "v": "wallpaper",
+     "label": "壁紙"
+    },
+    {
+     "v": "artwork",
+     "label": "アートワーク"
+    },
+    {
+     "v": "blur",
+     "label": "ぼかし"
     }
    ]
   },
@@ -1862,6 +1887,9 @@
      "item": "bgMode"
     },
     {
+     "item": "bgOverlay"
+    },
+    {
      "id": "bg_image",
      "label": "壁紙",
      "glyph": "wallpaper",
@@ -2397,6 +2425,12 @@
      "item": "startupPage"
     },
     {
+     "item": "cacheInfo"
+    },
+    {
+     "item": "cacheLimit"
+    },
+    {
      "id": "tools_power",
      "label": "省電力",
      "glyph": "timer",
@@ -2463,12 +2497,6 @@
     },
     {
      "item": "guideReshow"
-    },
-    {
-     "item": "cacheInfo"
-    },
-    {
-     "item": "cacheLimit"
     }
    ],
    "desc": "更新やバックアップなど、その他の設定です"
