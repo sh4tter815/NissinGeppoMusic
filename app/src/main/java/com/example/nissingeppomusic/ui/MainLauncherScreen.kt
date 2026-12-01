@@ -77,6 +77,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
 import android.content.Intent
@@ -306,6 +307,7 @@ fun MainLauncherScreen() {
     var dopagakiMode by remember { mutableStateOf(repo.prefManager.isDopagakiEnabled()) }
     var keepScreenOnPref by remember { mutableStateOf(repo.prefManager.isKeepScreenOn()) }
     var dialVisibility by remember { mutableStateOf(repo.prefManager.getDialVisibility()) }
+    var dialLastTouchMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var pageTransitionSpeed by remember { mutableFloatStateOf(repo.prefManager.getPageTransitionSpeed()) }
     var dateDisplayMode by remember { mutableStateOf(repo.prefManager.getDateDisplayMode()) }
     var clockSeconds by remember { mutableStateOf(repo.prefManager.isClockShowSeconds()) }
@@ -1054,7 +1056,16 @@ DisposableEffect(overlayLifecycleOwner) {
         LocalLauncherFontFamily provides currentFontFamily
     ) {
         Box(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed && !it.previousPressed }) {
+                            dialLastTouchMs = System.currentTimeMillis()
+                        }
+                    }
+                }
+            }
         ) {
         // 歌詞ブラウズ中は背面全体をぼかす（ブラウズ本体はBoxの外に出して鮮明に保つ）
         val browseBlurRadius by animateFloatAsState(
@@ -1978,7 +1989,25 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
                 // --- 画面下部 ページ切り替え (ボタン式 / ダイヤル式を設定で切替、ラック表示中は隠す) ---
-        if (!isRackShown && !isLyricsBrowsing && !pvFullscreen && dialVisibility != "hidden") {
+        // 下ダイヤル「自動」: 4秒触らないと引っ込み、下部エリアへのタッチで呼び出す（ランチャーから移行）
+        var dialRetracted by remember { mutableStateOf(false) }
+        LaunchedEffect(currentLauncherPage) { dialLastTouchMs = System.currentTimeMillis() }
+        LaunchedEffect(isRackShown) { dialLastTouchMs = System.currentTimeMillis() }
+        LaunchedEffect(dialVisibility) {
+            while (true) {
+                if (dialVisibility == "auto" && !dialRetracted && System.currentTimeMillis() - dialLastTouchMs > 4000) {
+                    dialRetracted = true
+                }
+                delay(500)
+            }
+        }
+        val dialOut = dialVisibility == "always" || !dialRetracted
+        val dialAnim by animateFloatAsState(
+            targetValue = if (dialOut) 1f else 0f,
+            animationSpec = tween(durationMillis = 250),
+            label = "dialAnim"
+        )
+        if (!isRackShown && !isLyricsBrowsing && !pvFullscreen && dialVisibility != "hidden" && (dialVisibility == "auto" || dialOut || dialAnim > 0.01f)) {
         if (repo.prefManager.getPageSwitchStyle() == "dial") {
             // ダイヤルは6ストップ: 0=設定, 1=ホーム(再生中), 2=曲名, 3=アーティスト, 4=アルバム, 5=プレイリスト(フォルダ)
             PeekPageDial(
@@ -1989,7 +2018,19 @@ DisposableEffect(overlayLifecycleOwner) {
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomPaddingDp + 4.dp)
                     .zIndex(250f)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.pressed && !it.previousPressed }) {
+                                    dialRetracted = false
+                                    dialLastTouchMs = System.currentTimeMillis()
+                                }
+                            }
+                        }
+                    }
                     .graphicsLayer {
+                        alpha = dialAnim
                         if (disc3d) {
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
                             rotationX = 27f + discTiltX.value
@@ -2011,7 +2052,19 @@ DisposableEffect(overlayLifecycleOwner) {
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomPaddingDp + 4.dp)
                     .zIndex(250f)
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.any { it.pressed && !it.previousPressed }) {
+                                    dialRetracted = false
+                                    dialLastTouchMs = System.currentTimeMillis()
+                                }
+                            }
+                        }
+                    }
                     .graphicsLayer {
+                        alpha = dialAnim
                         if (disc3d) {
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
                             rotationX = 27f + discTiltX.value
