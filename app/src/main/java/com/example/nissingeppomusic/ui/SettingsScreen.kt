@@ -2160,291 +2160,356 @@ key("disc-choices-${currentItem.id}") {
             }
         }
 
-        if (iconRefreshing) {
-            BlurDialog(onDismissRequest = { }) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp).align(androidx.compose.ui.Alignment.CenterHorizontally))
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("アイコンを更新しています…", color = Color.White, fontSize = 14.sp, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally))
-            }
-        }
-
-        if (showRandomPoolDialog) {
-            BlurDialog(onDismissRequest = { showRandomPoolDialog = false }) {
-                Text("ランダムに入れるディスク", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(4.dp))
-                Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row {
-                    discPoolLabels.chunked(7).forEach { half ->
-                        Column(modifier = Modifier.weight(1f)) {
-                            half.forEach { (styleId, label) ->
-                        val checked = styleId in randomPoolSel
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val next = if (checked) randomPoolSel - styleId else randomPoolSel + styleId
-                                    if (next.isNotEmpty()) {
-                                        randomPoolSel = next
-                                        repo.prefManager.setDiscRandomPool(next)
-                                    }
-                                }
-                                .padding(vertical = 7.dp)
-                        ) {
-                            Text(if (checked) "☑" else "☐", color = if (checked) currentAccentColor else Color.LightGray, fontSize = 17.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                                Text(label, color = Color.White, fontSize = 14.sp)
-                            }
-                        }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { showRandomPoolDialog = false })
-            }
-        }
-
-        if (showFavSortDialog) {
-            val foldersById = repo.prefManager.getFoldersMap()
-                        BlurDialog(onDismissRequest = { showFavSortDialog = false }) {
-                Text("お気に入りフォルダの並び替え", color = Color.White)
-                Spacer(modifier = Modifier.height(10.dp))
-                Column {
-                        if (favSortList.isEmpty()) {
-                            Text("お気に入りのフォルダがありません。フォルダページでフォルダを長押しすると追加できます。", color = Color.LightGray, fontSize = 13.sp)
-                        }
-                        favSortList.forEachIndexed { idx, fid ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = foldersById[fid]?.first ?: fid,
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(
-                                    onClick = {
-                                        if (idx > 0) {
-                                            val next = favSortList.toMutableList()
-                                            val tmp = next[idx - 1]; next[idx - 1] = next[idx]; next[idx] = tmp
-                                            favSortList = next
-                                            repo.prefManager.setFavoriteFolderIds(next)
-                                        }
-                                    },
-                                    enabled = idx > 0
-                                ) { Text("↑", color = if (idx > 0) currentAccentColor else Color.Gray) }
-                                TextButton(
-                                    onClick = {
-                                        if (idx < favSortList.lastIndex) {
-                                            val next = favSortList.toMutableList()
-                                            val tmp = next[idx + 1]; next[idx + 1] = next[idx]; next[idx] = tmp
-                                            favSortList = next
-                                            repo.prefManager.setFavoriteFolderIds(next)
-                                        }
-                                    },
-                                    enabled = idx < favSortList.lastIndex
-                                ) { Text("↓", color = if (idx < favSortList.lastIndex) currentAccentColor else Color.Gray) }
-                            }
-                        }
-                    }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { showFavSortDialog = false }) {
-                        Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        if (showCacheDialog) {
-                        BlurDialog(onDismissRequest = { showCacheDialog = false }) {
-                Text("キャッシュ容量", color = Color.White)
-                Spacer(modifier = Modifier.height(10.dp))
-                Column {
-                        val cs = cacheSizes
-                        Text("歌詞キャッシュ: ${cs?.let { formatBytes(it.first) } ?: "…"}", color = Color.LightGray, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("一時キャッシュ: ${cs?.let { formatBytes(it.second) } ?: "…"}", color = Color.LightGray, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("合計: ${cs?.let { formatBytes(it.first + it.second) } ?: "…"}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        val rt = Runtime.getRuntime()
-                        val heapUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
-                        val heapMaxMb = rt.maxMemory() / (1024 * 1024)
-                        val pssMb = try {
-                            val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-                            am.getProcessMemoryInfo(intArrayOf(android.os.Process.myPid()))[0].totalPss / 1024
-                        } catch (e: Exception) { -1 }
-                        val procUpMin = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                            (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()) / 60000L
-                        } else -1L
-                        val rackCounts = VinylRuntimeStats.rackCacheCounts()
-                        Text("プロセスメモリ: PSS ${pssMb} MB / ヒープ ${heapUsedMb} / ${heapMaxMb} MB", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val memStats = try {
-                            val mi = android.os.Debug.MemoryInfo()
-                            android.os.Debug.getMemoryInfo(mi)
-                            mi.memoryStats
-                        } catch (e: Exception) { emptyMap<String, String>() }
-                        fun statMb(key: String): Long = (memStats[key]?.toLongOrNull() ?: 0L) / 1024
-                        Text("内訳: グラフィックス ${statMb("summary.graphics")} MB / ネイティブ ${statMb("summary.native-heap")} MB / Java ${statMb("summary.java-heap")} MB", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("内訳2: コード ${statMb("summary.code")} MB / スタック ${statMb("summary.stack")} MB / システム ${statMb("summary.system")} MB", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text("起動してから: ${if (procUpMin >= 0) "${procUpMin / 60}時間${procUpMin % 60}分" else "不明"}", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val cpuSec = try {
-                            val rawStat = java.io.File("/proc/self/stat").readText()
-                            val f = rawStat.substring(rawStat.lastIndexOf(')') + 2).split(' ')
-                            (f[11].toLong() + f[12].toLong()) / 100L
-                        } catch (e: Exception) { -1L }
-                        val upSec = if (android.os.Build.VERSION.SDK_INT >= 31) {
-                            (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()) / 1000L
-                        } else -1L
-                        val cpuPct = if (cpuSec >= 0 && upSec > 0) cpuSec * 100 / upSec else -1L
-                        Text("CPU累計: ${if (cpuSec >= 0) "${cpuSec}秒（起動から平均 ${cpuPct}%）" else "不明"}", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        var diagExtra by remember { mutableStateOf("") }
-                        LaunchedEffect(Unit) {
-                            val extra = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                val cpuNow = try {
-                                    val rawStat = java.io.File("/proc/self/stat").readText()
-                                    val f = rawStat.substring(rawStat.lastIndexOf(')') + 2).split(' ')
-                                    (f[11].toLong() + f[12].toLong()) * 10L
-                                } catch (e: Exception) { -1L }
-                                val upNow = android.os.SystemClock.uptimeMillis()
-                                val ratePct = if (CpuDiagBaseline.cpuMs >= 0 && cpuNow >= 0 && upNow > CpuDiagBaseline.uptimeMs) {
-                                    (cpuNow - CpuDiagBaseline.cpuMs).toFloat() / (upNow - CpuDiagBaseline.uptimeMs).toFloat() * 100f
-                                } else -1f
-                                if (cpuNow >= 0) {
-                                    CpuDiagBaseline.cpuMs = cpuNow
-                                    CpuDiagBaseline.uptimeMs = upNow
-                                }
-                                val threads = try {
-                                    val list = mutableListOf<Pair<String, Long>>()
-                                    java.io.File("/proc/self/task").listFiles()?.forEach { tf ->
-                                        try {
-                                            val st = java.io.File(tf, "stat").readText()
-                                            val comm = st.substring(st.indexOf('(') + 1, st.lastIndexOf(')'))
-                                            val ff = st.substring(st.lastIndexOf(')') + 2).split(' ')
-                                            val sec = (ff[11].toLong() + ff[12].toLong()) / 100L
-                                            if (sec > 0) list.add(comm to sec)
-                                        } catch (e: Exception) { }
-                                    }
-                                    list.sortByDescending { it.second }
-                                    list.take(5).joinToString(" / ") { "${it.first} ${it.second}秒" }
-                                } catch (e: Exception) { "" }
-                                buildString {
-                                    if (ratePct >= 0f) append("前回開いてからCPU: ${ratePct.toInt()}%")
-                                    if (threads.isNotEmpty()) {
-                                        if (isNotEmpty()) append("\n")
-                                        append("スレッド別: $threads")
-                                    }
-                                }
-                            }
-                            diagExtra = extra
-                        }
-                        if (diagExtra.isNotEmpty()) {
-                            Text(diagExtra, color = Color.LightGray, fontSize = 13.sp)
-                            Spacer(modifier = Modifier.height(4.dp))
-                        }
-                        Text("アイコン ${AppRepository.iconCacheEntryCount()}件 / ラック色 ${rackCounts.first}件 / 線画 ${rackCounts.second}件 / キュー画像 ${VinylRuntimeStats.queueArtCount}件", color = Color.LightGray, fontSize = 13.sp)
-                    }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        settingsScope.launch {
-                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LyricsManager.clearLyricsCache(context) }
-                            refreshCacheSizes()
-                            android.widget.Toast.makeText(context, "歌詞キャッシュを消去しました", android.widget.Toast.LENGTH_SHORT).show()
-                        }
-                    }) {
-                        Text("歌詞キャッシュを消去", color = Color(0xFFEF5350))
-                    }
-                    TextButton(onClick = { showCacheDialog = false }) {
-                        Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        if (showExcludedFoldersDialog) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showExcludedFoldersDialog = false },
-            title = { androidx.compose.material3.Text("除外フォルダ") },
-            text = {
-                androidx.compose.foundation.layout.Column {
-                    if (excludedFolders.isEmpty()) {
-                        androidx.compose.material3.Text("除外フォルダはありません")
-                    } else {
-                        excludedFolders.forEach { path ->
-                            androidx.compose.foundation.layout.Row(
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                            ) {
-                                androidx.compose.material3.Text(
-                                    path, fontSize = 12.sp,
-                                    modifier = androidx.compose.ui.Modifier.weight(1f)
-                                )
-                                androidx.compose.material3.TextButton(onClick = {
-                                    repo.prefManager.removeExcludedFolder(path)
-                                    excludedFolders = repo.prefManager.getExcludedFolders().sorted()
-                                    onAppsUpdated()
-                                }) { androidx.compose.material3.Text("削除") }
-                            }
-                        }
-                    }
-                    androidx.compose.material3.TextButton(onClick = { excludedFolderPickerLauncher.launch(null) }) {
-                        androidx.compose.material3.Text("フォルダを追加")
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showExcludedFoldersDialog = false }) {
-                    androidx.compose.material3.Text("閉じる")
-                }
-            }
+        SettingsDialogsSection(
+            repo = repo,
+            context = context,
+            settingsScope = settingsScope,
+            currentAccentColor = currentAccentColor,
+            iconRefreshing = iconRefreshing,
+            showRandomPoolDialog = showRandomPoolDialog,
+            setShowRandomPoolDialog = { showRandomPoolDialog = it },
+            discPoolLabels = discPoolLabels,
+            randomPoolSel = randomPoolSel,
+            setRandomPoolSel = { randomPoolSel = it },
+            showFavSortDialog = showFavSortDialog,
+            setShowFavSortDialog = { showFavSortDialog = it },
+            favSortList = favSortList,
+            setFavSortList = { favSortList = it },
+            showCacheDialog = showCacheDialog,
+            setShowCacheDialog = { showCacheDialog = it },
+            cacheSizes = cacheSizes,
+            refreshCacheSizes = { refreshCacheSizes() },
+            showExcludedFoldersDialog = showExcludedFoldersDialog,
+            setShowExcludedFoldersDialog = { showExcludedFoldersDialog = it },
+            excludedFolders = excludedFolders,
+            setExcludedFolders = { excludedFolders = it },
+            onAppsUpdated = onAppsUpdated,
+            onAddExcludedFolder = { excludedFolderPickerLauncher.launch(null) },
+            showPasscodeChangeDialog = showPasscodeChangeDialog,
+            setShowPasscodeChangeDialog = { showPasscodeChangeDialog = it },
+            newPasscodeField = newPasscodeField,
+            setNewPasscodeField = { newPasscodeField = it }
         )
     }
-    if (showPasscodeChangeDialog) {
-                        BlurDialog(onDismissRequest = { showPasscodeChangeDialog = false }) {
-                Text("パスコードの変更 (PIN)", color = Color.White)
-                Spacer(modifier = Modifier.height(10.dp))
-                Column {
-                        Text("非表示リスト解除用の新しいパスコードを入力してください。", color = Color.LightGray, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = newPasscodeField,
-                            onValueChange = { newPasscodeField = it },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = currentAccentColor,
-                                unfocusedBorderColor = Color.Gray
+}
+
+
+
+/** 設定画面のダイアログ群（本体のメソッドサイズ上限対策で分離） */
+@Composable
+private fun SettingsDialogsSection(
+    repo: AppRepository,
+    context: android.content.Context,
+    settingsScope: kotlinx.coroutines.CoroutineScope,
+    currentAccentColor: Color,
+    iconRefreshing: Boolean,
+    showRandomPoolDialog: Boolean,
+    setShowRandomPoolDialog: (Boolean) -> Unit,
+    discPoolLabels: List<Pair<String, String>>,
+    randomPoolSel: Set<String>,
+    setRandomPoolSel: (Set<String>) -> Unit,
+    showFavSortDialog: Boolean,
+    setShowFavSortDialog: (Boolean) -> Unit,
+    favSortList: List<String>,
+    setFavSortList: (List<String>) -> Unit,
+    showCacheDialog: Boolean,
+    setShowCacheDialog: (Boolean) -> Unit,
+    cacheSizes: Pair<Long, Long>?,
+    refreshCacheSizes: () -> Unit,
+    showExcludedFoldersDialog: Boolean,
+    setShowExcludedFoldersDialog: (Boolean) -> Unit,
+    excludedFolders: List<String>,
+    setExcludedFolders: (List<String>) -> Unit,
+    onAppsUpdated: () -> Unit,
+    onAddExcludedFolder: () -> Unit,
+    showPasscodeChangeDialog: Boolean,
+    setShowPasscodeChangeDialog: (Boolean) -> Unit,
+    newPasscodeField: String,
+    setNewPasscodeField: (String) -> Unit
+) {
+    if (iconRefreshing) {
+        BlurDialog(onDismissRequest = { }) {
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp).align(androidx.compose.ui.Alignment.CenterHorizontally))
+            Spacer(modifier = Modifier.height(12.dp))
+            Text("アイコンを更新しています…", color = Color.White, fontSize = 14.sp, modifier = Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally))
+        }
+    }
+
+    if (showRandomPoolDialog) {
+        BlurDialog(onDismissRequest = { setShowRandomPoolDialog(false) }) {
+            Text("ランダムに入れるディスク", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row {
+                discPoolLabels.chunked(7).forEach { half ->
+                    Column(modifier = Modifier.weight(1f)) {
+                        half.forEach { (styleId, label) ->
+                    val checked = styleId in randomPoolSel
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val next = if (checked) randomPoolSel - styleId else randomPoolSel + styleId
+                                if (next.isNotEmpty()) {
+                                    setRandomPoolSel(next)
+                                    repo.prefManager.setDiscRandomPool(next)
+                                }
+                            }
+                            .padding(vertical = 7.dp)
+                    ) {
+                        Text(if (checked) "☑" else "☐", color = if (checked) currentAccentColor else Color.LightGray, fontSize = 17.sp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                            Text(label, color = Color.White, fontSize = 14.sp)
+                        }
+                    }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowRandomPoolDialog(false) })
+        }
+    }
+
+    if (showFavSortDialog) {
+        val foldersById = repo.prefManager.getFoldersMap()
+                    BlurDialog(onDismissRequest = { setShowFavSortDialog(false) }) {
+            Text("お気に入りフォルダの並び替え", color = Color.White)
+            Spacer(modifier = Modifier.height(10.dp))
+            Column {
+                    if (favSortList.isEmpty()) {
+                        Text("お気に入りのフォルダがありません。フォルダページでフォルダを長押しすると追加できます。", color = Color.LightGray, fontSize = 13.sp)
+                    }
+                    favSortList.forEachIndexed { idx, fid ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = foldersById[fid]?.first ?: fid,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
                             )
-                        )
+                            TextButton(
+                                onClick = {
+                                    if (idx > 0) {
+                                        val next = favSortList.toMutableList()
+                                        val tmp = next[idx - 1]; next[idx - 1] = next[idx]; next[idx] = tmp
+                                        setFavSortList(next)
+                                        repo.prefManager.setFavoriteFolderIds(next)
+                                    }
+                                },
+                                enabled = idx > 0
+                            ) { Text("↑", color = if (idx > 0) currentAccentColor else Color.Gray) }
+                            TextButton(
+                                onClick = {
+                                    if (idx < favSortList.lastIndex) {
+                                        val next = favSortList.toMutableList()
+                                        val tmp = next[idx + 1]; next[idx + 1] = next[idx]; next[idx] = tmp
+                                        setFavSortList(next)
+                                        repo.prefManager.setFavoriteFolderIds(next)
+                                    }
+                                },
+                                enabled = idx < favSortList.lastIndex
+                            ) { Text("↓", color = if (idx < favSortList.lastIndex) currentAccentColor else Color.Gray) }
+                        }
                     }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { showPasscodeChangeDialog = false }) {
-                        Text("キャンセル", color = Color.Gray)
-                    }
-                    TextButton(
-                        onClick = {
-                            if (newPasscodeField.isNotBlank()) {
-                                repo.prefManager.setPasscode(newPasscodeField)
-                                showPasscodeChangeDialog = false
+                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { setShowFavSortDialog(false) }) {
+                    Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    if (showCacheDialog) {
+                    BlurDialog(onDismissRequest = { setShowCacheDialog(false) }) {
+            Text("キャッシュ容量", color = Color.White)
+            Spacer(modifier = Modifier.height(10.dp))
+            Column {
+                    val cs = cacheSizes
+                    Text("歌詞キャッシュ: ${cs?.let { formatBytes(it.first) } ?: "…"}", color = Color.LightGray, fontSize = 14.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("一時キャッシュ: ${cs?.let { formatBytes(it.second) } ?: "…"}", color = Color.LightGray, fontSize = 14.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("合計: ${cs?.let { formatBytes(it.first + it.second) } ?: "…"}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    val rt = Runtime.getRuntime()
+                    val heapUsedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+                    val heapMaxMb = rt.maxMemory() / (1024 * 1024)
+                    val pssMb = try {
+                        val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                        am.getProcessMemoryInfo(intArrayOf(android.os.Process.myPid()))[0].totalPss / 1024
+                    } catch (e: Exception) { -1 }
+                    val procUpMin = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()) / 60000L
+                    } else -1L
+                    val rackCounts = VinylRuntimeStats.rackCacheCounts()
+                    Text("プロセスメモリ: PSS ${pssMb} MB / ヒープ ${heapUsedMb} / ${heapMaxMb} MB", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val memStats = try {
+                        val mi = android.os.Debug.MemoryInfo()
+                        android.os.Debug.getMemoryInfo(mi)
+                        mi.memoryStats
+                    } catch (e: Exception) { emptyMap<String, String>() }
+                    fun statMb(key: String): Long = (memStats[key]?.toLongOrNull() ?: 0L) / 1024
+                    Text("内訳: グラフィックス ${statMb("summary.graphics")} MB / ネイティブ ${statMb("summary.native-heap")} MB / Java ${statMb("summary.java-heap")} MB", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("内訳2: コード ${statMb("summary.code")} MB / スタック ${statMb("summary.stack")} MB / システム ${statMb("summary.system")} MB", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("起動してから: ${if (procUpMin >= 0) "${procUpMin / 60}時間${procUpMin % 60}分" else "不明"}", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val cpuSec = try {
+                        val rawStat = java.io.File("/proc/self/stat").readText()
+                        val f = rawStat.substring(rawStat.lastIndexOf(')') + 2).split(' ')
+                        (f[11].toLong() + f[12].toLong()) / 100L
+                    } catch (e: Exception) { -1L }
+                    val upSec = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        (android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()) / 1000L
+                    } else -1L
+                    val cpuPct = if (cpuSec >= 0 && upSec > 0) cpuSec * 100 / upSec else -1L
+                    Text("CPU累計: ${if (cpuSec >= 0) "${cpuSec}秒（起動から平均 ${cpuPct}%）" else "不明"}", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    var diagExtra by remember { mutableStateOf("") }
+                    LaunchedEffect(Unit) {
+                        val extra = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            val cpuNow = try {
+                                val rawStat = java.io.File("/proc/self/stat").readText()
+                                val f = rawStat.substring(rawStat.lastIndexOf(')') + 2).split(' ')
+                                (f[11].toLong() + f[12].toLong()) * 10L
+                            } catch (e: Exception) { -1L }
+                            val upNow = android.os.SystemClock.uptimeMillis()
+                            val ratePct = if (CpuDiagBaseline.cpuMs >= 0 && cpuNow >= 0 && upNow > CpuDiagBaseline.uptimeMs) {
+                                (cpuNow - CpuDiagBaseline.cpuMs).toFloat() / (upNow - CpuDiagBaseline.uptimeMs).toFloat() * 100f
+                            } else -1f
+                            if (cpuNow >= 0) {
+                                CpuDiagBaseline.cpuMs = cpuNow
+                                CpuDiagBaseline.uptimeMs = upNow
+                            }
+                            val threads = try {
+                                val list = mutableListOf<Pair<String, Long>>()
+                                java.io.File("/proc/self/task").listFiles()?.forEach { tf ->
+                                    try {
+                                        val st = java.io.File(tf, "stat").readText()
+                                        val comm = st.substring(st.indexOf('(') + 1, st.lastIndexOf(')'))
+                                        val ff = st.substring(st.lastIndexOf(')') + 2).split(' ')
+                                        val sec = (ff[11].toLong() + ff[12].toLong()) / 100L
+                                        if (sec > 0) list.add(comm to sec)
+                                    } catch (e: Exception) { }
+                                }
+                                list.sortByDescending { it.second }
+                                list.take(5).joinToString(" / ") { "${it.first} ${it.second}秒" }
+                            } catch (e: Exception) { "" }
+                            buildString {
+                                if (ratePct >= 0f) append("前回開いてからCPU: ${ratePct.toInt()}%")
+                                if (threads.isNotEmpty()) {
+                                    if (isNotEmpty()) append("\n")
+                                    append("スレッド別: $threads")
+                                }
                             }
                         }
-                    ) {
-                        Text("保存", color = currentAccentColor, fontWeight = FontWeight.Bold)
+                        diagExtra = extra
                     }
+                    if (diagExtra.isNotEmpty()) {
+                        Text(diagExtra, color = Color.LightGray, fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    Text("アイコン ${AppRepository.iconCacheEntryCount()}件 / ラック色 ${rackCounts.first}件 / 線画 ${rackCounts.second}件 / キュー画像 ${VinylRuntimeStats.queueArtCount}件", color = Color.LightGray, fontSize = 13.sp)
+                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    settingsScope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LyricsManager.clearLyricsCache(context) }
+                        refreshCacheSizes()
+                        android.widget.Toast.makeText(context, "歌詞キャッシュを消去しました", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Text("歌詞キャッシュを消去", color = Color(0xFFEF5350))
+                }
+                TextButton(onClick = { setShowCacheDialog(false) }) {
+                    Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    if (showExcludedFoldersDialog) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { setShowExcludedFoldersDialog(false) },
+        title = { androidx.compose.material3.Text("除外フォルダ") },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                if (excludedFolders.isEmpty()) {
+                    androidx.compose.material3.Text("除外フォルダはありません")
+                } else {
+                    excludedFolders.forEach { path ->
+                        androidx.compose.foundation.layout.Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Text(
+                                path, fontSize = 12.sp,
+                                modifier = androidx.compose.ui.Modifier.weight(1f)
+                            )
+                            androidx.compose.material3.TextButton(onClick = {
+                                repo.prefManager.removeExcludedFolder(path)
+                                setExcludedFolders(repo.prefManager.getExcludedFolders().sorted())
+                                onAppsUpdated()
+                            }) { androidx.compose.material3.Text("削除") }
+                        }
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = { onAddExcludedFolder() }) {
+                    androidx.compose.material3.Text("フォルダを追加")
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { setShowExcludedFoldersDialog(false) }) {
+                androidx.compose.material3.Text("閉じる")
+            }
+        }
+    )
+}
+if (showPasscodeChangeDialog) {
+                    BlurDialog(onDismissRequest = { setShowPasscodeChangeDialog(false) }) {
+            Text("パスコードの変更 (PIN)", color = Color.White)
+            Spacer(modifier = Modifier.height(10.dp))
+            Column {
+                    Text("非表示リスト解除用の新しいパスコードを入力してください。", color = Color.LightGray, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = newPasscodeField,
+                        onValueChange = { setNewPasscodeField(it) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = currentAccentColor,
+                            unfocusedBorderColor = Color.Gray
+                        )
+                    )
+                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { setShowPasscodeChangeDialog(false) }) {
+                    Text("キャンセル", color = Color.Gray)
+                }
+                TextButton(
+                    onClick = {
+                        if (newPasscodeField.isNotBlank()) {
+                            repo.prefManager.setPasscode(newPasscodeField)
+                            setShowPasscodeChangeDialog(false)
+                        }
+                    }
+                ) {
+                    Text("保存", color = currentAccentColor, fontWeight = FontWeight.Bold)
                 }
             }
         }
     }
 }
-
 
 fun formatBytes(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"
