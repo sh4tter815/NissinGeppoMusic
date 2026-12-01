@@ -1338,7 +1338,10 @@ DisposableEffect(overlayLifecycleOwner) {
                             artworkTilt3d = disc3d,
                             spinFrozen = isLyricsBrowsing || pvFullscreen,
                             onRackVisibilityChanged = { isRackShown = it },
-                            onThemeSettingsRequest = { changePageWithTransition(0) }
+                            onThemeSettingsRequest = {
+                                repo.prefManager.requestSettingsPath("lyrics,music_art,music_theme")
+                                changePageWithTransition(0)
+                            }
                         )
                     }
 
