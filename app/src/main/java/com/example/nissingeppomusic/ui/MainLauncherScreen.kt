@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -90,6 +91,7 @@ import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
+import android.content.Intent
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -109,6 +111,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppRepository
+import com.example.nissingeppomusic.data.CurrentArtworkHolder
 import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.data.LyricsManager
 import com.example.nissingeppomusic.data.MusicPlayerManager
@@ -164,6 +167,33 @@ private fun japaneseGroupOf(ch: Char): String {
     }
 }
 
+
+/**
+ * 抽出したアートワークのパレット（第1〜第3色＋背景色）をランチャーへ送る。
+ * ランチャーは音楽情報を自前取得しない方針のため、色も音楽アプリから受け取る。
+ * パレットが無い（再生していない／連動OFF）ときは cleared=true で送り、ランチャー側の保持分を消す。
+ */
+private fun sendPaletteToLauncher(context: Context, primary: Color?, sub: Color?, third: Color?, background: Color?, trackKey: String) {
+    try {
+        val intent = Intent()
+            .setClassName("com.example.nissingeppolauncher", "com.example.nissingeppolauncher.service.LyricsOverlayService")
+            .setAction("com.example.nissingeppolauncher.action.PALETTE")
+        if (primary != null) {
+            intent.putExtra("primary", primary.toArgb())
+            intent.putExtra("sub", (sub ?: primary).toArgb())
+            intent.putExtra("third", (third ?: primary).toArgb())
+            intent.putExtra("background", (background ?: primary).toArgb())
+            intent.putExtra("track", trackKey)
+            intent.putExtra("artVersion", System.currentTimeMillis())
+            intent.putExtra("cleared", false)
+        } else {
+            intent.putExtra("cleared", true)
+        }
+        context.startService(intent)
+    } catch (e: Exception) {
+        // ランチャーが入っていない環境では何もしない
+    }
+}
 
 @Composable
 fun MainLauncherScreen() {
@@ -238,6 +268,11 @@ fun MainLauncherScreen() {
 
     var accentHex by remember { mutableStateOf(repo.prefManager.getAccentColorHex()) }
     val manualAccentColor = remember(accentHex) { parseHexColor(accentHex) }
+    var subHex by remember { mutableStateOf(repo.prefManager.getSubColorHex()) }
+    val manualSubColor = remember(subHex) { if (subHex.isEmpty()) null else parseHexColor(subHex) }
+    var thirdHex by remember { mutableStateOf(repo.prefManager.getThirdColorHex()) }
+    val manualThirdColor = remember(thirdHex) { if (thirdHex.isEmpty()) null else parseHexColor(thirdHex) }
+    var matchWallpaper by remember { mutableStateOf(repo.prefManager.isMatchWallpaperColor()) }
 
     // アートワーク連動カラー: 設定でONのとき、再生中の曲のアートワークから
     // アクセント色（前景）と背景色を抽出してテーマカラーにする
@@ -326,26 +361,94 @@ fun MainLauncherScreen() {
         }
     }
     var artworkAccent by remember { mutableStateOf<Color?>(null) }
+    var artworkSub by remember { mutableStateOf<Color?>(null) }
+    var artworkThird by remember { mutableStateOf<Color?>(null) }
     var artworkBackground by remember { mutableStateOf<Color?>(null) }
+    var wallpaperAccent by remember { mutableStateOf<Color?>(null) }
+    var wallpaperSub by remember { mutableStateOf<Color?>(null) }
+    var wallpaperThird by remember { mutableStateOf<Color?>(null) }
+    var wallpaperBackground by remember { mutableStateOf<Color?>(null) }
     LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
         // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
         val art = if (musicPlayerManager.currentSongUri != null) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
         if (matchArtwork && art != null) {
             val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
             artworkAccent = palette.primary
+            artworkSub = palette.secondary
+            artworkThird = palette.third
             artworkBackground = palette.background
         } else {
             artworkAccent = null
+            artworkSub = null
+            artworkThird = null
             artworkBackground = null
         }
     }
+    var backgroundUpdateKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // 壁紙からのパレット抽出（配色を壁紙に合わせるONのとき）
+    LaunchedEffect(matchWallpaper, currentLauncherPage, backgroundUpdateKey) {
+        if (matchWallpaper) {
+            val path = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: repo.prefManager.getCustomBackgroundPath()
+            val palette = withContext(Dispatchers.Default) {
+                try {
+                    val bmp = android.graphics.BitmapFactory.decodeFile(path)
+                    if (bmp != null) {
+                        val small = android.graphics.Bitmap.createScaledBitmap(bmp, 48, 48, true)
+                        extractArtworkColors(small)
+                    } else null
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            wallpaperAccent = palette?.primary
+            wallpaperSub = palette?.secondary
+            wallpaperThird = palette?.third
+            wallpaperBackground = palette?.background
+        } else {
+            wallpaperAccent = null
+            wallpaperSub = null
+            wallpaperThird = null
+            wallpaperBackground = null
+        }
+    }
+    // 抽出したパレットをランチャーへ共有する（段階①: 色の共有）
+    LaunchedEffect(artworkAccent, artworkSub, artworkThird, artworkBackground, musicPlayerManager.currentSongUri, music.trackTitle, music.trackArtist) {
+        val trackKey = if (musicPlayerManager.currentSongUri != null) {
+            musicPlayerManager.currentTitle + "|" + musicPlayerManager.currentArtist
+        } else {
+            music.trackTitle + "|" + music.trackArtist
+        }
+        sendPaletteToLauncher(context, artworkAccent, artworkSub, artworkThird, artworkBackground, trackKey)
+    }
+    // ランチャーへ渡すアートワーク（段階②: 画像の共有）。受け口を最新に保ち、読み取り許可も付ける
+    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art) {
+        val art = if (musicPlayerManager.currentSongUri != null) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
+        CurrentArtworkHolder.bitmap = art
+        if (art != null) {
+            try {
+                context.grantUriPermission(
+                    "com.example.nissingeppolauncher",
+                    android.net.Uri.parse("content://com.example.nissingeppomusic.artwork/current"),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (e: Exception) {
+                // ランチャーが入っていない環境では何もしない
+            }
+        }
+    }
     // 配色の優先順位（ランチャーと同一仕様）: 固定色があれば常にそれ。「自動」（空文字）ならアートワーク連動、
-    // 取れなければ既定の赤。コントラスト不足は白へ混ぜず明度だけを段階的に上げる
+    // 取れなければ壁紙、それも無ければ既定の赤。コントラスト不足は白へ混ぜず明度だけを段階的に上げる
+    val paletteAccent = when {
+        matchArtwork && artworkAccent != null -> artworkAccent
+        matchWallpaper && wallpaperAccent != null -> wallpaperAccent
+        else -> null
+    }
+    val paletteBackground = if (matchArtwork && artworkAccent != null) artworkBackground else wallpaperBackground
     val accentColor = if (accentHex.isNotEmpty()) {
         manualAccentColor
-    } else if (matchArtwork && artworkAccent != null) {
-        val extracted = artworkAccent!!
-        val bg = artworkBackground
+    } else if (paletteAccent != null) {
+        val extracted = paletteAccent!!
+        val bg = paletteBackground
         if (bg != null && contrastRatio(extracted, bg) < 2.8f) {
             var adjusted: Color = extracted
             var guard = 0
@@ -362,11 +465,35 @@ fun MainLauncherScreen() {
     } else {
         Color(0xFFE53935)
     }
+    // 第2色: 固定色 > アートワーク > 壁紙 > アクセントから55°回転して十分に離す
+    val subColor = manualSubColor
+        ?: (if (matchArtwork) artworkSub else null)
+        ?: (if (matchWallpaper) wallpaperSub else null)
+        ?: ensureSubDistinct(accentColor, rotateHueColor(accentColor, 55f))
+    // 第3色: 固定色 > アートワーク > 壁紙 > トライアド（120°/240°のうち第2色から遠い方）
+    val thirdColor = manualThirdColor
+        ?: (if (matchArtwork) artworkThird else null)
+        ?: (if (matchWallpaper) wallpaperThird else null)
+        ?: run {
+            val triA = rotateHueColor(accentColor, 120f)
+            val triB = rotateHueColor(accentColor, 240f)
+            if (hueDistanceOf(triA, subColor) >= hueDistanceOf(triB, subColor)) triA else triB
+        }
     // 色フラッシュ中はフラッシュ色へなめらかに寄せたアクセント色を使う
     val effectiveAccent by animateColorAsState(
         targetValue = pvFlashColor ?: accentColor,
         animationSpec = tween(durationMillis = 800),
         label = "pvAccentFlash"
+    )
+    val effectiveSub by animateColorAsState(
+        targetValue = pvFlashColor?.let { rotateHueColor(it, 55f) } ?: subColor,
+        animationSpec = tween(durationMillis = 800),
+        label = "pvSubFlash"
+    )
+    val effectiveThird by animateColorAsState(
+        targetValue = thirdColor,
+        animationSpec = tween(durationMillis = 800),
+        label = "pvThirdFlash"
     )
 
     // 抽出アクセント色と背景色のコントラストが低いときは、アクセント色の
@@ -589,7 +716,10 @@ DisposableEffect(overlayLifecycleOwner) {
     // ページが切り替わるたびにアクセントカラー等を自動再読込
     LaunchedEffect(currentLauncherPage) {
         accentHex = repo.prefManager.getAccentColorHex()
+        subHex = repo.prefManager.getSubColorHex()
+        thirdHex = repo.prefManager.getThirdColorHex()
         matchArtwork = repo.prefManager.isMatchArtworkColor()
+        matchWallpaper = repo.prefManager.isMatchWallpaperColor()
         homeDiscLayout = repo.prefManager.getHomeDiscLayout()
         disc3d = repo.prefManager.isDisc3dEnabled()
         disc3dTilt = repo.prefManager.isDisc3dTiltEnabled()
@@ -629,7 +759,6 @@ DisposableEffect(overlayLifecycleOwner) {
     var isTransitioning by remember { mutableStateOf(false) }
 
     var customBackgroundPath by remember { mutableStateOf(repo.prefManager.getCustomBackgroundPath()) }
-    var backgroundUpdateKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -962,6 +1091,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 dynamicBackground = if (matchArtwork) artworkBackground else null,
                 liquidEnabled = liquidBackground,
                 liquidAccent = effectiveAccent,
+                liquidSub = effectiveSub,
+                liquidThird = effectiveThird,
+                staticMode = isLyricsBrowsing || pvFullscreen,
                 liquidSpeed = liquidSpeed,
                 liquidAlphaMul = liquidAlpha,
                 wallpaperBlurDp = wallpaperBlur
@@ -1334,6 +1466,8 @@ DisposableEffect(overlayLifecycleOwner) {
                             discCenterYDp = disc1CenterY,
                             discRadiusDp = disc1RadiusDp,
                             accentColor = accentColor,
+                            subColor = subColor,
+                            thirdColor = thirdColor,
                             rainbowGlow = dopagakiMode,
                             artworkTilt3d = disc3d,
                             spinFrozen = isLyricsBrowsing || pvFullscreen,
@@ -2073,6 +2207,8 @@ DisposableEffect(overlayLifecycleOwner) {
                 pvTilt3d = disc3d,
                 lyricWeight = pagesLyricWeight,
                 accentColor = accentColor,
+                subColor = effectiveSub,
+                thirdColor = effectiveThird,
                 karaokeUnderlay = karaokeUnderlay,
                 underlayHaloDp = karaokeHalo,
                 artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
@@ -3168,6 +3304,8 @@ DisposableEffect(overlayLifecycleOwner) {
                             fontFamily = lyricsFontFamily,
                             lyricWeight = pagesLyricWeight,
                             accentColor = accentColor,
+                            subColor = effectiveSub,
+                            thirdColor = effectiveThird,
                             accentGlow = accentGlow && !karaokeUnderlay,
                             topPaddingDp = topPaddingDp,
                             source = activeLyricsSource,
