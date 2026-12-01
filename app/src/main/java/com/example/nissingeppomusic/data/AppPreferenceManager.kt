@@ -753,4 +753,16 @@ class AppPreferenceManager(private val context: Context) {
         if (csv != null) prefs.edit().remove("settings_deep_link").apply()
         return csv?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
     }
+
+    // ===== 音質（DSP帯域拡張） =====
+    fun isBandwidthExtensionEnabled(): Boolean = prefs.getBoolean("bandwidth_extension", false)
+    fun setBandwidthExtensionEnabled(v: Boolean) {
+        prefs.edit().putBoolean("bandwidth_extension", v).apply()
+        BandwidthExtensionConfig.enabled = v
+    }
+    fun getBandwidthExtensionLevel(): Float = prefs.getFloat("bandwidth_extension_level", 0.5f)
+    fun setBandwidthExtensionLevel(v: Float) {
+        prefs.edit().putFloat("bandwidth_extension_level", v).apply()
+        BandwidthExtensionConfig.level = v
+    }
 }
