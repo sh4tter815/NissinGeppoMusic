@@ -1,12 +1,20 @@
 package com.example.nissingeppomusic
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
 import com.example.nissingeppomusic.ui.MainLauncherScreen
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** エクスプローラー等から「このアプリで開く」された音声ファイルの受け渡し */
+        val externalOpenUri = MutableStateFlow<Uri?>(null)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -17,8 +25,22 @@ class MainActivity : ComponentActivity() {
             controller.isAppearanceLightNavigationBars = false
         }
 
+        handleViewIntent(intent)
+
         setContent {
             MainLauncherScreen()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleViewIntent(intent)
+    }
+
+    private fun handleViewIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            intent.data?.let { externalOpenUri.value = it }
         }
     }
 }

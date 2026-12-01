@@ -103,6 +103,7 @@ import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.data.CurrentArtworkHolder
 import com.example.nissingeppomusic.data.LyricLine
+import com.example.nissingeppomusic.MainActivity
 import com.example.nissingeppomusic.data.LyricsManager
 import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.data.UpdateChecker
@@ -216,6 +217,46 @@ fun MainLauncherScreen() {
             favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
             foldersMap = repo.prefManager.getFoldersMap()
         }
+    }
+
+    // エクスプローラー等から「このアプリで開く」された音声ファイル
+    val externalOpenUri by MainActivity.externalOpenUri.collectAsState()
+    var externalFileName by remember { mutableStateOf("") }
+    LaunchedEffect(externalOpenUri) {
+        val uri = externalOpenUri
+        externalFileName = if (uri == null) "" else withContext(Dispatchers.IO) {
+            var name = ""
+            try {
+                context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) name = c.getString(idx) ?: ""
+                    }
+                }
+            } catch (_: Exception) {}
+            if (name.isBlank()) name = uri.lastPathSegment?.substringAfterLast('/') ?: "音声ファイル"
+            name
+        }
+    }
+
+    // 外部から開かれたファイルをコピーする（同名があれば連番を付ける。成功したら File、失敗は null）
+    suspend fun copyExternalFile(uri: Uri, destDir: File, fileName: String): File? = withContext(Dispatchers.IO) {
+        try {
+            destDir.mkdirs()
+            var target = File(destDir, fileName)
+            if (target.exists()) {
+                val base = fileName.substringBeforeLast('.', fileName)
+                val ext = fileName.substringAfterLast('.', "")
+                var n = 2
+                while (target.exists()) {
+                    target = File(destDir, if (ext.isEmpty()) "$base ($n)" else "$base ($n).$ext")
+                    n++
+                }
+            }
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            input.use { ins -> target.outputStream().use { out -> ins.copyTo(out) } }
+            target
+        } catch (_: Exception) { null }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -3448,6 +3489,82 @@ DisposableEffect(overlayLifecycleOwner) {
                     UpdateChecker.markDismissed(context, updateInfo!!.buildNumber)
                 }
             )
+        }
+
+        // エクスプローラー等から開かれた音声ファイルの扱いを選ぶダイアログ
+        if (externalOpenUri != null) {
+            val extUri = externalOpenUri!!
+            BlurDialog(onDismissRequest = { MainActivity.externalOpenUri.value = null }) {
+                BlurDialogTitle("ファイルを開く")
+                Spacer(Modifier.height(8.dp))
+                Text(externalFileName, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .border(1.dp, accentColor, RoundedCornerShape(12.dp))
+                        .pressScale()
+                        .clickable {
+                            MainActivity.externalOpenUri.value = null
+                            coroutineScope.launch {
+                                val copied = copyExternalFile(extUri, File(context.cacheDir, "external_open"), externalFileName.ifBlank { "audio" })
+                                if (copied != null) {
+                                    musicPlayerManager.playSong(Uri.fromFile(copied).toString(), copied.nameWithoutExtension, "", "", null, copied.absolutePath)
+                                } else {
+                                    android.widget.Toast.makeText(context, "ファイルを開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
+                    Text("このファイルを一時的に再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .border(1.dp, accentColor, RoundedCornerShape(12.dp))
+                        .pressScale()
+                        .clickable {
+                            MainActivity.externalOpenUri.value = null
+                            coroutineScope.launch {
+                                val musicDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC)
+                                val copied = if (musicDir != null) copyExternalFile(extUri, musicDir, externalFileName.ifBlank { "audio" }) else null
+                                if (copied != null) {
+                                    // 元が実ファイルなら、移動として元を消す（消せなくてもよい）
+                                    if (extUri.scheme == "file") {
+                                        try {
+                                            extUri.path?.let { p ->
+                                                val srcFile = File(p)
+                                                if (srcFile.absolutePath != copied.absolutePath) srcFile.delete()
+                                            }
+                                        } catch (_: Exception) {}
+                                    }
+                                    android.media.MediaScannerConnection.scanFile(context, arrayOf(copied.absolutePath), null) { _, _ ->
+                                        coroutineScope.launch {
+                                            val installed = repo.getInstalledApps(forceRefresh = true)
+                                            allApps = installed
+                                            favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
+                                            foldersMap = repo.prefManager.getFoldersMap()
+                                        }
+                                    }
+                                    android.widget.Toast.makeText(context, "ライブラリに追加しました", android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    android.widget.Toast.makeText(context, "ライブラリに追加できませんでした", android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
+                    Text("ライブラリに追加（Musicフォルダへ移動）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { MainActivity.externalOpenUri.value = null }) {
+                        Text("キャンセル", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp, fontFamily = currentFontFamily)
+                    }
+                }
+            }
         }
 
         // 3. フォルダ削除確認ダイアログ
