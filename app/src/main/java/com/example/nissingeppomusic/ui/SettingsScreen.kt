@@ -2325,7 +2325,7 @@ private fun SettingsDialogsSection(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
-            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowRandomPoolDialog(false) })
+            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowRandomPoolDialog(false) }, confirmColor = accentColor)
         }
     }
 
@@ -2666,7 +2666,8 @@ private fun StatusBarAppPickerDialog(
                 confirmText = "保存",
                 onConfirm = { onSave(selection) },
                 dismissText = "キャンセル",
-                onDismiss = onDismiss
+                onDismiss = onDismiss,
+                confirmColor = accentColor
             )
         }
     }
