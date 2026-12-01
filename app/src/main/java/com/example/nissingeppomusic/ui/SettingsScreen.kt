@@ -2325,7 +2325,7 @@ private fun SettingsDialogsSection(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
-            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowRandomPoolDialog(false) }, confirmColor = accentColor)
+            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowRandomPoolDialog(false) }, confirmColor = currentAccentColor)
         }
     }
 

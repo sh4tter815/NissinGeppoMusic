@@ -678,7 +678,7 @@ fun lyricMixedFontText(text: String, enFontFamily: FontFamily?): androidx.compos
 }
 
 // 歌唱色が白に近いときは、第2/第3カラーのうち白とのコントラストが強い方に差し替える
-private fun sungColorWithFallback(accent: Color, sub: Color, third: Color): Color {
+fun sungColorWithFallback(accent: Color, sub: Color, third: Color): Color {
     fun lum(c: Color): Float = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
     if (lum(accent) < 0.82f) return accent
     return if (contrastRatio(sub, Color.White) >= contrastRatio(third, Color.White)) sub else third

@@ -627,6 +627,12 @@ fun MainLauncherScreen() {
     var karaokePrevVocalCancel by remember { mutableStateOf(false) }
     var karaokeVcLevel by remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
     var karaokeKey by remember { mutableStateOf(repo.prefManager.getKeySemitones()) }
+    fun exitKaraokeMode() {
+        if (karaokeMode) {
+            repo.prefManager.setVocalCancelEnabled(karaokePrevVocalCancel)
+            karaokeMode = false
+        }
+    }
     LaunchedEffect(isLyricsBrowsing) {
         if (!isLyricsBrowsing) {
             browsePvMode = false
@@ -725,12 +731,6 @@ fun MainLauncherScreen() {
 
     // 表示用の歌詞ソース: ローカル再生中は従来の取得フロー、そうでなければ外部セッション
     val isLocalPlayback = localInCharge
-    fun exitKaraokeMode() {
-        if (karaokeMode) {
-            repo.prefManager.setVocalCancelEnabled(karaokePrevVocalCancel)
-            karaokeMode = false
-        }
-    }
     fun toggleKaraokeMode() {
         if (karaokeMode) {
             exitKaraokeMode()
