@@ -1,5 +1,5 @@
 {
- "version": 76,
+ "version": 77,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1619,8 +1619,8 @@
    "action": "discRandomPool"
   },
   "karaokeHalo": {
-   "label": "カラオケ風の白枠の太さ",
-   "desc": "カラオケ風表示で、歌った部分の下に敷く白い縁取りの太さです",
+   "label": "白枠線の太さ",
+   "desc": "白枠線表示で、歌った部分の下に敷く白い縁取りの太さです",
    "glyph": "square",
    "type": "slider",
    "bind": "karaokeHalo",
@@ -2287,7 +2287,7 @@
          "item": "pvTopOffset"
         }
        ],
-       "desc": "歌詞のフォント・太字・カラオケ風表示などの設定です"
+       "desc": "歌詞のフォント・太字・白枠線表示などの設定です"
       },
       {
        "id": "ly_status",
