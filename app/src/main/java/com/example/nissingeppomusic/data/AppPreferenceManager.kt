@@ -279,6 +279,8 @@ class AppPreferenceManager(private val context: Context) {
     }
 
     fun setBackgroundMode(mode: String) = prefs.edit().putString("background_mode", mode).apply()
+    fun getBackgroundOverlay(): String = prefs.getString("background_overlay", "off") ?: "off"
+    fun setBackgroundOverlay(mode: String) = prefs.edit().putString("background_overlay", mode).apply()
     fun setArtworkBackgroundStyle(style: String) = prefs.edit().putString("artwork_background_style", style).apply()
 
     fun isLiquidBackgroundEnabled(): Boolean = prefs.getBoolean("liquid_background", true)
