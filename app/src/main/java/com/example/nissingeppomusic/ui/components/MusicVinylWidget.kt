@@ -2395,23 +2395,9 @@ private fun UmdCase(boxSizeDp: Float, accentColor: Color, subColor: Color = acce
                     }
                 }
             }
-            // シェルの印刷: 左下にPSP、右下にゲームパッドと音符
+            // シェルの印刷: 左下にPSP、右下に音符ロゴ
             Text("PSP", color = Color(0xFF8A929B), fontSize = (caseW * 0.05f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(start = (caseW * 0.055f).dp, bottom = (caseH * 0.028f).dp))
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = (caseW * 0.05f).dp, bottom = (caseH * 0.055f).dp)
-                    .size((caseW * 0.085f).dp, (caseW * 0.06f).dp)
-            ) {
-                val ink = Color(0xFF8A929B)
-                drawRoundRect(color = ink, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height * 0.45f, size.height * 0.45f))
-                val cut = Color(0xFFF0F1F3)
-                drawLine(cut, androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.32f), androidx.compose.ui.geometry.Offset(size.width * 0.22f, size.height * 0.68f), strokeWidth = size.height * 0.13f)
-                drawLine(cut, androidx.compose.ui.geometry.Offset(size.width * 0.13f, size.height * 0.5f), androidx.compose.ui.geometry.Offset(size.width * 0.31f, size.height * 0.5f), strokeWidth = size.height * 0.13f)
-                drawCircle(cut, radius = size.height * 0.09f, center = androidx.compose.ui.geometry.Offset(size.width * 0.68f, size.height * 0.38f))
-                drawCircle(cut, radius = size.height * 0.09f, center = androidx.compose.ui.geometry.Offset(size.width * 0.80f, size.height * 0.58f))
-            }
-            Text("♪", color = Color(0xFF8A929B), fontSize = (caseW * 0.07f).sp, modifier = Modifier.align(Alignment.BottomEnd).padding(end = (caseW * 0.06f).dp, bottom = (caseH * 0.035f).dp))
+            Text("♪", color = Color(0xFF8A929B), fontSize = (caseW * 0.085f).sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.BottomEnd).padding(end = (caseW * 0.055f).dp, bottom = (caseH * 0.03f).dp))
         }
     }
 }
