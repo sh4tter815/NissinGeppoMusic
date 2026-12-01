@@ -1,5 +1,5 @@
 {
- "version": 78,
+ "version": 79,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -2018,6 +2018,9 @@
           }
          ],
          "desc": "下ダイヤル（ページ切替）の外観の設定です"
+        },
+        {
+         "item": "stepAngle"
         }
        ],
        "desc": "円盤の大きさ・位置・傾きなど、見た目の設定です"
@@ -2029,9 +2032,6 @@
        "children": [
         {
          "item": "reverse"
-        },
-        {
-         "item": "stepAngle"
         },
         {
          "item": "inertia"
