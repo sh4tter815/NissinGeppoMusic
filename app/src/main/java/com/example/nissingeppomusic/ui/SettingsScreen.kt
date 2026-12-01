@@ -764,8 +764,6 @@ fun SettingsScreen(
     var pvTopOffset by remember { mutableFloatStateOf(repo.prefManager.getPvTopOffsetDp()) }
     var liquidSpeed by remember { mutableFloatStateOf(repo.prefManager.getLiquidSpeed()) }
     var liquidAlpha by remember { mutableFloatStateOf(repo.prefManager.getLiquidAlpha()) }
-    var statusBarWidth by remember { mutableFloatStateOf(repo.prefManager.getStatusBarWidthFactor()) }
-    var sbTouch by remember { mutableStateOf(repo.prefManager.isStatusBarTouchEnabled()) }
     var pageTransitionSpeed by remember { mutableFloatStateOf(repo.prefManager.getPageTransitionSpeed()) }
     var wallpaperBlur by remember { mutableFloatStateOf(repo.prefManager.getWallpaperBlurDp()) }
     var pageWallpapers by remember { mutableStateOf((0..3).map { repo.prefManager.getPageWallpaperPath(it) }) }
@@ -812,16 +810,6 @@ fun SettingsScreen(
     var discStyle by remember { mutableStateOf(repo.prefManager.getDiscStyle()) }
     val showRandomPoolDialogState = remember { mutableStateOf(false) }
     var showRandomPoolDialog by showRandomPoolDialogState
-    var sbAppFilterMode by remember { mutableStateOf(repo.prefManager.getStatusBarAppFilterMode()) }
-    var sbArtworkPosition by remember { mutableStateOf(repo.prefManager.getStatusBarArtworkPosition()) }
-    val sbBlockedAppsState = remember { mutableStateOf(repo.prefManager.getStatusBarBlockedApps()) }
-    var sbBlockedApps by sbBlockedAppsState
-    val sbAllowedAppsState = remember { mutableStateOf(repo.prefManager.getStatusBarAllowedApps()) }
-    var sbAllowedApps by sbAllowedAppsState
-    val showSbBlockedPickerState = remember { mutableStateOf(false) }
-    var showSbBlockedPicker by showSbBlockedPickerState
-    val showSbAllowedPickerState = remember { mutableStateOf(false) }
-    var showSbAllowedPicker by showSbAllowedPickerState
     val discPoolLabels = listOf(
         "digital" to "デジタル", "vinyl" to "レコード", "clear" to "クリアレコード", "cd" to "CD",
         "glow" to "蓄光レコード", "md" to "MD", "cassette_color" to "カセット（色付き）",
@@ -900,7 +888,6 @@ fun SettingsScreen(
     var pvPartsEntry by remember { mutableStateOf(repo.prefManager.isPvPartsEntryEnabled()) }
     var dopagakiMode by remember { mutableStateOf(repo.prefManager.isDopagakiEnabled()) }
     var dopaBlackFont by remember { mutableStateOf(repo.prefManager.isDopaBlackFontEnabled()) }
-    var statusBarMode by remember { mutableStateOf(repo.prefManager.getStatusBarMode()) }
     var pvOverlay by remember { mutableStateOf(repo.prefManager.isPvOverlayEnabled()) }
         var pageSwitchStyle by remember { mutableStateOf(repo.prefManager.getPageSwitchStyle()) }
     var isUpdatingApps by remember { mutableStateOf(false) }
@@ -1249,7 +1236,6 @@ fun SettingsScreen(
         "cassetteMode" to Pair({ cassetteMode }, { v: Boolean -> cassetteMode = v; repo.prefManager.setCassetteModeEnabled(v); onChanged() }),
         "bitPerfect" to Pair({ bitPerfect }, { v: Boolean -> bitPerfect = v; repo.prefManager.setBitPerfectEnabled(v); onChanged() }),
         "pvOverlay" to Pair({ pvOverlay }, { v: Boolean -> pvOverlay = v; repo.prefManager.setPvOverlayEnabled(v); if (v && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
-        "statusBarTouch" to Pair({ sbTouch }, { v: Boolean -> sbTouch = v; repo.prefManager.setStatusBarTouchEnabled(v); if (statusBarMode != "off" && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.stop(context); LyricsOverlayService.start(context) }; onChanged() }),
         "pvPartsEntry" to Pair({ pvPartsEntry }, { v: Boolean -> pvPartsEntry = v; repo.prefManager.setPvPartsEntryEnabled(v); onChanged() }),
         "dopagaki" to Pair({ dopagakiMode }, { v: Boolean -> dopagakiMode = v; repo.prefManager.setDopagakiEnabled(v); onChanged() }),
         "dopaBlackFont" to Pair({ dopaBlackFont }, { v: Boolean -> dopaBlackFont = v; repo.prefManager.setDopaBlackFontEnabled(v); onChanged() }),
@@ -1303,8 +1289,6 @@ fun SettingsScreen(
         "dateDisplayMode" to Pair({ dateDisplayMode }, { v: String -> dateDisplayMode = v; repo.prefManager.setDateDisplayMode(v); onChanged() }),
         "bgMode" to Pair({ bgMode }, { v: String -> bgMode = v; repo.prefManager.setBackgroundMode(v); onChanged() }),
         "bgOverlay" to Pair({ bgOverlay }, { v: String -> bgOverlay = v; repo.prefManager.setBackgroundOverlay(v); onChanged() }),
-        "sbAppFilterMode" to Pair({ sbAppFilterMode }, { v: String -> sbAppFilterMode = v; repo.prefManager.setStatusBarAppFilterMode(v); onChanged() }),
-        "sbArtworkPosition" to Pair({ sbArtworkPosition }, { v: String -> sbArtworkPosition = v; repo.prefManager.setStatusBarArtworkPosition(v); onChanged() }),
         "accentHex" to Pair({ accentHex }, { v: String -> accentHex = v; repo.prefManager.setAccentColorHex(v); onChanged() }),
         "subHex" to Pair({ subHex }, { v: String -> subHex = v; repo.prefManager.setSubColorHex(v); onChanged() }),
         "thirdHex" to Pair({ thirdHex }, { v: String -> thirdHex = v; repo.prefManager.setThirdColorHex(v); onChanged() }),
@@ -1364,7 +1348,6 @@ fun SettingsScreen(
         "pvTopOffset" to Pair({ pvTopOffset }, { v: Float -> pvTopOffset = v; repo.prefManager.setPvTopOffsetDp(v); onChanged() }),
         "liquidSpeed" to Pair({ liquidSpeed }, { v: Float -> liquidSpeed = v; repo.prefManager.setLiquidSpeed(v); onChanged() }),
         "liquidAlpha" to Pair({ liquidAlpha }, { v: Float -> liquidAlpha = v; repo.prefManager.setLiquidAlpha(v); onChanged() }),
-        "statusBarWidth" to Pair({ statusBarWidth }, { v: Float -> statusBarWidth = v; repo.prefManager.setStatusBarWidthFactor(v); if (statusBarMode != "off" && Settings.canDrawOverlays(context)) { LyricsOverlayService.stop(context); LyricsOverlayService.start(context) }; onChanged() }),
         "pageTransitionSpeed" to Pair({ pageTransitionSpeed }, { v: Float -> pageTransitionSpeed = v; repo.prefManager.setPageTransitionSpeed(v); onChanged() }),
         "wallpaperBlur" to Pair({ wallpaperBlur }, { v: Float -> wallpaperBlur = v; repo.prefManager.setWallpaperBlurDp(v); onChanged() }),
         "lyricsCacheLimit" to Pair({ lyricsCacheLimitMb }, { v: Float -> lyricsCacheLimitMb = v; repo.prefManager.setLyricsCacheLimitMb(v); onChanged() })
@@ -1518,20 +1501,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-            )
-        },
-"sbBlockedApps" to { def: SettingItemDef ->
-            SettingItem(
-                def.id, def.label, def.desc, def.glyph,
-                valueText = sbBlockedApps.size.toString() + "件",
-                onAction = { showSbBlockedPicker = true }
-            )
-        },
-        "sbAllowedApps" to { def: SettingItemDef ->
-            SettingItem(
-                def.id, def.label, def.desc, def.glyph,
-                valueText = sbAllowedApps.size.toString() + "件",
-                onAction = { showSbAllowedPicker = true }
             )
         },
 "excludedFolders" to { def: SettingItemDef ->
@@ -1734,44 +1703,6 @@ fun SettingsScreen(
                 }
             )
         },
-        "statusBar" to { def: SettingItemDef ->
-            SettingItem(
-                def.id, def.label, def.desc, def.glyph,
-                valueText = when (statusBarMode) { "pv" -> "PVミニ"; "line" -> "1行"; else -> "オフ" },
-                choices = listOf(
-                    SettingChoice("off", "オフ", statusBarMode == "off") {
-                        statusBarMode = "off"
-                        repo.prefManager.setStatusBarMode("off")
-                        LyricsOverlayService.stop(context)
-                        onChanged()
-                    },
-                    SettingChoice("line", "1行", statusBarMode == "line") {
-                        statusBarMode = "line"
-                        repo.prefManager.setStatusBarMode("line")
-                        if (Settings.canDrawOverlays(context)) {
-                            LyricsOverlayService.stop(context)
-                            LyricsOverlayService.start(context)
-                        } else {
-                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
-                            try { context.startActivity(intent) } catch (e: Exception) { }
-                        }
-                        onChanged()
-                    },
-                    SettingChoice("pv", "PVミニ", statusBarMode == "pv") {
-                        statusBarMode = "pv"
-                        repo.prefManager.setStatusBarMode("pv")
-                        if (Settings.canDrawOverlays(context)) {
-                            LyricsOverlayService.stop(context)
-                            LyricsOverlayService.start(context)
-                        } else {
-                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
-                            try { context.startActivity(intent) } catch (e: Exception) { }
-                        }
-                        onChanged()
-                    }
-                )
-            )
-        }
     )
 
     fun buildItem(def: SettingItemDef): SettingItem? {
@@ -1951,16 +1882,12 @@ fun SettingsScreen(
                 newPasscodeFieldState = newPasscodeFieldState,
                 randomPoolSelState = randomPoolSelState,
                 rightDiscStateState = rightDiscStateState,
-                sbAllowedAppsState = sbAllowedAppsState,
-                sbBlockedAppsState = sbBlockedAppsState,
                 searchQueryState = searchQueryState,
                 showCacheDialogState = showCacheDialogState,
                 showExcludedFoldersDialogState = showExcludedFoldersDialogState,
                 showFavSortDialogState = showFavSortDialogState,
                 showPasscodeChangeDialogState = showPasscodeChangeDialogState,
                 showRandomPoolDialogState = showRandomPoolDialogState,
-                showSbAllowedPickerState = showSbAllowedPickerState,
-                showSbBlockedPickerState = showSbBlockedPickerState
     )
 }
 
@@ -1983,16 +1910,12 @@ private fun SettingsMainBody(
     newPasscodeFieldState: MutableState<String>,
     randomPoolSelState: MutableState<Set<String>>,
     rightDiscStateState: MutableState<DiscCarouselState?>,
-    sbAllowedAppsState: MutableState<Set<String>>,
-    sbBlockedAppsState: MutableState<Set<String>>,
     searchQueryState: MutableState<String>,
     showCacheDialogState: MutableState<Boolean>,
     showExcludedFoldersDialogState: MutableState<Boolean>,
     showFavSortDialogState: MutableState<Boolean>,
     showPasscodeChangeDialogState: MutableState<Boolean>,
     showRandomPoolDialogState: MutableState<Boolean>,
-    showSbAllowedPickerState: MutableState<Boolean>,
-    showSbBlockedPickerState: MutableState<Boolean>,
     repo: AppRepository,
     context: android.content.Context,
     onChanged: () -> Unit,
@@ -2041,16 +1964,12 @@ private fun SettingsMainBody(
     var newPasscodeField by newPasscodeFieldState
     var randomPoolSel by randomPoolSelState
     var rightDiscState by rightDiscStateState
-    var sbAllowedApps by sbAllowedAppsState
-    var sbBlockedApps by sbBlockedAppsState
     var searchQuery by searchQueryState
     var showCacheDialog by showCacheDialogState
     var showExcludedFoldersDialog by showExcludedFoldersDialogState
     var showFavSortDialog by showFavSortDialogState
     var showPasscodeChangeDialog by showPasscodeChangeDialogState
     var showRandomPoolDialog by showRandomPoolDialogState
-    var showSbAllowedPicker by showSbAllowedPickerState
-    var showSbBlockedPicker by showSbBlockedPickerState
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2397,34 +2316,6 @@ key("disc-choices-${currentItem.id}") {
             newPasscodeField = newPasscodeField,
             setNewPasscodeField = { newPasscodeField = it }
         )
-        if (showSbBlockedPicker) {
-            StatusBarAppPickerDialog(
-                title = "表示しないアプリ（ブラックリスト）",
-                initialSelection = sbBlockedApps,
-                accentColor = currentAccentColor,
-                onDismiss = { showSbBlockedPicker = false },
-                onSave = { sel ->
-                    sbBlockedApps = sel
-                    repo.prefManager.setStatusBarBlockedApps(sel)
-                    showSbBlockedPicker = false
-                    onChanged()
-                }
-            )
-        }
-        if (showSbAllowedPicker) {
-            StatusBarAppPickerDialog(
-                title = "表示するアプリ（ホワイトリスト）",
-                initialSelection = sbAllowedApps,
-                accentColor = currentAccentColor,
-                onDismiss = { showSbAllowedPicker = false },
-                onSave = { sel ->
-                    sbAllowedApps = sel
-                    repo.prefManager.setStatusBarAllowedApps(sel)
-                    showSbAllowedPicker = false
-                    onChanged()
-                }
-            )
-        }
     }
 }
 
@@ -2771,82 +2662,3 @@ fun treeUriToPath(uri: android.net.Uri): String? {
 
 /** ステータスバー歌詞の表示対象アプリを選ぶダイアログ（起動できるアプリの一覧から複数選択） */
 @Composable
-private fun StatusBarAppPickerDialog(
-    title: String,
-    initialSelection: Set<String>,
-    accentColor: Color,
-    onDismiss: () -> Unit,
-    onSave: (Set<String>) -> Unit
-) {
-    val context = LocalContext.current
-    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var selection by remember { mutableStateOf(initialSelection) }
-    LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) {
-            try {
-                val pm = context.packageManager
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                pm.queryIntentActivities(intent, 0).mapNotNull { ri ->
-                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
-                    val label = try { ri.loadLabel(pm).toString() } catch (e: Exception) { pkg }
-                    pkg to label
-                }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
-            } catch (e: Exception) {
-                emptyList()
-            }
-        }
-    }
-    BlurDialog(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (apps.isEmpty()) {
-                Text(
-                    text = "読み込み中…",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
-                    items(apps) { (pkg, label) ->
-                        val selected = selection.contains(pkg)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selection = if (selected) selection - pkg else selection + pkg }
-                                .padding(vertical = 9.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) Color.White else Color.White.copy(alpha = 0.75f),
-                                fontSize = 14.sp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (selected) {
-                                LucideIcon(LucideCheck, 18.dp, accentColor)
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            BlurDialogButtonRow(
-                confirmText = "保存",
-                onConfirm = { onSave(selection) },
-                dismissText = "キャンセル",
-                onDismiss = onDismiss,
-                confirmColor = accentColor
-            )
-        }
-    }
-}

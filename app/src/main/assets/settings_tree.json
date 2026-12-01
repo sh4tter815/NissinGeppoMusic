@@ -1,5 +1,5 @@
 {
- "version": 80,
+ "version": 81,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -124,7 +124,7 @@
     }
    ]
   },
- "bgOverlay": {
+  "bgOverlay": {
    "label": "オーバーレイ",
    "desc": "背景の上に重ねる画像です。壁紙は設定中の壁紙、アートワークは再生中の曲の絵そのもの、ぼかしはぼかした絵を、それぞれ薄く重ねます",
    "glyph": "image",
@@ -590,12 +590,6 @@
    "type": "toggle",
    "bind": "dopaBlackFont"
   },
-  "statusBar": {
-   "label": "ステータスバーに歌詞を表示",
-   "desc": "他のアプリの上にも歌詞を重ねます（1行／PVミニ）※重ねて表示の権限が必要",
-   "glyph": "panel-top",
-   "type": "special"
-  },
   "fxUpdate": {
    "label": "歌詞エフェクト更新",
    "desc": "単語アイコンや色の対応表を最新にします",
@@ -708,17 +702,6 @@
    "glyph": "sparkles",
    "type": "toggle",
    "bind": "pvInterludeArt"
-  },
-  "statusBarWidth": {
-   "label": "ステータスバー歌詞の幅",
-   "desc": "ステータスバー歌詞の窓の横幅（画面幅に対する割合）です",
-   "glyph": "move-horizontal",
-   "type": "slider",
-   "bind": "statusBarWidth",
-   "min": 0.25,
-   "max": 0.5,
-   "steps": 10,
-   "format": "pct"
   },
   "inertia": {
    "label": "慣性の強さ",
@@ -1812,69 +1795,6 @@
    "glyph": "video",
    "type": "toggle",
    "bind": "pvOverlay"
-  },
-  "sbAppFilterMode": {
-   "label": "表示するアプリの制限",
-   "desc": "ステータスバー歌詞を出すアプリを、ブラックリスト（選んだアプリでは出さない）かホワイトリスト（選んだアプリだけで出す）で制限します ※使用状況へのアクセス許可が必要",
-   "glyph": "eye",
-   "type": "choices",
-   "bind": "sbAppFilterMode",
-   "choices": [
-    {
-     "v": "none",
-     "label": "制限しない"
-    },
-    {
-     "v": "blacklist",
-     "label": "ブラックリスト"
-    },
-    {
-     "v": "whitelist",
-     "label": "ホワイトリスト"
-    }
-   ]
-  },
-  "sbBlockedApps": {
-   "label": "表示しないアプリ（ブラックリスト）",
-   "desc": "選んだアプリが前面に表示されている間は、ステータスバー歌詞を出しません",
-   "glyph": "eye-off",
-   "type": "action",
-   "action": "sbBlockedApps"
-  },
-  "sbAllowedApps": {
-   "label": "表示するアプリ（ホワイトリスト）",
-   "desc": "ホワイトリスト方式では、選んだアプリが前面に表示されている間だけステータスバー歌詞を出します",
-   "glyph": "eye",
-   "type": "action",
-   "action": "sbAllowedApps"
-  },
-  "sbArtworkPosition": {
-   "label": "アートワークの表示位置",
-   "desc": "ステータスバー歌詞の窓の中に、再生中の曲のアートワークを小さく表示します",
-   "glyph": "image",
-   "type": "choices",
-   "bind": "sbArtworkPosition",
-   "choices": [
-    {
-     "v": "none",
-     "label": "表示しない"
-    },
-    {
-     "v": "left",
-     "label": "左"
-    },
-    {
-     "v": "right",
-     "label": "右"
-    }
-   ]
-  },
-  "statusBarTouch": {
-   "label": "ステータスバー歌詞のタッチ判定",
-   "desc": "オフにするとステータスバー歌詞がタッチを拾わなくなり、通知シェードの引き下げなどを邪魔しません（タップで再生中のアプリを開く・5回タップの編集モードは使えなくなります）",
-   "glyph": "fingerprint",
-   "type": "toggle",
-   "bind": "statusBarTouch"
   }
  },
  "tree": [
@@ -2325,36 +2245,7 @@
        "desc": "歌詞のフォント・太字・白枠線表示などの設定です"
       },
       {
-       "id": "ly_status",
-       "label": "ステータスバー",
-       "glyph": "panel-top",
-       "children": [
-        {
-         "item": "statusBar"
-        },
-        {
-         "item": "statusBarWidth"
-        },
-        {
-         "item": "pvOverlay"
-        },
-        {
-         "item": "sbAppFilterMode"
-        },
-        {
-         "item": "sbBlockedApps"
-        },
-        {
-         "item": "sbAllowedApps"
-        },
-        {
-         "item": "sbArtworkPosition"
-        },
-        {
-         "item": "statusBarTouch"
-        }
-       ],
-       "desc": "ステータスバーに歌詞を重ねて表示する設定です"
+       "item": "pvOverlay"
       }
      ],
      "desc": "歌詞の取得・表示・演出に関する設定です"

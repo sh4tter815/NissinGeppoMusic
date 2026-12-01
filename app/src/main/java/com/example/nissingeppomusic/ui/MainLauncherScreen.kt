@@ -809,7 +809,7 @@ fun MainLauncherScreen() {
 
     // ステータスバー歌詞オーバーレイ: 設定がONで権限があればサービスを起動しておく
 LaunchedEffect(Unit) {
-        if (repo.prefManager.isLyricsEnabled() && (repo.prefManager.isStatusBarLyricsEnabled() || repo.prefManager.isPvOverlayEnabled()) && android.provider.Settings.canDrawOverlays(context)) {
+        if (repo.prefManager.isLyricsEnabled() && repo.prefManager.isPvOverlayEnabled() && android.provider.Settings.canDrawOverlays(context)) {
             // 自己修復: サービスが死んでいる・応答していないときは、トグルし直さなくても再起動する
             val svc = com.example.nissingeppomusic.service.LyricsOverlayService
             // 再起動は start の呼び直しだけで行う。stop を挟むと前景サービスの開始が競合し、
@@ -825,7 +825,7 @@ DisposableEffect(overlayLifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 com.example.nissingeppomusic.service.LyricsOverlayService.launcherInForeground = true
-                if (repo.prefManager.isLyricsEnabled() && (repo.prefManager.isStatusBarLyricsEnabled() || repo.prefManager.isPvOverlayEnabled()) && android.provider.Settings.canDrawOverlays(context)) {
+                if (repo.prefManager.isLyricsEnabled() && repo.prefManager.isPvOverlayEnabled() && android.provider.Settings.canDrawOverlays(context)) {
                     val svc = com.example.nissingeppomusic.service.LyricsOverlayService
                     svc.start(context)
                 }
