@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import com.example.nissingeppomusic.MainActivity
 
@@ -41,7 +44,24 @@ object PlaybackCore {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        val player = ExoPlayer.Builder(appContext)
+        // 帯域拡張（DSP）プロセッサを常時チェーンに入れる（無効時はそのまま通すだけ）
+        val apm = AppPreferenceManager(appContext)
+        BandwidthExtensionConfig.enabled = apm.isBandwidthExtensionEnabled()
+        BandwidthExtensionConfig.level = apm.getBandwidthExtensionLevel()
+        val renderersFactory = object : DefaultRenderersFactory(appContext) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder()
+                    .setAudioProcessors(arrayOf(BandwidthExtensionProcessor()))
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+            }
+        }
+        val player = ExoPlayer.Builder(appContext, renderersFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
