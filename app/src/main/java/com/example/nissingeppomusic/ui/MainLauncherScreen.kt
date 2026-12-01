@@ -368,9 +368,14 @@ fun MainLauncherScreen() {
     var wallpaperSub by remember { mutableStateOf<Color?>(null) }
     var wallpaperThird by remember { mutableStateOf<Color?>(null) }
     var wallpaperBackground by remember { mutableStateOf<Color?>(null) }
+    // 主役判定: 他アプリのセッションが別の曲を再生中なら、そちらが主役。
+    // ローカルが一時停止のまま残っていても引きずらない（曲名・歌詞・色・画像すべてこの判定で切り替える）
+    val externalSessionActive = music.isPlaying && music.trackTitle.isNotBlank() &&
+        (music.trackTitle != musicPlayerManager.currentTitle || music.trackArtist != musicPlayerManager.currentArtist)
+    val localInCharge = musicPlayerManager.currentSongUri != null && (musicPlayerManager.isPlaying || !externalSessionActive)
     LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
         // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
-        val art = if (musicPlayerManager.currentSongUri != null) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
+        val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
         if (matchArtwork && art != null) {
             val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
             artworkAccent = palette.primary
@@ -412,8 +417,8 @@ fun MainLauncherScreen() {
         }
     }
     // 抽出したパレットをランチャーへ共有する（段階①: 色の共有）
-    LaunchedEffect(artworkAccent, artworkSub, artworkThird, artworkBackground, musicPlayerManager.currentSongUri, music.trackTitle, music.trackArtist) {
-        val trackKey = if (musicPlayerManager.currentSongUri != null) {
+    LaunchedEffect(artworkAccent, artworkSub, artworkThird, artworkBackground, localInCharge, music.trackTitle, music.trackArtist) {
+        val trackKey = if (localInCharge) {
             musicPlayerManager.currentTitle + "|" + musicPlayerManager.currentArtist
         } else {
             music.trackTitle + "|" + music.trackArtist
@@ -421,8 +426,8 @@ fun MainLauncherScreen() {
         sendPaletteToLauncher(context, artworkAccent, artworkSub, artworkThird, artworkBackground, trackKey)
     }
     // ランチャーへ渡すアートワーク（段階②: 画像の共有）。受け口を最新に保ち、読み取り許可も付ける
-    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art) {
-        val art = if (musicPlayerManager.currentSongUri != null) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
+    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, localInCharge) {
+        val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
         CurrentArtworkHolder.bitmap = art
         if (art != null) {
             try {
@@ -610,7 +615,7 @@ fun MainLauncherScreen() {
     }
 
     // 表示用の歌詞ソース: ローカル再生中は従来の取得フロー、そうでなければ外部セッション
-    val isLocalPlayback = musicPlayerManager.currentSongUri != null
+    val isLocalPlayback = localInCharge
     val activeLyricsLines: List<LyricLine>? = if (isLocalPlayback) lyricsLines else music.lyricLines.takeIf { it.isNotEmpty() }
     val activePositionMs: Long = if (isLocalPlayback) musicPlayerManager.currentPosition else music.positionMs
     val activeOffsetMs: Long = if (isLocalPlayback) lyricOffsetMs else music.lyricOffsetMs
