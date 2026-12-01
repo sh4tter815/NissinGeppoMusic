@@ -766,13 +766,20 @@ fun KaraokeLyricText(
     }
     var frameMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(line) {
+        var lastWriteMs = 0L
         while (true) {
             withFrameMillis {
                 // 外挿した再生位置が前フレームから変わっていない間は状態を書かない（無駄な再描画を止める）
+                // 描画更新は24fps（約41ms間隔）に間引く。毎フレーム状態を書くと再描画が重くなるため
                 val now = System.currentTimeMillis()
-                val prevDraw = anchorPos + (frameMs - anchorWall).coerceIn(0L, 350L)
-                val nextDraw = anchorPos + (now - anchorWall).coerceIn(0L, 350L)
-                if (nextDraw != prevDraw) frameMs = now
+                if (now - lastWriteMs >= 41L) {
+                    val prevDraw = anchorPos + (frameMs - anchorWall).coerceIn(0L, 350L)
+                    val nextDraw = anchorPos + (now - anchorWall).coerceIn(0L, 350L)
+                    if (nextDraw != prevDraw) {
+                        frameMs = now
+                        lastWriteMs = now
+                    }
+                }
             }
         }
     }
@@ -3818,7 +3825,7 @@ fun LyricsBrowseOverlay(
         )
     }
         val virtualPos = scrollAnim.value
-        val focusedIdx = virtualPos.roundToInt().coerceIn(0, lines.size - 1)
+        val focusedIdx = virtualPos.roundToInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
     // 同期モード中は再生中の行へ自動で追従する
     val browsePlayingIdx = lines.indexOfLast { it.timeMs <= positionMs + lyricOffsetMs }
     LaunchedEffect(browsePlayingIdx, follow) {
@@ -3913,7 +3920,7 @@ fun LyricsBrowseOverlay(
             val hPx = lineHeightsPx[i]
             return (if (hPx != null) hPx / densityNow.density else 34f) + 14f
         }
-        val baseIdx = floor(virtualPos).toInt().coerceIn(0, lines.size - 1)
+        val baseIdx = floor(virtualPos).toInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         val fracPart = virtualPos - floor(virtualPos)
         fun offsetDpFor(idx: Int): Float {
             var acc = 0f
@@ -4010,13 +4017,20 @@ fun LyricsBrowseOverlay(
                     }
                     var barFrameMs by remember { mutableStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(idx) {
+                        var barLastWriteMs = 0L
                         while (true) {
                             withFrameMillis {
                                 // 外挿した再生位置が変わっていない間は状態を書かない（無駄な再描画を止める）
+                                // 描画更新は24fps（約41ms間隔）に間引く
                                 val now = System.currentTimeMillis()
-                                val prevEst = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 350L)
-                                val nextEst = barAnchorPos + (now - barAnchorWall).coerceIn(0L, 350L)
-                                if (nextEst != prevEst) barFrameMs = now
+                                if (now - barLastWriteMs >= 41L) {
+                                    val prevEst = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 350L)
+                                    val nextEst = barAnchorPos + (now - barAnchorWall).coerceIn(0L, 350L)
+                                    if (nextEst != prevEst) {
+                                        barFrameMs = now
+                                        barLastWriteMs = now
+                                    }
+                                }
                             }
                         }
                     }
