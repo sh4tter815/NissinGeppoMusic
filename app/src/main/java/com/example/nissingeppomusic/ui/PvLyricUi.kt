@@ -3749,6 +3749,13 @@ fun LyricsBrowseOverlay(
     onOpenSearch: () -> Unit,
     onSaveEditedLyrics: ((String) -> Unit)? = null,
     onPublishLyrics: ((String, (String) -> Unit) -> Unit)? = null,
+    isPlaying: Boolean = false,
+    onPlayPause: () -> Unit = {},
+    durationMs: Long = 0L,
+    isLocal: Boolean = false,
+    playbackSpeed: Float = 1.0f,
+    onSetSpeed: (Float) -> Unit = {},
+    onSaveLocalLrc: ((String, (String) -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
@@ -3779,6 +3786,7 @@ fun LyricsBrowseOverlay(
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
     var showLyricEditor by remember { mutableStateOf(false) }
+    var showTimingEditor by remember { mutableStateOf(false) }
     var editText by remember { mutableStateOf("") }
     var editError by remember { mutableStateOf(false) }
     var publishPhase by remember { mutableStateOf(0) }
@@ -4311,6 +4319,16 @@ fun LyricsBrowseOverlay(
                         Text("タイミング調整", color = if (showOffsetPanel || lyricOffsetMs != 0L) accentColor else Color.White, fontSize = 14.sp)
                     }
                     Row(
+                        modifier = Modifier.pressScale().clickable { showTimingEditor = true
+                            showBrowseMenu = false }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(LucideListMusic, size = 18.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("タイミング作成", color = Color.White, fontSize = 14.sp)
+                    }
+                    Row(
                         modifier = Modifier.pressScale().clickable { onToggleTranslation() }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -4398,6 +4416,33 @@ fun LyricsBrowseOverlay(
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
+            }
+        }
+        // タイミング作成エディタ（最前面に出す）
+        if (showTimingEditor) {
+            Box(modifier = Modifier.fillMaxSize().zIndex(400f)) {
+                LyricsTimingEditor(
+                    sourceLines = lines.map { it.text },
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    isPlaying = isPlaying,
+                    isLocal = isLocal,
+                    playbackSpeed = playbackSpeed,
+                    accentColor = accentColor,
+                    fontFamily = fontFamily,
+                    enFontFamily = enFontFamily,
+                    uiFontFamily = uiFontFamily,
+                    lyricWeight = lyricWeight,
+                    topPaddingDp = topPaddingDp,
+                    onPlayPause = onPlayPause,
+                    onSeek = onSeek,
+                    onSetSpeed = onSetSpeed,
+                    canSaveLocal = onSaveLocalLrc != null,
+                    onSaveInApp = { text -> onSaveEditedLyrics?.invoke(text) },
+                    onSaveLocal = onSaveLocalLrc,
+                    onPublish = { text, report -> onPublishLyrics?.invoke(text, report) },
+                    onClose = { showTimingEditor = false }
+                )
             }
         }
     }
