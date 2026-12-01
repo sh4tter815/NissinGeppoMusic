@@ -119,7 +119,7 @@ import kotlin.math.*
 // レイアウト編集モードのUI（PV位置・円盤オフセットのドラッグ調整）。
 // MainLauncherScreen から切り出し（Method too large 対策）。
 @androidx.compose.runtime.Composable
-fun LayoutEditOverlay(
+fun BoxScope.LayoutEditOverlay(
     currentLauncherPage: Int,
     accentColor: androidx.compose.ui.graphics.Color,
     animatedDisc1CenterX: Float,

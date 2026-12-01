@@ -210,7 +210,7 @@ fun MusicMultiLineLyrics(
 // 歌詞ページのクローム（全体表示ボタン／表示切替タブ／マイクボタン／カラオケテロップ）。
 // MainLauncherScreen から切り出し（Method too large 対策）。
 @androidx.compose.runtime.Composable
-fun LyricsBrowseChrome(
+fun BoxScope.LyricsBrowseChrome(
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
