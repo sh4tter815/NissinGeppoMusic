@@ -3717,7 +3717,8 @@ fun LyricsBrowseOverlay(
     onToggleBold: () -> Unit = {},
     boldScope: String = "both",
     onBoldScopeChange: (String) -> Unit = {},
-    underlayHaloDp: Float = 0.75f
+    underlayHaloDp: Float = 0.75f,
+    emptyMessage: String = ""
 ) {
     val scope = rememberCoroutineScope()
     val toastCtx = LocalContext.current
@@ -3799,6 +3800,15 @@ fun LyricsBrowseOverlay(
     val maxPos = (lines.size - 1).coerceAtLeast(0).toFloat()
     LaunchedEffect(lines.size) { scrollAnim.updateBounds(0f, maxPos) }
     Box(modifier = Modifier.fillMaxSize().zIndex(96f)) {
+        if (lines.isEmpty() && emptyMessage.isNotBlank()) {
+            Text(
+                text = emptyMessage,
+                color = Color.White.copy(alpha = 0.65f),
+                fontSize = 14.sp,
+                fontFamily = fontFamily,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp)
+            )
+        }
     if (source.isNotBlank()) {
         Text(
             text = "歌詞ソース: $source",

@@ -3095,9 +3095,14 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
                     // 歌詞ブラウズ中: 歌詞全文をラック表示のように上から下へ並べる
-                    if (isLyricsBrowsing && activeLyricsLines != null) {
+                    if (isLyricsBrowsing) {
                         LyricsBrowseOverlay(
-                            lines = activeLyricsLines!!,
+                            lines = activeLyricsLines ?: emptyList(),
+                            emptyMessage = when {
+                                activeLyricsLines != null -> ""
+                                activeLyricsLoading -> "取得中…"
+                                else -> "歌詞なし"
+                            },
                             startIndex = lyricsBrowseStartIndex,
                             positionMs = activePositionMs,
                             lyricOffsetMs = activeOffsetMs,
