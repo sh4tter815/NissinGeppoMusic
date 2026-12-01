@@ -402,9 +402,18 @@ fun MainLauncherScreen() {
     var wallpaperBackground by remember { mutableStateOf<Color?>(null) }
     // 主役判定: 他アプリのセッションが別の曲を再生中なら、そちらが主役。
     // ローカルが一時停止のまま残っていても引きずらない（曲名・歌詞・色・画像すべてこの判定で切り替える）
-    val externalSessionActive = music.isPlaying && music.trackTitle.isNotBlank() &&
+    val externalHasTrack = music.trackTitle.isNotBlank() &&
         (music.trackTitle != musicPlayerManager.currentTitle || music.trackArtist != musicPlayerManager.currentArtist)
-    val localInCharge = musicPlayerManager.currentSongUri != null && (musicPlayerManager.isPlaying || !externalSessionActive)
+    val externalSessionActive = music.isPlaying && externalHasTrack
+    // どちらも止まっているときは、最後に再生していた側を主役のままにする。
+    // 他アプリを一時停止しただけで主役がローカルへ戻ると、右円での再開がローカルを再生してしまうため
+    var lastActiveExternal by remember { mutableStateOf(false) }
+    LaunchedEffect(music.isPlaying, musicPlayerManager.isPlaying) {
+        if (musicPlayerManager.isPlaying) lastActiveExternal = false
+        else if (music.isPlaying && externalHasTrack) lastActiveExternal = true
+    }
+    val localInCharge = musicPlayerManager.currentSongUri != null &&
+        (musicPlayerManager.isPlaying || (!externalSessionActive && !(lastActiveExternal && externalHasTrack)))
     LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
         // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
         val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
