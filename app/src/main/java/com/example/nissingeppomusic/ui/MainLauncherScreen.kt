@@ -2282,12 +2282,11 @@ DisposableEffect(overlayLifecycleOwner) {
                         modifier = Modifier
                             .width(320.dp)
                             .height(48.dp)
-                            .background(Color(0x99101728), RoundedCornerShape(16.dp))
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        LucideIcon(LucideSearch, 18.dp, Color.White.copy(alpha = 0.55f))
+                        LucideIcon(LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f))
                         Spacer(modifier = Modifier.width(8.dp))
                         BasicTextField(
                             value = searchQuery,
@@ -2343,7 +2342,6 @@ DisposableEffect(overlayLifecycleOwner) {
                     modifier = Modifier
                         .width(320.dp)
                         .height(48.dp)
-                        .background(Color(0x99101728), RoundedCornerShape(16.dp))
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
