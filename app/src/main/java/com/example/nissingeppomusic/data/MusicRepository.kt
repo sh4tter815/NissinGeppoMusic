@@ -166,7 +166,6 @@ class MusicRepository(private val context: Context) {
             context.contentResolver.query(collection, projection, selection, null, null)?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
-            val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
                 while (cursor.moveToNext()) {
                     map[cursor.getLong(idCol)] = cursor.getLong(dateCol)
                 }
