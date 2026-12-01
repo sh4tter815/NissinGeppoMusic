@@ -37,6 +37,7 @@ import android.text.style.MetricAffectingSpan
 import androidx.core.content.res.ResourcesCompat
 import com.example.nissingeppomusic.R
 import com.example.nissingeppomusic.data.LyricLine
+import com.example.nissingeppomusic.ui.LyricsPvLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Canvas
@@ -47,6 +48,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -120,6 +125,22 @@ class LyricsOverlayService : Service() {
     private var overlayRoot: View? = null
     private var overlayMode: String = "line"
     private var pvLifecycleOwner: OverlayLifecycleOwner? = null
+    // PVオーバーレイ（対象ランチャーのホーム画面の上にアートワーク＋PVを出す）用
+    private val pvFullLinesState = mutableStateOf<List<LyricLine>>(emptyList())
+    private val pvFullPosState = mutableStateOf(0L)
+    private val pvArtState = mutableStateOf<android.graphics.Bitmap?>(null)
+    private val pvAccentState = mutableStateOf(androidx.compose.ui.graphics.Color(0xFFE53935))
+    private val pvFontScaleState = mutableStateOf(1f)
+    private val pvBaseColorState = mutableStateOf(androidx.compose.ui.graphics.Color.White)
+    private val pvRubyState = mutableStateOf(true)
+    private val pvInterludeArtState = mutableStateOf(true)
+    private var pvOverlayView: ComposeView? = null
+    private var pvOverlayOwner: OverlayLifecycleOwner? = null
+    private var pvOverlayAttached = false
+    // 対象ランチャーからの「ホーム画面が見えている」信号
+    @Volatile private var homeSignalPkg: String? = null
+    @Volatile private var homeSignalVisible: Boolean = false
+    @Volatile private var homeSignalAtMs: Long = 0L
     private val pvLineState = mutableStateOf<LyricLine?>(null)
     private val pvInterludeState = mutableStateOf(false)
     private val pvPosState = mutableStateOf(0L)
@@ -178,6 +199,20 @@ class LyricsOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // 前景化を最初に済ませる（startForegroundService の制限時間に間に合わせるため、修復より先に呼ぶ）
         startForegroundWithNotification()
+        // 対象ランチャーからの「ホーム画面が見えている」信号（PVオーバーレイの表示判定に使う）
+        if (intent?.action == ACTION_HOME_VISIBILITY) {
+            homeSignalPkg = intent.getStringExtra(EXTRA_PKG)
+            homeSignalVisible = intent.getBooleanExtra(EXTRA_HOME_VISIBLE, false)
+            homeSignalAtMs = SystemClock.elapsedRealtime()
+        }
+        // 信号だけで起動された場合、表示機能が全部OFFなら通知だけ残らないよう即座に止める
+        if (intent?.action == ACTION_HOME_VISIBILITY) {
+            val apm = AppPreferenceManager(this)
+            if (!apm.isPvOverlayEnabled() && !apm.isStatusBarLyricsEnabled()) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
         // 自己修復: サービスが生きていても窓だけ剥がれていることがある（HyperOS 等の独自制限）。
         // start のたびに窓の付き具合を確認し、外れていたら作り直す（オンオフし直さなくて済むように）
         try {
@@ -197,6 +232,7 @@ class LyricsOverlayService : Service() {
     override fun onDestroy() {
         isAlive = false
         serviceScope.cancel()
+        detachPvOverlay()
         detachOverlay()
         super.onDestroy()
     }
@@ -773,6 +809,17 @@ class LyricsOverlayService : Service() {
                     pvClockState.value = hourFormat.format(now) + "\n" + minuteFormat.format(now)
                     pvColorWordsState.value = LyricEffectsData.colorWords + LyricEffectsData.assocColorWords
                 }
+                run {
+                    val apm = AppPreferenceManager(this@LyricsOverlayService)
+                    pvFontScaleState.value = apm.getPvFontScale()
+                    pvRubyState.value = apm.isPvRubyEnabled()
+                    pvInterludeArtState.value = apm.isPvInterludeArtEnabled()
+                    pvBaseColorState.value = when (apm.getPvTextColor()) {
+                        "accent" -> pvAccentState.value
+                        "black" -> androidx.compose.ui.graphics.Color.Black
+                        else -> androidx.compose.ui.graphics.Color.White
+                    }
+                }
                 applyFonts()
                 delay(5000)
             }
@@ -816,6 +863,10 @@ class LyricsOverlayService : Service() {
                     val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                     val key = "$title|$artist|$album"
                     if (key != trackKey) {
+                        pvArtState.value = try {
+                            metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                                ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                        } catch (e: Exception) { null }
                         trackKey = key
                         trackTitle = title
                         trackArtist = artist
@@ -834,6 +885,7 @@ class LyricsOverlayService : Service() {
                                 )
                                 if (trackKey == key) {
                                     lyricLines = lines ?: emptyList()
+                                    pvFullLinesState.value = lyricLines
                                     lyricOffsetMs = AppPreferenceManager(this@LyricsOverlayService)
                                         .getLyricOffsetMs(title, artist)
                                 }
@@ -901,12 +953,17 @@ class LyricsOverlayService : Service() {
                                 pvInterludeState.value = inInterlude
                                 pvPosState.value = posMs
                             }
+                            pvFullPosState.value = posMs
+                            pvAccentState.value = androidx.compose.ui.graphics.Color(accentColorInt)
+                            updatePvOverlayVisibility()
                             updateVisibility()
                         }
                     } else if (currentLine.isNotEmpty()) {
                         currentLine = ""
                         pvLineState.value = null
                         pvInterludeState.value = false
+                        pvFullLinesState.value = emptyList()
+                        updatePvOverlayVisibility()
                         updateVisibility()
                     }
                 } catch (e: Exception) {
@@ -1076,7 +1133,165 @@ class LyricsOverlayService : Service() {
         }.start()
     }
 
+    // ===== PVオーバーレイ（対象ランチャーのホーム画面の上にだけ出す） =====
+
+    /** オーバーレイ対象ランチャー: 設定値があればそれ、無ければ現在のデフォルトホームアプリ */
+    private fun overlayTargetPkg(): String {
+        val pref = AppPreferenceManager(this).getOverlayTargetLauncher()
+        if (pref.isNotBlank()) return pref
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolved = try { packageManager.resolveActivity(homeIntent, 0) } catch (e: Exception) { null }
+        return resolved?.activityInfo?.packageName ?: "com.example.nissingeppolauncher"
+    }
+
+    /** 使用状況アクセスがある場合だけ、直近の前面アプリを返す（他社ランチャー向けの汎用判定） */
+    private fun usageForegroundPkg(): String? {
+        return try {
+            val ops = getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = ops.unsafeCheckOpNoThrow(
+                android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName
+            )
+            if (mode != android.app.AppOpsManager.MODE_ALLOWED) return null
+            val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val now = System.currentTimeMillis()
+            val events = usm.queryEvents(now - 30000, now)
+            val ev = android.app.usage.UsageEvents.Event()
+            var last: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(ev)
+                if (ev.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) last = ev.packageName
+            }
+            last
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * 対象ランチャーの「ホーム画面」が見えているか。
+     * 対象ランチャー自身からの信号が新しければそれを正とする（ドロワーや他ページでは信号が切れる）。
+     * 信号が無い対象（他社ランチャー）は使用状況アクセスによる前面判定にフォールバックする。
+     */
+    private fun targetHomeVisible(): Boolean {
+        val target = overlayTargetPkg()
+        val fresh = SystemClock.elapsedRealtime() - homeSignalAtMs < 15000L
+        if (fresh && homeSignalPkg == target) return homeSignalVisible
+        return usageForegroundPkg() == target
+    }
+
+    private fun updatePvOverlayVisibility() {
+        val show = AppPreferenceManager(this).isPvOverlayEnabled() &&
+            !launcherInForeground &&
+            trackTitle.isNotBlank() &&
+            pvFullLinesState.value.isNotEmpty() &&
+            targetHomeVisible()
+        if (show && !pvOverlayAttached) attachPvOverlay()
+        else if (!show && pvOverlayAttached) detachPvOverlay()
+    }
+
+    private fun attachPvOverlay() {
+        val wm = windowManager ?: getSystemService(WindowManager::class.java)?.also { windowManager = it } ?: return
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val owner = OverlayLifecycleOwner()
+            owner.performCreate()
+            pvOverlayOwner = owner
+            val view = ComposeView(this).apply {
+                setViewTreeLifecycleOwner(owner)
+                setViewTreeViewModelStoreOwner(owner)
+                setViewTreeSavedStateRegistryOwner(owner)
+                setBackgroundColor(Color.TRANSPARENT)
+                setContent { PvOverlayContent() }
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = 0
+                y = 0
+            }
+            wm.addView(view, params)
+            pvOverlayView = view
+            pvOverlayAttached = true
+            owner.performResume()
+        } catch (e: Exception) {
+            pvOverlayAttached = false
+        }
+    }
+
+    private fun detachPvOverlay() {
+        val view = pvOverlayView
+        if (view != null && pvOverlayAttached) {
+            try {
+                windowManager?.removeView(view)
+            } catch (e: Exception) {
+                // 既に外れていたら何もしない
+            }
+        }
+        pvOverlayAttached = false
+        pvOverlayView = null
+        pvOverlayOwner?.performDestroy()
+        pvOverlayOwner = null
+    }
+
+    @Composable
+    private fun PvOverlayContent() {
+        val lines = pvFullLinesState.value
+        val art = pvArtState.value
+        Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
+            if (art != null) {
+                Image(
+                    bitmap = art.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.5f
+                )
+                Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+                )
+            }
+            if (lines.isNotEmpty()) {
+                val density = resources.displayMetrics.density
+                val widthDp = resources.displayMetrics.widthPixels / density
+                LyricsPvLayer(
+                    lines = lines,
+                    positionMs = pvFullPosState.value,
+                    lyricOffsetMs = lyricOffsetMs,
+                    bold = pvBoldState.value,
+                    fontFamily = pvFontState.value,
+                    accentColor = pvAccentState.value,
+                    screenWidthDp = widthDp,
+                    translationEnabled = false,
+                    translations = null,
+                    pvTopDp = 150.dp,
+                    interludeTopDp = 150.dp,
+                    translationTopDp = 150.dp,
+                    partsEntry = false,
+                    enFontFamily = pvEnFontState.value,
+                    onSeek = { pos -> try { activeController()?.transportControls?.seekTo(pos) } catch (e: Exception) {} },
+                    onNextTrack = { try { activeController()?.transportControls?.skipToNext() } catch (e: Exception) {} },
+                    pvFontScale = pvFontScaleState.value,
+                    pvBaseColor = pvBaseColorState.value,
+                    pvRuby = pvRubyState.value,
+                    pvInterludeArt = pvInterludeArtState.value
+                )
+            }
+        }
+    }
+
     companion object {
+        // ランチャーから「ホーム画面が見えている」ことを知らせる信号
+        const val ACTION_HOME_VISIBILITY = "com.example.nissingeppomusic.action.HOME_VISIBILITY"
+        const val EXTRA_PKG = "pkg"
+        const val EXTRA_HOME_VISIBLE = "home_visible"
         // ランチャー本体が前面にいる間はオーバーレイを隠す（本体側で同じ歌詞が見えているため）
         @Volatile
         var launcherInForeground: Boolean = false
