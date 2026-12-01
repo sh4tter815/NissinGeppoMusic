@@ -702,7 +702,7 @@ fun KaraokeLyricText(
     modifier: Modifier = Modifier
 ) {
     if (line.words.isEmpty()) {
-        // 行同期: ワイプはできないので行全体を歌唱色で塗る。カラオケ風（白い下敷き）がONなら白枠も付ける
+        // 行同期: ワイプはできないので行全体を歌唱色で塗る。白枠線（白い下敷き）がONなら白枠も付ける
         Box(modifier = modifier) {
             if (sungUnderlay) {
                 val halo = underlayHaloDp.dp
@@ -4294,9 +4294,9 @@ fun LyricsBrowseOverlay(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LucideIcon(LucideMic, size = 18.dp, color = Color.White)
+                        LucideIcon(LucideSquare, size = 18.dp, color = Color.White)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("カラオケ風", color = Color.White, fontSize = 14.sp)
+                        Text("白枠線", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
                         Text(if (karaokeUnderlay) "ON" else "OFF", color = if (karaokeUnderlay) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
@@ -4778,6 +4778,171 @@ fun LyricsFullscreenOverlay(
                 size = 26.dp,
                 color = Color.White.copy(alpha = 0.85f)
             )
+        }
+    }
+}
+
+/** カラオケモードのテロップ表示: 画面下部に2行（今の行はワイプで歌唱色、次行は予告）を大きく出す */
+@Composable
+fun KaraokeTelopOverlay(
+    lines: List<LyricLine>,
+    positionMs: Long,
+    lyricOffsetMs: Long,
+    fontFamily: FontFamily?,
+    enFontFamily: FontFamily? = null,
+    lyricWeight: FontWeight,
+    accentColor: Color,
+    subColor: Color = accentColor,
+    thirdColor: Color = accentColor,
+    accentGlow: Boolean = false,
+    karaokeUnderlay: Boolean = true,
+    underlayHaloDp: Float = 0.75f,
+    artwork: Bitmap? = null,
+    title: String = "",
+    artist: String = "",
+    topPaddingDp: Dp = 0.dp,
+    isFullscreen: Boolean = false,
+    onToggleFullscreen: () -> Unit = {},
+    onClose: () -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // 背景: 歌詞ページ標準と同じ暗幕グラデーション
+        Box(
+            modifier = Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.55f),
+                        Color.Black.copy(alpha = 0.68f),
+                        Color.Black.copy(alpha = 0.60f)
+                    )
+                )
+            )
+        )
+        // ヘッダー（アートワーク＋曲名）: 歌詞ページ標準と同位置
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 76.dp, top = topPaddingDp + 42.dp)
+        ) {
+            if (title.isNotBlank()) {
+                val artImg = remember(artwork) { artwork?.asImageBitmap() }
+                if (artImg != null) {
+                    Image(
+                        bitmap = artImg,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
+                    )
+                    Spacer(Modifier.width(12.dp))
+                } else {
+                    Box(
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (artist.isNotBlank()) {
+                        Text(
+                            text = artist,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        // フルスクリーン（横画面）切り替え: ✕の左隣
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPaddingDp + 48.dp, end = 74.dp)
+                .size(44.dp)
+                .zIndex(95f)
+                .pressScale()
+                .clickable { onToggleFullscreen() },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(if (isFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
+        }
+        // 閉じる
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPaddingDp + 48.dp, end = 22.dp)
+                .size(44.dp)
+                .zIndex(95f)
+                .pressScale()
+                .clickable { onClose() },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
+        }
+        // テロップ2行（画面下部、今の行＋次の行）
+        val pos = positionMs + lyricOffsetMs
+        val curIdx = lines.indexOfLast { it.timeMs <= pos }
+        val curLine = lines.getOrNull(curIdx)
+        val nextLine = lines.getOrNull(curIdx + 1)
+        val widthDp = maxWidth.value
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 118.dp)
+        ) {
+            if (curLine != null) {
+                KaraokeLyricText(
+                    line = curLine,
+                    positionMs = pos,
+                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
+                    baseColor = Color.White,
+                    fontSize = fitFontSizeSp(curLine.text, 30f, widthDp - 48f).sp,
+                    fontWeight = lyricWeight,
+                    fontFamily = fontFamily,
+                    enFontFamily = enFontFamily,
+                    letterSpacing = 1.0.sp,
+                    textAlign = TextAlign.Start,
+                    shadow = if (accentGlow) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
+                    sungUnderlay = karaokeUnderlay,
+                    underlayHaloDp = underlayHaloDp
+                )
+            } else {
+                Text(
+                    text = "♪",
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    fontWeight = lyricWeight,
+                    style = LocalTextStyle.current.copy(fontFamily = fontFamily)
+                )
+            }
+            if (nextLine != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = lyricMixedFontText(nextLine.text, enFontFamily),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = fitFontSizeSp(nextLine.text, 22f, widthDp - 48f).sp,
+                    letterSpacing = 1.0.sp,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                    style = LocalTextStyle.current.copy(
+                        fontFamily = fontFamily,
+                        shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
+                    )
+                )
+            }
         }
     }
 }
