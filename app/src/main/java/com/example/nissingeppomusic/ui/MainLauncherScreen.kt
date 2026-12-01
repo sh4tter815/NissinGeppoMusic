@@ -259,6 +259,59 @@ fun MainLauncherScreen() {
         } catch (_: Exception) { null }
     }
 
+    // 「指定してライブラリに追加」用: 追加先フォルダのピッカーと、選択待ちのファイル
+    var pendingLibraryUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingLibraryName by remember { mutableStateOf("") }
+    val libraryDirPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        val srcUri = pendingLibraryUri
+        val srcName = pendingLibraryName
+        pendingLibraryUri = null
+        if (treeUri != null && srcUri != null) {
+            coroutineScope.launch {
+                val destName = srcName.ifBlank { "audio" }
+                val newDocUri = withContext(Dispatchers.IO) {
+                    try {
+                        val mime = context.contentResolver.getType(srcUri) ?: "audio/*"
+                        val treeDocId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                        val parentDocUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+                        val created = android.provider.DocumentsContract.createDocument(context.contentResolver, parentDocUri, mime, destName)
+                        if (created != null) {
+                            val input = context.contentResolver.openInputStream(srcUri)
+                            val output = context.contentResolver.openOutputStream(created)
+                            if (input != null && output != null) {
+                                input.use { ins -> output.use { out -> ins.copyTo(out) } }
+                                created
+                            } else null
+                        } else null
+                    } catch (_: Exception) { null }
+                }
+                if (newDocUri != null) {
+                    // 実パスが分かる場所（内部ストレージ直下）なら MediaStore 登録を促す
+                    try {
+                        val docId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                        if (docId.startsWith("primary:")) {
+                            val rel = docId.removePrefix("primary:").trim('/')
+                            val base = android.os.Environment.getExternalStorageDirectory().absolutePath
+                            val destPath = if (rel.isEmpty()) "$base/$destName" else "$base/$rel/$destName"
+                            android.media.MediaScannerConnection.scanFile(context, arrayOf(destPath), null, null)
+                        }
+                    } catch (_: Exception) {}
+                    // 端末側の登録を少し待ってからライブラリを更新する
+                    kotlinx.coroutines.delay(600)
+                    val installed = repo.getInstalledApps(forceRefresh = true)
+                    allApps = installed
+                    favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
+                    foldersMap = repo.prefManager.getFoldersMap()
+                    android.widget.Toast.makeText(context, "ライブラリに追加しました", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    android.widget.Toast.makeText(context, "ライブラリに追加できませんでした", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -3526,7 +3579,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                         .padding(horizontal = 14.dp, vertical = 13.dp)
                 ) {
-                    Text("このファイルを一時的に再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("一時的に再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -3565,7 +3618,23 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                         .padding(horizontal = 14.dp, vertical = 13.dp)
                 ) {
-                    Text("ライブラリに追加（Musicフォルダへ移動）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Musicライブラリに追加（自動）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(accentColor.copy(alpha = 0.16f))
+                        .border(1.dp, accentColor, RoundedCornerShape(12.dp))
+                        .pressScale()
+                        .clickable {
+                            pendingLibraryUri = extUri
+                            pendingLibraryName = externalFileName
+                            MainActivity.externalOpenUri.value = null
+                            libraryDirPicker.launch(null)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
+                    Text("指定してライブラリに追加", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
