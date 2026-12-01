@@ -116,6 +116,7 @@ fun WhiteCheckIcon(size: Dp = 16.dp, color: Color = Color(0xFF4CAF50)) {
 }
 
 val LucideMic = LucideDraw(listOf("M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 19v3"))
+val LucideSquare = LucideDraw(listOf("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"))
 
 @Composable
 fun WhiteCloseIcon(size: Dp = 16.dp, color: Color = Color.Gray) {
