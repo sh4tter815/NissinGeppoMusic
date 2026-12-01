@@ -11,6 +11,12 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.input.pointer.pointerInput
 import android.graphics.drawable.ColorDrawable
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
@@ -137,6 +143,37 @@ class LyricsOverlayService : Service() {
     private var pvOverlayView: ComposeView? = null
     private var pvOverlayOwner: OverlayLifecycleOwner? = null
     private var pvOverlayAttached = false
+    // オーバーレイ編集モード（5回タップで入る。他アプリを見ながら位置・サイズを調整する）
+    private var pvOverlayParams: WindowManager.LayoutParams? = null
+    private val pvEditState = mutableStateOf(false)
+    private val pvOverlayOffsetXState = mutableStateOf(0f)
+    private val pvOverlayOffsetYState = mutableStateOf(0f)
+    private val pvOverlayWidthState = mutableStateOf(0f)
+    private val pvOverlayHeightState = mutableStateOf(0f)
+    private var pvHandleStartX = 0f
+    private var pvHandleStartY = 0f
+    private var pvHandleStartW = 0f
+    private var pvHandleStartH = 0f
+    private val sbEditState = mutableStateOf(false)
+    private var sbParams: WindowManager.LayoutParams? = null
+    private var editChromeView: View? = null
+    private var editChromeParams: WindowManager.LayoutParams? = null
+    private var editChromeForPv = false
+    private var pvCatcherView: View? = null
+    private var tapCount = 0
+    private var firstTapMs = 0L
+    private var pvTapCount = 0
+    private var pvFirstTapMs = 0L
+    private val tapHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingOpenRunnable: Runnable? = null
+    private var stripDragStartX = 0f
+    private var stripDragStartY = 0f
+    private var stripDragStartParamX = 0
+    private var stripDragStartParamY = 0
+    private var chromeDragStartX = 0f
+    private var chromeDragStartY = 0f
+    private var chromeDragStartW = 0
+    private var chromeDragStartH = 0
     // 対象ランチャーからの「ホーム画面が見えている」信号
     @Volatile private var homeSignalPkg: String? = null
     @Volatile private var homeSignalVisible: Boolean = false
@@ -317,7 +354,8 @@ class LyricsOverlayService : Service() {
         clockView = clock
         lyricView = lyric
         overlayRoot = root
-        root.setOnClickListener { openPlayingApp() }
+        root.setOnClickListener { onStripTapped() }
+        root.setOnTouchListener { _, e -> onStripTouch(e) }
 
         root.setOnApplyWindowInsetsListener { _, insets ->
             statusBarVisible = insets.isVisible(WindowInsets.Type.statusBars())
@@ -339,6 +377,7 @@ class LyricsOverlayService : Service() {
             y = 0
         }
         try {
+            applySavedSbGeometry(params)
             wm.addView(root, params)
             attached = true
             overlayBuiltAtMs = SystemClock.elapsedRealtime()
@@ -375,7 +414,8 @@ class LyricsOverlayService : Service() {
             setContent { StatusBarPvContent() }
         }
         overlayRoot = composeView
-        composeView.setOnClickListener { openPlayingApp() }
+        composeView.setOnClickListener { onStripTapped() }
+        composeView.setOnTouchListener { _, e -> onStripTouch(e) }
         clockView = null
         lyricView = null
         composeView.setOnApplyWindowInsetsListener { _, insets ->
@@ -397,6 +437,7 @@ class LyricsOverlayService : Service() {
             y = 0
         }
         try {
+            applySavedSbGeometry(params)
             wm.addView(composeView, params)
             attached = true
             overlayBuiltAtMs = SystemClock.elapsedRealtime()
@@ -715,7 +756,7 @@ class LyricsOverlayService : Service() {
     private fun StatusBarPvContent() {
         val line = pvLineState.value
         Row(
-            modifier = Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp).then(if (sbEditState.value) Modifier.border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)) else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -775,6 +816,7 @@ class LyricsOverlayService : Service() {
     }
 
     private fun detachOverlay() {
+        if (sbEditState.value) exitSbEditMode(save = false)
         val root = overlayRoot ?: return
         if (attached) {
             try {
@@ -1219,6 +1261,13 @@ class LyricsOverlayService : Service() {
             wm.addView(view, params)
             pvOverlayView = view
             pvOverlayAttached = true
+            pvOverlayParams = params
+            val apm = AppPreferenceManager(this)
+            pvOverlayOffsetXState.value = apm.getOverlayPvOffsetX()
+            pvOverlayOffsetYState.value = apm.getOverlayPvOffsetY()
+            pvOverlayWidthState.value = apm.getOverlayPvW()
+            pvOverlayHeightState.value = apm.getOverlayPvH()
+            attachPvCatcher(wm)
             owner.performResume()
         } catch (e: Exception) {
             pvOverlayAttached = false
@@ -1226,6 +1275,8 @@ class LyricsOverlayService : Service() {
     }
 
     private fun detachPvOverlay() {
+        if (pvEditState.value) exitPvEditMode(save = false)
+        detachPvCatcher()
         val view = pvOverlayView
         if (view != null && pvOverlayAttached) {
             try {
@@ -1236,6 +1287,7 @@ class LyricsOverlayService : Service() {
         }
         pvOverlayAttached = false
         pvOverlayView = null
+        pvOverlayParams = null
         pvOverlayOwner?.performDestroy()
         pvOverlayOwner = null
     }
@@ -1244,46 +1296,396 @@ class LyricsOverlayService : Service() {
     private fun PvOverlayContent() {
         val lines = pvFullLinesState.value
         val art = pvArtState.value
-        Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
-            if (art != null) {
-                Image(
-                    bitmap = art.asImageBitmap(),
-                    contentDescription = null,
-                    modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    alpha = 0.5f
-                )
-                Box(
-                    modifier = androidx.compose.ui.Modifier.fillMaxSize()
-                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+        val pvEditing = pvEditState.value
+        val pvRootMod = androidx.compose.ui.Modifier.fillMaxSize().then(
+            if (pvEditing) {
+                androidx.compose.ui.Modifier.pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        val d = resources.displayMetrics.density
+                        pvOverlayOffsetXState.value = (pvOverlayOffsetXState.value + drag.x / d).coerceIn(-300f, 900f)
+                        pvOverlayOffsetYState.value = (pvOverlayOffsetYState.value + drag.y / d).coerceIn(-150f, 900f)
+                    }
+                }
+            } else {
+                androidx.compose.ui.Modifier
+            }
+        )
+        Box(modifier = pvRootMod) {
+            val density = resources.displayMetrics.density
+            val fullWDp = resources.displayMetrics.widthPixels / density
+            val fullHDp = resources.displayMetrics.heightPixels / density
+            val blockW = if (pvOverlayWidthState.value > 0f) pvOverlayWidthState.value else fullWDp
+            val blockH = if (pvOverlayHeightState.value > 0f) pvOverlayHeightState.value else fullHDp
+            // PVとアートワークのブロック（位置と大きさは編集モードで変えられる）
+            Box(
+                modifier = androidx.compose.ui.Modifier
+                    .offset(x = pvOverlayOffsetXState.value.dp, y = pvOverlayOffsetYState.value.dp)
+                    .size(blockW.dp, blockH.dp)
+            ) {
+                if (art != null) {
+                    Image(
+                        bitmap = art.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.5f
+                    )
+                    Box(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
+                    )
+                }
+                if (lines.isNotEmpty()) {
+                    LyricsPvLayer(
+                        lines = lines,
+                        positionMs = pvFullPosState.value,
+                        lyricOffsetMs = lyricOffsetMs,
+                        bold = pvBoldState.value,
+                        fontFamily = pvFontState.value,
+                        accentColor = pvAccentState.value,
+                        screenWidthDp = blockW,
+                        translationEnabled = false,
+                        translations = null,
+                        pvTopDp = 150.dp,
+                        interludeTopDp = 150.dp,
+                        translationTopDp = 150.dp,
+                        partsEntry = false,
+                        enFontFamily = pvEnFontState.value,
+                        onSeek = { pos -> try { activeController()?.transportControls?.seekTo(pos) } catch (e: Exception) {} },
+                        onNextTrack = { try { activeController()?.transportControls?.skipToNext() } catch (e: Exception) {} },
+                        pvFontScale = pvFontScaleState.value,
+                        pvBaseColor = pvBaseColorState.value,
+                        pvRuby = pvRubyState.value,
+                        pvInterludeArt = pvInterludeArtState.value
+                    )
+                }
+                if (pvEditState.value) {
+                    Box(modifier = androidx.compose.ui.Modifier.fillMaxSize().border(2.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.45f)))
+                }
+            }
+            if (pvEditState.value) {
+                Text(
+                    text = "ドラッグで移動 · 右下の↘で大きさ · 「完了」で保存",
+                    color = androidx.compose.ui.graphics.Color.White,
+                    fontSize = 12.sp,
+                    modifier = androidx.compose.ui.Modifier.align(Alignment.TopCenter).padding(top = 56.dp)
                 )
             }
-            if (lines.isNotEmpty()) {
-                val density = resources.displayMetrics.density
-                val widthDp = resources.displayMetrics.widthPixels / density
-                LyricsPvLayer(
-                    lines = lines,
-                    positionMs = pvFullPosState.value,
-                    lyricOffsetMs = lyricOffsetMs,
-                    bold = pvBoldState.value,
-                    fontFamily = pvFontState.value,
-                    accentColor = pvAccentState.value,
-                    screenWidthDp = widthDp,
-                    translationEnabled = false,
-                    translations = null,
-                    pvTopDp = 150.dp,
-                    interludeTopDp = 150.dp,
-                    translationTopDp = 150.dp,
-                    partsEntry = false,
-                    enFontFamily = pvEnFontState.value,
-                    onSeek = { pos -> try { activeController()?.transportControls?.seekTo(pos) } catch (e: Exception) {} },
-                    onNextTrack = { try { activeController()?.transportControls?.skipToNext() } catch (e: Exception) {} },
-                    pvFontScale = pvFontScaleState.value,
-                    pvBaseColor = pvBaseColorState.value,
-                    pvRuby = pvRubyState.value,
-                    pvInterludeArt = pvInterludeArtState.value
-                )
+        }
+    }
+
+
+    // ===== オーバーレイ編集モード（5回タップで入る） =====
+
+    // ステータス帯のタップ: 5回連打で編集モード。単発タップは少し待ってから再生中アプリを開く
+    private fun onStripTapped() {
+        if (sbEditState.value) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - firstTapMs > 2500) {
+            tapCount = 0
+            firstTapMs = now
+        }
+        tapCount++
+        pendingOpenRunnable?.let { tapHandler.removeCallbacks(it) }
+        if (tapCount >= 5) {
+            tapCount = 0
+            enterSbEditMode()
+        } else {
+            val r = Runnable {
+                if (tapCount in 1..4) openPlayingApp()
+                tapCount = 0
             }
+            pendingOpenRunnable = r
+            tapHandler.postDelayed(r, 350)
+        }
+    }
+
+    // 編集中はステータス帯そのものをドラッグで移動できる
+    private fun onStripTouch(e: android.view.MotionEvent): Boolean {
+        if (!sbEditState.value) return false
+        val p = sbParams ?: return false
+        val root = overlayRoot ?: return false
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                stripDragStartX = e.rawX
+                stripDragStartY = e.rawY
+                stripDragStartParamX = p.x
+                stripDragStartParamY = p.y
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val sw = resources.displayMetrics.widthPixels
+                val sh = resources.displayMetrics.heightPixels
+                p.x = (stripDragStartParamX + (e.rawX - stripDragStartX).toInt()).coerceIn(-p.width + dp(48f), sw - dp(48f))
+                p.y = (stripDragStartParamY + (e.rawY - stripDragStartY).toInt()).coerceIn(0, sh - dp(24f))
+                try { windowManager?.updateViewLayout(root, p) } catch (ex: Exception) {}
+                positionEditChrome()
+                return true
+            }
+            else -> return true
+        }
+    }
+
+    private fun enterSbEditMode() {
+        if (sbEditState.value) return
+        sbEditState.value = true
+        attachEditChrome(forPv = false)
+    }
+
+    private fun exitSbEditMode(save: Boolean) {
+        if (!sbEditState.value) return
+        sbEditState.value = false
+        detachEditChrome()
+        if (save) {
+            val p = sbParams
+            if (p != null) {
+                val d = resources.displayMetrics.density
+                AppPreferenceManager(this).setOverlaySbGeometry(p.x / d, p.y / d, p.width / d, p.height / d)
+            }
+        }
+    }
+
+    // 保存済みのステータス帯ジオメトリを、帯の生成時に反映する
+    private fun applySavedSbGeometry(params: WindowManager.LayoutParams) {
+        val apm = AppPreferenceManager(this)
+        val w = apm.getOverlaySbW()
+        val h = apm.getOverlaySbH()
+        val x = apm.getOverlaySbX()
+        if (w > 0f && h > 0f) {
+            params.width = dp(w)
+            params.height = dp(h)
+            if (x >= 0f) {
+                params.x = dp(x)
+                params.y = dp(apm.getOverlaySbY())
+            }
+        }
+        sbParams = params
+    }
+
+    // 全画面PVオーバーレイはタッチ透過なので、右下の隅に小さなタップ受け窓を置く
+    private fun attachPvCatcher(wm: WindowManager) {
+        if (pvCatcherView != null) return
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val size = dp(64f)
+            val v = View(this)
+            v.setOnClickListener { onPvCatcherTapped() }
+            val params = WindowManager.LayoutParams(
+                size,
+                size,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.END
+                x = dp(8f)
+                y = dp(72f)
+            }
+            wm.addView(v, params)
+            pvCatcherView = v
+        } catch (e: Exception) {
+            pvCatcherView = null
+        }
+    }
+
+    private fun detachPvCatcher() {
+        val v = pvCatcherView
+        if (v != null) {
+            try { windowManager?.removeView(v) } catch (e: Exception) {}
+        }
+        pvCatcherView = null
+    }
+
+    private fun onPvCatcherTapped() {
+        if (pvEditState.value) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - pvFirstTapMs > 2500) {
+            pvTapCount = 0
+            pvFirstTapMs = now
+        }
+        pvTapCount++
+        if (pvTapCount >= 5) {
+            pvTapCount = 0
+            enterPvEditMode()
+        }
+    }
+
+    private fun enterPvEditMode() {
+        if (pvEditState.value) return
+        pvEditState.value = true
+        val p = pvOverlayParams
+        val v = pvOverlayView
+        if (p != null && v != null) {
+            p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            try { windowManager?.updateViewLayout(v, p) } catch (e: Exception) {}
+        }
+        attachEditChrome(forPv = true)
+    }
+
+    private fun exitPvEditMode(save: Boolean) {
+        if (!pvEditState.value) return
+        pvEditState.value = false
+        detachEditChrome()
+        val p = pvOverlayParams
+        val v = pvOverlayView
+        if (p != null && v != null) {
+            p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            try { windowManager?.updateViewLayout(v, p) } catch (e: Exception) {}
+        }
+        if (save) {
+            AppPreferenceManager(this).setOverlayPvGeometry(
+                pvOverlayOffsetXState.value, pvOverlayOffsetYState.value,
+                pvOverlayWidthState.value, pvOverlayHeightState.value
+            )
+        }
+    }
+
+    private fun chromeBg(): GradientDrawable {
+        val g = GradientDrawable()
+        g.shape = GradientDrawable.RECTANGLE
+        g.cornerRadius = dp(999f).toFloat()
+        g.setColor(android.graphics.Color.argb(230, 34, 42, 54))
+        return g
+    }
+
+    // 編集モード中だけ出す小さな操作窓（完了ボタン＋ステータス帯用は右下の変形ハンドル↘）
+    private fun attachEditChrome(forPv: Boolean) {
+        detachEditChrome()
+        val wm = windowManager ?: getSystemService(WindowManager::class.java)?.also { windowManager = it } ?: return
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            editChromeForPv = forPv
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val done = TextView(this).apply {
+                text = "完了"
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                background = chromeBg()
+                setPadding(dp(16f), dp(8f), dp(16f), dp(8f))
+                setOnClickListener {
+                    if (forPv) exitPvEditMode(save = true) else exitSbEditMode(save = true)
+                }
+            }
+            row.addView(done)
+            run {
+                val handle = TextView(this).apply {
+                    text = "↘"
+                    setTextColor(android.graphics.Color.WHITE)
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    background = chromeBg()
+                    layoutParams = LinearLayout.LayoutParams(dp(44f), dp(44f)).apply { leftMargin = dp(10f) }
+                    setOnTouchListener { _, e -> onChromeHandleTouch(e) }
+                }
+                row.addView(handle)
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = 0
+                y = 0
+            }
+            editChromeParams = params
+            wm.addView(row, params)
+            editChromeView = row
+            positionEditChrome()
+        } catch (e: Exception) {
+            editChromeView = null
+        }
+    }
+
+    private fun detachEditChrome() {
+        val view = editChromeView
+        if (view != null) {
+            try { windowManager?.removeView(view) } catch (e: Exception) {}
+        }
+        editChromeView = null
+        editChromeParams = null
+    }
+
+    private fun positionEditChrome() {
+        val view = editChromeView ?: return
+        val params = editChromeParams ?: return
+        val wm = windowManager ?: return
+        val chromeW = view.width
+        val chromeH = view.height
+        if (chromeW == 0 || chromeH == 0) {
+            view.post { positionEditChrome() }
+            return
+        }
+        if (editChromeForPv) {
+            val d = resources.displayMetrics.density
+            val fullW = resources.displayMetrics.widthPixels / d
+            val fullH = resources.displayMetrics.heightPixels / d
+            val bw = if (pvOverlayWidthState.value > 0f) pvOverlayWidthState.value else fullW
+            val bh = if (pvOverlayHeightState.value > 0f) pvOverlayHeightState.value else fullH
+            params.x = (dp(pvOverlayOffsetXState.value + bw) - chromeW).coerceIn(0, resources.displayMetrics.widthPixels - chromeW)
+            params.y = (dp(pvOverlayOffsetYState.value + bh) + dp(4f)).coerceIn(0, resources.displayMetrics.heightPixels - chromeH)
+        } else {
+            val p = sbParams
+            if (p != null) {
+                params.x = (p.x + p.width - chromeW).coerceAtLeast(0)
+                params.y = p.y + p.height + dp(4f)
+            }
+        }
+        try { wm.updateViewLayout(view, params) } catch (e: Exception) {}
+    }
+
+    // 右下の↘ハンドルのドラッグでステータス帯の大きさを変える
+    private fun onChromeHandleTouch(e: android.view.MotionEvent): Boolean {
+        if (editChromeForPv) {
+            val d = resources.displayMetrics.density
+            val fullW = resources.displayMetrics.widthPixels / d
+            val fullH = resources.displayMetrics.heightPixels / d
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    pvHandleStartX = e.rawX
+                    pvHandleStartY = e.rawY
+                    pvHandleStartW = if (pvOverlayWidthState.value > 0f) pvOverlayWidthState.value else fullW
+                    pvHandleStartH = if (pvOverlayHeightState.value > 0f) pvOverlayHeightState.value else fullH
+                    return true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    pvOverlayWidthState.value = (pvHandleStartW + (e.rawX - pvHandleStartX) / d).coerceIn(120f, fullW)
+                    pvOverlayHeightState.value = (pvHandleStartH + (e.rawY - pvHandleStartY) / d).coerceIn(120f, fullH)
+                    positionEditChrome()
+                    return true
+                }
+                else -> return true
+            }
+        }
+        val p = sbParams ?: return false
+        val root = overlayRoot ?: return false
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                chromeDragStartX = e.rawX
+                chromeDragStartY = e.rawY
+                chromeDragStartW = p.width
+                chromeDragStartH = p.height
+                return true
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val sw = resources.displayMetrics.widthPixels
+                p.width = (chromeDragStartW + (e.rawX - chromeDragStartX).toInt()).coerceIn(dp(120f), sw)
+                p.height = (chromeDragStartH + (e.rawY - chromeDragStartY).toInt()).coerceIn(dp(24f), dp(600f))
+                try { windowManager?.updateViewLayout(root, p) } catch (ex: Exception) {}
+                positionEditChrome()
+                return true
+            }
+            else -> return true
         }
     }
 
