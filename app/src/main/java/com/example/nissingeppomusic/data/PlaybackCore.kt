@@ -48,6 +48,13 @@ object PlaybackCore {
         val apm = AppPreferenceManager(appContext)
         BandwidthExtensionConfig.enabled = apm.isBandwidthExtensionEnabled()
         BandwidthExtensionConfig.level = apm.getBandwidthExtensionLevel()
+        VocalCancelConfig.enabled = apm.isVocalCancelEnabled()
+        VocalCancelConfig.level = apm.getVocalCancelLevel()
+        CassetteConfig.enabled = apm.isCassetteModeEnabled()
+        CassetteConfig.level = apm.getCassetteLevel()
+        BitPerfectConfig.enabled = apm.isBitPerfectEnabled()
+        PlaybackTuningConfig.speed = apm.getPlaybackSpeed()
+        PlaybackTuningConfig.keySemitones = apm.getKeySemitones()
         val renderersFactory = object : DefaultRenderersFactory(appContext) {
             override fun buildAudioSink(
                 context: Context,
@@ -55,7 +62,7 @@ object PlaybackCore {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder()
-                    .setAudioProcessors(arrayOf(BandwidthExtensionProcessor()))
+                    .setAudioProcessors(arrayOf(VocalCancelProcessor(), BandwidthExtensionProcessor(), CassetteProcessor()))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
@@ -66,6 +73,12 @@ object PlaybackCore {
             .setHandleAudioBecomingNoisy(true)
             .build()
         exoPlayer = player
+        run {
+            val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
+            val semi = if (BitPerfectConfig.enabled) 0 else PlaybackTuningConfig.keySemitones
+            val pitch = Math.pow(2.0, semi / 12.0).toFloat()
+            player.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
+        }
         // 通知やランチャーのアートワークタップから開く先として、起動中の画面自身を指定する。
         // singleTask と合わせて、タップしても新規セッションにならず再生中の画面が前面に出る
         val sessionActivityIntent = Intent(appContext, MainActivity::class.java).apply {
