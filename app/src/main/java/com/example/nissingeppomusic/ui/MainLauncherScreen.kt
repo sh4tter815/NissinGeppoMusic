@@ -2270,38 +2270,6 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
-        LyricsBrowseChrome(
-            isLyricsBrowsingState = isLyricsBrowsingState,
-            browsePvModeState = browsePvModeState,
-            browseFullscreenState = browseFullscreenState,
-            karaokeVcLevelState = karaokeVcLevelState,
-            karaokeKeyState = karaokeKeyState,
-            karaokeMode = karaokeMode,
-            accentColor = accentColor,
-            accentGlow = accentGlow,
-            activeLyricsLines = activeLyricsLines,
-            activePositionMs = activePositionMs,
-            activeOffsetMs = activeOffsetMs,
-            activeTitle = activeTitle,
-            activeArtist = activeArtist,
-            bottomPaddingDp = bottomPaddingDp,
-            topPaddingDp = topPaddingDp,
-            effectiveSub = effectiveSub,
-            effectiveThird = effectiveThird,
-            isLocalPlayback = isLocalPlayback,
-            karaokeHalo = karaokeHalo,
-            karaokeUnderlay = karaokeUnderlay,
-            lyricsEnFontFamily = lyricsEnFontFamily,
-            lyricsFontFamily = lyricsFontFamily,
-            music = music,
-            musicPlayerManager = musicPlayerManager,
-            pagesLyricWeight = pagesLyricWeight,
-            repo = repo,
-            subColor = subColor,
-            thirdColor = thirdColor,
-            exitKaraokeMode = { exitKaraokeMode() },
-            toggleKaraokeMode = { toggleKaraokeMode() }
-        )
 
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
         if ((pvFullscreen && currentLauncherPage == 1) || browsePvMode) {
@@ -3613,6 +3581,40 @@ DisposableEffect(overlayLifecycleOwner) {
                             topPaddingDp = topPaddingDp
                         )
                     }
+                    // 歌詞ページのタブ／カラオケボタン（背面ぼかしの外＝ルートBox直下に置いて鮮明に保つ）
+                    LyricsBrowseChrome(
+                        isLyricsBrowsingState = isLyricsBrowsingState,
+                        browsePvModeState = browsePvModeState,
+                        browseFullscreenState = browseFullscreenState,
+                        karaokeVcLevelState = karaokeVcLevelState,
+                        karaokeKeyState = karaokeKeyState,
+                        karaokeMode = karaokeMode,
+                        accentColor = accentColor,
+                        accentGlow = accentGlow,
+                        activeLyricsLines = activeLyricsLines,
+                        activePositionMs = activePositionMs,
+                        activeOffsetMs = activeOffsetMs,
+                        activeTitle = activeTitle,
+                        activeArtist = activeArtist,
+                        bottomPaddingDp = bottomPaddingDp,
+                        topPaddingDp = topPaddingDp,
+                        effectiveSub = effectiveSub,
+                        effectiveThird = effectiveThird,
+                        isLocalPlayback = isLocalPlayback,
+                        karaokeHalo = karaokeHalo,
+                        karaokeUnderlay = karaokeUnderlay,
+                        lyricsEnFontFamily = lyricsEnFontFamily,
+                        lyricsFontFamily = lyricsFontFamily,
+                        music = music,
+                        musicPlayerManager = musicPlayerManager,
+                        pagesLyricWeight = pagesLyricWeight,
+                        repo = repo,
+                        subColor = subColor,
+                        thirdColor = thirdColor,
+                        exitKaraokeMode = { exitKaraokeMode() },
+                        toggleKaraokeMode = { toggleKaraokeMode() }
+                    )
+
         }
 }
 
