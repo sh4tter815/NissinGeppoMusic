@@ -41,16 +41,17 @@
                     android:endX="68"
                     android:endY="70">
                     <item android:color="#FF8438" android:offset="0"/>
-                    <item android:color="#1FBFA8" android:offset="0.42"/>
-                    <item android:color="#3E7CB1" android:offset="0.75"/>
+                    <item android:color="#FF9E4A" android:offset="0.35"/>
+                    <item android:color="#1FBFA8" android:offset="0.62"/>
+                    <item android:color="#3E7CB1" android:offset="0.85"/>
                     <item android:color="#7B5CFF" android:offset="1"/>
                 </gradient>
             </aapt:attr>
         </path>
         <path
             android:fillColor="#FF9E4A"
-            android:fillAlpha="0.55"
-            android:pathData="M46,50 a10,10 0 1,0 0,20 a10,10 0 1,0 0,-20"/>
+            android:fillAlpha="0.65"
+            android:pathData="M44,46 a12,12 0 1,0 0,24 a12,12 0 1,0 0,-24"/>
         <path
             android:fillColor="#37C8D8"
             android:fillAlpha="0.43"
