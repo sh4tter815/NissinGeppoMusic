@@ -78,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.Context
 import android.content.Intent
@@ -745,6 +746,30 @@ DisposableEffect(overlayLifecycleOwner) {
     }
 
     var searchQuery by remember { mutableStateOf("") }
+    var searchPanelOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
+    // 検索の行き先: 外部サービスの検索へクエリを渡す
+    fun openExternalSearch(kind: String) {
+        val enc = Uri.encode(searchQuery.trim())
+        val uri = when (kind) {
+            "spotify" -> "spotify:search:$enc"
+            "ytmusic" -> "https://music.youtube.com/search?q=$enc"
+            "youtube" -> "https://www.youtube.com/results?search_query=$enc"
+            "apple" -> "https://music.apple.com/jp/search?term=$enc"
+            "soundcloud" -> "https://soundcloud.com/search?q=$enc"
+            "niconico" -> "https://www.nicovideo.jp/search/$enc"
+            else -> null
+        } ?: return
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        } catch (e: Exception) {
+            if (kind == "spotify") {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/search/$enc")))
+                } catch (e2: Exception) { }
+            }
+        }
+    }
         var librarySortMode by remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
         var librarySortDescending by remember { mutableStateOf(repo.prefManager.getLibrarySortDescending()) }
         var selectedAlbumFilter by remember { mutableStateOf<String?>(null) }
@@ -2485,7 +2510,10 @@ DisposableEffect(overlayLifecycleOwner) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        LucideIcon(LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f))
+                        LucideIcon(
+                            LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.clickable { searchPanelOpen = !searchPanelOpen }.padding(4.dp)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         BasicTextField(
                             value = searchQuery,
@@ -2497,7 +2525,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 textAlign = TextAlign.Center
                             ),
                             cursorBrush = SolidColor(Color(0xFF88C0FF)),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) searchPanelOpen = true }
                         ) { innerTextField ->
                             Box(contentAlignment = Alignment.Center) {
                                 if (searchQuery.isEmpty()) {
@@ -2521,6 +2549,52 @@ DisposableEffect(overlayLifecycleOwner) {
                                 modifier = Modifier
                                     .clickable { searchQuery = "" }
                                     .padding(4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- 検索の行き先パネル（ローカル / 外部サービス） ---
+        if (currentLauncherPage == 2 && searchPanelOpen && !isHideMode) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = topPaddingDp + 102.dp)
+                    .zIndex(240f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .background(Color(0xE6101728), RoundedCornerShape(16.dp))
+                        .padding(vertical = 6.dp)
+                ) {
+                    val destinations = listOf(
+                        "local" to "このデバイス内で検索",
+                        "spotify" to "Spotifyで検索",
+                        "ytmusic" to "YouTube Musicで検索",
+                        "youtube" to "YouTubeで検索",
+                        "apple" to "Apple Musicで検索",
+                        "soundcloud" to "SoundCloudで検索",
+                        "niconico" to "ニコニコ動画で検索"
+                    )
+                    destinations.forEach { (kind, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (kind != "local") openExternalSearch(kind)
+                                    searchPanelOpen = false
+                                }
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = Color.White,
+                                fontSize = 14.sp
                             )
                         }
                     }
