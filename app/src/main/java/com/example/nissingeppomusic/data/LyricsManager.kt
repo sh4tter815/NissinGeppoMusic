@@ -43,13 +43,11 @@ object LyricsManager {
 
     /** 行同期だけのLRC文字列を作る（LRCLIB投稿など、通常形式が必要な場面用） */
     fun buildLineLrc(lines: List<LyricLine>): String =
-        lines.joinToString("
-") { "[${formatLrcTime(it.timeMs)}]${it.text}" }
+        lines.joinToString("\n") { "[${formatLrcTime(it.timeMs)}]${it.text}" }
 
     /** 単語タグ付きの拡張LRC文字列を作る（アプリ内・ローカル保存用） */
     fun buildEnhancedLrc(lines: List<LyricLine>): String =
-        lines.joinToString("
-") { line ->
+        lines.joinToString("\n") { line ->
             if (line.words.isEmpty()) "[${formatLrcTime(line.timeMs)}]${line.text}"
             else "[${formatLrcTime(line.timeMs)}]" + line.words.joinToString("") { "<${formatLrcTime(it.startMs)}>${it.text}" }
         }
