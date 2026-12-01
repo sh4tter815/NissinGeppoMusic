@@ -138,6 +138,9 @@ class LyricsOverlayService : Service() {
     private val pvAccentState = mutableStateOf(androidx.compose.ui.graphics.Color(0xFFE53935))
     private val pvFontScaleState = mutableStateOf(1f)
     private val pvBaseColorState = mutableStateOf(androidx.compose.ui.graphics.Color.White)
+    private val pvBgOverlayState = mutableStateOf("off")
+    private val pvWallpaperState = mutableStateOf<android.graphics.Bitmap?>(null)
+    private var lastWallpaperPath: String? = null
     private val pvRubyState = mutableStateOf(true)
     private val pvInterludeArtState = mutableStateOf(true)
     private var pvOverlayView: ComposeView? = null
@@ -285,6 +288,16 @@ class LyricsOverlayService : Service() {
                 pvEnFontState.value = if (enChoice == "same") pvFontState.value else parseFontFamily(enChoice, if (enChoice == "custom") apm.getLyricsEnCustomFontPath() else null)
                 pvBoldState.value = apm.isLyricsBoldHome()
                 accentColorInt = try { Color.parseColor(apm.getAccentColorHex()) } catch (e: Exception) { accentColorInt }
+                pvBgOverlayState.value = apm.getBackgroundOverlay()
+                if (pvBgOverlayState.value == "wallpaper") {
+                    val path = apm.getCustomBackgroundPath()
+                    if (path != lastWallpaperPath) {
+                        lastWallpaperPath = path
+                        pvWallpaperState.value = try {
+                            path?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }
+                        } catch (e: Exception) { null }
+                    }
+                }
                 delay(5000)
             }
         }
@@ -579,7 +592,9 @@ class LyricsOverlayService : Service() {
                     .offset(x = pvOverlayOffsetXState.value.dp, y = pvOverlayOffsetYState.value.dp)
                     .size(blockW.dp, blockH.dp)
             ) {
-                if (art != null) {
+                // 背景は「オーバーレイ」設定（bgOverlay）に従う。off のときは歌詞だけ出す
+                val bgMode = pvBgOverlayState.value
+                if (art != null && bgMode == "artwork") {
                     Image(
                         bitmap = art.asImageBitmap(),
                         contentDescription = null,
@@ -591,6 +606,31 @@ class LyricsOverlayService : Service() {
                         modifier = androidx.compose.ui.Modifier.fillMaxSize()
                             .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f))
                     )
+                } else if (art != null && bgMode == "blur") {
+                    Image(
+                        bitmap = art.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.5f
+                    )
+                    Box(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.62f))
+                    )
+                } else if (bgMode == "wallpaper") {
+                    pvWallpaperState.value?.let { wp ->
+                        Image(
+                            bitmap = wp.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                        Box(
+                            modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f))
+                        )
+                    }
                 }
                 if (lines.isNotEmpty()) {
                     LyricsPvLayer(
