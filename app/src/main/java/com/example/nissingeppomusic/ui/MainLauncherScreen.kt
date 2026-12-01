@@ -296,6 +296,7 @@ fun MainLauncherScreen() {
     var bgMode by remember { mutableStateOf(repo.prefManager.getBackgroundMode()) }
     // 背景にアートワークを使うモードか（壁紙モード以外）。単色/ぼかしは WallpaperBackground 側の style で切り替える
     val useArtworkBg = bgMode != "wallpaper"
+    var bgOverlay by remember { mutableStateOf(repo.prefManager.getBackgroundOverlay()) }
     var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
     var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
     var disc3dTilt by remember { mutableStateOf(repo.prefManager.isDisc3dTiltEnabled()) }
@@ -817,6 +818,7 @@ DisposableEffect(overlayLifecycleOwner) {
         thirdHex = repo.prefManager.getThirdColorHex()
         matchArtwork = repo.prefManager.isMatchArtworkColor()
         bgMode = repo.prefManager.getBackgroundMode()
+        bgOverlay = repo.prefManager.getBackgroundOverlay()
         matchWallpaper = repo.prefManager.isMatchWallpaperColor()
         homeDiscLayout = repo.prefManager.getHomeDiscLayout()
         disc3d = repo.prefManager.isDisc3dEnabled()
@@ -1218,9 +1220,10 @@ DisposableEffect(overlayLifecycleOwner) {
                 customPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
-                currentAlbumArt = if (useArtworkBg) musicPlayerManager.currentAlbumArt else null,
+                currentAlbumArt = if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") musicPlayerManager.currentAlbumArt else null,
                 dynamicBackground = if (matchArtwork) artworkBackground else null,
                 artworkBackgroundStyle = if (bgMode == "artwork_blur") "blur" else "solid",
+                overlayMode = bgOverlay,
                 liquidEnabled = liquidBackground,
                 liquidAccent = effectiveAccent,
                 liquidSub = effectiveSub,
