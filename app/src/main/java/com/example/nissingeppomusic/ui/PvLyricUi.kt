@@ -740,21 +740,69 @@ fun KaraokeLyricText(
         return
     }
     // 文字ごとの開始・終了時刻（セグメントの中は均等割りで補間する）
+    // 単語テキストと行テキストは一致するとは限らない（英字の字間スペースや括弧の有無など）ため、
+    // 空白を無視して単語を行テキストへ位置合わせし、インデックスが常に行テキストの文字を指すようにする。
+    // 素朴に単語を連結すると、英字行でワイプ境界が実際の字形からずれる
     val timings = remember(line) {
-        val list = mutableListOf<Pair<Long, Long>>()
+        val text = line.text
+        val n = text.length
+        val starts = LongArray(n)
+        val ends = LongArray(n)
+        val assigned = BooleanArray(n)
+        fun isSpace(c: Char) = c == ' ' || c == '　'
+        var cursor = 0
         for (w in line.words) {
-            val n = w.text.length.coerceAtLeast(1)
+            val wChars = w.text.filter { !isSpace(it) }
+            if (wChars.isEmpty()) continue
+            val matched = mutableListOf<Int>()
+            var ti = cursor
+            var wi = 0
+            while (ti < n && wi < wChars.length) {
+                if (isSpace(text[ti])) { ti++; continue }
+                if (text[ti] == wChars[wi]) { matched.add(ti); wi++ }
+                ti++
+            }
+            if (matched.isEmpty() || wi < wChars.length) continue
             val dur = (w.endMs - w.startMs).coerceAtLeast(0L)
+            for (k in matched.indices) {
+                starts[matched[k]] = w.startMs + dur * k / wChars.length
+                ends[matched[k]] = w.startMs + dur * (k + 1) / wChars.length
+                assigned[matched[k]] = true
+            }
+            cursor = matched.last() + 1
+        }
+        val list = mutableListOf<Pair<Long, Long>>()
+        if (n > 0 && !assigned.any { it }) {
+            // どの単語も位置合わせできなかった場合は、行全体へ均等割りで逃がす
+            val t0 = line.words.firstOrNull()?.startMs ?: 0L
+            val t1 = line.words.lastOrNull()?.endMs ?: t0
             for (i in 0 until n) {
-                list.add((w.startMs + dur * i / n) to (w.startMs + dur * (i + 1) / n))
+                list.add((t0 + (t1 - t0) * i / n) to (t0 + (t1 - t0) * (i + 1) / n))
+            }
+        } else {
+            // 時刻が付かなかった文字（空白・括弧など）は前後の時刻から補間する
+            var prevEnd = line.words.firstOrNull()?.startMs ?: 0L
+            var i = 0
+            while (i < n) {
+                if (assigned[i]) {
+                    list.add(starts[i] to ends[i])
+                    prevEnd = ends[i]
+                    i++
+                } else {
+                    var j = i
+                    while (j < n && !assigned[j]) j++
+                    val nextStart = if (j < n) starts[j] else prevEnd
+                    val span = j - i
+                    for (k in 0 until span) {
+                        val s = prevEnd + (nextStart - prevEnd) * k / span
+                        val e = prevEnd + (nextStart - prevEnd) * (k + 1) / span
+                        list.add(s to e)
+                    }
+                    i = j
+                }
             }
         }
         list
-    }
-    // 前後が半角でない孤立した1文字の半角は、日本語フォントのままにする
-    val enCharFlags = BooleanArray(line.text.length) { idx ->
-        if (line.text[idx] !in ' '..'~') false
-        else (idx > 0 && line.text[idx - 1] in ' '..'~') || (idx < line.text.length - 1 && line.text[idx + 1] in ' '..'~')
     }
     // 位置情報は約0.3秒ごとの更新なので、届いた位置をアンカーにして経過時間で毎フレーム外挿する。
     // 追いかけ方式だと「進む→止まる」の波が出るため、アンカー＋外挿で一定速度に保つ
@@ -783,14 +831,9 @@ fun KaraokeLyricText(
             }
         }
     }
-    // 歌唱済みテキスト（英字フォントだけ span で切り替え、色は Text 側で一括指定）
-    val sungAnnotated = buildAnnotatedString {
-        var ci = 0
-        for (ch in line.text) {
-            withStyle(SpanStyle(fontFamily = if (enFontFamily != null && enCharFlags.getOrElse(ci) { false }) enFontFamily else null)) { append(ch) }
-            ci++
-        }
-    }
+    // 歌唱済みテキスト: ベースとまったく同じ span 構成にしないと、英字まわりで字形の進み幅が
+    // レイヤー間で食い違ってワイプがずれて見えるため、ベースと同じ関数で作る
+    val sungAnnotated = lyricMixedFontText(line.text, enFontFamily)
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Box(modifier = modifier) {
         // ベース（未歌唱色）
@@ -4317,8 +4360,10 @@ fun LyricsBrowseOverlay(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("B", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(13.dp))
+                        Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            Text("B", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text("太字", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
                         Text(if (boldEnabled) "ON" else "OFF", color = if (boldEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -4328,7 +4373,7 @@ fun LyricsBrowseOverlay(
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Spacer(modifier = Modifier.width(24.dp))
+                        Spacer(modifier = Modifier.width(28.dp))
                         Text("太字の範囲", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
                         Text(when (boldScope) { "pages" -> "ページのみ"; "home" -> "ホームのみ"; else -> "両方" }, color = accentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
