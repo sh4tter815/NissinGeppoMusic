@@ -1,0 +1,533 @@
+package com.example.nissingeppomusic.ui
+
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.Context
+import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.AppRepository
+import com.example.nissingeppomusic.data.CurrentArtworkHolder
+import com.example.nissingeppomusic.data.LyricLine
+import com.example.nissingeppomusic.MainActivity
+import com.example.nissingeppomusic.data.LyricsManager
+import com.example.nissingeppomusic.data.MusicPlayerManager
+import com.example.nissingeppomusic.data.UpdateChecker
+import com.example.nissingeppomusic.ui.components.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import kotlin.math.*
+
+@Composable
+fun MusicMultiLineLyrics(
+    lines: List<LyricLine>,
+    positionMs: Long,
+    lyricOffsetMs: Long,
+    translationEnabled: Boolean,
+    translations: List<String>?,
+    fontFamily: FontFamily?,
+    enFontFamily: FontFamily? = null,
+    lyricWeight: FontWeight,
+    accentColor: Color,
+    screenWidthDp: Float
+) {
+    val mPos = positionMs + lyricOffsetMs
+    val mRaw = lines.indexOfLast { it.timeMs <= mPos }
+    val mCur = lines.getOrNull(mRaw)
+    val mNext = lines.getOrNull(mRaw + 1)
+    val mInterlude = when {
+        mCur == null -> true
+        mNext == null -> (mPos - mCur.timeMs) > 8000
+        else -> (mNext.timeMs - mCur.timeMs) > 15000 && (mPos - mCur.timeMs) > 5000
+    }
+    Crossfade(targetState = mRaw, animationSpec = tween(250), label = "multiLyrics") { rawIdx ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 215.dp)
+        ) {
+            val prevText = lines.getOrNull(rawIdx - 1)?.text
+            val curText = lines.getOrNull(rawIdx)?.text
+            val nextText = lines.getOrNull(rawIdx + 1)?.text
+            if (prevText != null) {
+                Text(prevText, color = Color.White.copy(alpha = 0.45f), fontSize = fitFontSizeSp(prevText, 18f, screenWidthDp - 48f).sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(fontFamily = fontFamily), modifier = Modifier.padding(start = 0.dp))
+                if (translationEnabled) {
+                    val trP = translations?.getOrNull(rawIdx - 1)
+                    if (!trP.isNullOrBlank()) {
+                        Text(trP, color = Color.White.copy(alpha = 0.35f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(fontFamily = fontFamily))
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(24.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            val curLineObj = lines.getOrNull(rawIdx)
+            if (!mInterlude && curLineObj != null && curLineObj.words.isNotEmpty()) {
+                KaraokeLyricText(
+                    line = curLineObj,
+                    positionMs = positionMs + lyricOffsetMs,
+                    sungColor = accentColor,
+                    baseColor = Color.White,
+                    fontSize = fitFontSizeSp(curLineObj.text, 30f, screenWidthDp - 76f).sp,
+                    fontWeight = lyricWeight,
+                    fontFamily = fontFamily,
+                    enFontFamily = enFontFamily,
+                    letterSpacing = 3.sp,
+                    shadow = Shadow(color = accentColor.copy(alpha = 0.8f), blurRadius = 16f),
+                    modifier = Modifier.padding(start = 28.dp)
+                )
+            } else {
+                Text(
+                    text = if (mInterlude) "♪" else (curText ?: ""),
+                    color = Color.White,
+                    fontSize = fitFontSizeSp(if (mInterlude) "♪" else (curText ?: ""), 30f, screenWidthDp - 76f).sp,
+                    fontWeight = lyricWeight,
+                    letterSpacing = 3.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = Shadow(color = accentColor.copy(alpha = 0.8f), blurRadius = 16f)),
+                    modifier = Modifier.padding(start = 28.dp)
+                )
+            }
+            if (translationEnabled && !mInterlude) {
+                val trC = translations?.getOrNull(rawIdx)
+                if (!trC.isNullOrBlank()) {
+                    Text(trC, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(fontFamily = fontFamily), modifier = Modifier.padding(start = 28.dp, top = 4.dp))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (nextText != null) {
+                Text(nextText, color = Color.White.copy(alpha = 0.45f), fontSize = fitFontSizeSp(nextText, 18f, screenWidthDp - 104f).sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(fontFamily = fontFamily), modifier = Modifier.padding(start = 56.dp))
+                if (translationEnabled) {
+                    val trN = translations?.getOrNull(rawIdx + 1)
+                    if (!trN.isNullOrBlank()) {
+                        Text(trN, color = Color.White.copy(alpha = 0.35f), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(fontFamily = fontFamily), modifier = Modifier.padding(start = 56.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 歌詞ページのクローム（全体表示ボタン／表示切替タブ／マイクボタン／カラオケテロップ）。
+// MainLauncherScreen から切り出し（Method too large 対策）。
+@androidx.compose.runtime.Composable
+fun LyricsBrowseChrome(
+    isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
+    browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
+    browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
+    karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
+    karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
+    karaokeMode: Boolean,
+    accentColor: androidx.compose.ui.graphics.Color,
+    accentGlow: Boolean,
+    activeLyricsLines: List<com.example.nissingeppomusic.data.LyricLine>?,
+    activePositionMs: Long,
+    activeOffsetMs: Long,
+    activeTitle: String,
+    activeArtist: String,
+    bottomPaddingDp: androidx.compose.ui.unit.Dp,
+    topPaddingDp: androidx.compose.ui.unit.Dp,
+    effectiveSub: androidx.compose.ui.graphics.Color,
+    effectiveThird: androidx.compose.ui.graphics.Color,
+    isLocalPlayback: Boolean,
+    karaokeHalo: Float,
+    karaokeUnderlay: Boolean,
+    lyricsEnFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    lyricsFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    music: MusicController,
+    musicPlayerManager: com.example.nissingeppomusic.data.MusicPlayerManager,
+    pagesLyricWeight: androidx.compose.ui.text.font.FontWeight,
+    repo: com.example.nissingeppomusic.data.AppRepository,
+    subColor: androidx.compose.ui.graphics.Color,
+    thirdColor: androidx.compose.ui.graphics.Color,
+    exitKaraokeMode: () -> Unit,
+    toggleKaraokeMode: () -> Unit
+) {
+    var isLyricsBrowsing by isLyricsBrowsingState
+    var browsePvMode by browsePvModeState
+    var browseFullscreen by browseFullscreenState
+    var karaokeVcLevel by karaokeVcLevelState
+    var karaokeKey by karaokeKeyState
+    // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
+    if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomPaddingDp + 30.dp)
+                .zIndex(300f)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xE6101728))
+                .pressScale()
+                .clickable { exitKaraokeMode() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "全体の歌詞を表示",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
+            )
+        }
+    }
+    // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）
+    if (isLyricsBrowsing && !karaokeMode) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomPaddingDp + 30.dp)
+                .zIndex(300f)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0xE6101728))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(false to "標準", true to "PV").forEach { (pv, label) ->
+                val selected = browsePvMode == pv
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) accentColor else Color.Transparent)
+                        .clickable { exitKaraokeMode(); browsePvMode = pv }
+                        .padding(horizontal = 22.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+
+    // 歌詞ページ左下: カラオケモードのマイクボタン（タブと同じ高さ）
+    if (isLyricsBrowsing) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 20.dp, bottom = bottomPaddingDp + 22.dp)
+                .zIndex(300f)
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(if (karaokeMode) accentColor else Color(0xE6101728))
+                .pressScale()
+                .clickable { toggleKaraokeMode() },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideMic, size = 24.dp, color = Color.White)
+        }
+    }
+
+    // カラオケモード: テロップ表示（下部2行・ワイプ）
+    if (isLyricsBrowsing && karaokeMode) {
+        Box(modifier = Modifier.fillMaxSize().zIndex(290f)) {
+            KaraokeTelopOverlay(
+                lines = activeLyricsLines ?: emptyList(),
+                positionMs = activePositionMs,
+                lyricOffsetMs = activeOffsetMs,
+                fontFamily = lyricsFontFamily,
+                enFontFamily = lyricsEnFontFamily,
+                lyricWeight = pagesLyricWeight,
+                accentColor = accentColor,
+                subColor = effectiveSub,
+                thirdColor = effectiveThird,
+                accentGlow = accentGlow,
+                karaokeUnderlay = karaokeUnderlay,
+                underlayHaloDp = karaokeHalo,
+                artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+                title = activeTitle,
+                artist = activeArtist,
+                topPaddingDp = topPaddingDp,
+                isFullscreen = browseFullscreen,
+                onToggleFullscreen = { browseFullscreen = !browseFullscreen },
+                onClose = { isLyricsBrowsing = false },
+                showControls = !browseFullscreen && isLocalPlayback,
+                vocalCancelLevel = karaokeVcLevel,
+                onVocalCancelLevelChange = { karaokeVcLevel = it; repo.prefManager.setVocalCancelLevel(it) },
+                keySemitones = karaokeKey,
+                onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it) }
+            )
+        }
+    }
+}
+
+// 歌詞ブラウズ本体（LyricsBrowseOverlay への配線）。
+// MainLauncherScreen から切り出し（Method too large 対策）。
+@androidx.compose.runtime.Composable
+fun LyricsBrowseOverlayHost(
+    isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
+    browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
+    dopagakiModeState: androidx.compose.runtime.MutableState<Boolean>,
+    pvEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    lyricsMasterEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    karaokeUnderlayState: androidx.compose.runtime.MutableState<Boolean>,
+    lyricsBoldUiState: androidx.compose.runtime.MutableState<Boolean>,
+    boldScopeUiState: androidx.compose.runtime.MutableState<String>,
+    lyricOffsetMsState: androidx.compose.runtime.MutableState<Long>,
+    translationEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    lyricsSongUriState: androidx.compose.runtime.MutableState<String?>,
+    lyricsLinesState: androidx.compose.runtime.MutableState<List<com.example.nissingeppomusic.data.LyricLine>?>,
+    showLyricSearchState: androidx.compose.runtime.MutableState<Boolean>,
+    lyricsRefreshTickState: androidx.compose.runtime.MutableState<Int>,
+    isLocalPlayback: Boolean,
+    accentColor: androidx.compose.ui.graphics.Color,
+    accentGlow: Boolean,
+    activeAlbum: String,
+    activeArtist: String,
+    activeDurationMs: Long,
+    activeLyricsLines: List<com.example.nissingeppomusic.data.LyricLine>?,
+    activeLyricsLoading: Boolean,
+    activeLyricsSource: String,
+    activeOffsetMs: Long,
+    activePositionMs: Long,
+    activeTitle: String,
+    activeTranslations: List<String>?,
+    context: android.content.Context,
+    coroutineScope: kotlinx.coroutines.CoroutineScope,
+    currentFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    effectiveSub: androidx.compose.ui.graphics.Color,
+    effectiveThird: androidx.compose.ui.graphics.Color,
+    karaokeHalo: Float,
+    lyricsBrowseStartIndex: Int,
+    lyricsEnFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    lyricsFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    music: MusicController,
+    musicPlayerManager: com.example.nissingeppomusic.data.MusicPlayerManager,
+    pagesLyricWeight: androidx.compose.ui.text.font.FontWeight,
+    repo: com.example.nissingeppomusic.data.AppRepository,
+    subColor: androidx.compose.ui.graphics.Color,
+    thirdColor: androidx.compose.ui.graphics.Color,
+    topPaddingDp: androidx.compose.ui.unit.Dp
+) {
+    var isLyricsBrowsing by isLyricsBrowsingState
+    var browseFullscreen by browseFullscreenState
+    var dopagakiMode by dopagakiModeState
+    var pvEnabled by pvEnabledState
+    var lyricsMasterEnabled by lyricsMasterEnabledState
+    var karaokeUnderlay by karaokeUnderlayState
+    var lyricsBoldUi by lyricsBoldUiState
+    var boldScopeUi by boldScopeUiState
+    var lyricOffsetMs by lyricOffsetMsState
+    var translationEnabled by translationEnabledState
+    var lyricsSongUri by lyricsSongUriState
+    var lyricsLines by lyricsLinesState
+    var showLyricSearch by showLyricSearchState
+    var lyricsRefreshTick by lyricsRefreshTickState
+    val timingSaveLocal: ((String, (String) -> Unit) -> Unit)? = if (isLocalPlayback) {
+        { text: String, report: (String) -> Unit ->
+            val localPath = musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath ?: ""
+            report(if (LyricsManager.saveLocalLrcFile(localPath, text)) "OK" else "保存できませんでした")
+        }
+    } else null
+    LyricsBrowseOverlay(
+        lines = activeLyricsLines ?: emptyList(),
+        emptyMessage = when {
+            activeLyricsLines != null -> ""
+            activeLyricsLoading -> "取得中…"
+            else -> "歌詞なし"
+        },
+        startIndex = lyricsBrowseStartIndex,
+        positionMs = activePositionMs,
+        lyricOffsetMs = activeOffsetMs,
+        onOffsetChange = { newOffset ->
+            if (isLocalPlayback) {
+                lyricOffsetMs = newOffset
+                repo.prefManager.setLyricOffsetMs(activeTitle, activeArtist, newOffset)
+            } else {
+                music.lyricOffsetMs = newOffset
+                repo.prefManager.setLyricOffsetMs(music.trackTitle, music.trackArtist, newOffset)
+            }
+        },
+        fontFamily = lyricsFontFamily,
+        lyricWeight = pagesLyricWeight,
+        accentColor = accentColor,
+        subColor = effectiveSub,
+        thirdColor = effectiveThird,
+        accentGlow = accentGlow && !karaokeUnderlay,
+        topPaddingDp = topPaddingDp,
+        source = activeLyricsSource,
+        translationEnabled = translationEnabled,
+        translations = activeTranslations,
+        onToggleTranslation = {
+            translationEnabled = !translationEnabled
+            repo.prefManager.setLyricTranslationEnabled(translationEnabled)
+        },
+        reverseScroll = repo.prefManager.isReverseScroll(),
+        onSeek = { pos -> if (isLocalPlayback) musicPlayerManager.seekTo(pos) else music.seekTo(pos) },
+        onRefresh = {
+            LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
+            if (isLocalPlayback) {
+                lyricsSongUri = null
+                lyricsLines = null
+                lyricsRefreshTick++
+            } else {
+                music.lyricLines = emptyList()
+                music.currentLineText = ""
+                music.refreshLyrics()
+            }
+            isLyricsBrowsing = false
+        },
+        onOpenSearch = { showLyricSearch = true },
+        enFontFamily = lyricsEnFontFamily,
+        uiFontFamily = currentFontFamily,
+        onSaveEditedLyrics = { editedText ->
+            LyricsManager.saveEditedLyrics(context, activeTitle, activeArtist, activeAlbum, editedText)
+            if (isLocalPlayback) lyricsRefreshTick++ else music.refreshLyrics()
+        },
+        onPublishLyrics = { lrcText, report ->
+            coroutineScope.launch {
+                val err = LyricsManager.publishToLrclib(
+                    activeTitle, activeArtist, activeAlbum,
+                    (activeDurationMs / 1000).toInt(), lrcText
+                )
+                report(if (err == null) "OK" else err)
+            }
+        },
+        isPlaying = if (isLocalPlayback) musicPlayerManager.isPlaying else music.isPlaying,
+        onPlayPause = { if (isLocalPlayback) musicPlayerManager.togglePlayPause() else music.togglePlayback() },
+        durationMs = activeDurationMs,
+        isLocal = isLocalPlayback,
+        playbackSpeed = repo.prefManager.getPlaybackSpeed(),
+        onSetSpeed = { repo.prefManager.setPlaybackSpeed(it) },
+        onSaveLocalLrc = timingSaveLocal,
+        artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+        trackTitle = activeTitle,
+        trackArtist = activeArtist,
+        isFullscreen = browseFullscreen,
+        onToggleFullscreen = { browseFullscreen = !browseFullscreen },
+        dopagaki = dopagakiMode,
+        onToggleDopagaki = {
+            dopagakiMode = !dopagakiMode
+            repo.prefManager.setDopagakiEnabled(dopagakiMode)
+        },
+        pvEnabled = pvEnabled,
+        onTogglePv = {
+            pvEnabled = !pvEnabled
+            repo.prefManager.setPvEnabled(pvEnabled)
+        },
+        homeLyricsEnabled = lyricsMasterEnabled,
+        onToggleHomeLyrics = {
+            lyricsMasterEnabled = !lyricsMasterEnabled
+            repo.prefManager.setLyricsEnabled(lyricsMasterEnabled)
+        },
+        karaokeUnderlay = karaokeUnderlay,
+        onToggleKaraokeUnderlay = {
+            karaokeUnderlay = !karaokeUnderlay
+            repo.prefManager.setKaraokeUnderlayEnabled(karaokeUnderlay)
+        },
+        boldEnabled = lyricsBoldUi,
+        onToggleBold = {
+            lyricsBoldUi = !lyricsBoldUi
+            repo.prefManager.setLyricsBold(lyricsBoldUi)
+        },
+        boldScope = boldScopeUi,
+        onBoldScopeChange = { s ->
+            boldScopeUi = s
+            repo.prefManager.setLyricsBoldScope(s)
+        },
+        underlayHaloDp = karaokeHalo,
+        onClose = { isLyricsBrowsing = false }
+    )
+}
