@@ -454,6 +454,16 @@ class AppPreferenceManager(private val context: Context) {
     // ステータスバー歌詞の横幅（画面幅に対する割合）
     fun getStatusBarWidthFactor(): Float = prefs.getFloat("status_bar_width", 0.33f)
     fun setStatusBarWidthFactor(v: Float) = prefs.edit().putFloat("status_bar_width", v).apply()
+    // ステータスバー歌詞を出すアプリの制限: "none"（制限しない）/ "blacklist" / "whitelist"
+    fun getStatusBarAppFilterMode(): String = prefs.getString("sb_app_filter_mode", "none") ?: "none"
+    fun setStatusBarAppFilterMode(v: String) = prefs.edit().putString("sb_app_filter_mode", v).apply()
+    fun getStatusBarBlockedApps(): Set<String> = prefs.getStringSet("sb_blocked_apps", emptySet()) ?: emptySet()
+    fun setStatusBarBlockedApps(v: Set<String>) = prefs.edit().putStringSet("sb_blocked_apps", v).apply()
+    fun getStatusBarAllowedApps(): Set<String> = prefs.getStringSet("sb_allowed_apps", emptySet()) ?: emptySet()
+    fun setStatusBarAllowedApps(v: Set<String>) = prefs.edit().putStringSet("sb_allowed_apps", v).apply()
+    // ステータスバー歌詞の窓の中のアートワーク位置: "none" / "left" / "right"
+    fun getStatusBarArtworkPosition(): String = prefs.getString("sb_artwork_position", "none") ?: "none"
+    fun setStatusBarArtworkPosition(v: String) = prefs.edit().putString("sb_artwork_position", v).apply()
     // 下ダイヤルの表示方法: "auto"（ラック中などは隠れる） / "always" / "hidden"
     fun getDialVisibility(): String {
         val v = prefs.getString("dial_visibility", "auto") ?: "auto"

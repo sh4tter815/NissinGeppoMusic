@@ -71,6 +71,11 @@ import com.example.nissingeppomusic.data.SettingItemDef
 import com.example.nissingeppomusic.data.SettingNodeDef
 import com.example.nissingeppomusic.ui.components.DiscInfoChip
 import com.example.nissingeppomusic.ui.components.BlurDialog
+import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideX
+import com.example.nissingeppomusic.ui.components.LucideCheck
+import com.example.nissingeppomusic.ui.components.LucideArrowUp
+import com.example.nissingeppomusic.ui.components.LucideArrowDown
 import com.example.nissingeppomusic.ui.components.VinylRuntimeStats
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.DiscValueWheel
@@ -85,6 +90,8 @@ import com.example.nissingeppomusic.ui.components.DiscWheel
 import com.example.nissingeppomusic.ui.components.rememberDiscCarouselState
 import com.example.nissingeppomusic.ui.components.parseFontFamily
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import java.io.File
 import java.io.FileOutputStream
@@ -787,6 +794,12 @@ fun SettingsScreen(
     var widgetTripleTapAction by remember { mutableStateOf(repo.prefManager.getWidgetTripleTapAction()) }
     var discStyle by remember { mutableStateOf(repo.prefManager.getDiscStyle()) }
     var showRandomPoolDialog by remember { mutableStateOf(false) }
+    var sbAppFilterMode by remember { mutableStateOf(repo.prefManager.getStatusBarAppFilterMode()) }
+    var sbArtworkPosition by remember { mutableStateOf(repo.prefManager.getStatusBarArtworkPosition()) }
+    var sbBlockedApps by remember { mutableStateOf(repo.prefManager.getStatusBarBlockedApps()) }
+    var sbAllowedApps by remember { mutableStateOf(repo.prefManager.getStatusBarAllowedApps()) }
+    var showSbBlockedPicker by remember { mutableStateOf(false) }
+    var showSbAllowedPicker by remember { mutableStateOf(false) }
     val discPoolLabels = listOf(
         "digital" to "デジタル", "vinyl" to "レコード", "clear" to "クリアレコード", "cd" to "CD",
         "glow" to "蓄光レコード", "md" to "MD", "cassette_color" to "カセット（色付き）",
@@ -1260,6 +1273,8 @@ fun SettingsScreen(
         "homeDiscLayout" to Pair({ homeDiscLayout }, { v: String -> homeDiscLayout = v; repo.prefManager.setHomeDiscLayout(v); onChanged() }),
         "dateDisplayMode" to Pair({ dateDisplayMode }, { v: String -> dateDisplayMode = v; repo.prefManager.setDateDisplayMode(v); onChanged() }),
         "bgMode" to Pair({ bgMode }, { v: String -> bgMode = v; repo.prefManager.setBackgroundMode(v); onChanged() }),
+        "sbAppFilterMode" to Pair({ sbAppFilterMode }, { v: String -> sbAppFilterMode = v; repo.prefManager.setStatusBarAppFilterMode(v); onChanged() }),
+        "sbArtworkPosition" to Pair({ sbArtworkPosition }, { v: String -> sbArtworkPosition = v; repo.prefManager.setStatusBarArtworkPosition(v); onChanged() }),
         "accentHex" to Pair({ accentHex }, { v: String -> accentHex = v; repo.prefManager.setAccentColorHex(v); onChanged() }),
         "subHex" to Pair({ subHex }, { v: String -> subHex = v; repo.prefManager.setSubColorHex(v); onChanged() }),
         "thirdHex" to Pair({ thirdHex }, { v: String -> thirdHex = v; repo.prefManager.setThirdColorHex(v); onChanged() }),
@@ -1473,6 +1488,20 @@ fun SettingsScreen(
                         }
                     }
                 }
+            )
+        },
+"sbBlockedApps" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = sbBlockedApps.size.toString() + "件",
+                onAction = { showSbBlockedPicker = true }
+            )
+        },
+        "sbAllowedApps" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = sbAllowedApps.size.toString() + "件",
+                onAction = { showSbAllowedPicker = true }
             )
         },
 "excludedFolders" to { def: SettingItemDef ->
@@ -2063,10 +2092,10 @@ key("disc-choices-${currentItem.id}") {
                     }
                 }
                 if (searchQuery.isNotEmpty()) {
-                    Text(
-                        text = "✕",
+                    LucideIcon(
+                        icon = LucideX,
+                        size = 16.dp,
                         color = Color.White,
-                        fontSize = 14.sp,
                         modifier = Modifier
                             .pressScale()
                             .clickable {
@@ -2190,6 +2219,34 @@ key("disc-choices-${currentItem.id}") {
             newPasscodeField = newPasscodeField,
             setNewPasscodeField = { newPasscodeField = it }
         )
+        if (showSbBlockedPicker) {
+            StatusBarAppPickerDialog(
+                title = "表示しないアプリ（ブラックリスト）",
+                initialSelection = sbBlockedApps,
+                accentColor = currentAccentColor,
+                onDismiss = { showSbBlockedPicker = false },
+                onSave = { sel ->
+                    sbBlockedApps = sel
+                    repo.prefManager.setStatusBarBlockedApps(sel)
+                    showSbBlockedPicker = false
+                    onChanged()
+                }
+            )
+        }
+        if (showSbAllowedPicker) {
+            StatusBarAppPickerDialog(
+                title = "表示するアプリ（ホワイトリスト）",
+                initialSelection = sbAllowedApps,
+                accentColor = currentAccentColor,
+                onDismiss = { showSbAllowedPicker = false },
+                onSave = { sel ->
+                    sbAllowedApps = sel
+                    repo.prefManager.setStatusBarAllowedApps(sel)
+                    showSbAllowedPicker = false
+                    onChanged()
+                }
+            )
+        }
     }
 }
 
@@ -2302,7 +2359,7 @@ private fun SettingsDialogsSection(
                                     }
                                 },
                                 enabled = idx > 0
-                            ) { Text("↑", color = if (idx > 0) currentAccentColor else Color.Gray) }
+                            ) { LucideIcon(LucideArrowUp, 18.dp, if (idx > 0) currentAccentColor else Color.Gray) }
                             TextButton(
                                 onClick = {
                                     if (idx < favSortList.lastIndex) {
@@ -2313,7 +2370,7 @@ private fun SettingsDialogsSection(
                                     }
                                 },
                                 enabled = idx < favSortList.lastIndex
-                            ) { Text("↓", color = if (idx < favSortList.lastIndex) currentAccentColor else Color.Gray) }
+                            ) { LucideIcon(LucideArrowDown, 18.dp, if (idx < favSortList.lastIndex) currentAccentColor else Color.Gray) }
                         }
                     }
                 }
@@ -2531,5 +2588,86 @@ fun treeUriToPath(uri: android.net.Uri): String? {
         if (relative.isEmpty()) base else "${base}/${relative}"
     } catch (_: Exception) {
         null
+    }
+}
+
+/** ステータスバー歌詞の表示対象アプリを選ぶダイアログ（起動できるアプリの一覧から複数選択） */
+@Composable
+private fun StatusBarAppPickerDialog(
+    title: String,
+    initialSelection: Set<String>,
+    accentColor: Color,
+    onDismiss: () -> Unit,
+    onSave: (Set<String>) -> Unit
+) {
+    val context = LocalContext.current
+    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var selection by remember { mutableStateOf(initialSelection) }
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) {
+            try {
+                val pm = context.packageManager
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                pm.queryIntentActivities(intent, 0).mapNotNull { ri ->
+                    val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
+                    val label = try { ri.loadLabel(pm).toString() } catch (e: Exception) { pkg }
+                    pkg to label
+                }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            if (apps.isEmpty()) {
+                Text(
+                    text = "読み込み中…",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                    items(apps) { (pkg, label) ->
+                        val selected = selection.contains(pkg)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selection = if (selected) selection - pkg else selection + pkg }
+                                .padding(vertical = 9.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.75f),
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (selected) {
+                                LucideIcon(LucideCheck, 18.dp, accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            BlurDialogButtonRow(
+                confirmText = "保存",
+                onConfirm = { onSave(selection) },
+                dismissText = "キャンセル",
+                onDismiss = onDismiss
+            )
+        }
     }
 }

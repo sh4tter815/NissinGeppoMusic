@@ -14,6 +14,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -190,6 +194,7 @@ class LyricsOverlayService : Service() {
     private val pvClockFontState = mutableStateOf<FontFamily?>(null)
     private var clockView: TextView? = null
     private var lyricView: TextView? = null
+    private var sbArtView: android.widget.ImageView? = null
     private var attached = false
     private var overlayBuiltAtMs = 0L
 
@@ -348,11 +353,24 @@ class LyricsOverlayService : Service() {
                 marginStart = dp(8f)
             }
         }
+        // アートワーク（設定で左/右に小さく出す。位置は帯の作り直し時に反映される）
+        val artPos = AppPreferenceManager(this).getStatusBarArtworkPosition()
+        val artView = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(statusBarHeight, statusBarHeight).apply {
+                if (artPos == "left") marginEnd = dp(6f) else marginStart = dp(6f)
+            }
+            setPadding(dp(1f), dp(1f), dp(1f), dp(1f))
+        }
+        if (artPos == "left") row.addView(artView, 0)
         row.addView(clock)
         row.addView(lyric)
+        if (artPos == "right") row.addView(artView)
         root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, statusBarHeight))
         clockView = clock
         lyricView = lyric
+        sbArtView = if (artPos == "none") null else artView
         overlayRoot = root
         root.setOnClickListener { onStripTapped() }
         root.setOnTouchListener { _, e -> onStripTouch(e) }
@@ -418,6 +436,7 @@ class LyricsOverlayService : Service() {
         composeView.setOnTouchListener { _, e -> onStripTouch(e) }
         clockView = null
         lyricView = null
+        sbArtView = null
         composeView.setOnApplyWindowInsetsListener { _, insets ->
             statusBarVisible = insets.isVisible(WindowInsets.Type.statusBars())
             updateVisibility()
@@ -755,10 +774,22 @@ class LyricsOverlayService : Service() {
     @Composable
     private fun StatusBarPvContent() {
         val line = pvLineState.value
+        val ctx = LocalContext.current
+        val artPos = remember { AppPreferenceManager(ctx).getStatusBarArtworkPosition() }
+        val artBmp = pvArtState.value
         Row(
             modifier = Modifier.fillMaxSize().padding(start = 10.dp, end = 8.dp).then(if (sbEditState.value) Modifier.border(1.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.6f)) else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (artPos == "left" && artBmp != null) {
+                Image(
+                    bitmap = artBmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp))
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             Text(
                 text = pvClockState.value,
                 color = androidx.compose.ui.graphics.Color.White,
@@ -812,6 +843,15 @@ class LyricsOverlayService : Service() {
                     }
                 }
             }
+            if (artPos == "right" && artBmp != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Image(
+                    bitmap = artBmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp))
+                )
+            }
         }
     }
 
@@ -829,13 +869,25 @@ class LyricsOverlayService : Service() {
         overlayRoot = null
         clockView = null
         lyricView = null
+        sbArtView = null
         pvLifecycleOwner?.performDestroy()
         pvLifecycleOwner = null
     }
 
+    /** ステータスバー歌詞を前面アプリで出し分ける（設定のホワイト/ブラックリスト） */
+    private fun statusBarAllowedForForeground(): Boolean {
+        val apm = AppPreferenceManager(this)
+        val mode = apm.getStatusBarAppFilterMode()
+        if (mode != "blacklist" && mode != "whitelist") return true
+        // 前面アプリが分からない（使用状況アクセスなし等）ときは従来どおり出す
+        val fg = usageForegroundPkg() ?: return true
+        return if (mode == "whitelist") apm.getStatusBarAllowedApps().contains(fg)
+        else !apm.getStatusBarBlockedApps().contains(fg)
+    }
+
     private fun updateVisibility() {
         val root = overlayRoot ?: return
-        val show = statusBarVisible && !launcherInForeground && currentLine.isNotBlank()
+        val show = statusBarVisible && !launcherInForeground && statusBarAllowedForForeground() && currentLine.isNotBlank()
         val target = if (show) View.VISIBLE else View.INVISIBLE
         if (root.visibility != target) root.visibility = target
     }
@@ -909,6 +961,15 @@ class LyricsOverlayService : Service() {
                             metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
                                 ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                         } catch (e: Exception) { null }
+                        sbArtView?.let { iv ->
+                            val bmp = pvArtState.value
+                            if (bmp != null) {
+                                iv.setImageBitmap(bmp)
+                                iv.visibility = View.VISIBLE
+                            } else {
+                                iv.visibility = View.GONE
+                            }
+                        }
                         trackKey = key
                         trackTitle = title
                         trackArtist = artist

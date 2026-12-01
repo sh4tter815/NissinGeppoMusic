@@ -1,5 +1,5 @@
 {
- "version": 75,
+ "version": 76,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1787,6 +1787,62 @@
    "glyph": "video",
    "type": "toggle",
    "bind": "pvOverlay"
+  },
+  "sbAppFilterMode": {
+   "label": "表示するアプリの制限",
+   "desc": "ステータスバー歌詞を出すアプリを、ブラックリスト（選んだアプリでは出さない）かホワイトリスト（選んだアプリだけで出す）で制限します ※使用状況へのアクセス許可が必要",
+   "glyph": "eye",
+   "type": "choices",
+   "bind": "sbAppFilterMode",
+   "choices": [
+    {
+     "v": "none",
+     "label": "制限しない"
+    },
+    {
+     "v": "blacklist",
+     "label": "ブラックリスト"
+    },
+    {
+     "v": "whitelist",
+     "label": "ホワイトリスト"
+    }
+   ]
+  },
+  "sbBlockedApps": {
+   "label": "表示しないアプリ（ブラックリスト）",
+   "desc": "選んだアプリが前面に表示されている間は、ステータスバー歌詞を出しません",
+   "glyph": "eye-off",
+   "type": "action",
+   "action": "sbBlockedApps"
+  },
+  "sbAllowedApps": {
+   "label": "表示するアプリ（ホワイトリスト）",
+   "desc": "ホワイトリスト方式では、選んだアプリが前面に表示されている間だけステータスバー歌詞を出します",
+   "glyph": "eye",
+   "type": "action",
+   "action": "sbAllowedApps"
+  },
+  "sbArtworkPosition": {
+   "label": "アートワークの表示位置",
+   "desc": "ステータスバー歌詞の窓の中に、再生中の曲のアートワークを小さく表示します",
+   "glyph": "image",
+   "type": "choices",
+   "bind": "sbArtworkPosition",
+   "choices": [
+    {
+     "v": "none",
+     "label": "表示しない"
+    },
+    {
+     "v": "left",
+     "label": "左"
+    },
+    {
+     "v": "right",
+     "label": "右"
+    }
+   ]
   }
  },
  "tree": [
@@ -2246,6 +2302,18 @@
         },
         {
          "item": "pvOverlay"
+        },
+        {
+         "item": "sbAppFilterMode"
+        },
+        {
+         "item": "sbBlockedApps"
+        },
+        {
+         "item": "sbAllowedApps"
+        },
+        {
+         "item": "sbArtworkPosition"
         }
        ],
        "desc": "ステータスバーに歌詞を重ねて表示する設定です"
