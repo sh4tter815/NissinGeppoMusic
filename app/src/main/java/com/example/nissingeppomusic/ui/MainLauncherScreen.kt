@@ -34,6 +34,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.widthIn
@@ -291,6 +292,7 @@ fun MainLauncherScreen() {
     var clockOffsetX by remember { mutableFloatStateOf(repo.prefManager.getClockOffsetXDp()) }
     var clockOffsetY by remember { mutableFloatStateOf(repo.prefManager.getClockOffsetYDp()) }
     var pvOffsetX by remember { mutableFloatStateOf(repo.prefManager.getPvOffsetXDp()) }
+    var discOffsetY by remember { mutableFloatStateOf(repo.prefManager.getDiscOffsetY()) }
     var layoutEditMode by remember { mutableStateOf(false) }
     LaunchedEffect(keepScreenOnPref, musicPlayerManager.isPlaying) {
         view.keepScreenOn = keepScreenOnPref && musicPlayerManager.isPlaying
@@ -730,11 +732,11 @@ DisposableEffect(overlayLifecycleOwner) {
         animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
         label = "pvDiscShiftY"
     )
-    val disc1CenterY = screenHeightDp * 0.50f + pvDiscShiftY
+    val disc1CenterY = screenHeightDp * 0.50f + pvDiscShiftY + discOffsetY
 
     val disc2RadiusDp = 165f
     val disc2CenterX = screenWidthDp + 80f
-    val disc2CenterY = screenHeightDp * 0.50f + pvDiscShiftY
+    val disc2CenterY = screenHeightDp * 0.50f + pvDiscShiftY + discOffsetY
 
     // 再生履歴にもとづく並び替え（再生数順・最近再生順）用の索引
     val playCounts: Map<String, Int> = remember(playHistoryVersion, allApps) { repo.prefManager.getPlayCounts() }
@@ -1773,6 +1775,37 @@ DisposableEffect(overlayLifecycleOwner) {
             ) {
                 Text("PV", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
+            // 円盤の位置ハンドル（左右どちらの円盤を掴んでも、上下にだけ一緒に動く）
+            for ((discCx, discCy, discR) in listOf(
+                Triple(animatedDisc1CenterX, disc1CenterY, disc1RadiusDp),
+                Triple(animatedDisc2CenterX, disc2CenterY, disc2RadiusDp)
+            )) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = (discCx - discR).dp, y = (discCy - discR).dp)
+                        .size((discR * 2).dp)
+                        .zIndex(93f)
+                        .border(2.dp, accentColor.copy(alpha = 0.9f), CircleShape)
+                        .background(Color.Black.copy(alpha = 0.15f), CircleShape)
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragEnd = { repo.prefManager.setDiscOffset(0f, discOffsetY) }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                discOffsetY = (discOffsetY + dragAmount.y / density).coerceIn(-250f, 250f)
+                            }
+                        }
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = (animatedDisc1CenterX - 30f).dp, y = (disc1CenterY - disc1RadiusDp - 20f).dp)
+                    .zIndex(94f)
+                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(text = "円盤", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -1786,7 +1819,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 Text("完了", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Text(
-                text = "時計とPVをドラッグで移動できます",
+                text = "PVと円盤をドラッグで移動できます",
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 12.sp,
                 modifier = Modifier
