@@ -43,6 +43,7 @@ fun WallpaperBackground(
     dynamicBackground: Color? = null,
     // アートワーク背景の見せ方: "solid"（単色）/ "blur"（ぼかし画像）
     artworkBackgroundStyle: String = "solid",
+    overlayMode: String = "off",
     // 液体グラデーション背景を使うか（壁紙なし時／再生中はアート背景の上に薄く）
     liquidEnabled: Boolean = false,
     // 液体の基準色（アートワークから抽出した明るいアクセント色。音楽アプリと同じ見え方にする）
@@ -156,6 +157,18 @@ fun WallpaperBackground(
                     .fillMaxSize()
                     .background(bgColor)
             )
+        }
+        // 背景オーバーレイ（設定「オーバーレイ」）: 土台の一番上に、選んだ画像を薄く重ねる
+        when (overlayMode) {
+            "wallpaper" -> backgroundBitmap?.let {
+                Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.35f, modifier = Modifier.fillMaxSize())
+            }
+            "artwork" -> currentAlbumArt?.let {
+                Image(bitmap = it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.35f, modifier = Modifier.fillMaxSize())
+            }
+            "blur" -> blurredArtImage?.let {
+                Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, alpha = 0.5f, modifier = Modifier.fillMaxSize())
+            }
         }
     }
 }
