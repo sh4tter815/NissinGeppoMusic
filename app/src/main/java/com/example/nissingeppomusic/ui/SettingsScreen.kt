@@ -2660,5 +2660,3 @@ fun treeUriToPath(uri: android.net.Uri): String? {
     }
 }
 
-/** ステータスバー歌詞の表示対象アプリを選ぶダイアログ（起動できるアプリの一覧から複数選択） */
-@Composable
