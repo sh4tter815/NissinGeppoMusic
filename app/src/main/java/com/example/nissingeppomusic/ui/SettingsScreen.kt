@@ -691,6 +691,16 @@ fun FontPickerCard(
     }
 }
 
+data class SettingNode(
+    val id: String,
+    val label: String,
+    val glyph: String? = null,
+    val catIcon: Boolean = false,
+    val item: SettingItem? = null,
+    val desc: String = "",
+    val children: List<SettingNode> = emptyList()
+)
+
 @Composable
 fun SettingsScreen(
     repo: AppRepository,
@@ -708,7 +718,8 @@ fun SettingsScreen(
     var subHex by remember { mutableStateOf(repo.prefManager.getSubColorHex()) }
     var iconStyle by remember { mutableStateOf(repo.prefManager.getIconStyle()) }
     var themedForceMono by remember { mutableStateOf(repo.prefManager.isForcedMonoEnabled()) }
-    var iconRefreshing by remember { mutableStateOf(false) }
+    val iconRefreshingState = remember { mutableStateOf(false) }
+    var iconRefreshing by iconRefreshingState
     var monoBgMode by remember { mutableStateOf(repo.prefManager.getMonoBgMode()) }
     var monoFgMode by remember { mutableStateOf(repo.prefManager.getMonoFgMode()) }
     var thirdHex by remember { mutableStateOf(repo.prefManager.getThirdColorHex()) }
@@ -769,15 +780,19 @@ fun SettingsScreen(
     var tonearmStyle by remember { mutableStateOf(repo.prefManager.getTonearmStyle()) }
     var cassetteStyle by remember { mutableStateOf(repo.prefManager.getCassetteStyle()) }
     var powerSaveMode by remember { mutableStateOf(repo.prefManager.getPowerSaveMode()) }
-    var cacheSizes by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    val cacheSizesState = remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var cacheSizes by cacheSizesState
     var iconPackPkg by remember { mutableStateOf(repo.prefManager.getIconPackPackage()) }
-    var showFavSortDialog by remember { mutableStateOf(false) }
-    var favSortList by remember { mutableStateOf<List<String>>(emptyList()) }
+    val showFavSortDialogState = remember { mutableStateOf(false) }
+    var showFavSortDialog by showFavSortDialogState
+    val favSortListState = remember { mutableStateOf<List<String>>(emptyList()) }
+    var favSortList by favSortListState
     var iconPackList by remember { mutableStateOf<List<IconPackManager.PackInfo>>(emptyList()) }
     LaunchedEffect(Unit) {
         iconPackList = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { IconPackManager.listPacks(context) }
     }
-    var showCacheDialog by remember { mutableStateOf(false) }
+    val showCacheDialogState = remember { mutableStateOf(false) }
+    var showCacheDialog by showCacheDialogState
     var powerSaveChargingExempt by remember { mutableStateOf(repo.prefManager.isPowerSaveChargingExempt()) }
     var powerSaveBatteryThreshold by remember { mutableStateOf(repo.prefManager.getPowerSaveBatteryThreshold() / 100f) }
     var powerSaveNight by remember { mutableStateOf(repo.prefManager.isPowerSaveNightEnabled()) }
@@ -794,13 +809,18 @@ fun SettingsScreen(
     var widgetDoubleTapHoldAction by remember { mutableStateOf(repo.prefManager.getWidgetDoubleTapHoldAction()) }
     var widgetTripleTapAction by remember { mutableStateOf(repo.prefManager.getWidgetTripleTapAction()) }
     var discStyle by remember { mutableStateOf(repo.prefManager.getDiscStyle()) }
-    var showRandomPoolDialog by remember { mutableStateOf(false) }
+    val showRandomPoolDialogState = remember { mutableStateOf(false) }
+    var showRandomPoolDialog by showRandomPoolDialogState
     var sbAppFilterMode by remember { mutableStateOf(repo.prefManager.getStatusBarAppFilterMode()) }
     var sbArtworkPosition by remember { mutableStateOf(repo.prefManager.getStatusBarArtworkPosition()) }
-    var sbBlockedApps by remember { mutableStateOf(repo.prefManager.getStatusBarBlockedApps()) }
-    var sbAllowedApps by remember { mutableStateOf(repo.prefManager.getStatusBarAllowedApps()) }
-    var showSbBlockedPicker by remember { mutableStateOf(false) }
-    var showSbAllowedPicker by remember { mutableStateOf(false) }
+    val sbBlockedAppsState = remember { mutableStateOf(repo.prefManager.getStatusBarBlockedApps()) }
+    var sbBlockedApps by sbBlockedAppsState
+    val sbAllowedAppsState = remember { mutableStateOf(repo.prefManager.getStatusBarAllowedApps()) }
+    var sbAllowedApps by sbAllowedAppsState
+    val showSbBlockedPickerState = remember { mutableStateOf(false) }
+    var showSbBlockedPicker by showSbBlockedPickerState
+    val showSbAllowedPickerState = remember { mutableStateOf(false) }
+    var showSbAllowedPicker by showSbAllowedPickerState
     val discPoolLabels = listOf(
         "digital" to "デジタル", "vinyl" to "レコード", "clear" to "クリアレコード", "cd" to "CD",
         "glow" to "蓄光レコード", "md" to "MD", "cassette_color" to "カセット（色付き）",
@@ -808,7 +828,8 @@ fun SettingsScreen(
         "reel" to "オープンリール", "floppy" to "フロッピー", "dat" to "DATカセット",
         "eighttrack" to "8トラック", "umd" to "UMD"
     )
-    var randomPoolSel by remember { mutableStateOf(repo.prefManager.getDiscRandomPool().ifEmpty { discPoolLabels.map { it.first }.toSet() }) }
+    val randomPoolSelState = remember { mutableStateOf(repo.prefManager.getDiscRandomPool().ifEmpty { discPoolLabels.map { it.first }.toSet() }) }
+    var randomPoolSel by randomPoolSelState
     var deckStyle by remember { mutableStateOf(repo.prefManager.getDeckStyle()) }
     var notificationBadges by remember { mutableStateOf(repo.prefManager.isNotificationBadgesEnabled()) }
     var appSortMode by remember { mutableStateOf(repo.prefManager.getAppSortMode()) }
@@ -819,10 +840,13 @@ fun SettingsScreen(
     var rackReverse by remember { mutableStateOf(repo.prefManager.isRackReverseScroll()) }
     var backgroundPath by remember { mutableStateOf(repo.prefManager.getCustomBackgroundPath()) }
     var wallpaperAlpha by remember { mutableFloatStateOf(repo.prefManager.getHomeWallpaperAlpha()) }
-    var showPasscodeChangeDialog by remember { mutableStateOf(false) }
-    var newPasscodeField by remember { mutableStateOf(repo.prefManager.getPasscode()) }
+    val showPasscodeChangeDialogState = remember { mutableStateOf(false) }
+    var showPasscodeChangeDialog by showPasscodeChangeDialogState
+    val newPasscodeFieldState = remember { mutableStateOf(repo.prefManager.getPasscode()) }
+    var newPasscodeField by newPasscodeFieldState
 
-    var isReverseScroll by remember { mutableStateOf(repo.prefManager.isReverseScroll()) }
+    val isReverseScrollState = remember { mutableStateOf(repo.prefManager.isReverseScroll()) }
+    var isReverseScroll by isReverseScrollState
     var sleepTimerEndMs by remember { mutableStateOf(repo.prefManager.getSleepTimerEndMs()) }
     var sleepTimerMinutes by remember { mutableStateOf(repo.prefManager.getSleepTimerMinutes()) }
     var sleepNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -851,8 +875,10 @@ fun SettingsScreen(
     var keyShift by remember { mutableStateOf(repo.prefManager.getKeySemitones().toFloat()) }
     var bitPerfect by remember { mutableStateOf(repo.prefManager.isBitPerfectEnabled()) }
     var librarySort by remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
-    var excludedFolders by remember { mutableStateOf(repo.prefManager.getExcludedFolders().sorted()) }
-    var showExcludedFoldersDialog by remember { mutableStateOf(false) }
+    val excludedFoldersState = remember { mutableStateOf(repo.prefManager.getExcludedFolders().sorted()) }
+    var excludedFolders by excludedFoldersState
+    val showExcludedFoldersDialogState = remember { mutableStateOf(false) }
+    var showExcludedFoldersDialog by showExcludedFoldersDialogState
     val excludedFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
     ) { uri: android.net.Uri? ->
@@ -900,16 +926,23 @@ fun SettingsScreen(
 
     // システム環境設定風 2段階ナビゲーション ("behavior", "appearance", "security", "tutorial")
     // 円盤ナビの状態（1: カテゴリ/項目, 2: 選択肢/スライダー）
-    var navPath by remember { mutableStateOf(repo.prefManager.consumeSettingsPath().ifEmpty { repo.prefManager.getSettingsNavPath() }) }
+    val navPathState = remember { mutableStateOf(repo.prefManager.consumeSettingsPath().ifEmpty { repo.prefManager.getSettingsNavPath() }) }
+    var navPath by navPathState
     LaunchedEffect(navPath) {
         repo.prefManager.saveSettingsNavPath(navPath)
     }
-    var focusId by remember { mutableStateOf<String?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    var leftDiscState by remember { mutableStateOf<DiscCarouselState?>(null) }
-    var leftHeld by remember { mutableStateOf(false) }
-    var backFocused by remember { mutableStateOf(false) }
-    var rightDiscState by remember { mutableStateOf<DiscCarouselState?>(null) }
+    val focusIdState = remember { mutableStateOf<String?>(null) }
+    var focusId by focusIdState
+    val searchQueryState = remember { mutableStateOf("") }
+    var searchQuery by searchQueryState
+    val leftDiscStateState = remember { mutableStateOf<DiscCarouselState?>(null) }
+    var leftDiscState by leftDiscStateState
+    val leftHeldState = remember { mutableStateOf(false) }
+    var leftHeld by leftHeldState
+    val backFocusedState = remember { mutableStateOf(false) }
+    var backFocused by backFocusedState
+    val rightDiscStateState = remember { mutableStateOf<DiscCarouselState?>(null) }
+    var rightDiscState by rightDiscStateState
     fun goBack() {
         val dropped = navPath.lastOrNull() ?: return
         navPath = navPath.dropLast(1)
@@ -930,9 +963,11 @@ fun SettingsScreen(
         }
     }
     // 階層を降りる時、右円で選んだラベルが回転しながら左円の縦ラベルへ飛ぶ
-    var flightLabel by remember { mutableStateOf<String?>(null) }
+    val flightLabelState = remember { mutableStateOf<String?>(null) }
+    var flightLabel by flightLabelState
     val flightAnim = remember { Animatable(0f) }
-    var flightReverse by remember { mutableStateOf(false) }
+    val flightReverseState = remember { mutableStateOf(false) }
+    var flightReverse by flightReverseState
     val backLabelState = remember { mutableStateOf<String?>(null) }
     fun startBackFlight() {
         val label = backLabelState.value ?: return
@@ -1192,15 +1227,6 @@ fun SettingsScreen(
         SettingChoice("off", "オフ", !current) { set(false) }
     )
     // ===== 設定ツリー（settings_tree.json 駆動）: 構造と項目定義はJSON、動作はここの対応表 =====
-    data class SettingNode(
-        val id: String,
-        val label: String,
-        val glyph: String? = null,
-        val catIcon: Boolean = false,
-        val item: SettingItem? = null,
-        val desc: String = "",
-        val children: List<SettingNode> = emptyList()
-    )
 
     var treeData by remember { mutableStateOf(SettingsTreeData.load(context)) }
     LaunchedEffect(Unit) {
@@ -1875,6 +1901,154 @@ fun SettingsScreen(
         }
     }
 
+    SettingsMainBody(
+        repo = repo,
+        context = context,
+        onChanged = onChanged,
+        onAppsUpdated = onAppsUpdated,
+        accentColor = accentColor,
+        currentAccentColor = currentAccentColor,
+        disc3d = disc3d,
+        discExiting = discExiting,
+        tiltX = tiltX,
+        tiltY = tiltY,
+        iconSize = iconSize,
+        textSize = textSize,
+        letterSpacing = letterSpacing,
+        stepAngle = stepAngle,
+        discOffX = discOffX,
+        discOffY = discOffY,
+        headerOffY = headerOffY,
+        currentList = currentList,
+        searchResults = searchResults,
+        focusedNode = focusedNode,
+        ownerNode = ownerNode,
+        currentItemOuter = currentItem,
+        descText = descText,
+        discPoolLabels = discPoolLabels,
+        flightAnim = flightAnim,
+        settingsScope = settingsScope,
+        excludedFolderPickerLauncher = excludedFolderPickerLauncher,
+        leftEntryClick = leftEntryClick,
+        goBack = { goBack() },
+        startBackFlight = { startBackFlight() },
+        refreshCacheSizes = { refreshCacheSizes() },
+        navigateAnimated = { ch -> navigateAnimated(ch) },
+                backFocusedState = backFocusedState,
+                cacheSizesState = cacheSizesState,
+                excludedFoldersState = excludedFoldersState,
+                favSortListState = favSortListState,
+                flightLabelState = flightLabelState,
+                flightReverseState = flightReverseState,
+                focusIdState = focusIdState,
+                iconRefreshingState = iconRefreshingState,
+                isReverseScrollState = isReverseScrollState,
+                leftDiscStateState = leftDiscStateState,
+                leftHeldState = leftHeldState,
+                navPathState = navPathState,
+                newPasscodeFieldState = newPasscodeFieldState,
+                randomPoolSelState = randomPoolSelState,
+                rightDiscStateState = rightDiscStateState,
+                sbAllowedAppsState = sbAllowedAppsState,
+                sbBlockedAppsState = sbBlockedAppsState,
+                searchQueryState = searchQueryState,
+                showCacheDialogState = showCacheDialogState,
+                showExcludedFoldersDialogState = showExcludedFoldersDialogState,
+                showFavSortDialogState = showFavSortDialogState,
+                showPasscodeChangeDialogState = showPasscodeChangeDialogState,
+                showRandomPoolDialogState = showRandomPoolDialogState,
+                showSbAllowedPickerState = showSbAllowedPickerState,
+                showSbBlockedPickerState = showSbBlockedPickerState
+    )
+}
+
+
+/** 設定画面の本体UI（本体のメソッドサイズ上限対策で分離） */
+@Composable
+private fun SettingsMainBody(
+    backFocusedState: MutableState<Boolean>,
+    cacheSizesState: MutableState<Pair<Long, Long>?>,
+    excludedFoldersState: MutableState<List<String>>,
+    favSortListState: MutableState<List<String>>,
+    flightLabelState: MutableState<String?>,
+    flightReverseState: MutableState<Boolean>,
+    focusIdState: MutableState<String?>,
+    iconRefreshingState: MutableState<Boolean>,
+    isReverseScrollState: MutableState<Boolean>,
+    leftDiscStateState: MutableState<DiscCarouselState?>,
+    leftHeldState: MutableState<Boolean>,
+    navPathState: MutableState<List<String>>,
+    newPasscodeFieldState: MutableState<String>,
+    randomPoolSelState: MutableState<Set<String>>,
+    rightDiscStateState: MutableState<DiscCarouselState?>,
+    sbAllowedAppsState: MutableState<Set<String>>,
+    sbBlockedAppsState: MutableState<Set<String>>,
+    searchQueryState: MutableState<String>,
+    showCacheDialogState: MutableState<Boolean>,
+    showExcludedFoldersDialogState: MutableState<Boolean>,
+    showFavSortDialogState: MutableState<Boolean>,
+    showPasscodeChangeDialogState: MutableState<Boolean>,
+    showRandomPoolDialogState: MutableState<Boolean>,
+    showSbAllowedPickerState: MutableState<Boolean>,
+    showSbBlockedPickerState: MutableState<Boolean>,
+    repo: AppRepository,
+    context: android.content.Context,
+    onChanged: () -> Unit,
+    onAppsUpdated: () -> Unit,
+    accentColor: Color,
+    currentAccentColor: Color,
+    disc3d: Boolean,
+    discExiting: Boolean,
+    tiltX: State<Float>?,
+    tiltY: State<Float>?,
+    iconSize: Float,
+    textSize: Float,
+    letterSpacing: Float,
+    stepAngle: Float,
+    discOffX: Float,
+    discOffY: Float,
+    headerOffY: Float,
+    currentList: List<SettingNode>,
+    searchResults: List<SettingNode>,
+    focusedNode: SettingNode?,
+    ownerNode: SettingNode?,
+    currentItemOuter: SettingItem?,
+    descText: String,
+    discPoolLabels: List<Pair<String, String>>,
+    flightAnim: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    settingsScope: kotlinx.coroutines.CoroutineScope,
+    excludedFolderPickerLauncher: androidx.activity.compose.ManagedActivityResultLauncher<android.net.Uri?, android.net.Uri?>,
+    leftEntryClick: (Int) -> Unit,
+    goBack: () -> Unit,
+    startBackFlight: () -> Unit,
+    refreshCacheSizes: () -> Unit,
+    navigateAnimated: (() -> Unit) -> Unit
+) {
+    var backFocused by backFocusedState
+    var cacheSizes by cacheSizesState
+    var excludedFolders by excludedFoldersState
+    var favSortList by favSortListState
+    var flightLabel by flightLabelState
+    var flightReverse by flightReverseState
+    var focusId by focusIdState
+    var iconRefreshing by iconRefreshingState
+    var isReverseScroll by isReverseScrollState
+    var leftDiscState by leftDiscStateState
+    var leftHeld by leftHeldState
+    var navPath by navPathState
+    var newPasscodeField by newPasscodeFieldState
+    var randomPoolSel by randomPoolSelState
+    var rightDiscState by rightDiscStateState
+    var sbAllowedApps by sbAllowedAppsState
+    var sbBlockedApps by sbBlockedAppsState
+    var searchQuery by searchQueryState
+    var showCacheDialog by showCacheDialogState
+    var showExcludedFoldersDialog by showExcludedFoldersDialogState
+    var showFavSortDialog by showFavSortDialogState
+    var showPasscodeChangeDialog by showPasscodeChangeDialogState
+    var showRandomPoolDialog by showRandomPoolDialogState
+    var showSbAllowedPicker by showSbAllowedPickerState
+    var showSbBlockedPicker by showSbBlockedPickerState
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1931,7 +2105,7 @@ fun SettingsScreen(
                     )
                 }
                 // 右円: 子一覧 / ゲージ / 選択肢（「戻る」にフォーカス中は右円に何も表示しない）
-                val currentItem = if (backFocused) null else currentItem
+                val currentItem = if (backFocused) null else currentItemOuter
                 val fNode = if (backFocused) null else focusedNode
                 if (fNode != null && fNode.item == null && fNode.children.isNotEmpty()) {
                     key("tree-right-${navPath.joinToString("/")}-${fNode.id}") {
