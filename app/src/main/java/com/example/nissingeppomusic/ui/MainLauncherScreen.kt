@@ -325,8 +325,9 @@ fun MainLauncherScreen() {
     }
     var artworkAccent by remember { mutableStateOf<Color?>(null) }
     var artworkBackground by remember { mutableStateOf<Color?>(null) }
-    LaunchedEffect(musicPlayerManager.currentAlbumArt, matchArtwork) {
-        val art = musicPlayerManager.currentAlbumArt
+    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
+        // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
+        val art = if (musicPlayerManager.currentSongUri != null) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
         if (matchArtwork && art != null) {
             val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
             artworkAccent = palette.primary
@@ -336,30 +337,28 @@ fun MainLauncherScreen() {
             artworkBackground = null
         }
     }
-    val accentColor = if (matchArtwork) {
-        val extracted = artworkAccent
+    // 配色の優先順位（ランチャーと同一仕様）: 固定色があれば常にそれ。「自動」（空文字）ならアートワーク連動、
+    // 取れなければ既定の赤。コントラスト不足は白へ混ぜず明度だけを段階的に上げる
+    val accentColor = if (accentHex.isNotEmpty()) {
+        manualAccentColor
+    } else if (matchArtwork && artworkAccent != null) {
+        val extracted = artworkAccent!!
         val bg = artworkBackground
-        if (extracted != null && bg != null && contrastRatio(extracted, bg) < 2.8f) {
-            // コントラストが低い場合は、同じ色味のまま白へ寄せて読みやすくする（グローと併用）
-            val fg: Color = extracted!!
-            val bgNN: Color = bg!!
-            var blended = fg
-            var t = 0f
-            while (contrastRatio(blended, bgNN) < 3.0f && t < 0.5f) {
-                t += 0.1f
-                blended = Color(
-                    red = fg.red + (1f - fg.red) * t,
-                    green = fg.green + (1f - fg.green) * t,
-                    blue = fg.blue + (1f - fg.blue) * t,
-                    alpha = fg.alpha
-                )
+        if (bg != null && contrastRatio(extracted, bg) < 2.8f) {
+            var adjusted: Color = extracted
+            var guard = 0
+            while (contrastRatio(adjusted, bg) < 3.0f && guard < 12) {
+                guard++
+                val next = brightenStepKeepingHue(adjusted)
+                if (next == adjusted) break
+                adjusted = next
             }
-            blended
+            adjusted
         } else {
-            extracted ?: manualAccentColor
+            extracted
         }
     } else {
-        manualAccentColor
+        Color(0xFFE53935)
     }
     // 色フラッシュ中はフラッシュ色へなめらかに寄せたアクセント色を使う
     val effectiveAccent by animateColorAsState(
@@ -920,6 +919,10 @@ DisposableEffect(overlayLifecycleOwner) {
     val lyricsEnFontFamily = if (lyricsEnFontChoice == "same") lyricsFontFamily else parseFontFamily(lyricsEnFontChoice, if (lyricsEnFontChoice == "custom") repo.prefManager.getLyricsEnCustomFontPath() else null)
     val lyricsBold = repo.prefManager.isLyricsBold()
     val lyricWeight = if (lyricsBold) FontWeight.Bold else FontWeight.Normal
+    // 太字の適用範囲（ランチャーと同一仕様）: PVとホーム表示はホーム側、ブラウズと全画面はページ側
+    val boldScope = repo.prefManager.getLyricsBoldScope()
+    val homeLyricWeight = if (lyricsBold && boldScope != "pages") FontWeight.Bold else FontWeight.Normal
+    val pagesLyricWeight = if (lyricsBold && boldScope != "home") FontWeight.Bold else FontWeight.Normal
 
     CompositionLocalProvider(
         LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = currentFontFamily),
@@ -972,7 +975,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             lines = pvLines,
                             positionMs = activePositionMs,
                             lyricOffsetMs = activeOffsetMs,
-                            bold = lyricsBold,
+                            bold = lyricsBold && boldScope != "pages",
                             fontFamily = lyricsFontFamily,
                             accentColor = effectiveAccent,
                             screenWidthDp = screenWidthDp,
@@ -1052,7 +1055,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         translations = activeTranslations,
                         fontFamily = lyricsFontFamily,
                         enFontFamily = lyricsEnFontFamily,
-                        lyricWeight = lyricWeight,
+                        lyricWeight = homeLyricWeight,
                         accentColor = accentColor,
                         screenWidthDp = screenWidthDp,
                         topPaddingDp = topPaddingDp,
@@ -1218,7 +1221,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 sungColor = accentColor,
                                                 baseColor = Color.White,
                                                 fontSize = fitFontSizeSp(fadeLineObj.text, 15f, screenWidthDp - 116f).sp,
-                                                fontWeight = lyricWeight,
+                                                fontWeight = homeLyricWeight,
                                                 fontFamily = lyricsFontFamily,
                                                 enFontFamily = lyricsEnFontFamily,
                                                 letterSpacing = 2.0.sp,
@@ -1242,7 +1245,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                                     15f,
                                                     screenWidthDp - 116f
                                                 ).sp,
-                                                fontWeight = lyricWeight,
+                                                fontWeight = homeLyricWeight,
                                                 letterSpacing = 2.0.sp,
                                                 textAlign = TextAlign.Start,
                                                 maxLines = 1,
@@ -2027,12 +2030,12 @@ DisposableEffect(overlayLifecycleOwner) {
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
                 displayMode = lyricsDisplayMode,
-                bold = lyricsBold,
+                bold = lyricsBold && boldScope != "home",
                 fontFamily = lyricsFontFamily,
                 enFontFamily = lyricsEnFontFamily,
                 partsEntry = pvPartsEntry,
                 pvTilt3d = disc3d,
-                lyricWeight = lyricWeight,
+                lyricWeight = pagesLyricWeight,
                 accentColor = accentColor,
                 karaokeUnderlay = karaokeUnderlay,
                 underlayHaloDp = karaokeHalo,
@@ -3108,7 +3111,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 }
                             },
                             fontFamily = lyricsFontFamily,
-                            lyricWeight = lyricWeight,
+                            lyricWeight = pagesLyricWeight,
                             accentColor = accentColor,
                             accentGlow = accentGlow,
                             topPaddingDp = topPaddingDp,
