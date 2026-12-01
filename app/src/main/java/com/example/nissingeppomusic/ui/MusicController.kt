@@ -143,6 +143,9 @@ class MusicController(
     var translationsHead by mutableStateOf<List<String>?>(null)
     var art by mutableStateOf<Bitmap?>(null)
     var artKey by mutableStateOf("")
+    // 外部セッションのリピート（0=オフ, 1=全曲, 2=1曲。ローカルと同じ並び）／シャッフル
+    var externalRepeatMode by mutableIntStateOf(0)
+    var externalShuffleEnabled by mutableStateOf(false)
     // 音楽アプリ用: 再生中のローカルファイルのパス（同フォルダ .lrc の優先取得に使う。Main がセットする）
     var lyricsFilePath by mutableStateOf<String?>(null)
 
@@ -197,6 +200,58 @@ class MusicController(
         }
     }
 
+    // 外部セッションのリピート切替: オフ → 全曲 → 1曲 → オフ…（対応していないプレイヤーでは何も起きない）
+    // 押した時点の状態をセッションから読み直して次を決め、結果を状態へ反映する
+    fun cycleExternalRepeatMode() {
+        try {
+            val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+            val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
+            val controllers = msm?.getActiveSessions(comp)
+            val active = controllers?.firstOrNull {
+                it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+            } ?: controllers?.firstOrNull()
+            val tc = active?.transportControls ?: return
+            val cur = when (active.playbackState?.repeatMode) {
+                android.media.session.PlaybackState.REPEAT_MODE_ONE -> 2
+                android.media.session.PlaybackState.REPEAT_MODE_ALL,
+                android.media.session.PlaybackState.REPEAT_MODE_GROUP -> 1
+                else -> 0
+            }
+            val nextApp = (cur + 1) % 3
+            tc.setRepeatMode(
+                when (nextApp) {
+                    1 -> android.media.session.PlaybackState.REPEAT_MODE_ALL
+                    2 -> android.media.session.PlaybackState.REPEAT_MODE_ONE
+                    else -> android.media.session.PlaybackState.REPEAT_MODE_NONE
+                }
+            )
+            externalRepeatMode = nextApp
+        } catch (e: Exception) {
+            // 変更できないセッションでは何もしない
+        }
+    }
+
+    // 外部セッションのシャッフル切替（対応していないプレイヤーでは何も起きない）
+    fun toggleExternalShuffle() {
+        try {
+            val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+            val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
+            val controllers = msm?.getActiveSessions(comp)
+            val active = controllers?.firstOrNull {
+                it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+            } ?: controllers?.firstOrNull()
+            val tc = active?.transportControls ?: return
+            val cur = (active.playbackState?.shuffleMode ?: android.media.session.PlaybackState.SHUFFLE_MODE_NONE) != android.media.session.PlaybackState.SHUFFLE_MODE_NONE
+            tc.setShuffleMode(
+                if (cur) android.media.session.PlaybackState.SHUFFLE_MODE_NONE
+                else android.media.session.PlaybackState.SHUFFLE_MODE_ALL
+            )
+            externalShuffleEnabled = !cur
+        } catch (e: Exception) {
+            // 変更できないセッションでは何もしない
+        }
+    }
+
     // 「前回のページ」を覚える（起動時に開くページ設定用）
 }
 
@@ -214,6 +269,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
         val mediaSessionManager = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
         val listenerComponent = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
         var lastArtKey = ""
+        var lastModesKey = ""
         var artMissKey = ""
         var artMissCount = 0
         var artPollTick = 0
@@ -247,6 +303,20 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                     metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "",
                     metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
                 ).joinToString("|")
+                // リピート／シャッフルは曲が変わったときだけ読み直す（以後はタップ操作で更新される）
+                if (artKey != lastModesKey) {
+                    lastModesKey = artKey
+                    val psModes = activeController?.playbackState
+                    if (psModes != null) {
+                        music.externalRepeatMode = when (psModes.repeatMode) {
+                            android.media.session.PlaybackState.REPEAT_MODE_ONE -> 2
+                            android.media.session.PlaybackState.REPEAT_MODE_ALL,
+                            android.media.session.PlaybackState.REPEAT_MODE_GROUP -> 1
+                            else -> 0
+                        }
+                        music.externalShuffleEnabled = psModes.shuffleMode != android.media.session.PlaybackState.SHUFFLE_MODE_NONE
+                    }
+                }
                 if (artKey.isBlank() || artKey == "||") {
                     if (lastArtKey.isNotBlank()) {
                         lastArtKey = ""

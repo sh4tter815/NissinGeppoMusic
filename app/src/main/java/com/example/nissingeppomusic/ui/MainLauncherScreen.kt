@@ -1937,6 +1937,9 @@ DisposableEffect(overlayLifecycleOwner) {
         if (currentLauncherPage == 1 && !isRackShown && !isDialPressed && !isLyricsBrowsing) {
             val dialRadiusForButtons = 192f
             val dialCenterBelowBand = 99f
+            // 主役が外部セッションのときは、表示と操作の向き先を外部へ切り替える
+            val shownRepeatMode = if (isLocalPlayback) musicPlayerManager.repeatMode else music.externalRepeatMode
+            val shownShuffle = if (isLocalPlayback) musicPlayerManager.shuffleEnabled else music.externalShuffleEnabled
             // リピート（円周の -141° の位置。旧歌詞ボタンがあった左下）
             run {
                 val rad = -141f * (PI.toFloat() / 180f)
@@ -1951,22 +1954,22 @@ DisposableEffect(overlayLifecycleOwner) {
                         .zIndex(260f)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            musicPlayerManager.cycleRepeatMode()
+                            if (isLocalPlayback) musicPlayerManager.cycleRepeatMode() else music.cycleExternalRepeatMode()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (accentGlow && musicPlayerManager.repeatMode != 0) {
+                    if (accentGlow && shownRepeatMode != 0) {
                         LucideIcon(
-                            icon = if (musicPlayerManager.repeatMode == 2) LucideRepeatOne else LucideRepeat,
+                            icon = if (shownRepeatMode == 2) LucideRepeatOne else LucideRepeat,
                             size = 20.dp,
                             color = accentColor,
                             modifier = Modifier.blur(6.dp)
                         )
                     }
                     LucideIcon(
-                        icon = if (musicPlayerManager.repeatMode == 2) LucideRepeatOne else LucideRepeat,
+                        icon = if (shownRepeatMode == 2) LucideRepeatOne else LucideRepeat,
                         size = 20.dp,
-                        color = if (musicPlayerManager.repeatMode != 0) accentColor else Color.White.copy(alpha = 0.55f)
+                        color = if (shownRepeatMode != 0) accentColor else Color.White.copy(alpha = 0.55f)
                     )
                 }
             }
@@ -1984,11 +1987,11 @@ DisposableEffect(overlayLifecycleOwner) {
                         .zIndex(260f)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            musicPlayerManager.toggleShuffle()
+                            if (isLocalPlayback) musicPlayerManager.toggleShuffle() else music.toggleExternalShuffle()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (accentGlow && musicPlayerManager.shuffleEnabled) {
+                    if (accentGlow && shownShuffle) {
                         LucideIcon(
                             icon = LucideShuffle,
                             size = 20.dp,
@@ -1999,7 +2002,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     LucideIcon(
                         icon = LucideShuffle,
                         size = 20.dp,
-                        color = if (musicPlayerManager.shuffleEnabled) accentColor else Color.White.copy(alpha = 0.55f)
+                        color = if (shownShuffle) accentColor else Color.White.copy(alpha = 0.55f)
                     )
                 }
             }
