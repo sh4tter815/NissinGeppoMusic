@@ -2254,6 +2254,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
+                        LucideIcon(LucideSearch, 18.dp, Color.White.copy(alpha = 0.55f))
+                        Spacer(modifier = Modifier.width(8.dp))
                         BasicTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
@@ -2332,18 +2334,28 @@ DisposableEffect(overlayLifecycleOwner) {
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = when (librarySortMode) {
-                                "artist" -> "アーティスト"
-                                "album" -> "アルバム"
-                                "usage" -> "再生数順"
-                                "recent" -> "最近再生順"
-                                else -> "曲名"
-                            },
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            when (librarySortMode) {
+                                "artist" -> LucideIcon(LucideMic, 16.dp, Color.White.copy(alpha = 0.85f))
+                                "album" -> Box(modifier = Modifier.size(19.dp)) { DiscGlyph("disc", Color.White.copy(alpha = 0.85f)) }
+                                "usage" -> LucideIcon(LucidePlay, 16.dp, Color.White.copy(alpha = 0.85f))
+                                "recent" -> LucideIcon(LucideTimer, 16.dp, Color.White.copy(alpha = 0.85f))
+                                else -> LucideIcon(LucideListMusic, 16.dp, Color.White.copy(alpha = 0.85f))
+                            }
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text(
+                                text = when (librarySortMode) {
+                                    "artist" -> "アーティスト"
+                                    "album" -> "アルバム"
+                                    "usage" -> "再生数順"
+                                    "recent" -> "最近再生順"
+                                    else -> "曲名"
+                                },
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     // 中央区切り線
                     Box(
@@ -2364,12 +2376,16 @@ DisposableEffect(overlayLifecycleOwner) {
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = if (librarySortDescending) "降順" else "昇順",
-                            color = accentColor,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LucideIcon(if (librarySortDescending) LucideArrowDown else LucideArrowUp, 16.dp, accentColor)
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text(
+                                text = if (librarySortDescending) "降順" else "昇順",
+                                color = accentColor,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
