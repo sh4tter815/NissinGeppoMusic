@@ -236,7 +236,7 @@ fun LyricsTimingEditor(
             .padding(start = 20.dp, end = 20.dp, top = topPaddingDp + 42.dp, bottom = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("タイミング作成", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("歌詞データ作成/投稿", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier.size(40.dp).pressScale().clickable { closeEditor() },
