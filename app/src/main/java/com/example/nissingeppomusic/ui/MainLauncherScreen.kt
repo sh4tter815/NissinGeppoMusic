@@ -522,6 +522,8 @@ fun MainLauncherScreen() {
     // カラオケモード（歌詞ページ内）: 入る前のボーカルキャンセル状態を覚えて、抜けるときに戻す
     var karaokeMode by remember { mutableStateOf(false) }
     var karaokePrevVocalCancel by remember { mutableStateOf(false) }
+    var karaokeVcLevel by remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
+    var karaokeKey by remember { mutableStateOf(repo.prefManager.getKeySemitones()) }
     LaunchedEffect(isLyricsBrowsing) {
         if (!isLyricsBrowsing) {
             browsePvMode = false
@@ -631,6 +633,8 @@ fun MainLauncherScreen() {
             exitKaraokeMode()
         } else {
             karaokePrevVocalCancel = repo.prefManager.isVocalCancelEnabled()
+            karaokeVcLevel = repo.prefManager.getVocalCancelLevel()
+            karaokeKey = repo.prefManager.getKeySemitones()
             if (isLocalPlayback) {
                 repo.prefManager.setVocalCancelEnabled(true)
             } else {
@@ -2316,8 +2320,30 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
+        // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
+        if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomPaddingDp + 30.dp)
+                    .zIndex(300f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xE6101728))
+                    .pressScale()
+                    .clickable { exitKaraokeMode() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "全体の歌詞を表示",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
+                )
+            }
+        }
         // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）
-        if (isLyricsBrowsing) {
+        if (isLyricsBrowsing && !karaokeMode) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -2389,7 +2415,12 @@ DisposableEffect(overlayLifecycleOwner) {
                     topPaddingDp = topPaddingDp,
                     isFullscreen = browseFullscreen,
                     onToggleFullscreen = { browseFullscreen = !browseFullscreen },
-                    onClose = { isLyricsBrowsing = false }
+                    onClose = { isLyricsBrowsing = false },
+                    showControls = !browseFullscreen && isLocalPlayback,
+                    vocalCancelLevel = karaokeVcLevel,
+                    onVocalCancelLevelChange = { karaokeVcLevel = it; repo.prefManager.setVocalCancelLevel(it) },
+                    keySemitones = karaokeKey,
+                    onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it) }
                 )
             }
         }

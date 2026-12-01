@@ -4803,7 +4803,12 @@ fun KaraokeTelopOverlay(
     topPaddingDp: Dp = 0.dp,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    showControls: Boolean = false,
+    vocalCancelLevel: Float = 0.7f,
+    onVocalCancelLevelChange: (Float) -> Unit = {},
+    keySemitones: Int = 0,
+    onKeySemitonesChange: (Int) -> Unit = {}
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // 背景: 歌詞ページ標準と同じ暗幕グラデーション
@@ -4942,6 +4947,54 @@ fun KaraokeTelopOverlay(
                         shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
                     )
                 )
+            }
+            if (showControls) {
+                // 縦画面・ローカル再生時のみ: キー変更とボーカルキャンセルの量をその場で調整できる
+                Spacer(modifier = Modifier.height(22.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("キー", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .pressScale().clickable { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("♭", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
+                        color = accentColor,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Box(
+                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .pressScale().clickable { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("♯", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("ボーカルキャンセル", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Slider(
+                        value = vocalCancelLevel,
+                        onValueChange = onVocalCancelLevelChange,
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f),
+                        colors = SliderDefaults.colors(
+                            thumbColor = accentColor,
+                            activeTrackColor = accentColor,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                        )
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("${(vocalCancelLevel * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
