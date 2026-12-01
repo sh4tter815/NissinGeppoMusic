@@ -519,10 +519,14 @@ fun MainLauncherScreen() {
     // 歌詞ページ内: PV表示モードとフルスクリーン（横画面）の状態。歌詞ページを閉じたら戻す
     var browsePvMode by remember { mutableStateOf(false) }
     var browseFullscreen by remember { mutableStateOf(false) }
+    // カラオケモード（歌詞ページ内）: 入る前のボーカルキャンセル状態を覚えて、抜けるときに戻す
+    var karaokeMode by remember { mutableStateOf(false) }
+    var karaokePrevVocalCancel by remember { mutableStateOf(false) }
     LaunchedEffect(isLyricsBrowsing) {
         if (!isLyricsBrowsing) {
             browsePvMode = false
             browseFullscreen = false
+            exitKaraokeMode()
         }
     }
 
@@ -616,6 +620,26 @@ fun MainLauncherScreen() {
 
     // 表示用の歌詞ソース: ローカル再生中は従来の取得フロー、そうでなければ外部セッション
     val isLocalPlayback = localInCharge
+    fun exitKaraokeMode() {
+        if (karaokeMode) {
+            repo.prefManager.setVocalCancelEnabled(karaokePrevVocalCancel)
+            karaokeMode = false
+        }
+    }
+    fun toggleKaraokeMode() {
+        if (karaokeMode) {
+            exitKaraokeMode()
+        } else {
+            karaokePrevVocalCancel = repo.prefManager.isVocalCancelEnabled()
+            if (isLocalPlayback) {
+                repo.prefManager.setVocalCancelEnabled(true)
+            } else {
+                android.widget.Toast.makeText(context, "他アプリの再生中はボーカルキャンセルできません。再生中のアプリ側でカラオケにしてください", android.widget.Toast.LENGTH_LONG).show()
+            }
+            browsePvMode = false
+            karaokeMode = true
+        }
+    }
     val activeLyricsLines: List<LyricLine>? = if (isLocalPlayback) lyricsLines else music.lyricLines.takeIf { it.isNotEmpty() }
     val activePositionMs: Long = if (isLocalPlayback) musicPlayerManager.currentPosition else music.positionMs
     val activeOffsetMs: Long = if (isLocalPlayback) lyricOffsetMs else music.lyricOffsetMs
@@ -2310,7 +2334,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) accentColor else Color.Transparent)
-                            .clickable { browsePvMode = pv }
+                            .clickable { exitKaraokeMode(); browsePvMode = pv }
                             .padding(horizontal = 22.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -2322,6 +2346,51 @@ DisposableEffect(overlayLifecycleOwner) {
                         )
                     }
                 }
+            }
+        }
+
+        // 歌詞ページ左下: カラオケモードのマイクボタン（タブと同じ高さ）
+        if (isLyricsBrowsing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 20.dp, bottom = bottomPaddingDp + 22.dp)
+                    .zIndex(300f)
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(if (karaokeMode) accentColor else Color(0xE6101728))
+                    .pressScale()
+                    .clickable { toggleKaraokeMode() },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(LucideMic, size = 24.dp, color = Color.White)
+            }
+        }
+
+        // カラオケモード: テロップ表示（下部2行・ワイプ）
+        if (isLyricsBrowsing && karaokeMode) {
+            Box(modifier = Modifier.fillMaxSize().zIndex(290f)) {
+                KaraokeTelopOverlay(
+                    lines = activeLyricsLines ?: emptyList(),
+                    positionMs = activePositionMs,
+                    lyricOffsetMs = activeOffsetMs,
+                    fontFamily = lyricsFontFamily,
+                    enFontFamily = lyricsEnFontFamily,
+                    lyricWeight = pagesLyricWeight,
+                    accentColor = accentColor,
+                    subColor = effectiveSub,
+                    thirdColor = effectiveThird,
+                    accentGlow = accentGlow,
+                    karaokeUnderlay = karaokeUnderlay,
+                    underlayHaloDp = karaokeHalo,
+                    artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+                    title = activeTitle,
+                    artist = activeArtist,
+                    topPaddingDp = topPaddingDp,
+                    isFullscreen = browseFullscreen,
+                    onToggleFullscreen = { browseFullscreen = !browseFullscreen },
+                    onClose = { isLyricsBrowsing = false }
+                )
             }
         }
 
