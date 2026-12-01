@@ -210,19 +210,19 @@ class MusicController(
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
-            val tc = active?.transportControls ?: return
-            val cur = when (active.playbackState?.repeatMode) {
-                android.media.session.PlaybackState.REPEAT_MODE_ONE -> 2
-                android.media.session.PlaybackState.REPEAT_MODE_ALL,
-                android.media.session.PlaybackState.REPEAT_MODE_GROUP -> 1
+            val compat = compatControllerOf(context, active) ?: return
+            val cur = when (compat.playbackState?.repeatMode) {
+                android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ONE -> 2
+                android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ALL,
+                android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_GROUP -> 1
                 else -> 0
             }
             val nextApp = (cur + 1) % 3
-            tc.setRepeatMode(
+            compat.transportControls.setRepeatMode(
                 when (nextApp) {
-                    1 -> android.media.session.PlaybackState.REPEAT_MODE_ALL
-                    2 -> android.media.session.PlaybackState.REPEAT_MODE_ONE
-                    else -> android.media.session.PlaybackState.REPEAT_MODE_NONE
+                    1 -> android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ALL
+                    2 -> android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ONE
+                    else -> android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_NONE
                 }
             )
             externalRepeatMode = nextApp
@@ -240,11 +240,11 @@ class MusicController(
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
-            val tc = active?.transportControls ?: return
-            val cur = (active.playbackState?.shuffleMode ?: android.media.session.PlaybackState.SHUFFLE_MODE_NONE) != android.media.session.PlaybackState.SHUFFLE_MODE_NONE
-            tc.setShuffleMode(
-                if (cur) android.media.session.PlaybackState.SHUFFLE_MODE_NONE
-                else android.media.session.PlaybackState.SHUFFLE_MODE_ALL
+            val compat = compatControllerOf(context, active) ?: return
+            val cur = (compat.playbackState?.shuffleMode ?: android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE) != android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE
+            compat.transportControls.setShuffleMode(
+                if (cur) android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE
+                else android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_ALL
             )
             externalShuffleEnabled = !cur
         } catch (e: Exception) {
@@ -256,6 +256,17 @@ class MusicController(
 }
 
 @Composable
+// フレームワークの MediaController から、リピート／シャッフルを扱える MediaControllerCompat を作る。
+// フレームワーク側の PlaybackState にはリピート／シャッフルの情報が無いため、Compat 経由で読み書きする。
+private fun compatControllerOf(context: android.content.Context, framework: android.media.session.MediaController?): android.support.v4.media.session.MediaControllerCompat? {
+    val token = framework?.sessionToken ?: return null
+    return try {
+        android.support.v4.media.session.MediaControllerCompat(context, android.support.v4.media.session.MediaSessionCompat.Token.fromToken(token))
+    } catch (e: Exception) {
+        null
+    }
+}
+
 fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
     val context = LocalContext.current
     // ホーム画面ウィジェットへ、現在の曲・行・アートワークを流す
@@ -306,15 +317,15 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                 // リピート／シャッフルは曲が変わったときだけ読み直す（以後はタップ操作で更新される）
                 if (artKey != lastModesKey) {
                     lastModesKey = artKey
-                    val psModes = activeController?.playbackState
+                    val psModes = compatControllerOf(context, activeController)?.playbackState
                     if (psModes != null) {
                         music.externalRepeatMode = when (psModes.repeatMode) {
-                            android.media.session.PlaybackState.REPEAT_MODE_ONE -> 2
-                            android.media.session.PlaybackState.REPEAT_MODE_ALL,
-                            android.media.session.PlaybackState.REPEAT_MODE_GROUP -> 1
+                            android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ONE -> 2
+                            android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ALL,
+                            android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_GROUP -> 1
                             else -> 0
                         }
-                        music.externalShuffleEnabled = psModes.shuffleMode != android.media.session.PlaybackState.SHUFFLE_MODE_NONE
+                        music.externalShuffleEnabled = psModes.shuffleMode != android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE
                     }
                 }
                 if (artKey.isBlank() || artKey == "||") {
