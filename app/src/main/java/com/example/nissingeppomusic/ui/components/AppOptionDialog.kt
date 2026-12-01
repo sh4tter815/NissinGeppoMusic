@@ -1,10 +1,9 @@
 package com.example.nissingeppomusic.ui.components
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,16 +13,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.AppPreferenceManager
 
 @Composable
 fun AppOptionDialog(
@@ -40,39 +45,80 @@ fun AppOptionDialog(
     onCreatePlaylist: (AppInfo, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     var showYomiInputDialog by remember { mutableStateOf(false) }
     var showAliasDialog by remember { mutableStateOf(false) }
     var yomiInputText by remember { mutableStateOf(app.customYomi) }
     var aliasInputText by remember { mutableStateOf("") }
-    var showPlaylistDialog by remember { mutableStateOf(false) }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var newPlaylistNameInput by remember { mutableStateOf("") }
+
+    // 楽曲ファイルのタグ情報（作曲者・リリース年など）。ローカルファイルのときだけ読み込む
+    var tagInfo by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    LaunchedEffect(app.filePath) {
+        val path = app.filePath
+        if (path.isNotBlank()) {
+            tagInfo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val mmr = android.media.MediaMetadataRetriever()
+                    try {
+                        mmr.setDataSource(path)
+                        fun m(key: Int): String = mmr.extractMetadata(key)?.trim().orEmpty()
+                        val items = mutableListOf<Pair<String, String>>()
+                        val composer = m(android.media.MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+                        if (composer.isNotBlank()) items += "作曲者" to composer
+                        val writer = m(android.media.MediaMetadataRetriever.METADATA_KEY_WRITER)
+                        if (writer.isNotBlank()) items += "作詞者" to writer
+                        val albumArtist = m(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                        if (albumArtist.isNotBlank() && albumArtist != app.artist) items += "アルバムアーティスト" to albumArtist
+                        val genre = m(android.media.MediaMetadataRetriever.METADATA_KEY_GENRE)
+                        if (genre.isNotBlank()) items += "ジャンル" to genre
+                        var year = m(android.media.MediaMetadataRetriever.METADATA_KEY_YEAR)
+                        if (year.isBlank()) {
+                            val date = m(android.media.MediaMetadataRetriever.METADATA_KEY_DATE)
+                            if (date.length >= 4 && date.take(4).all { it.isDigit() }) year = date.take(4)
+                        }
+                        if (year.isNotBlank()) items += "リリース年" to year
+                        val trackNo = m(android.media.MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                        if (trackNo.isNotBlank()) items += "トラック" to trackNo
+                        val discNo = m(android.media.MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
+                        if (discNo.isNotBlank() && discNo != "1" && !discNo.startsWith("1/")) items += "ディスク" to discNo
+                        val mime = m(android.media.MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+                        if (mime.isNotBlank()) {
+                            val fmt = when (mime.lowercase()) {
+                                "audio/flac" -> "FLAC"
+                                "audio/mpeg" -> "MP3"
+                                "audio/mp4", "audio/aac" -> "AAC"
+                                "audio/x-wav", "audio/wav" -> "WAV"
+                                "audio/ogg" -> "OGG"
+                                else -> mime.substringAfter('/').uppercase()
+                            }
+                            items += "形式" to fmt
+                        }
+                        val bitrate = m(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE).toIntOrNull()
+                        if (bitrate != null && bitrate > 0) items += "ビットレート" to "${bitrate / 1000} kbps"
+                        val durMs = m(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION).toLongOrNull()
+                        if (durMs != null && durMs > 0) {
+                            val sec = durMs / 1000
+                            items += "再生時間" to "%d:%02d".format(sec / 60, sec % 60)
+                        }
+                        items.take(8)
+                    } finally {
+                        mmr.release()
+                    }
+                }.getOrDefault(emptyList())
+            }
+        }
+    }
 
     val fontFamily = LocalLauncherFontFamily.current
     val fontWeight = LocalLauncherFontWeight.current
     val textStyle = TextStyle(fontFamily = fontFamily, fontWeight = fontWeight)
 
     if (showYomiInputDialog) {
-        AlertDialog(
-            onDismissRequest = { showYomiInputDialog = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onSetYomi(app, yomiInputText)
-                        showYomiInputDialog = false
-                        onDismiss()
-                    }
-                ) {
-                    Text("保存", color = Color(0xFF88C0FF), fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showYomiInputDialog = false }) {
-                    Text("キャンセル", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            title = { Text("よみがな登録", fontSize = 18.sp, fontFamily = fontFamily, fontWeight = fontWeight) },
-            text = {
+        BlurDialog(onDismissRequest = { showYomiInputDialog = false }) {
+            BlurDialogTitle("よみがな登録", fontFamily = fontFamily, fontWeight = fontWeight)
+            Spacer(modifier = Modifier.height(10.dp))
                 Column {
                     Text(
                         text = "「${app.label}」のよみがな（ひらがな・カタカナ等）を入力してください。",
@@ -96,32 +142,23 @@ fun AppOptionDialog(
                         )
                     )
                 }
-            },
-            containerColor = Color(0xFF141C2E),
-            titleContentColor = Color.White
-        )
+            BlurDialogButtonRow(
+                confirmText = "保存",
+                onConfirm = {
+                    onSetYomi(app, yomiInputText)
+                    showYomiInputDialog = false
+                    onDismiss()
+                },
+                dismissText = "キャンセル",
+                onDismiss = { showYomiInputDialog = false },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
     } else if (showAliasDialog) {
-        AlertDialog(
-            onDismissRequest = { showAliasDialog = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (aliasInputText.isNotBlank()) {
-                            onAddAlias(app, aliasInputText)
-                            aliasInputText = ""
-                        }
-                    }
-                ) {
-                    Text("追加", color = Color(0xFF88C0FF), fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAliasDialog = false; onDismiss() }) {
-                    Text("完了", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            title = { Text("検索可能な別名を追加する", fontSize = 18.sp, fontFamily = fontFamily, fontWeight = fontWeight) },
-            text = {
+        BlurDialog(onDismissRequest = { showAliasDialog = false }) {
+            BlurDialogTitle("検索可能な別名を追加する", fontFamily = fontFamily, fontWeight = fontWeight)
+            Spacer(modifier = Modifier.height(10.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "「${app.label}」を検索する際に追加でヒットさせるキーワード（例: 計算機、電卓など）を何個でも追加登録できます。",
@@ -182,7 +219,7 @@ fun AppOptionDialog(
                                         fontSize = 13.sp,
                                         fontFamily = fontFamily,
                                         fontWeight = fontWeight,
-                                        modifier = Modifier.clickable {
+                                        modifier = Modifier.pressScale().clickable {
                                             onRemoveAlias(app, alias)
                                         }
                                     )
@@ -191,157 +228,173 @@ fun AppOptionDialog(
                         }
                     }
                 }
-            },
-            containerColor = Color(0xFF141C2E),
-            titleContentColor = Color.White
-        )
-    } else if (showPlaylistDialog) {
-        AlertDialog(
-            onDismissRequest = { showPlaylistDialog = false },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showPlaylistDialog = false; onDismiss() }) {
-                    Text("完了", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            title = { Text("プレイリスト", fontSize = 18.sp, fontFamily = fontFamily, fontWeight = fontWeight) },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "「${app.label}」の追加先を選んでください。タップで追加/解除できます。",
-                        color = Color.LightGray,
-                        fontSize = 13.sp,
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                    ) {
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showPlaylistDialog = false; showNewPlaylistDialog = true }
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "＋ 新規プレイリストを作成",
-                                    color = Color(0xFF88C0FF),
-                                    fontSize = 15.sp,
-                                    fontFamily = fontFamily,
-                                    fontWeight = fontWeight
-                                )
-                            }
-                        }
-                        items(playlists) { (fid, fname) ->
-                            val inside = fid in containingPlaylistIds
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onTogglePlaylist(app, fid) }
-                                    .padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = fname,
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontFamily = fontFamily,
-                                    fontWeight = fontWeight
-                                )
-                                Text(
-                                    text = if (inside) "追加中" else "追加",
-                                    color = if (inside) Color(0xFF88C0FF) else Color.Gray,
-                                    fontSize = 13.sp,
-                                    fontFamily = fontFamily,
-                                    fontWeight = fontWeight
-                                )
-                            }
-                        }
+            BlurDialogButtonRow(
+                confirmText = "追加",
+                onConfirm = {
+                    if (aliasInputText.isNotBlank()) {
+                        onAddAlias(app, aliasInputText)
+                        aliasInputText = ""
+                    }
+                },
+                dismissText = "完了",
+                onDismiss = { showAliasDialog = false; onDismiss() },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
+    } else if (showNewPlaylistDialog) {
+        BlurDialog(onDismissRequest = { showNewPlaylistDialog = false }) {
+            BlurDialogTitle("新規プレイリストを作成", fontFamily = fontFamily, fontWeight = fontWeight)
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "「${app.label}」を入れる新しいプレイリストを作ります。",
+                color = Color.LightGray,
+                fontSize = 14.sp,
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = newPlaylistNameInput,
+                onValueChange = { newPlaylistNameInput = it },
+                singleLine = true,
+                placeholder = { Text("プレイリスト名", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight) },
+                textStyle = textStyle,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Gray
+                )
+            )
+            BlurDialogButtonRow(
+                confirmText = "作成",
+                onConfirm = {
+                    if (newPlaylistNameInput.isNotBlank()) {
+                        onCreatePlaylist(app, newPlaylistNameInput)
+                        newPlaylistNameInput = ""
+                    }
+                    showNewPlaylistDialog = false
+                    onDismiss()
+                },
+                dismissText = "キャンセル",
+                onDismiss = { showNewPlaylistDialog = false },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
+    } else {
+        val trackPath = app.filePath.ifBlank { app.packageName }
+        val categories = listOf(
+            OptionEntry(
+                kind = "favorite",
+                label = "お気に入り",
+                valueText = if (app.isFavorite) "登録中" else null,
+                actions = listOf(
+                    if (app.isFavorite) {
+                        OptionAction("favorite", "解除する") { onToggleFavorite(app); onDismiss() }
+                    } else {
+                        OptionAction("favorite", "登録する") { onToggleFavorite(app); onDismiss() }
+                    }
+                )
+            ),
+            OptionEntry(
+                kind = "playlist",
+                label = "プレイリスト",
+                valueText = if (containingPlaylistIds.isEmpty()) null else "${containingPlaylistIds.size}件に追加中",
+                actions = buildList {
+                    add(OptionAction("plus", "新規プレイリストを作成") { showNewPlaylistDialog = true })
+                    playlists.forEach { (fid, fname) ->
+                        val inside = fid in containingPlaylistIds
+                        add(OptionAction("playlist", fname, valueText = if (inside) "追加中（タップで外す）" else null) {
+                            onTogglePlaylist(app, fid)
+                        })
                     }
                 }
-            },
-            containerColor = Color(0xFF141C2E),
-            titleContentColor = Color.White
-        )
-    } else if (showNewPlaylistDialog) {
-        AlertDialog(
-            onDismissRequest = { showNewPlaylistDialog = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (newPlaylistNameInput.isNotBlank()) {
-                            onCreatePlaylist(app, newPlaylistNameInput)
-                            newPlaylistNameInput = ""
-                        }
-                        showNewPlaylistDialog = false
+            ),
+            OptionEntry(
+                kind = "yomi",
+                label = "よみがな",
+                valueText = app.customYomi.ifBlank { "未登録" },
+                actions = buildList {
+                    add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "変更する" else "登録する") { showYomiInputDialog = true })
+                    if (app.customYomi.isNotBlank()) {
+                        add(OptionAction("trash", "削除する", danger = true) { onSetYomi(app, ""); onDismiss() })
+                    }
+                }
+            ),
+            OptionEntry(
+                kind = "alias",
+                label = "別名",
+                valueText = if (app.searchAliases.isEmpty()) "未登録" else "${app.searchAliases.size}件",
+                actions = buildList {
+                    add(OptionAction("plus", "追加する") { showAliasDialog = true })
+                    app.searchAliases.forEach { alias ->
+                        add(OptionAction("trash", alias, valueText = "削除", danger = true) { onRemoveAlias(app, alias) })
+                    }
+                }
+            ),
+            OptionEntry(
+                kind = "hide",
+                label = "非表示",
+                valueText = if (app.isHidden) "非表示中" else null,
+                actions = listOf(
+                    if (app.isHidden) {
+                        OptionAction("hide", "解除する") { onToggleHide(app); onDismiss() }
+                    } else {
+                        OptionAction("hide", "非表示にする", danger = true) { onToggleHide(app); onDismiss() }
+                    }
+                )
+            ),
+            OptionEntry(
+                kind = "path",
+                label = "楽曲パス",
+                valueText = trackPath.substringAfterLast('/').ifBlank { null },
+                actions = listOf(
+                    OptionAction("info", "コピーする", valueText = "タップでパスをコピー") {
+                        clipboardManager.setText(AnnotatedString(trackPath))
+                        android.widget.Toast.makeText(context, "楽曲パスをコピーしました", android.widget.Toast.LENGTH_SHORT).show()
                         onDismiss()
                     }
-                ) {
-                    Text("作成", color = Color(0xFF88C0FF), fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNewPlaylistDialog = false; showPlaylistDialog = true }) {
-                    Text("キャンセル", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            title = { Text("新規プレイリストを作成", fontSize = 18.sp, fontFamily = fontFamily, fontWeight = fontWeight) },
-            text = {
-                Column {
-                    Text(
-                        text = "「${app.label}」を入れる新しいプレイリストを作ります。",
-                        color = Color.LightGray,
-                        fontSize = 14.sp,
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = newPlaylistNameInput,
-                        onValueChange = { newPlaylistNameInput = it },
-                        singleLine = true,
-                        placeholder = { Text("プレイリスト名", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight) },
-                        textStyle = textStyle,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color.White,
-                            unfocusedBorderColor = Color.Gray
-                        )
-                    )
-                }
-            },
-            containerColor = Color(0xFF141C2E),
-            titleContentColor = Color.White
+                )
+            ),
+            OptionEntry(
+                kind = "close",
+                label = "閉じる",
+                valueText = null,
+                actions = listOf(
+                    OptionAction("close", "閉じる") { onDismiss() }
+                )
+            )
         )
-    } else {
-        AlertDialog(
+        var focusIdx by remember { mutableIntStateOf(0) }
+        val categoryDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
+        val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
+        var leftHeld by remember { mutableStateOf(false) }
+        val density = LocalDensity.current.density
+        Dialog(
             onDismissRequest = onDismiss,
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("閉じる", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight)
-                }
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            DialogBlurBehind()
+            val hasTagArea = app.filePath.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.94f)
+                    .height(480.dp)
+                    .clip(RoundedCornerShape(24.dp))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 20.dp)
+                ) {
                     val bmp = app.iconBitmap
                     if (bmp != null) {
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp)
-                        )
+                        Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
                         Spacer(modifier = Modifier.width(12.dp))
                     }
                     Column {
-                        Text(text = app.label, fontSize = 19.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                        Text(text = app.label, color = Color.White, fontSize = 19.sp, fontFamily = fontFamily, fontWeight = fontWeight)
                         Text(
                             text = listOf(app.artist, app.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { app.packageName },
                             fontSize = 11.sp,
@@ -350,86 +403,115 @@ fun AppOptionDialog(
                             fontWeight = fontWeight
                         )
                     }
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    DialogOptionItem(
-                        kind = "favorite",
-                        text = if (app.isFavorite) "お気に入りを解除" else "お気に入りに登録する",
-                        subtitle = if (app.isFavorite) "お気に入りから外します" else "お気に入りに登録します",
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
+                    Spacer(Modifier.weight(1f))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .pressScale()
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
                     ) {
-                        onToggleFavorite(app)
-                        onDismiss()
-                    }
-
-                    DialogOptionItem(
-                        kind = "playlist",
-                        text = "プレイリストに追加",
-                        subtitle = if (containingPlaylistIds.isEmpty()) "プレイリストへ追加/解除します" else "${containingPlaylistIds.size}件のプレイリストに追加中",
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    ) {
-                        showPlaylistDialog = true
-                    }
-
-                    DialogOptionItem(
-                        kind = "yomi",
-                        text = if (app.customYomi.isNotBlank()) "よみがな変更" else "よみがな登録",
-                        subtitle = if (app.customYomi.isNotBlank()) "現在: ${app.customYomi}" else "読み方を登録して並び順や検索に使います",
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    ) {
-                        showYomiInputDialog = true
-                    }
-
-                    DialogOptionItem(
-                        kind = "alias",
-                        text = "検索可能な別名",
-                        subtitle = if (app.searchAliases.isNotEmpty()) "登録済み ${app.searchAliases.size}件" else "別の呼び方でも検索にヒットさせます",
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    ) {
-                        showAliasDialog = true
-                    }
-
-                    DialogOptionItem(
-                        kind = "hide",
-                        text = if (app.isHidden) "非表示を解除" else "非表示にする",
-                        subtitle = if (app.isHidden) "一覧に再び表示します" else "一覧から隠します",
-                        danger = true,
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    ) {
-                        onToggleHide(app)
-                        onDismiss()
-                    }
-
-                    DialogOptionItem(
-                        kind = "info",
-                        text = "アプリ情報",
-                        subtitle = app.filePath.ifBlank { app.packageName },
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    ) {
-                        val intent = Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            "package:${app.packageName}".toUri()
-                        )
-                        context.startActivity(intent)
-                        onDismiss()
+                        DiscGlyph("x", Color.White.copy(alpha = 0.85f))
                     }
                 }
-            },
-            containerColor = Color(0xFF141C2E),
-            titleContentColor = Color.White
-        )
+                if (hasTagArea) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 74.dp)
+                            .height(88.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        tagInfo.chunked(2).forEach { rowItems ->
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                rowItems.forEach { (label, value) ->
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = label, color = Color.White.copy(alpha = 0.45f), fontSize = 9.5.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                                        Text(
+                                            text = value,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 11.5.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = fontWeight,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (rowItems.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 168.dp else 76.dp)) {
+                    DiscWheel(
+                        entries = categories.map { cat ->
+                            DiscEntry(
+                                id = cat.kind,
+                                label = cat.label,
+                                valueText = cat.valueText,
+                                icon = { DiscGlyph(optionGlyph(cat.kind), Color(0xFF88C0FF)) }
+                            )
+                        },
+                        side = DiscSide.LEFT,
+                        accentColor = Color(0xFF88C0FF),
+                        modifier = Modifier.fillMaxSize(),
+                        state = categoryDiscState,
+                        gesturesEnabled = false,
+                        stepAngle = 30f,
+                        discCenterXDp = -80f,
+                        focusedLabelOnly = true,
+                        verticalRestLabel = true,
+                        fadeLabelsOnScroll = false,
+                        holdExpand = true,
+                        holdActive = leftHeld,
+                        onFocusChange = { focusIdx = it }
+                    )
+                    val focusedActions = categories.getOrNull(focusIdx)?.actions ?: emptyList()
+                    DiscWheel(
+                        entries = focusedActions.map { act ->
+                            DiscEntry(
+                                id = act.kind + ":" + act.label,
+                                label = act.label,
+                                valueText = act.valueText,
+                                icon = { DiscGlyph(optionGlyph(act.kind), if (act.danger) Color(0xFFEF5350) else Color(0xFF88C0FF)) }
+                            )
+                        },
+                        side = DiscSide.RIGHT,
+                        accentColor = Color(0xFF88C0FF),
+                        modifier = Modifier.fillMaxSize(),
+                        state = actionDiscState,
+                        stepAngle = 30f,
+                        contentKey = focusIdx,
+                        tapToApply = true,
+                        accentSelectedLabel = true,
+                        fadeLabelsOnScroll = false,
+                        onEntryClick = { idx -> focusedActions.getOrNull(idx)?.run?.invoke() }
+                    )
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            DiscTouchHalf(
+                                state = categoryDiscState,
+                                isRight = false,
+                                radiusPx = 165f * density,
+                                isReverseScroll = { AppPreferenceManager(context).isReverseScroll() },
+                                modifier = Modifier.fillMaxSize(),
+                                onHoldingChanged = { leftHeld = it },
+                                discCenterXPx = -80f * density,
+                                discCenterYPx = (if (hasTagArea) 156f else 202f) * density,
+                                onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            }
+        }
     }
+
 }
 
 @Composable
@@ -447,6 +529,7 @@ private fun DialogOptionItem(
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .pressScale()
             .clickable { onClick() }
     ) {
         Row(
@@ -529,6 +612,29 @@ private fun OptionKindIcon(kind: String, danger: Boolean) {
                 drawCircle(color = accent, radius = w * 0.09f, center = Offset(w * 0.5f, h * 0.52f), style = Stroke(width = sw))
                 drawLine(accent, Offset(w * 0.18f, h * 0.86f), Offset(w * 0.82f, h * 0.18f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
             }
+            "close" -> {
+                drawLine(accent, Offset(w * 0.26f, h * 0.26f), Offset(w * 0.74f, h * 0.74f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.74f, h * 0.26f), Offset(w * 0.26f, h * 0.74f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+            }
+            "plus" -> {
+                drawLine(accent, Offset(w * 0.5f, h * 0.24f), Offset(w * 0.5f, h * 0.76f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.24f, h * 0.5f), Offset(w * 0.76f, h * 0.5f), strokeWidth = sw * 1.4f, cap = StrokeCap.Round)
+            }
+            "trash" -> {
+                drawLine(accent, Offset(w * 0.20f, h * 0.30f), Offset(w * 0.80f, h * 0.30f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.38f, h * 0.30f), Offset(w * 0.42f, h * 0.78f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.62f, h * 0.30f), Offset(w * 0.58f, h * 0.78f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.42f, h * 0.78f), Offset(w * 0.58f, h * 0.78f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.40f, h * 0.22f), Offset(w * 0.60f, h * 0.22f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+            }
+            "open" -> {
+                drawLine(accent, Offset(w * 0.30f, h * 0.30f), Offset(w * 0.30f, h * 0.74f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.30f, h * 0.74f), Offset(w * 0.74f, h * 0.74f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.74f, h * 0.74f), Offset(w * 0.74f, h * 0.52f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.46f, h * 0.54f), Offset(w * 0.76f, h * 0.24f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.58f, h * 0.24f), Offset(w * 0.76f, h * 0.24f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+                drawLine(accent, Offset(w * 0.76f, h * 0.24f), Offset(w * 0.76f, h * 0.42f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+            }
             else -> {
                 // info: 円と「i」
                 drawCircle(color = accent, radius = w * 0.38f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = sw))
@@ -538,3 +644,34 @@ private fun OptionKindIcon(kind: String, danger: Boolean) {
         }
     }
 }
+
+/** ポップアップの項目種別 → Lucideグリフ名 */
+private fun optionGlyph(kind: String): String = when (kind) {
+    "favorite" -> "star"
+    "playlist" -> "music"
+    "yomi" -> "languages"
+    "alias" -> "tag"
+    "hide" -> "eye-off"
+    "path" -> "info"
+    "info" -> "info"
+    "close" -> "x"
+    "plus" -> "plus"
+    "trash" -> "trash"
+    "open" -> "external-link"
+    else -> "cursor"
+}
+
+private class OptionAction(
+    val kind: String,
+    val label: String,
+    val valueText: String? = null,
+    val danger: Boolean = false,
+    val run: () -> Unit
+)
+
+private class OptionEntry(
+    val kind: String,
+    val label: String,
+    val valueText: String?,
+    val actions: List<OptionAction>
+)
