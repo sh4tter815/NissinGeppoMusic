@@ -1230,6 +1230,11 @@ DisposableEffect(overlayLifecycleOwner) {
                         enFontFamily = lyricsEnFontFamily,
                         lyricWeight = homeLyricWeight,
                         accentColor = accentColor,
+                        subColor = effectiveSub,
+                        thirdColor = effectiveThird,
+                        accentGlow = accentGlow,
+                        karaokeUnderlay = karaokeUnderlay,
+                        underlayHaloDp = karaokeHalo,
                         screenWidthDp = screenWidthDp,
                         topPaddingDp = topPaddingDp,
                         dopagaki = dopagakiMode
