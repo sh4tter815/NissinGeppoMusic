@@ -575,4 +575,182 @@ class AppPreferenceManager(private val context: Context) {
         }
     }
 
+
+
+    // ===== ランチャーから移植（歌詞・表示・レイアウト基盤） =====
+    fun getKaraokeUnderlayHalo(): Float = prefs.getFloat("karaoke_underlay_halo", 0.75f)
+
+    fun setKaraokeUnderlayHalo(v: Float) = prefs.edit().putFloat("karaoke_underlay_halo", v).apply()
+
+    fun isKaraokeUnderlayEnabled(): Boolean = prefs.getBoolean("karaoke_underlay", true)
+
+    fun setKaraokeUnderlayEnabled(v: Boolean) = prefs.edit().putBoolean("karaoke_underlay", v).apply()
+
+    fun getLyricsBoldScope(): String = prefs.getString("lyrics_bold_scope", "both") ?: "both"
+
+    fun setLyricsBoldScope(v: String) { prefs.edit().putString("lyrics_bold_scope", v).apply() }
+
+    fun isLyricsBoldHome(): Boolean = isLyricsBold() && getLyricsBoldScope() != "pages"
+
+    fun isLyricsBoldPages(): Boolean = isLyricsBold() && getLyricsBoldScope() != "home"
+
+    fun getLyricsCacheLimitMb(): Float = prefs.getFloat("lyrics_cache_limit_mb", 0f)
+
+    fun setLyricsCacheLimitMb(v: Float) = prefs.edit().putFloat("lyrics_cache_limit_mb", v).apply()
+
+    fun getLyricsLineOffsetXDp(): Float = prefs.getFloat("lyrics_line_offset_x", Float.NaN).let { if (it.isNaN()) getClockOffsetXDp() else it }
+
+    fun getLyricsLineOffsetYDp(): Float = prefs.getFloat("lyrics_line_offset_y", Float.NaN).let { if (it.isNaN()) getClockOffsetYDp() + 70f else it }
+
+    fun getLyricsMultiOffsetXDp(): Float = prefs.getFloat("lyrics_multi_offset_x", 0f)
+
+    fun getLyricsMultiOffsetYDp(): Float = prefs.getFloat("lyrics_multi_offset_y", 117f)
+
+    fun setLyricsLineOffset(x: Float, y: Float) = prefs.edit().putFloat("lyrics_line_offset_x", x).putFloat("lyrics_line_offset_y", y).apply()
+
+    fun setLyricsMultiOffset(x: Float, y: Float) = prefs.edit().putFloat("lyrics_multi_offset_x", x).putFloat("lyrics_multi_offset_y", y).apply()
+
+    fun isPvEnabled(): Boolean = prefs.getBoolean("pv_enabled", true)
+
+    fun setPvEnabled(v: Boolean) = prefs.edit().putBoolean("pv_enabled", v).apply()
+
+    fun getPvWidth(): Float = prefs.getFloat("pv_width", Float.NaN)
+
+    fun setPvWidth(v: Float) = prefs.edit().putFloat("pv_width", v).apply()
+
+    fun getPvHeight(): Float = prefs.getFloat("pv_height", Float.NaN)
+
+    fun setPvHeight(v: Float) = prefs.edit().putFloat("pv_height", v).apply()
+
+    fun isDiscDropOnPvEnabled(): Boolean = prefs.getBoolean("disc_drop_on_pv", true)
+
+    fun setDiscDropOnPvEnabled(v: Boolean) = prefs.edit().putBoolean("disc_drop_on_pv", v).apply()
+
+    fun getSubColorHex(): String = prefs.getString("sub_color_hex", "") ?: ""
+
+    fun setSubColorHex(hex: String) = prefs.edit().putString("sub_color_hex", hex).apply()
+
+    fun getThirdColorHex(): String = prefs.getString("third_color_hex", "") ?: ""
+
+    fun setThirdColorHex(hex: String) = prefs.edit().putString("third_color_hex", hex).apply()
+
+    fun isMatchWallpaperColor(): Boolean = prefs.getBoolean("match_wallpaper_color", false)
+
+    fun setMatchWallpaperColor(enabled: Boolean) = prefs.edit().putBoolean("match_wallpaper_color", enabled).apply()
+
+    fun getMonoBgMode(): String = prefs.getString("mono_bg_mode", null) ?: getMonoColorMode()
+
+    fun setMonoBgMode(v: String) = prefs.edit().putString("mono_bg_mode", v).apply()
+
+    fun getMonoFgMode(): String = prefs.getString("mono_fg_mode", null) ?: "white"
+
+    fun setMonoFgMode(v: String) = prefs.edit().putString("mono_fg_mode", v).apply()
+
+    fun getMonoColorMode(): String = prefs.getString("mono_color_mode", "primary") ?: "primary"
+
+    fun setMonoColorMode(v: String) = prefs.edit().putString("mono_color_mode", v).apply()
+
+    fun isForcedMonoEnabled(): Boolean = prefs.getBoolean("themed_force_mono", false)
+
+    fun setForcedMonoEnabled(v: Boolean) = prefs.edit().putBoolean("themed_force_mono", v).apply()
+
+    fun getDeckStyle(): String = prefs.getString("deck_style", "none") ?: "none"
+
+    fun setDeckStyle(v: String) = prefs.edit().putString("deck_style", v).apply()
+
+    fun getDiscRandomPool(): Set<String> {
+        val raw = prefs.getString("disc_random_pool", null)
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+    }
+
+    fun setDiscRandomPool(pool: Set<String>) = prefs.edit().putString("disc_random_pool", pool.joinToString(",")).apply()
+
+    fun isTonearmEnabled(): Boolean = prefs.getBoolean("tonearm_enabled", false)
+
+    fun setTonearmEnabled(v: Boolean) = prefs.edit().putBoolean("tonearm_enabled", v).apply()
+
+    fun isLabelsWhilePlayingEnabled(): Boolean = prefs.getBoolean("labels_while_playing", false)
+
+    fun setLabelsWhilePlayingEnabled(v: Boolean) = prefs.edit().putBoolean("labels_while_playing", v).apply()
+
+    fun getArtworkBackgroundStyle(): String = prefs.getString("artwork_background_style", "solid") ?: "solid"
+
+    fun setArtworkBackgroundStyle(style: String) = prefs.edit().putString("artwork_background_style", style).apply()
+
+    fun isBlurArtworkBackground(): Boolean = prefs.getBoolean("blur_artwork_background", false)
+
+    fun setBlurArtworkBackground(enabled: Boolean) = prefs.edit().putBoolean("blur_artwork_background", enabled).apply()
+
+    fun getLayoutScale(key: String): Float = prefs.getFloat(
+        "layout_scale_$key",
+        when (key) {
+            "date" -> 0.776f
+            "battery" -> 1.271f
+            "seconds" -> 0.964f
+            else -> 1f
+        }
+    )
+
+    fun setLayoutScale(key: String, v: Float) = prefs.edit().putFloat("layout_scale_$key", v).apply()
+
+    fun getBatteryOffsetX(): Float = prefs.getFloat("battery_offset_x", -2.31f)
+
+    fun getBatteryOffsetY(): Float = prefs.getFloat("battery_offset_y", 70.73f)
+
+    fun setBatteryOffset(x: Float, y: Float) = prefs.edit().putFloat("battery_offset_x", x).putFloat("battery_offset_y", y).apply()
+
+    fun getDateOffsetX(): Float = prefs.getFloat("date_offset_x", 40.40f)
+
+    fun getDateOffsetY(): Float = prefs.getFloat("date_offset_y", -26.56f)
+
+    fun setDateOffset(x: Float, y: Float) = prefs.edit().putFloat("date_offset_x", x).putFloat("date_offset_y", y).apply()
+
+    fun getDiscOffsetX(): Float = prefs.getFloat("disc_offset_x", 0f)
+
+    fun getDiscOffsetY(): Float = prefs.getFloat("disc_offset_y", 0f)
+
+    fun setDiscOffset(x: Float, y: Float) = prefs.edit().putFloat("disc_offset_x", x).putFloat("disc_offset_y", y).apply()
+
+    fun getSecondsOffsetX(): Float = prefs.getFloat("seconds_offset_x", 43.34f)
+
+    fun getSecondsOffsetY(): Float = prefs.getFloat("seconds_offset_y", 46.20f)
+
+    fun setSecondsOffset(x: Float, y: Float) = prefs.edit().putFloat("seconds_offset_x", x).putFloat("seconds_offset_y", y).apply()
+
+    fun getHeaderOffsetY(): Float = prefs.getFloat("header_offset_y", 0f)
+
+    fun setHeaderOffsetY(v: Float) = prefs.edit().putFloat("header_offset_y", v).apply()
+
+    fun isClockHorizontal(): Boolean = prefs.getBoolean("clock_horizontal", false)
+
+    fun setClockHorizontal(v: Boolean) = prefs.edit().putBoolean("clock_horizontal", v).apply()
+
+    fun getBackgroundMode(): String {
+        val saved = prefs.getString("background_mode", null)
+        if (saved != null) return saved
+        return if (isBlurArtworkBackground()) {
+            if (getArtworkBackgroundStyle() == "blur") "artwork_blur" else "artwork_solid"
+        } else {
+            "wallpaper"
+        }
+    }
+
+    fun setBackgroundMode(mode: String) = prefs.edit().putString("background_mode", mode).apply()
+
+    fun getNightWallpaperPath(): String? = prefs.getString("wallpaper_path_night", null)
+
+    fun setNightWallpaperPath(path: String?) = prefs.edit().putString("wallpaper_path_night", path).apply()
+
+    fun isNightWallpaperEnabled(): Boolean = prefs.getBoolean("wallpaper_night_enabled", false)
+
+    fun setNightWallpaperEnabled(v: Boolean) = prefs.edit().putBoolean("wallpaper_night_enabled", v).apply()
+
+    fun requestSettingsPath(csv: String) = prefs.edit().putString("settings_deep_link", csv).apply()
+
+    fun consumeSettingsPath(): List<String> {
+        val csv = prefs.getString("settings_deep_link", null)
+        if (csv != null) prefs.edit().remove("settings_deep_link").apply()
+        return csv?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    }
 }
