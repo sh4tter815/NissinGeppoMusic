@@ -2453,6 +2453,8 @@ DisposableEffect(overlayLifecycleOwner) {
                                 .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            SearchDestinationIcon(kind)
+                            Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = label,
                                 color = Color.White,
