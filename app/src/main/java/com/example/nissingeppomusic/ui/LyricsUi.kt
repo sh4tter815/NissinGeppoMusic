@@ -29,7 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.withFrameMillis
+import androidx.compose.runtime.withFrameMillis
 
 // 歌詞まわりの表示部品を集めるファイル。
 // 歌詞の取得・解析は LyricsManager、PV表示とブラウズは PvLyricUi、ステータスバー歌詞は LyricsOverlayService が担当。
