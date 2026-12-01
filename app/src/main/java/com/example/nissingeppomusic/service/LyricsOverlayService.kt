@@ -984,8 +984,21 @@ class LyricsOverlayService : Service() {
                         if (title.isNotBlank()) {
                             fetchJob = serviceScope.launch {
                                 delay(600)
+                                // アプリ内と同じ歌詞になるよう、ローカルライブラリから曲を引き当てて
+                                // ファイルパスとライブラリ側の曲名・アーティスト・アルバムで取得する
+                                // （同フォルダの .lrc 優先とキャッシュのキーがアプリ内と一致する）
+                                val localTrack = try {
+                                    val tracks = com.example.nissingeppomusic.data.MusicRepository(this@LyricsOverlayService).getMusicTracks()
+                                    tracks.firstOrNull { it.label == title && (artist.isBlank() || it.artist == artist) }
+                                        ?: tracks.firstOrNull { it.label == title }
+                                } catch (e: Exception) { null }
                                 val lines = LyricsManager.getSyncedLyrics(
-                                    this@LyricsOverlayService, title, artist, album, duration, null
+                                    this@LyricsOverlayService,
+                                    localTrack?.label ?: title,
+                                    localTrack?.artist ?: artist,
+                                    localTrack?.album ?: album,
+                                    duration,
+                                    localTrack?.filePath
                                 )
                                 if (trackKey == key) {
                                     lyricLines = lines ?: emptyList()
