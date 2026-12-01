@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "items": {
     "reverse": {
       "label": "スクロール方向の反転",
@@ -1135,6 +1135,24 @@
       "glyph": "timer",
       "type": "toggle",
       "bind": "powerSaveChargingExempt"
+    },
+    "bandwidthExt": {
+      "label": "帯域拡張（DSP）",
+      "desc": "圧縮音源などで欠けた高音域を倍音合成で補います。失われた情報が復元されるわけではありません",
+      "glyph": "sparkles",
+      "type": "toggle",
+      "bind": "bandwidthExt"
+    },
+    "bandwidthExtLevel": {
+      "label": "帯域拡張の強さ",
+      "desc": "合成する高音域の量です",
+      "glyph": "scaling",
+      "type": "slider",
+      "bind": "bandwidthExtLevel",
+      "min": 0.0,
+      "max": 1.0,
+      "steps": 20,
+      "format": "pct"
     }
   },
   "tree": [
@@ -1372,6 +1390,19 @@
                   "item": "widgetDoubleTapHold"
                 }
               ]
+            }
+          ]
+        },
+        {
+          "id": "music_audio",
+          "label": "音質",
+          "glyph": "sparkles",
+          "children": [
+            {
+              "item": "bandwidthExt"
+            },
+            {
+              "item": "bandwidthExtLevel"
             }
           ]
         },
