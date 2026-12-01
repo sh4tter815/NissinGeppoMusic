@@ -163,115 +163,6 @@ private fun japaneseGroupOf(ch: Char): String {
     }
 }
 
-/**
- * アートワークからテーマカラーを抽出する（追加ライブラリなしの簡易実装）。
- * 戻り値: (アクセント色=前景, 背景色)
- * アクセントは「画素数 × 平均彩度」が最大の色相グループの平均色、
- * 背景は暗い画素の平均色（なければ全体平均を暗く落とす）。
- */
-/** 相対輝度ベースのコントラスト比（WCAG方式、1.0〜21.0） */
-private fun contrastRatio(a: Color, b: Color): Float {
-    fun luminance(c: Color): Float {
-        fun lin(v: Float): Float = if (v <= 0.03928f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
-        return 0.2126f * lin(c.red) + 0.7152f * lin(c.green) + 0.0722f * lin(c.blue)
-    }
-    val l1 = luminance(a)
-    val l2 = luminance(b)
-    return (max(l1, l2) + 0.05f) / (min(l1, l2) + 0.05f)
-}
-
-private fun extractArtworkColors(bitmap: Bitmap): Pair<Color, Color> {
-    val size = 48
-    val scaled = if (bitmap.width == size && bitmap.height == size) bitmap
-        else Bitmap.createScaledBitmap(bitmap, size, size, true)
-    val bucketCount = 12
-    val counts = IntArray(bucketCount)
-    val satSums = FloatArray(bucketCount)
-    val rSums = LongArray(bucketCount)
-    val gSums = LongArray(bucketCount)
-    val bSums = LongArray(bucketCount)
-    val hsv = FloatArray(3)
-    var darkCount = 0
-    var darkR = 0L; var darkG = 0L; var darkB = 0L
-    var totalR = 0L; var totalG = 0L; var totalB = 0L
-    val totalPx = size * size
-    for (y in 0 until size) {
-        for (x in 0 until size) {
-            val px = scaled.getPixel(x, y)
-            val r = android.graphics.Color.red(px)
-            val g = android.graphics.Color.green(px)
-            val b = android.graphics.Color.blue(px)
-            totalR += r; totalG += g; totalB += b
-            android.graphics.Color.RGBToHSV(r, g, b, hsv)
-            if (hsv[1] > 0.15f && hsv[2] > 0.15f) {
-                val bucket = (hsv[0] / 30f).toInt().coerceIn(0, bucketCount - 1)
-                counts[bucket]++
-                satSums[bucket] += hsv[1]
-                rSums[bucket] += r; gSums[bucket] += g; bSums[bucket] += b
-            }
-            val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-            if (lum < 0.35f) {
-                darkCount++; darkR += r; darkG += g; darkB += b
-            }
-        }
-    }
-    if (scaled !== bitmap) scaled.recycle()
-
-    var bestBucket = -1
-    var bestScore = -1f
-    for (i in 0 until bucketCount) {
-        if (counts[i] == 0) continue
-        val score = counts[i] * (satSums[i] / counts[i])
-        if (score > bestScore) {
-            bestScore = score
-            bestBucket = i
-        }
-    }
-    var accent = if (bestBucket >= 0) {
-        Color(
-            red = (rSums[bestBucket] / counts[bestBucket]).toInt(),
-            green = (gSums[bestBucket] / counts[bestBucket]).toInt(),
-            blue = (bSums[bestBucket] / counts[bestBucket]).toInt()
-        )
-    } else {
-        // 無彩色寄りのアートワークでは全体の平均色を使う
-        Color(
-            red = (totalR / totalPx).toInt(),
-            green = (totalG / totalPx).toInt(),
-            blue = (totalB / totalPx).toInt()
-        )
-    }
-    // 暗すぎるアクセントは白と混ぜて視認性を上げる
-    val accentLum = 0.299f * accent.red + 0.587f * accent.green + 0.114f * accent.blue
-    if (accentLum < 0.22f) {
-        accent = Color(
-            red = accent.red + (1f - accent.red) * 0.35f,
-            green = accent.green + (1f - accent.green) * 0.35f,
-            blue = accent.blue + (1f - accent.blue) * 0.35f
-        )
-    }
-
-    var background = if (darkCount > 0) {
-        Color(
-            red = (darkR / darkCount).toInt(),
-            green = (darkG / darkCount).toInt(),
-            blue = (darkB / darkCount).toInt()
-        )
-    } else {
-        Color(
-            red = (totalR / totalPx).toInt(),
-            green = (totalG / totalPx).toInt(),
-            blue = (totalB / totalPx).toInt()
-        )
-    }
-    // 背景が明るすぎる場合は文字が読める明るさまで落とす
-    val bgLum = 0.299f * background.red + 0.587f * background.green + 0.114f * background.blue
-    if (bgLum > 0.16f) {
-        val f = 0.16f / bgLum
-        background = Color(red = background.red * f, green = background.green * f, blue = background.blue * f)
-    }
-    return accent to background
-}
 
 @Composable
 fun MainLauncherScreen() {
@@ -436,9 +327,9 @@ fun MainLauncherScreen() {
     LaunchedEffect(musicPlayerManager.currentAlbumArt, matchArtwork) {
         val art = musicPlayerManager.currentAlbumArt
         if (matchArtwork && art != null) {
-            val (fg, bg) = withContext(Dispatchers.Default) { extractArtworkColors(art) }
-            artworkAccent = fg
-            artworkBackground = bg
+            val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
+            artworkAccent = palette.primary
+            artworkBackground = palette.background
         } else {
             artworkAccent = null
             artworkBackground = null
