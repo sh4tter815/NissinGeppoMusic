@@ -660,6 +660,8 @@ class AppPreferenceManager(private val context: Context) {
         .putFloat("overlay_sb_w", w).putFloat("overlay_sb_h", h).apply()
     fun getHeaderOffsetY(): Float = prefs.getFloat("header_offset_y", 0f)
     fun setHeaderOffsetY(v: Float) = prefs.edit().putFloat("header_offset_y", v).apply()
+    fun getArtHealVersion(): Int = prefs.getInt("art_heal_version", 0)
+    fun setArtHealVersion(v: Int) = prefs.edit().putInt("art_heal_version", v).apply()
     fun getDateOffsetX(): Float = prefs.getFloat("date_offset_x", 40.40f)
     fun getDateOffsetY(): Float = prefs.getFloat("date_offset_y", -26.56f)
     fun setDateOffset(x: Float, y: Float) = prefs.edit().putFloat("date_offset_x", x).putFloat("date_offset_y", y).apply()
