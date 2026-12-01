@@ -65,6 +65,15 @@ class MusicRepository(private val context: Context) {
             if (diskRecords != null) {
                 // 保存済みライブラリを読み、差分だけ最新化する
                 records = applyDiff(diskRecords) ?: diskRecords
+                // 起動パスでもアート未保存の曲を補完する（一覧のアイコンが欠けたままにならないように）。
+                // 「アートなし」マーカー済みの曲は、デコード方法の改善を取り込むため
+                // ヒール版数ごとに1回だけ取り直す（毎回やり直すと起動が重くなる）
+                val healVersion = 1
+                val forceHeal = prefManager.getArtHealVersion() < healVersion
+                records.forEach {
+                    if (!isExcluded(it.filePath)) loadArtBitmap(it, allowSourceDecode = true, forceRetry = forceHeal)
+                }
+                if (forceHeal) prefManager.setArtHealVersion(healVersion)
             } else {
                 // 初回（保存データなし）はフルスキャン
                 records = fullScan()
@@ -489,7 +498,8 @@ class MusicRepository(private val context: Context) {
                 retriever.setDataSource(filePath)
                 val artBytes = retriever.embeddedPicture
                 if (artBytes != null) {
-                    return BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
+                    // デコードできない形式だった場合は null を返さず、アルバムアートへフォールバックする
+                    BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)?.let { return it }
                 }
             } finally {
                 retriever.release()
