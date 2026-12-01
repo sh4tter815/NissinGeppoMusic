@@ -211,13 +211,9 @@ class MusicController(
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
             val compat = compatControllerOf(context, active) ?: return
-            val cur = when (compat.playbackState?.repeatMode) {
-                android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ONE -> 2
-                android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ALL,
-                android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_GROUP -> 1
-                else -> 0
-            }
-            val nextApp = (cur + 1) % 3
+            // セッションの現在値は PlaybackStateCompat から読み出せない仕様のため、
+            // 自分が最後に送った値（表示中の状態）を基準に次へ進める
+            val nextApp = (externalRepeatMode + 1) % 3
             compat.transportControls.setRepeatMode(
                 when (nextApp) {
                     1 -> android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ALL
@@ -241,7 +237,8 @@ class MusicController(
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
             val compat = compatControllerOf(context, active) ?: return
-            val cur = (compat.playbackState?.shuffleMode ?: android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE) != android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE
+            // 現在値はセッションから読み出せないため、自分が保持している状態を反転させる
+            val cur = externalShuffleEnabled
             compat.transportControls.setShuffleMode(
                 if (cur) android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE
                 else android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_ALL
@@ -280,7 +277,6 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
         val mediaSessionManager = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
         val listenerComponent = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
         var lastArtKey = ""
-        var lastModesKey = ""
         var artMissKey = ""
         var artMissCount = 0
         var artPollTick = 0
@@ -314,20 +310,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                     metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "",
                     metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
                 ).joinToString("|")
-                // リピート／シャッフルは曲が変わったときだけ読み直す（以後はタップ操作で更新される）
-                if (artKey != lastModesKey) {
-                    lastModesKey = artKey
-                    val psModes = compatControllerOf(context, activeController)?.playbackState
-                    if (psModes != null) {
-                        music.externalRepeatMode = when (psModes.repeatMode) {
-                            android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ONE -> 2
-                            android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_ALL,
-                            android.support.v4.media.session.PlaybackStateCompat.REPEAT_MODE_GROUP -> 1
-                            else -> 0
-                        }
-                        music.externalShuffleEnabled = psModes.shuffleMode != android.support.v4.media.session.PlaybackStateCompat.SHUFFLE_MODE_NONE
-                    }
-                }
+                // リピート／シャッフルの現在値はセッションから読み出せないため、表示はタップで送った値を保持する
                 if (artKey.isBlank() || artKey == "||") {
                     if (lastArtKey.isNotBlank()) {
                         lastArtKey = ""
