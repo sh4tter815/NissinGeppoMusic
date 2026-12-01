@@ -25,6 +25,45 @@ data class LyricWord(val text: String, val startMs: Long, val endMs: Long)
 object LyricsManager {
 
     private val timestampRegex = Regex("""\[(\d+):(\d+)(?:\.(\d{1,3}))?\]""")
+    // 拡張LRCの単語タグ <mm:ss.xx>
+    private val wordTagRegex = Regex("""<(\d+):(\d+)(?:\.(\d{1,3}))?>""")
+
+    private fun fracToMs(fracRaw: String): Long = when (fracRaw.length) {
+        0 -> 0L
+        1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+        2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+        else -> fracRaw.toLongOrNull() ?: 0L
+    }
+
+    /** LRC時刻表記 [mm:ss.xx]（センチ秒へ四捨五入） */
+    fun formatLrcTime(ms: Long): String {
+        val totalCs = (ms.coerceAtLeast(0L) + 5L) / 10L
+        return "%02d:%02d.%02d".format(totalCs / 6000L, (totalCs / 100L) % 60L, totalCs % 100L)
+    }
+
+    /** 行同期だけのLRC文字列を作る（LRCLIB投稿など、通常形式が必要な場面用） */
+    fun buildLineLrc(lines: List<LyricLine>): String =
+        lines.joinToString("
+") { "[${formatLrcTime(it.timeMs)}]${it.text}" }
+
+    /** 単語タグ付きの拡張LRC文字列を作る（アプリ内・ローカル保存用） */
+    fun buildEnhancedLrc(lines: List<LyricLine>): String =
+        lines.joinToString("
+") { line ->
+            if (line.words.isEmpty()) "[${formatLrcTime(line.timeMs)}]${line.text}"
+            else "[${formatLrcTime(line.timeMs)}]" + line.words.joinToString("") { "<${formatLrcTime(it.startMs)}>${it.text}" }
+        }
+
+    /** 音源ファイルと同じ場所へ .lrc として保存する。成否を返す */
+    fun saveLocalLrcFile(audioFilePath: String, lrcText: String): Boolean {
+        if (audioFilePath.isBlank() || !audioFilePath.startsWith("/")) return false
+        return try {
+            File(audioFilePath.substringBeforeLast('.') + ".lrc").writeText(lrcText, Charsets.UTF_8)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     /** 簡体字・繁体字を日本の漢字（新字体）に寄せる変換表。正本は配信データ（LyricEffectsData）で、未取得時は内蔵デフォルトを使う */
     private val kanjiConvertMap: Map<Char, Char> get() = LyricEffectsData.kanjiMap
@@ -59,7 +98,31 @@ object LyricsManager {
             if (line.isEmpty()) continue
             val matches = timestampRegex.findAll(line).toList()
             if (matches.isEmpty()) continue
-            val rawText = line.replace(timestampRegex, "").trim()
+            val stripped = line.replace(timestampRegex, "")
+            // 単語タグ <mm:ss.xx> があれば単語同期として読む
+            val wMatches = wordTagRegex.findAll(stripped).toList()
+            val lineWords = mutableListOf<LyricWord>()
+            val rawText: String
+            if (wMatches.isEmpty()) {
+                rawText = stripped.trim()
+            } else {
+                val sb = StringBuilder()
+                for (wi in wMatches.indices) {
+                    val wm = wMatches[wi]
+                    val segStart = wm.range.last + 1
+                    val segEnd = if (wi + 1 < wMatches.size) wMatches[wi + 1].range.first else stripped.length
+                    if (segStart > segEnd) continue
+                    val segText = stripped.substring(segStart, segEnd)
+                    if (segText.isEmpty()) continue
+                    val wMin = wm.groupValues[1].toLongOrNull() ?: continue
+                    val wSec = wm.groupValues[2].toLongOrNull() ?: continue
+                    val wStart = wMin * 60_000L + wSec * 1_000L + fracToMs(wm.groupValues[3])
+                    lineWords.add(LyricWord(segText, wStart, wStart))
+                    sb.append(segText)
+                }
+                rawText = sb.toString().trim()
+                if (lineWords.isEmpty()) continue
+            }
             if (rawText.isEmpty()) continue
             // 中国ソースがインスト曲に付けるダミー行（「纯音乐，请欣赏」＝純音楽、ご鑑賞ください）は歌詞ではないので除外する
             if (PLACEHOLDER_LYRIC_MARKERS.any { rawText.contains(it) }) continue
@@ -73,16 +136,29 @@ object LyricsManager {
                     2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
                     else -> (fracRaw.toLongOrNull() ?: 0L)
                 }
-                raw.add(LyricLine(min * 60_000L + sec * 1_000L + fracMs, rawText))
+                raw.add(LyricLine(min * 60_000L + sec * 1_000L + fracMs, rawText, lineWords))
             }
         }
         // 簡体字・繁体字の手直しは「日本語の歌詞」のときだけ行う（かなを含む行があるかで判定する。中国語の歌詞は原文のまま使う）。
         // クレジット行（作词：〜等）も、ラベル部分が簡体字のまま残らないよう一緒に変換する
         val hasKana = raw.any { line -> line.text.any { it in '\u3040'..'\u30FF' } }
         val result = if (hasKana) {
-            raw.map { line -> LyricLine(line.timeMs, toJapaneseKanji(line.text)) }
+            raw.map { line -> LyricLine(line.timeMs, toJapaneseKanji(line.text), line.words.map { it.copy(text = toJapaneseKanji(it.text)) }) }
         } else raw
-        return splitLongLines(result.sortedBy { it.timeMs })
+        val sorted = result.sortedBy { it.timeMs }
+        // 単語の終了時刻を、次の単語（無ければ次の行）の開始で埋める
+        val withEnds = sorted.mapIndexed { li, line ->
+            if (line.words.isEmpty()) line
+            else {
+                val nextLineStart = sorted.getOrNull(li + 1)?.timeMs
+                val ws = line.words.mapIndexed { wi, w ->
+                    val e = line.words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (w.startMs + 3000L)
+                    w.copy(endMs = if (e > w.startMs) e else w.startMs + 1L)
+                }
+                LyricLine(line.timeMs, line.text, ws)
+            }
+        }
+        return splitLongLines(withEnds)
     }
 
     /** KRC形式（文字単位の同期情報つき）をパースする。1行 = [開始ms,長さms]<オフセット,長さ,0>文字… の形式 */
