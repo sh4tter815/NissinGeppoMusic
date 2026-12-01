@@ -293,6 +293,9 @@ fun MainLauncherScreen() {
     // アートワーク連動カラー: 設定でONのとき、再生中の曲のアートワークから
     // アクセント色（前景）と背景色を抽出してテーマカラーにする
     var matchArtwork by remember { mutableStateOf(repo.prefManager.isMatchArtworkColor()) }
+    var bgMode by remember { mutableStateOf(repo.prefManager.getBackgroundMode()) }
+    // 背景にアートワークを使うモードか（壁紙モード以外）。単色/ぼかしは WallpaperBackground 側の style で切り替える
+    val useArtworkBg = bgMode != "wallpaper"
     var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
     var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
     var disc3dTilt by remember { mutableStateOf(repo.prefManager.isDisc3dTiltEnabled()) }
@@ -328,6 +331,8 @@ fun MainLauncherScreen() {
     var pvFontScale by remember { mutableFloatStateOf(repo.prefManager.getPvFontScale()) }
     val pvTopOffsetState = remember { mutableFloatStateOf(repo.prefManager.getPvTopOffsetDp()) }
     var pvTopOffset by pvTopOffsetState
+    var headerOffsetY by remember { mutableFloatStateOf(repo.prefManager.getHeaderOffsetY()) }
+    val headerTopDp = topPaddingDp + headerOffsetY.dp
     var pvTextColorMode by remember { mutableStateOf(repo.prefManager.getPvTextColor()) }
     var pvRuby by remember { mutableStateOf(repo.prefManager.isPvRubyEnabled()) }
     var pvInterludeArt by remember { mutableStateOf(repo.prefManager.isPvInterludeArtEnabled()) }
@@ -811,6 +816,7 @@ DisposableEffect(overlayLifecycleOwner) {
         subHex = repo.prefManager.getSubColorHex()
         thirdHex = repo.prefManager.getThirdColorHex()
         matchArtwork = repo.prefManager.isMatchArtworkColor()
+        bgMode = repo.prefManager.getBackgroundMode()
         matchWallpaper = repo.prefManager.isMatchWallpaperColor()
         homeDiscLayout = repo.prefManager.getHomeDiscLayout()
         disc3d = repo.prefManager.isDisc3dEnabled()
@@ -1212,8 +1218,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 customPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
-                currentAlbumArt = musicPlayerManager.currentAlbumArt,
+                currentAlbumArt = if (useArtworkBg) musicPlayerManager.currentAlbumArt else null,
                 dynamicBackground = if (matchArtwork) artworkBackground else null,
+                artworkBackgroundStyle = if (bgMode == "artwork_blur") "blur" else "solid",
                 liquidEnabled = liquidBackground,
                 liquidAccent = effectiveAccent,
                 liquidSub = effectiveSub,
@@ -2065,31 +2072,12 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
-        // フルスクリーンボタン: 歌詞ボタンの下。押すと横画面で歌詞だけの画面になる
+        // 音質ボタン: 歌詞ボタンの下。帯域拡張（DSP）のON/OFFと強さをその場で切り替える
         if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = topPaddingDp + 100.dp, end = 22.dp)
-                    .size(44.dp)
-                    .zIndex(95f)
-                    .clickable { pvFullscreen = true },
-                contentAlignment = Alignment.Center
-            ) {
-                LucideIcon(
-                    icon = LucideMaximize,
-                    size = 24.dp,
-                    color = accentColor
-                )
-            }
-        }
-
-        // 音質ボタン: フルスクリーンボタンの下。帯域拡張（DSP）のON/OFFと強さをその場で切り替える
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = topPaddingDp + 152.dp, end = 22.dp)
                     .size(44.dp)
                     .zIndex(95f)
                     .clickable { showAudioQualityDialog = true },
@@ -2344,16 +2332,19 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 48.dp)
                     .zIndex(150f),
                 contentAlignment = Alignment.TopCenter
             ) {
+                Box(
+                    modifier = Modifier.padding(top = headerTopDp + 10.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                 if (isHideMode) {
                     Row(
                         modifier = Modifier
                             .width(320.dp)
                             .height(48.dp)
-                            .background(Color(0x99101728), RoundedCornerShape(16.dp))
+                            .pressScale()
                             .clickable { isHideMode = false }
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2390,14 +2381,14 @@ DisposableEffect(overlayLifecycleOwner) {
                                 fontSize = 15.sp,
                                 textAlign = TextAlign.Center
                             ),
-                            cursorBrush = SolidColor(Color(0xFF88C0FF)),
+                            cursorBrush = SolidColor(accentColor),
                             modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) searchPanelOpen = true }
                         ) { innerTextField ->
                             Box(contentAlignment = Alignment.Center) {
                                 if (searchQuery.isEmpty()) {
                                     Text(
                                         text = "曲を検索…",
-                                        color = Color.Gray.copy(alpha = 0.7f),
+                                        color = Color.White.copy(alpha = 0.85f),
                                         fontSize = 14.sp,
                                         textAlign = TextAlign.Center
                                     )
@@ -2408,16 +2399,18 @@ DisposableEffect(overlayLifecycleOwner) {
 
                         if (searchQuery.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(12.dp))
-                            LucideIcon(
-                                icon = LucideX,
-                                size = 16.dp,
+                            Text(
+                                text = "✕",
                                 color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 15.sp,
                                 modifier = Modifier
+                                    .pressScale()
                                     .clickable { searchQuery = "" }
                                     .padding(4.dp)
                             )
                         }
                     }
+                }
                 }
             }
         }
@@ -2427,7 +2420,7 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 102.dp)
+                    .padding(top = headerTopDp + 64.dp)
                     .zIndex(240f),
                 contentAlignment = Alignment.TopCenter
             ) {
@@ -2473,15 +2466,14 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 106.dp)
                     .zIndex(150f),
                 contentAlignment = Alignment.TopCenter
             ) {
                 Row(
                     modifier = Modifier
+                        .padding(top = headerTopDp + 66.dp)
                         .width(320.dp)
-                        .height(48.dp)
-                        .padding(horizontal = 16.dp),
+                        .height(48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 左半分: 並び順の巡回（曲名→アーティスト→アルバム→再生数→最近再生）
@@ -2566,7 +2558,7 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 164.dp)
+                    .padding(top = headerTopDp + 124.dp)
                     .zIndex(150f),
                 contentAlignment = Alignment.TopCenter
             ) {
@@ -2598,7 +2590,7 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 164.dp)
+                    .padding(top = headerTopDp + 124.dp)
                     .zIndex(150f),
                 contentAlignment = Alignment.TopCenter
             ) {
@@ -2630,16 +2622,18 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 48.dp)
                     .zIndex(150f),
                 contentAlignment = Alignment.TopCenter
             ) {
+                Box(
+                    modifier = Modifier.padding(top = headerTopDp + 10.dp),
+                    contentAlignment = Alignment.TopCenter
+                ) {
                 if (selectedFolderId == "NEW_FOLDER") {
                     Row(
                         modifier = Modifier
                             .width(320.dp)
                             .height(48.dp)
-                            .background(Color(0x99101728), RoundedCornerShape(16.dp))
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
@@ -2653,14 +2647,14 @@ DisposableEffect(overlayLifecycleOwner) {
                                 fontSize = 15.sp,
                                 textAlign = TextAlign.Center
                             ),
-                            cursorBrush = SolidColor(Color(0xFF88C0FF)),
+                            cursorBrush = SolidColor(accentColor),
                             modifier = Modifier.weight(1f)
                         ) { innerTextField ->
                             Box(contentAlignment = Alignment.Center) {
                                 if (newFolderNameInput.isEmpty()) {
                                     Text(
                                         text = "新規フォルダ名を入力...",
-                                        color = Color.Gray.copy(alpha = 0.7f),
+                                        color = Color.White.copy(alpha = 0.85f),
                                         fontSize = 14.sp,
                                         textAlign = TextAlign.Center
                                     )
@@ -2689,8 +2683,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     Row(
                         modifier = Modifier
                             .width(320.dp)
-                            .height(48.dp)
-                            .background(Color(0x99101728), RoundedCornerShape(16.dp)),
+                            .height(48.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (isEditingFolder) {
@@ -2699,6 +2692,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
+                                    .pressScale(0.96f)
                                     .clickable {
                                         val name = editingFolderNameInput.ifBlank { selectedFolderName }
                                         repo.prefManager.saveFolder(selectedFolderId, name, editingSelectedPackages.toList())
@@ -2734,6 +2728,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
+                                    .pressScale(0.96f)
                                     .clickable {
                                         isEditingFolder = false
                                     },
@@ -2759,6 +2754,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
+                                    .pressScale(0.96f)
                                     .clickable {
                                         editingFolderNameInput = selectedFolderName
                                         editingSelectedPackages = (foldersMap[selectedFolderId]?.second ?: emptyList()).toSet()
@@ -2793,6 +2789,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
+                                    .pressScale(0.96f)
                                     .clickable {
                                         showDeleteFolderDialog = true
                                     },
@@ -2815,6 +2812,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     }
                 }
+                }
             }
         }
 
@@ -2823,7 +2821,7 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPaddingDp + 102.dp)
+                    .padding(top = headerTopDp + 102.dp)
                     .zIndex(150f),
                 contentAlignment = Alignment.TopCenter
             ) {
