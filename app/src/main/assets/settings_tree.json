@@ -1,5 +1,5 @@
 {
- "version": 77,
+ "version": 78,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1843,6 +1843,13 @@
      "label": "右"
     }
    ]
+  },
+  "statusBarTouch": {
+   "label": "ステータスバー歌詞のタッチ判定",
+   "desc": "オフにするとステータスバー歌詞がタッチを拾わなくなり、通知シェードの引き下げなどを邪魔しません（タップで再生中のアプリを開く・5回タップの編集モードは使えなくなります）",
+   "glyph": "fingerprint",
+   "type": "toggle",
+   "bind": "statusBarTouch"
   }
  },
  "tree": [
@@ -2314,6 +2321,9 @@
         },
         {
          "item": "sbArtworkPosition"
+        },
+        {
+         "item": "statusBarTouch"
         }
        ],
        "desc": "ステータスバーに歌詞を重ねて表示する設定です"

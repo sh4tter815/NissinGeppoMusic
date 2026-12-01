@@ -753,6 +753,7 @@ fun SettingsScreen(
     var liquidSpeed by remember { mutableFloatStateOf(repo.prefManager.getLiquidSpeed()) }
     var liquidAlpha by remember { mutableFloatStateOf(repo.prefManager.getLiquidAlpha()) }
     var statusBarWidth by remember { mutableFloatStateOf(repo.prefManager.getStatusBarWidthFactor()) }
+    var sbTouch by remember { mutableStateOf(repo.prefManager.isStatusBarTouchEnabled()) }
     var pageTransitionSpeed by remember { mutableFloatStateOf(repo.prefManager.getPageTransitionSpeed()) }
     var wallpaperBlur by remember { mutableFloatStateOf(repo.prefManager.getWallpaperBlurDp()) }
     var pageWallpapers by remember { mutableStateOf((0..3).map { repo.prefManager.getPageWallpaperPath(it) }) }
@@ -1221,6 +1222,7 @@ fun SettingsScreen(
         "cassetteMode" to Pair({ cassetteMode }, { v: Boolean -> cassetteMode = v; repo.prefManager.setCassetteModeEnabled(v); onChanged() }),
         "bitPerfect" to Pair({ bitPerfect }, { v: Boolean -> bitPerfect = v; repo.prefManager.setBitPerfectEnabled(v); onChanged() }),
         "pvOverlay" to Pair({ pvOverlay }, { v: Boolean -> pvOverlay = v; repo.prefManager.setPvOverlayEnabled(v); if (v && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
+        "statusBarTouch" to Pair({ sbTouch }, { v: Boolean -> sbTouch = v; repo.prefManager.setStatusBarTouchEnabled(v); if (statusBarMode != "off" && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.stop(context); LyricsOverlayService.start(context) }; onChanged() }),
         "pvPartsEntry" to Pair({ pvPartsEntry }, { v: Boolean -> pvPartsEntry = v; repo.prefManager.setPvPartsEntryEnabled(v); onChanged() }),
         "dopagaki" to Pair({ dopagakiMode }, { v: Boolean -> dopagakiMode = v; repo.prefManager.setDopagakiEnabled(v); onChanged() }),
         "dopaBlackFont" to Pair({ dopaBlackFont }, { v: Boolean -> dopaBlackFont = v; repo.prefManager.setDopaBlackFontEnabled(v); onChanged() }),

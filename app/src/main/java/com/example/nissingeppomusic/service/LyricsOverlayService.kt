@@ -1522,6 +1522,12 @@ class LyricsOverlayService : Service() {
                 params.y = dp(apm.getOverlaySbY())
             }
         }
+        // タッチ判定オフのときはステータス帯をタッチ透過にする（通知シェード等を邪魔しない）
+        params.flags = if (apm.isStatusBarTouchEnabled()) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
         sbParams = params
     }
 
