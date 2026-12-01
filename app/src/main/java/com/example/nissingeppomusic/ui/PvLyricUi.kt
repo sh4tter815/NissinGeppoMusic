@@ -4177,11 +4177,11 @@ fun LyricsBrowseOverlay(
             Spacer(Modifier.weight(1f))
         }
     }
-    // フルスクリーン（横画面）切り替え: ✕の左隣
+    // フルスクリーン（横画面）切り替え: ✕の下
     Box(
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(top = topPaddingDp + 48.dp, end = 74.dp)
+            .padding(top = topPaddingDp + 100.dp, end = 22.dp)
             .size(44.dp)
             .zIndex(95f)
             .pressScale()
@@ -4329,7 +4329,7 @@ fun LyricsBrowseOverlay(
                     ) {
                         LucideIcon(LucideListMusic, size = 18.dp, color = Color.White)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("タイミング作成", color = Color.White, fontSize = 14.sp)
+                        Text("歌詞データ作成/投稿", color = Color.White, fontSize = 14.sp)
                     }
                     Row(
                         modifier = Modifier.pressScale().clickable { onToggleTranslation() }
@@ -4963,11 +4963,11 @@ fun KaraokeTelopOverlay(
                 }
             }
         }
-        // フルスクリーン（横画面）切り替え: ✕の左隣
+        // フルスクリーン（横画面）切り替え: ✕の下
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 48.dp, end = 74.dp)
+                .padding(top = topPaddingDp + 100.dp, end = 22.dp)
                 .size(44.dp)
                 .zIndex(95f)
                 .pressScale()
