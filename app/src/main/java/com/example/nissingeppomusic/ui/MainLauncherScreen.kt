@@ -3582,6 +3582,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         )
                     }
                     // 歌詞ページのタブ／カラオケボタン（背面ぼかしの外＝ルートBox直下に置いて鮮明に保つ）
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LyricsBrowseChrome(
                         isLyricsBrowsingState = isLyricsBrowsingState,
                         browsePvModeState = browsePvModeState,
@@ -3614,6 +3615,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         exitKaraokeMode = { exitKaraokeMode() },
                         toggleKaraokeMode = { toggleKaraokeMode() }
                     )
+                    }
 
         }
 }
