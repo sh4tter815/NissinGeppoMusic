@@ -433,10 +433,10 @@ fun DiscInfoChip(
             fontWeight = FontWeight.Bold
         )
         if (onClear != null) {
-            Text(
-                text = "✕",
+            LucideIcon(
+                icon = LucideX,
+                size = 14.dp,
                 color = Color.White,
-                fontSize = 13.sp,
                 modifier = Modifier.clickable { onClear() }
             )
         }

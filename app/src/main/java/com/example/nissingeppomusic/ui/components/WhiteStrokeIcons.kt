@@ -4,11 +4,6 @@ package com.example.nissingeppomusic.ui.components
 // Lucide is licensed under the ISC License. Copyright (c) 2022-present, Lucide Contributors.
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -37,6 +32,12 @@ val LucideCheck = LucideDraw(listOf("M20 6 9 17l-5-5"))
 val LucideArrowUp = LucideDraw(listOf("m5 12 7-7 7 7", "M12 19V5"))
 val LucideArrowDown = LucideDraw(listOf("M12 5v14", "m19 12-7 7-7-7"))
 val LucideX = LucideDraw(listOf("M18 6 6 18", "m6 6 12 12"))
+val LucideRepeat = LucideDraw(listOf("m17 2 4 4-4 4", "M3 11v-1a4 4 0 0 1 4-4h14", "m7 22-4-4 4-4", "M21 13v1a4 4 0 0 1-4 4H3"))
+val LucideRepeatOne = LucideDraw(listOf("m17 2 4 4-4 4", "M3 11v-1a4 4 0 0 1 4-4h14", "m7 22-4-4 4-4", "M21 13v1a4 4 0 0 1-4 4H3", "M11 10h1v4"))
+val LucideShuffle = LucideDraw(listOf("m18 14 4 4-4 4", "m18 2 4 4-4 4", "M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22", "M2 6h1.972a4 4 0 0 1 3.6 2.2", "M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"))
+val LucideMusic = LucideDraw(listOf("M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"), listOf(Triple(18f, 16f, 3f), Triple(6f, 19f, 3f)))
+val LucideUser = LucideDraw(listOf("M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"), listOf(Triple(12f, 7f, 4f)))
+val LucideDisc = LucideDraw(emptyList(), listOf(Triple(12f, 12f, 10f), Triple(12f, 12f, 2f)))
 val LucidePlay = LucideDraw(listOf("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"))
 val LucideRefreshCcw = LucideDraw(listOf("M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16", "M16 16h5v5"))
 val LucideTimer = LucideDraw(listOf("M10 2h4", "M12 14l3-3"), listOf(Triple(12f, 14f, 8f)))
@@ -124,30 +125,15 @@ fun WhiteCloseIcon(size: Dp = 16.dp, color: Color = Color.Gray) {
 // ===== 音楽アプリ専用（アルバム/アーティスト表示用に残す） =====
 @Composable
 fun WhiteMusicNoteIcon(size: Dp = 22.dp, color: Color = Color.White) {
-    Icon(
-        imageVector = Icons.Default.MusicNote,
-        contentDescription = null,
-        tint = color,
-        modifier = Modifier.size(size)
-    )
+    LucideIcon(LucideMusic, size, color)
 }
 
 @Composable
 fun WhitePersonIcon(size: Dp = 22.dp, color: Color = Color.White) {
-    Icon(
-        imageVector = Icons.Default.Person,
-        contentDescription = null,
-        tint = color,
-        modifier = Modifier.size(size)
-    )
+    LucideIcon(LucideUser, size, color)
 }
 
 @Composable
 fun WhiteAlbumIcon(size: Dp = 22.dp, color: Color = Color.White) {
-    Icon(
-        imageVector = Icons.Default.Album,
-        contentDescription = null,
-        tint = color,
-        modifier = Modifier.size(size)
-    )
+    LucideIcon(LucideDisc, size, color)
 }
