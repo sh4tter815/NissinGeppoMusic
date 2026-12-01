@@ -46,18 +46,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -2060,18 +2048,17 @@ DisposableEffect(overlayLifecycleOwner) {
                     contentAlignment = Alignment.Center
                 ) {
                     if (accentGlow && musicPlayerManager.repeatMode != 0) {
-                        Icon(
-                            imageVector = if (musicPlayerManager.repeatMode == 2) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp).blur(6.dp)
+                        LucideIcon(
+                            icon = if (musicPlayerManager.repeatMode == 2) LucideRepeatOne else LucideRepeat,
+                            size = 20.dp,
+                            color = accentColor,
+                            modifier = Modifier.blur(6.dp)
                         )
                     }
-                    Icon(
-                        imageVector = if (musicPlayerManager.repeatMode == 2) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                        contentDescription = "リピート",
-                        tint = if (musicPlayerManager.repeatMode != 0) accentColor else Color.White.copy(alpha = 0.55f),
-                        modifier = Modifier.size(20.dp)
+                    LucideIcon(
+                        icon = if (musicPlayerManager.repeatMode == 2) LucideRepeatOne else LucideRepeat,
+                        size = 20.dp,
+                        color = if (musicPlayerManager.repeatMode != 0) accentColor else Color.White.copy(alpha = 0.55f)
                     )
                 }
             }
@@ -2094,18 +2081,17 @@ DisposableEffect(overlayLifecycleOwner) {
                     contentAlignment = Alignment.Center
                 ) {
                     if (accentGlow && musicPlayerManager.shuffleEnabled) {
-                        Icon(
-                            imageVector = Icons.Default.Shuffle,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(20.dp).blur(6.dp)
+                        LucideIcon(
+                            icon = LucideShuffle,
+                            size = 20.dp,
+                            color = accentColor,
+                            modifier = Modifier.blur(6.dp)
                         )
                     }
-                    Icon(
-                        imageVector = Icons.Default.Shuffle,
-                        contentDescription = "シャッフル",
-                        tint = if (musicPlayerManager.shuffleEnabled) accentColor else Color.White.copy(alpha = 0.55f),
-                        modifier = Modifier.size(20.dp)
+                    LucideIcon(
+                        icon = LucideShuffle,
+                        size = 20.dp,
+                        color = if (musicPlayerManager.shuffleEnabled) accentColor else Color.White.copy(alpha = 0.55f)
                     )
                 }
             }
@@ -2153,18 +2139,17 @@ DisposableEffect(overlayLifecycleOwner) {
                 contentAlignment = Alignment.Center
             ) {
                 if (accentGlow) {
-                    Icon(
-                        imageVector = Icons.Default.Lyrics,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(24.dp).blur(6.dp)
+                    LucideIcon(
+                        icon = LucideListMusic,
+                        size = 24.dp,
+                        color = accentColor,
+                        modifier = Modifier.blur(6.dp)
                     )
                 }
-                Icon(
-                    imageVector = Icons.Default.Lyrics,
-                    contentDescription = "歌詞",
-                    tint = accentColor,
-                    modifier = Modifier.size(24.dp)
+                LucideIcon(
+                    icon = LucideListMusic,
+                    size = 24.dp,
+                    color = accentColor
                 )
             }
         }
@@ -2180,11 +2165,10 @@ DisposableEffect(overlayLifecycleOwner) {
                     .clickable { pvFullscreen = true },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Fullscreen,
-                    contentDescription = "歌詞を全画面表示",
-                    tint = accentColor,
-                    modifier = Modifier.size(24.dp)
+                LucideIcon(
+                    icon = LucideMaximize,
+                    size = 24.dp,
+                    color = accentColor
                 )
             }
         }
@@ -2477,10 +2461,10 @@ DisposableEffect(overlayLifecycleOwner) {
 
                         if (searchQuery.isNotEmpty()) {
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "✕",
+                            LucideIcon(
+                                icon = LucideX,
+                                size = 16.dp,
                                 color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 15.sp,
                                 modifier = Modifier
                                     .clickable { searchQuery = "" }
                                     .padding(4.dp)
@@ -2606,10 +2590,10 @@ DisposableEffect(overlayLifecycleOwner) {
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "✕",
+                    LucideIcon(
+                        icon = LucideX,
+                        size = 14.dp,
                         color = Color.White,
-                        fontSize = 13.sp,
                         modifier = Modifier.clickable { selectedAlbumFilter = null }
                     )
                 }
@@ -2638,10 +2622,10 @@ DisposableEffect(overlayLifecycleOwner) {
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "✕",
+                    LucideIcon(
+                        icon = LucideX,
+                        size = 14.dp,
                         color = Color.White,
-                        fontSize = 13.sp,
                         modifier = Modifier.clickable { selectedArtistFilter = null }
                     )
                 }
