@@ -726,6 +726,7 @@ fun SettingsScreen(
     var matchArtwork by remember { mutableStateOf(repo.prefManager.isMatchArtworkColor()) }
     var matchWallpaper by remember { mutableStateOf(repo.prefManager.isMatchWallpaperColor()) }
     var bgMode by remember { mutableStateOf(repo.prefManager.getBackgroundMode()) }
+    var bgOverlay by remember { mutableStateOf(repo.prefManager.getBackgroundOverlay()) }
     var liquidBackground by remember { mutableStateOf(repo.prefManager.isLiquidBackgroundEnabled()) }
     var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
     var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
@@ -1301,6 +1302,7 @@ fun SettingsScreen(
         "homeDiscLayout" to Pair({ homeDiscLayout }, { v: String -> homeDiscLayout = v; repo.prefManager.setHomeDiscLayout(v); onChanged() }),
         "dateDisplayMode" to Pair({ dateDisplayMode }, { v: String -> dateDisplayMode = v; repo.prefManager.setDateDisplayMode(v); onChanged() }),
         "bgMode" to Pair({ bgMode }, { v: String -> bgMode = v; repo.prefManager.setBackgroundMode(v); onChanged() }),
+        "bgOverlay" to Pair({ bgOverlay }, { v: String -> bgOverlay = v; repo.prefManager.setBackgroundOverlay(v); onChanged() }),
         "sbAppFilterMode" to Pair({ sbAppFilterMode }, { v: String -> sbAppFilterMode = v; repo.prefManager.setStatusBarAppFilterMode(v); onChanged() }),
         "sbArtworkPosition" to Pair({ sbArtworkPosition }, { v: String -> sbArtworkPosition = v; repo.prefManager.setStatusBarArtworkPosition(v); onChanged() }),
         "accentHex" to Pair({ accentHex }, { v: String -> accentHex = v; repo.prefManager.setAccentColorHex(v); onChanged() }),
