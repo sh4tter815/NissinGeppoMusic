@@ -37,16 +37,24 @@ fun MusicSeekBarDisc(
     discCenterYDp: Float,
     discRadiusDp: Float = 165f,
     accentColor: Color = Color(0xFFE53935),
-    accentGlow: Boolean = false
+    accentGlow: Boolean = false,
+    // 通知セッション（外部アプリ）再生時はこちらを使う。null の間はローカルプレイヤーが対象
+    externalPositionMs: Long? = null,
+    externalDurationMs: Long? = null,
+    externalIsPlaying: Boolean? = null,
+    onExternalSeek: ((Long) -> Unit)? = null,
+    onExternalToggle: (() -> Unit)? = null,
+    // 何も再生されていない（一時停止は除く）ときの空状態: 数字を消し、操作不可にして案内文を出す
+    emptyState: Boolean = false
 ) {
     val context = LocalContext.current
     val prefManager = remember { AppPreferenceManager(context) }
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
 
-    val currentPositionMs = playerManager.currentPosition
-    val isPlaying = playerManager.isPlaying
-    val durationMs = playerManager.duration.coerceAtLeast(1000L)
+    val currentPositionMs = externalPositionMs ?: playerManager.currentPosition
+    val isPlaying = externalIsPlaying ?: playerManager.isPlaying
+    val durationMs = (externalDurationMs ?: playerManager.duration).coerceAtLeast(1000L)
     val totalSeconds = (durationMs / 1000f).coerceAtLeast(1f)
     val currentSeconds = (currentPositionMs / 1000f).coerceIn(0f, totalSeconds)
 
@@ -91,8 +99,8 @@ fun MusicSeekBarDisc(
     Box(
         modifier = modifier.fillMaxSize()
     ) {
-        // 画面右側（幅の半分）専用のタッチ入力エリア
-        Box(
+        // 画面右側（幅の半分）専用のタッチ入力エリア（空状態では操作できない）
+        if (!emptyState) Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(0.5f)
@@ -126,16 +134,30 @@ fun MusicSeekBarDisc(
 
                             if (!moved) {
                                 // タップされた場合は再生/一時停止をトグル
-                                playerManager.togglePlayPause()
+                                if (onExternalToggle != null) onExternalToggle() else playerManager.togglePlayPause()
                             } else {
                                 isDragging = false
-                                playerManager.seekTo((dragSeekSeconds * 1000L).toLong())
+                                if (onExternalSeek != null) onExternalSeek((dragSeekSeconds * 1000L).toLong()) else playerManager.seekTo((dragSeekSeconds * 1000L).toLong())
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                         }
                     }
                 }
         )
+
+        if (emptyState) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                Text(
+                    text = "楽曲を再生してください",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 18.dp)
+                        .offset(y = discCenterYDp.dp - maxHeight / 2)
+                )
+            }
+        }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cx = centerPx.x
@@ -144,12 +166,13 @@ fun MusicSeekBarDisc(
 
             // 外周リング
             drawCircle(
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color.White.copy(alpha = if (emptyState) 0.35f else 0.85f),
                 radius = r,
                 center = Offset(cx, cy),
                 style = Stroke(width = 2f)
             )
 
+            if (!emptyState) {
             // 内側の進行状況インジケーターリング（300度スパン）
             val progressSweepAngle = activeSeconds * anglePerSecond
             if (accentGlow) {
@@ -378,6 +401,7 @@ fun MusicSeekBarDisc(
                     if (customTypeface != null) typeface = customTypeface
                 }
             )
+            }
         }
     }
 }

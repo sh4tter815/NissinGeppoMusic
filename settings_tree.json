@@ -1,5 +1,5 @@
 {
- "version": 74,
+ "version": 75,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -955,7 +955,7 @@
   },
   "indexShowEnglish": {
    "label": "インデックスに英語を表示",
-   "desc": "アプリ一覧の索引に A〜Z を含めます。オフで あ〜わ と ＃ だけになります",
+   "desc": "曲一覧の索引に A〜Z を含めます。オフで あ〜わ と ＃ だけになります",
    "glyph": "a-large-small",
    "type": "toggle",
    "bind": "indexShowEnglish"
@@ -969,7 +969,7 @@
   },
   "indexMode": {
    "label": "インデックスの単位",
-   "desc": "アプリ一覧の索引を「あかさたな」の行単位にするか、「あいうえお」の文字単位にするかです",
+   "desc": "曲一覧の索引を「あかさたな」の行単位にするか、「あいうえお」の文字単位にするかです",
    "glyph": "a-large-small",
    "type": "choices",
    "bind": "indexMode",
@@ -1606,7 +1606,7 @@
   },
   "indexHideEmpty": {
    "label": "存在しない文字を隠す",
-   "desc": "アプリが1つも無い行・文字を、アプリ一覧の索引から取り除きます",
+   "desc": "曲が1つも無い行・文字を、曲一覧の索引から取り除きます",
    "glyph": "a-large-small",
    "type": "toggle",
    "bind": "indexHideEmpty"
@@ -2269,6 +2269,23 @@
     },
     {
      "item": "librarySort"
+    },
+    {
+     "id": "library_index",
+     "label": "索引",
+     "glyph": "a-large-small",
+     "desc": "曲一覧の索引（あかさたな・ABC）の表示設定です",
+     "children": [
+      {
+       "item": "indexShowEnglish"
+      },
+      {
+       "item": "indexMode"
+      },
+      {
+       "item": "indexHideEmpty"
+      }
+     ]
     },
     {
      "item": "excludedFolders"

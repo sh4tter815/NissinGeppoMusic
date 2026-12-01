@@ -1128,7 +1128,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             .fillMaxWidth()
                             .heightIn(min = 190.dp)
                     ) {
-                        if (focusedTrackPreview != null || musicPlayerManager.currentTitle.isNotBlank()) {
+                        if (focusedTrackPreview != null || musicPlayerManager.currentTitle.isNotBlank() || music.trackTitle.isNotBlank()) {
                         Text(
                             text = displayTitle,
                             color = Color.White,
@@ -1162,6 +1162,19 @@ DisposableEffect(overlayLifecycleOwner) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(end = 76.dp)
                         )
+                        if (focusedTrackPreview == null && !isLocalPlayback && music.sourceAppName.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "From ${music.sourceAppName}",
+                                color = Color.White.copy(alpha = 0.45f),
+                                fontSize = 11.sp,
+                                letterSpacing = 1.0.sp,
+                                textAlign = TextAlign.Start,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(end = 76.dp)
+                            )
+                        }
                         }
                         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1271,7 +1284,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     }
 
-                    if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
+                    if (!isRackShown && !pvFullscreen) {
                         MusicSeekBarDisc(
                             modifier = Modifier.fillMaxSize().graphicsLayer {
                                                                 if (disc3d) {
@@ -1282,12 +1295,18 @@ DisposableEffect(overlayLifecycleOwner) {
                                                             }
                             },
                             playerManager = musicPlayerManager,
+                            externalPositionMs = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music.positionMs else null,
+                            externalDurationMs = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music.durationMs else null,
+                            externalIsPlaying = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music.isPlaying else null,
+                            onExternalSeek = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music::seekTo else null,
+                            onExternalToggle = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music::togglePlayback else null,
                             focusedTrack = focusedTrackPreview,
                             discCenterXDp = animatedDisc2CenterX,
                             discCenterYDp = disc2CenterY,
                             discRadiusDp = disc2RadiusDp,
                             accentColor = accentColor,
-                            accentGlow = accentGlow
+                            accentGlow = accentGlow,
+                            emptyState = musicPlayerManager.currentSongUri == null && music.trackTitle.isBlank()
                         )
                     }
 
@@ -1296,8 +1315,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             .fillMaxSize()
                             .zIndex(50f)
                             .graphicsLayer {
-                                alpha = if (isLyricsBrowsing) 0f else 1f
-                                                                if (disc3d) {
+                                                                                                if (disc3d) {
                                                                 transformOrigin = TransformOrigin((animatedDisc1CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc1CenterY / screenHeightDp).coerceIn(-2f, 3f))
                                                                 rotationX = 27f + discTiltX.value
                                                                 rotationY = discTiltY.value
@@ -1723,46 +1741,7 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
 
-        // --- 時計（ホームのみ。楽曲未選択のときだけ表示し、選択したら曲情報に譲る。レイアウト編集モードで移動可能） ---
-        if (currentLauncherPage == 1 && !pvFullscreen && !isLyricsBrowsing && (musicPlayerManager.currentTitle.isBlank() || layoutEditMode)) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 20.dp, top = 54.dp)
-                    .offset(x = clockOffsetX.dp, y = clockOffsetY.dp)
-                    .zIndex(90f)
-                    .then(
-                        if (layoutEditMode) {
-                            Modifier
-                                .border(2.dp, accentColor, RoundedCornerShape(8.dp))
-                                .pointerInput(Unit) {
-                                    detectDragGestures(
-                                        onDragEnd = { repo.prefManager.setClockOffset(clockOffsetX, clockOffsetY) }
-                                    ) { change, dragAmount ->
-                                        change.consume()
-                                        clockOffsetX += dragAmount.x / density
-                                        clockOffsetY += dragAmount.y / density
-                                    }
-                                }
-                        } else {
-                            Modifier.combinedClickable(
-                                onClick = {},
-                                onLongClick = { layoutEditMode = true }
-                            )
-                        }
-                    )
-            ) {
-                ClockWidget(
-                    dateMode = dateDisplayMode,
-                    glowColor = effectiveAccent,
-                    showSeconds = clockSeconds,
-                    hour12 = clock12h,
-                    showBattery = clockBattery,
-                    wareki = dateWareki,
-                    dopagaki = dopagakiMode
-                )
-            }
-        }
+        // 音楽アプリのホームに時計は置かない（2026-12-01 削除決定。時計はランチャー側の役割）
 
         // --- レイアウト編集モードのUI ---
         if (layoutEditMode && currentLauncherPage == 1) {
