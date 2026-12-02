@@ -702,6 +702,7 @@ fun KaraokeLyricText(
     shadow: Shadow? = null,
     sungUnderlay: Boolean = false,
     underlayHaloDp: Float = 0.75f,
+    lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     modifier: Modifier = Modifier
 ) {
     if (line.words.isEmpty()) {
@@ -723,7 +724,7 @@ fun KaraokeLyricText(
                         textAlign = textAlign,
                         maxLines = maxLines,
                         overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                        style = LocalTextStyle.current.copy(fontFamily = fontFamily),
+                        style = LocalTextStyle.current.copy(fontFamily = fontFamily, lineHeight = lineHeight),
                         modifier = Modifier.offset(x = ox, y = oy)
                     )
                 }
@@ -737,7 +738,7 @@ fun KaraokeLyricText(
                 textAlign = textAlign,
                 maxLines = maxLines,
                 overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow)
+                style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight)
             )
         }
         return
@@ -849,7 +850,7 @@ fun KaraokeLyricText(
             textAlign = textAlign,
             maxLines = maxLines,
             overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-            style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow)
+            style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight)
         )
         // 歌唱済み（カラオケ式ワイプ: 境界のx座標で切り取って重ねる）
         Box(
@@ -912,7 +913,7 @@ fun KaraokeLyricText(
                         textAlign = textAlign,
                         maxLines = maxLines,
                         overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                        style = LocalTextStyle.current.copy(fontFamily = fontFamily),
+                        style = LocalTextStyle.current.copy(fontFamily = fontFamily, lineHeight = lineHeight),
                         modifier = Modifier.offset(x = ox, y = oy)
                     )
                 }
@@ -926,7 +927,7 @@ fun KaraokeLyricText(
                 textAlign = textAlign,
                 maxLines = maxLines,
                 overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow),
+                style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight),
                 onTextLayout = { layoutResult = it }
             )
         }
@@ -3976,7 +3977,7 @@ fun LyricsBrowseOverlay(
         val lineHeightsPx = remember { mutableStateMapOf<Int, Int>() }
         fun stepDp(i: Int): Float {
             val hPx = lineHeightsPx[i]
-            return (if (hPx != null) hPx / densityNow.density else 34f) + 14f
+            return if (hPx != null) hPx / densityNow.density else 34f
         }
         val baseIdx = floor(virtualPos).toInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         val fracPart = virtualPos - floor(virtualPos)
@@ -4046,6 +4047,7 @@ fun LyricsBrowseOverlay(
                         shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
                         sungUnderlay = karaokeUnderlay,
                         underlayHaloDp = underlayHaloDp,
+                        lineHeight = if (isFocusedLine) 48.sp else 34.sp,
                         maxLines = Int.MAX_VALUE
                     )
                 } else {
@@ -4058,6 +4060,7 @@ fun LyricsBrowseOverlay(
                         textAlign = TextAlign.Start,
                         style = LocalTextStyle.current.copy(
                             fontFamily = fontFamily,
+                            lineHeight = if (isFocusedLine) 48.sp else 34.sp,
                             shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
                         )
                     )
@@ -4989,7 +4992,7 @@ fun KaraokeTelopOverlay(
         ) {
             LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
         }
-        // テロップ2行（画面下部、今の行＋次の行）
+        // テロップ2行（画面中央、今の行＋次の行）
         val pos = positionMs + lyricOffsetMs
         val curIdx = lines.indexOfLast { it.timeMs <= pos }
         val curLine = lines.getOrNull(curIdx)
@@ -4997,9 +5000,9 @@ fun KaraokeTelopOverlay(
         val widthDp = maxWidth.value
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.CenterStart)
                 .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = 118.dp)
+                .padding(start = 24.dp, end = 24.dp)
         ) {
             if (curLine != null) {
                 KaraokeLyricText(
@@ -5008,13 +5011,13 @@ fun KaraokeTelopOverlay(
                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
                     baseColor = Color.White,
                     fontSize = fitFontSizeSp(curLine.text, 30f, widthDp - 48f).sp,
-                    fontWeight = lyricWeight,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily,
                     enFontFamily = enFontFamily,
                     letterSpacing = 1.0.sp,
                     textAlign = TextAlign.Start,
                     shadow = if (accentGlow) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
-                    sungUnderlay = karaokeUnderlay,
+                    sungUnderlay = true,
                     underlayHaloDp = underlayHaloDp
                 )
             } else {
@@ -5022,7 +5025,7 @@ fun KaraokeTelopOverlay(
                     text = "♪",
                     color = Color.White,
                     fontSize = 30.sp,
-                    fontWeight = lyricWeight,
+                    fontWeight = FontWeight.Bold,
                     style = LocalTextStyle.current.copy(fontFamily = fontFamily)
                 )
             }
@@ -5037,6 +5040,7 @@ fun KaraokeTelopOverlay(
                     maxLines = 1,
                     style = LocalTextStyle.current.copy(
                         fontFamily = fontFamily,
+                        fontWeight = FontWeight.Bold,
                         shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
                     )
                 )
