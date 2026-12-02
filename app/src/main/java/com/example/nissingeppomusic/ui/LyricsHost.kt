@@ -252,10 +252,10 @@ fun BoxScope.LyricsBrowseChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bottomPaddingDp + 30.dp)
+                .padding(bottom = bottomPaddingDp + 48.dp)
                 .zIndex(300f)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xE6101728))
+                .background(Color(0xFF263238))
                 .pressScale()
                 .clickable { exitKaraokeMode() },
             contentAlignment = Alignment.Center
@@ -274,10 +274,10 @@ fun BoxScope.LyricsBrowseChrome(
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bottomPaddingDp + 30.dp)
+                .padding(bottom = bottomPaddingDp + 48.dp)
                 .zIndex(300f)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xE6101728))
+                .background(Color(0xFF263238))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -307,11 +307,11 @@ fun BoxScope.LyricsBrowseChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 20.dp, bottom = bottomPaddingDp + 22.dp)
+                .padding(start = 20.dp, bottom = bottomPaddingDp + 42.dp)
                 .zIndex(300f)
                 .size(52.dp)
                 .clip(CircleShape)
-                .background(if (karaokeMode) accentColor else Color(0xE6101728))
+                .background(if (karaokeMode) accentColor else Color(0xFF263238))
                 .pressScale()
                 .clickable { toggleKaraokeMode() },
             contentAlignment = Alignment.Center

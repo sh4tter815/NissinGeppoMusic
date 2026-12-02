@@ -3877,7 +3877,7 @@ fun LyricsBrowseOverlay(
     if (source.isNotBlank()) {
         Text(
             text = "歌詞ソース: $source",
-            color = Color.White.copy(alpha = 0.45f),
+            color = Color.White.copy(alpha = 0.65f),
             fontSize = 10.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).zIndex(91f)
         )
@@ -4411,7 +4411,7 @@ fun LyricsBrowseOverlay(
             // ハンバーガーメニュー（ラベルなし）
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(52.dp)
                     .clip(CircleShape)
                     .background(if (showBrowseMenu) accentColor else Color(0xFF263238))
                     .pressScale()
