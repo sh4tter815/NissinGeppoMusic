@@ -527,13 +527,24 @@ fun MainLauncherScreen() {
         }
     }
     // 抽出したパレットをランチャーへ共有する（段階①: 色の共有）
-    LaunchedEffect(artworkAccent, artworkSub, artworkThird, artworkBackground, localInCharge, music.trackTitle, music.trackArtist) {
+    // 自分の「アートワークに合わせる」がOFFで accent が無くても、ランチャーの背景（単色など）が
+    // 色を使うので、アートワークがあれば色を抽出して送る。accent が無いときに送ると
+    // cleared 扱いでランチャー側のパレットが消えてしまうため、アートが無いときは何も送らない
+    LaunchedEffect(artworkAccent, artworkSub, artworkThird, artworkBackground, localInCharge, music.trackTitle, music.trackArtist, musicPlayerManager.currentAlbumArt, music.art) {
         val trackKey = if (localInCharge) {
             musicPlayerManager.currentTitle + "|" + musicPlayerManager.currentArtist
         } else {
             music.trackTitle + "|" + music.trackArtist
         }
-        sendPaletteToLauncher(context, artworkAccent, artworkSub, artworkThird, artworkBackground, trackKey)
+        if (artworkAccent != null) {
+            sendPaletteToLauncher(context, artworkAccent, artworkSub, artworkThird, artworkBackground, trackKey)
+        } else {
+            val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
+            if (art != null && trackKey.isNotBlank() && trackKey != "|") {
+                val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
+                sendPaletteToLauncher(context, palette.primary, palette.secondary, palette.third, palette.background, trackKey)
+            }
+        }
     }
     // ランチャーへ渡すアートワーク（段階②: 画像の共有）。受け口を最新に保ち、読み取り許可も付ける
     LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, localInCharge) {
