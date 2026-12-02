@@ -848,6 +848,11 @@ DisposableEffect(overlayLifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 com.example.nissingeppomusic.service.LyricsOverlayService.launcherInForeground = true
+                // オーバーレイの歌詞ボタンから開かれたときは、そのまま歌詞ページを出す
+                if (repo.prefManager.isOpenLyricsRequested()) {
+                    repo.prefManager.clearOpenLyricsRequest()
+                    isLyricsBrowsing = true
+                }
                 if (repo.prefManager.isLyricsEnabled() && repo.prefManager.isPvOverlayEnabled() && android.provider.Settings.canDrawOverlays(context)) {
                     val svc = com.example.nissingeppomusic.service.LyricsOverlayService
                     svc.start(context)
