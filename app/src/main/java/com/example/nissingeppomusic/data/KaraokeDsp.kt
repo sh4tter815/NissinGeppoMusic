@@ -116,6 +116,11 @@ object CassetteConfig {
     @Volatile var level: Float = 0.5f
 }
 
+/** 432Hzモードのライブ設定（音程だけを 432/440 倍に落とす。速度は変えない）。 */
+object Pitch432Config {
+    @Volatile var enabled: Boolean = false
+}
+
 /**
  * カセットモードプロセッサ（劣化したテープの再現）。
  * 可変ディレイで再生速度を揺らし（ワウ＆フラッター＋ゆるいドリフト）、

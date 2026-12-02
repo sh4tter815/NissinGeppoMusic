@@ -459,11 +459,11 @@ class MusicPlayerManager(context: Context) {
 
     /** 再生速度とキーを現在の設定値でプレイヤーへ反映する（ビットパーフェクト時は等倍・±0に固定）。 */
     fun applyPlaybackTuning() {
-        // カセットモード中は 440Hz→432Hz 相当へ落とす（速度と音程を同率で下げてテープの遅回しにする）
-        val cassetteRatio = if (CassetteConfig.enabled && !BitPerfectConfig.enabled) 432f / 440f else 1f
-        val speed = (if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed) * cassetteRatio
+        // 432Hzモード中は音程だけを 432/440 倍に落とす（速度はそのまま。カセットとは分離した）
+        val pitchRatio = if (Pitch432Config.enabled && !BitPerfectConfig.enabled) 432f / 440f else 1f
+        val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
         val semi = if (BitPerfectConfig.enabled) 0 else PlaybackTuningConfig.keySemitones
-        val pitch = Math.pow(2.0, semi / 12.0).toFloat() * cassetteRatio
+        val pitch = Math.pow(2.0, semi / 12.0).toFloat() * pitchRatio
         exoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
     }
 
