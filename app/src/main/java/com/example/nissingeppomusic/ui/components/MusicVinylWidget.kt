@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppPreferenceManager
+import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.service.LauncherMediaListenerService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -96,7 +97,9 @@ fun MusicVinylWidget(
     rainbowGlow: Boolean = false,
     tonearmScaleOverride: Float? = null,
     spinFrozen: Boolean = false,
-    paletteArtKey: String = ""
+    paletteArtKey: String = "",
+    // ローカル再生時のラック表示用（実再生順）。音楽アプリだけが渡し、ランチャー側は null のまま
+    localPlayerManager: MusicPlayerManager? = null
 ) {
     val context = LocalContext.current
     val effAccent = if (rainbowGlow) dopaRainbowColor(seed = 13) else accentColor
@@ -416,9 +419,16 @@ fun MusicVinylWidget(
         }
     }
     val queueMode = queueCurrentIndex >= 0
-    val rackSize = if (queueMode) sessionQueue.size else 3
-    val rackCurrentIndex = if (queueMode) queueCurrentIndex else 1
+    // ローカル再生時は、セッションのキュー（ライブラリ順に並ぶ）ではなくプレイヤーの実再生順（シャッフル込み）を使う。
+    // 主役が自アプリ（activePackageName == null）で、再生順が取れているときだけ切り替える
+    val lm = localPlayerManager
+    val localQueueMode = lm != null && activePackageName == null && lm.playOrder.isNotEmpty() && lm.currentQueueIndex >= 0
+    val localOrder: List<MusicPlayerManager.QueueItem> = if (localQueueMode) lm?.playOrder ?: emptyList() else emptyList()
+    val localCurrentPos = if (localQueueMode) lm?.playOrderCurrentPos ?: 0 else 0
+    val rackSize = if (localQueueMode) localOrder.size else if (queueMode) sessionQueue.size else 3
+    val rackCurrentIndex = if (localQueueMode) localCurrentPos else if (queueMode) queueCurrentIndex else 1
     fun rackTitleAt(index: Int): String = when {
+        localQueueMode -> localOrder.getOrNull(index)?.title ?: ""
         queueMode -> sessionQueue.getOrNull(index)?.description?.title?.toString() ?: ""
         index == rackCurrentIndex -> trackTitle
         index < rackCurrentIndex -> "前の曲"
@@ -448,6 +458,7 @@ fun MusicVinylWidget(
         label = "TonearmAngle"
     )
     fun rackArtAt(index: Int): Bitmap? = if (!artworkEnabled) null else when {
+        localQueueMode -> localOrder.getOrNull(index)?.albumArt ?: if (index == rackCurrentIndex) albumArtBitmap else null
         queueMode -> sessionQueue.getOrNull(index)?.description?.let { d -> d.iconBitmap ?: d.iconUri?.toString()?.let { queueArtCache[it] } } ?: if (index == rackCurrentIndex) albumArtBitmap else null
         index == rackCurrentIndex -> albumArtBitmap
         else -> null
@@ -456,10 +467,14 @@ fun MusicVinylWidget(
     val latestRackCurrentIndex by rememberUpdatedState(rackCurrentIndex)
     val latestRackSize by rememberUpdatedState(rackSize)
     val latestQueueMode by rememberUpdatedState(queueMode)
+    val latestLocalQueueMode by rememberUpdatedState(localQueueMode)
     // 先読みは廃止（常時は計算しない）。ラックを開いた瞬間だけ、キューを取り直して
     // 見える範囲の色と線画を裏で温めておく（開いた直後のカクつき防止）
     LaunchedEffect(rackShow) {
         if (rackShow) {
+            if (localQueueMode) {
+                try { localPlayerManager?.refreshPlayOrder() } catch (_: Exception) {}
+            }
             try {
                 val c = sessionController
                 if (c != null) {
@@ -474,7 +489,7 @@ fun MusicVinylWidget(
             } catch (_: Exception) {}
             withContext(Dispatchers.Default) {
                 val centerIdx = latestRackCurrentIndex
-                for (i in sessionQueue.indices) {
+                for (i in 0 until latestRackSize) {
                     if (kotlin.math.abs(i - centerIdx) > 10) continue
                     val art = rackArtAt(i) ?: continue
                     synchronized(rackAccentCache) {
@@ -801,7 +816,9 @@ fun MusicVinylWidget(
                                         val tc = sessionController?.transportControls
                                         if (shouldJump) {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            if (latestQueueMode) {
+                                            if (latestLocalQueueMode) {
+                                                localPlayerManager?.playAtQueuePosition(finalIndex)
+                                            } else if (latestQueueMode) {
                                                 latestSessionQueue.getOrNull(finalIndex)?.let { tc?.skipToQueueItem(it.queueId) }
                                             } else if (finalIndex < startIdx) {
                                                 tc?.skipToPrevious()
