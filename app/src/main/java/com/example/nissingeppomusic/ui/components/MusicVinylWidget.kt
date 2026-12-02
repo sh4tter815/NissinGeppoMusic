@@ -348,39 +348,38 @@ fun MusicVinylWidget(
     }
 
     // 再生中の自動回転（5秒で1回転）。一時停止では慣性でゆっくり止まり、再生では滑らかに加速する
+    // 回転は delay ではなく画面のフレーム（withFrameMillis）に同期して進める。33ms刻みだと段付きに見えるため
     var discAngle by remember { mutableStateOf(0f) }
     var discVel by remember { mutableStateOf(0f) }
     // 回転角は graphicsLayer（描画フェーズ）でのみ読む専用状態にし、毎フレームの再コンポーズを避ける
     val spinState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying, spinFrozen) {
-        var lastMs = System.currentTimeMillis()
+        var lastFrameMs = -1L
         if (isPlaying) {
             while (true) {
                 if (!(context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) {
                     delay(400)
-                    lastMs = System.currentTimeMillis()
+                    lastFrameMs = -1L
                     continue
                 }
                 if (spinFrozen) {
                     // PV全画面や歌詞ブラウズで隠れている間は回転を止める
                     delay(300)
-                    lastMs = System.currentTimeMillis()
+                    lastFrameMs = -1L
                     continue
                 }
-                delay(33)
-                val nowMs = System.currentTimeMillis()
-                val dt = ((nowMs - lastMs) / 1000f).coerceIn(0.001f, 0.05f)
-                lastMs = nowMs
+                val frameMs = withFrameMillis { it }
+                val dt = if (lastFrameMs < 0L) 0.016f else ((frameMs - lastFrameMs) / 1000f).coerceIn(0.001f, 0.05f)
+                lastFrameMs = frameMs
                 discVel += (72f - discVel) * (dt * 1.6f).coerceAtMost(1f)
                 discAngle = (discAngle + discVel * dt) % 360f
                 spinState.floatValue = discAngle + userSpin
             }
         } else {
             while (discVel > 0.5f) {
-                delay(33)
-                val nowMs = System.currentTimeMillis()
-                val dt = ((nowMs - lastMs) / 1000f).coerceIn(0.001f, 0.05f)
-                lastMs = nowMs
+                val frameMs = withFrameMillis { it }
+                val dt = if (lastFrameMs < 0L) 0.016f else ((frameMs - lastFrameMs) / 1000f).coerceIn(0.001f, 0.05f)
+                lastFrameMs = frameMs
                 discVel *= Math.pow(0.22, dt.toDouble()).toFloat()
                 discAngle = (discAngle + discVel * dt) % 360f
                 spinState.floatValue = discAngle + userSpin
@@ -388,7 +387,6 @@ fun MusicVinylWidget(
             discVel = 0f
         }
     }
-
 
     // 曲が変わった瞬間、アートワークが縦軸でくるっと1回転する
     val flipAnim = remember { Animatable(1f) }
@@ -766,12 +764,11 @@ fun MusicVinylWidget(
                                     val radiusPx = discRadiusDp.dp.toPx()
                                     userSpinJob = widgetScope.launch {
                                         var vel = (velX / radiusPx) * 57.3f * 1.1f
-                                        var lastMs = System.currentTimeMillis()
+                                        var lastFrameMs = -1L
                                         while (kotlin.math.abs(vel) > 5f) {
-                                            delay(33)
-                                            val nowMs = System.currentTimeMillis()
-                                            val dt = ((nowMs - lastMs) / 1000f).coerceIn(0.001f, 0.05f)
-                                            lastMs = nowMs
+                                            val frameMs = withFrameMillis { it }
+                                            val dt = if (lastFrameMs < 0L) 0.016f else ((frameMs - lastFrameMs) / 1000f).coerceIn(0.001f, 0.05f)
+                                            lastFrameMs = frameMs
                                             userSpin = (userSpin + vel * dt) % 360f
                                             spinState.floatValue = discAngle + userSpin
                                             vel *= Math.pow(0.30, dt.toDouble()).toFloat()

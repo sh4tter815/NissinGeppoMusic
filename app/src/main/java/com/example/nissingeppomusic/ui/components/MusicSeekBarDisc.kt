@@ -76,7 +76,37 @@ fun MusicSeekBarDisc(
         }
     }
 
-    val activeSeconds = if (isDragging) dragSeekSeconds else currentSeconds
+    // 現在位置はポーリング間隔（ローカル200ms／外部はセッション間隔）で届くため、そのまま描くと回転が段付きになる。
+    // 届いたサンプルをアンカーにしてフレームごとに外挿し、滑らかに回す。レートはサンプル間隔から実測するので速度変更にも追随する
+    var anchorPosMs by remember { mutableLongStateOf(currentPositionMs) }
+    var anchorTimeMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var sampleRate by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(currentPositionMs) {
+        val nowMs = System.currentTimeMillis()
+        val dPos = currentPositionMs - anchorPosMs
+        val dTime = nowMs - anchorTimeMs
+        if (dTime in 50L..2000L && dPos in 0L..(dTime * 2L)) {
+            sampleRate = (dPos.toFloat() / dTime.toFloat()).coerceIn(0.25f, 2f)
+        }
+        anchorPosMs = currentPositionMs
+        anchorTimeMs = nowMs
+    }
+    var smoothPosMs by remember { mutableLongStateOf(currentPositionMs) }
+    LaunchedEffect(isPlaying, isDragging, durationMs) {
+        if (isDragging) return@LaunchedEffect
+        if (!isPlaying) {
+            smoothPosMs = currentPositionMs
+            return@LaunchedEffect
+        }
+        while (true) {
+            withFrameMillis { }
+            val est = anchorPosMs + ((System.currentTimeMillis() - anchorTimeMs) * sampleRate).toLong()
+            smoothPosMs = est.coerceIn(0L, durationMs)
+        }
+    }
+    val smoothSeconds = (smoothPosMs / 1000f).coerceIn(0f, totalSeconds)
+
+    val activeSeconds = if (isDragging) dragSeekSeconds else if (isPlaying) smoothSeconds else currentSeconds
     val totalSpanDegrees = 300f // 1周（360度）より少し足りない300度にして0と終端が被らないようにする
     val anglePerSecond = totalSpanDegrees / totalSeconds
     // 一番左（180度）に activeSeconds が来るような回転角度
