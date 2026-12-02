@@ -667,6 +667,9 @@ fun MainLauncherScreen() {
             browsePvMode = false
             browseFullscreen = false
             browseLandscape = false
+            // メニュー表示信号は使い切り: 閉じるときに戻さないと、次に開いた瞬間に
+            // 前回の信号（>0）でメニューが自動で開いてしまう
+            browseMenuSignalState.intValue = 0
             exitKaraokeMode()
         }
     }
