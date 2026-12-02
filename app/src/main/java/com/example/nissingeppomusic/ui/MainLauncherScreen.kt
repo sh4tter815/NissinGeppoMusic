@@ -633,6 +633,8 @@ fun MainLauncherScreen() {
 
     // 歌詞ブラウズ（画面上部を長押し→歌詞全文をラック式にステップスクロール→離すとその行へジャンプ）
     val isLyricsBrowsingState = remember { mutableStateOf(false) }
+    val timingEditorOpenState = remember { mutableStateOf(false) }
+    val activePositionProvider: () -> Long = { if (localInCharge) musicPlayerManager.currentPosition else music.positionMs }
     var isLyricsBrowsing by isLyricsBrowsingState
     // 歌詞フルスクリーン（横画面）: PVモードではPVだけ、1行/複数行モードでは曲名などと一緒に表示
     var pvFullscreen by remember { mutableStateOf(false) }
@@ -3554,7 +3556,9 @@ DisposableEffect(overlayLifecycleOwner) {
                             subColor = subColor,
                             thirdColor = thirdColor,
                             topPaddingDp = topPaddingDp,
-                            browseMenuSignalState = browseMenuSignalState
+                            browseMenuSignalState = browseMenuSignalState,
+                            timingEditorOpenState = timingEditorOpenState,
+                            positionProvider = activePositionProvider
                         )
                     }
                     // 歌詞ページのタブ／カラオケボタン（背面ぼかしの外＝ルートBox直下に置いて鮮明に保つ）
@@ -3599,6 +3603,7 @@ DisposableEffect(overlayLifecycleOwner) {
             )
         }
 
+        if (!timingEditorOpenState.value) {
         Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
                     LyricsBrowseChrome(
                         isLyricsBrowsingState = isLyricsBrowsingState,
@@ -3636,6 +3641,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         onPvMenuOpen = { browsePvMode = false; browseMenuSignalState.intValue++ }
                     )
                     }
+        }
 
         }
 }
