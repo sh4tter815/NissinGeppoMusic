@@ -118,8 +118,8 @@ class BandwidthExtensionProcessor : BaseAudioProcessor() {
                 genPrevOut[c] = genHp
                 // 高域のエネルギーでゲートする（静かな場面でノイズを持ち上げない）
                 envState[c] += aEnv * (abs(high) - envState[c])
-                val gate = min(1f, envState[c] * 4f)
-                val y = (x + genHp * (level * 1.5f * gate)).coerceIn(-1f, 1f)
+                val gate = min(1f, envState[c] * 8f)
+                val y = (x + genHp * (level * 3.0f * gate)).coerceIn(-1f, 1f)
                 if (isFloat) out.putFloat(y) else out.putShort((y * 32767f).toInt().toShort())
             }
         }
