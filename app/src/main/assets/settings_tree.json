@@ -1,5 +1,5 @@
 {
- "version": 81,
+ "version": 82,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1790,11 +1790,29 @@
    "bind": "bitPerfect"
   },
   "pvOverlay": {
-   "label": "PVオーバーレイ",
-   "desc": "対象ランチャーのホーム画面の上に、アートワークと文字PVを透過オーバーレイで表示します。オーバーレイ表示の許可が必要です",
+   "label": "ランチャー用オーバーレイ",
+   "desc": "対象ランチャーのホーム画面の上に歌詞を透過オーバーレイで表示します。形式はPV（アートワークと文字PV）／一行（現在の行だけ）／複数行（前後の行つき）から選べます。オーバーレイ表示の許可が必要です",
    "glyph": "video",
-   "type": "toggle",
-   "bind": "pvOverlay"
+   "type": "choices",
+   "bind": "pvOverlay",
+   "choices": [
+    {
+     "v": "off",
+     "label": "なし"
+    },
+    {
+     "v": "pv",
+     "label": "PV"
+    },
+    {
+     "v": "line",
+     "label": "一行"
+    },
+    {
+     "v": "multi",
+     "label": "複数行"
+    }
+   ]
   }
  },
  "tree": [

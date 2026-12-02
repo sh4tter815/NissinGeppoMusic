@@ -963,6 +963,19 @@ class AppPreferenceManager(private val context: Context) {
 
     fun setPvOverlayEnabled(v: Boolean) = prefs.edit().putBoolean("pv_overlay", v).apply()
 
+    // ランチャー用オーバーレイの形式: "off"（なし）/"pv"（PV）/"line"（一行）/"multi"（複数行）。
+    // 未設定のときは従来の pv_overlay トグルから導出する（オン→"pv"、オフ→"off"）
+    fun getPvOverlayMode(): String {
+        val m = prefs.getString("pv_overlay_mode", null)
+        if (m != null) return m
+        return if (isPvOverlayEnabled()) "pv" else "off"
+    }
+
+    fun setPvOverlayMode(v: String) {
+        prefs.edit().putString("pv_overlay_mode", v).apply()
+        setPvOverlayEnabled(v != "off")
+    }
+
     /** オーバーレイを表示する対象ランチャーのパッケージ名（空 = 現在のデフォルトホームアプリ） */
     fun getOverlayTargetLauncher(): String = prefs.getString("overlay_target_launcher", "") ?: ""
 
