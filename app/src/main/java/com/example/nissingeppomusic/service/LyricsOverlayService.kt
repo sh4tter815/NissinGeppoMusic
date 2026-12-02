@@ -232,6 +232,8 @@ class LyricsOverlayService : Service() {
                 return START_NOT_STICKY
             }
         }
+        // 起動のたびに表示判定をやり直す（音楽アプリが前面に来た直後にボタンが残るのを防ぐ）
+        try { updatePvOverlayVisibility() } catch (e: Exception) { }
         return START_STICKY
     }
 
@@ -313,6 +315,8 @@ class LyricsOverlayService : Service() {
                         } catch (e: Exception) { null }
                     }
                 }
+                // 前面アプリの変化に追随して表示判定をやり直す（ボタンの残留防止）
+                try { updatePvOverlayVisibility() } catch (e: Exception) { }
                 delay(5000)
             }
         }
