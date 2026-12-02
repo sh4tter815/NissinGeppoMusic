@@ -708,59 +708,29 @@ fun KaraokeLyricText(
     unsungOutline: Boolean = false,
     underlayHaloDp: Float = 0.75f,
     lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    lineEndMs: Long = -1L,
     modifier: Modifier = Modifier
 ) {
-    if (line.words.isEmpty()) {
-        // 行同期: ワイプはできないので行全体を歌唱色で塗る。白枠線（白い下敷き）がONなら白枠も付ける
-        Box(modifier = modifier) {
-            if (sungUnderlay) {
-                val halo = underlayHaloDp.dp
-                val haloOffsets = listOf(
-                    -halo to 0.dp, halo to 0.dp, 0.dp to -halo, 0.dp to halo,
-                    -halo to -halo, halo to -halo, -halo to halo, halo to halo
-                )
-                for ((ox, oy) in haloOffsets) {
-                    Text(
-                        text = lyricMixedFontText(line.text, enFontFamily),
-                        color = Color.White.copy(alpha = 0.95f),
-                        fontSize = fontSize,
-                        fontWeight = fontWeight,
-                        letterSpacing = letterSpacing,
-                        textAlign = textAlign,
-                        maxLines = maxLines,
-                        overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                        style = LocalTextStyle.current.copy(fontFamily = fontFamily, lineHeight = lineHeight),
-                        modifier = Modifier.offset(x = ox, y = oy)
-                    )
-                }
-            }
-            Text(
-                text = lyricMixedFontText(line.text, enFontFamily),
-                color = sungColor,
-                fontSize = fontSize,
-                fontWeight = fontWeight,
-                letterSpacing = letterSpacing,
-                textAlign = textAlign,
-                maxLines = maxLines,
-                overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight)
-            )
-        }
-        return
-    }
+    // 行同期（words なし）でも、次の行の開始（lineEndMs）が分かれば行全体を1セグメントとして
+    // 均等割りワイプにする。上限10秒（間奏が長い行で間延びしないように）。終了が不明なときは開始+5秒で代用
+    val effLine = if (line.words.isEmpty()) {
+        val t0 = line.timeMs
+        val t1 = if (lineEndMs > t0) minOf(lineEndMs, t0 + 10_000L) else t0 + 5_000L
+        line.copy(words = listOf(LyricWord(line.text, t0, t1)))
+    } else line
     // 文字ごとの開始・終了時刻（セグメントの中は均等割りで補間する）
     // 単語テキストと行テキストは一致するとは限らない（英字の字間スペースや括弧の有無など）ため、
     // 空白を無視して単語を行テキストへ位置合わせし、インデックスが常に行テキストの文字を指すようにする。
     // 素朴に単語を連結すると、英字行でワイプ境界が実際の字形からずれる
-    val timings = remember(line) {
-        val text = line.text
+    val timings = remember(effLine) {
+        val text = effLine.text
         val n = text.length
         val starts = LongArray(n)
         val ends = LongArray(n)
         val assigned = BooleanArray(n)
         fun isSpace(c: Char) = c == ' ' || c == '　'
         var cursor = 0
-        for (w in line.words) {
+        for (w in effLine.words) {
             val wChars = w.text.filter { !isSpace(it) }
             if (wChars.isEmpty()) continue
             val matched = mutableListOf<Int>()
@@ -783,14 +753,14 @@ fun KaraokeLyricText(
         val list = mutableListOf<Pair<Long, Long>>()
         if (n > 0 && !assigned.any { it }) {
             // どの単語も位置合わせできなかった場合は、行全体へ均等割りで逃がす
-            val t0 = line.words.firstOrNull()?.startMs ?: 0L
-            val t1 = line.words.lastOrNull()?.endMs ?: t0
+            val t0 = effLine.words.firstOrNull()?.startMs ?: 0L
+            val t1 = effLine.words.lastOrNull()?.endMs ?: t0
             for (i in 0 until n) {
                 list.add((t0 + (t1 - t0) * i / n) to (t0 + (t1 - t0) * (i + 1) / n))
             }
         } else {
             // 時刻が付かなかった文字（空白・括弧など）は前後の時刻から補間する
-            var prevEnd = line.words.firstOrNull()?.startMs ?: 0L
+            var prevEnd = effLine.words.firstOrNull()?.startMs ?: 0L
             var i = 0
             while (i < n) {
                 if (assigned[i]) {
@@ -815,14 +785,14 @@ fun KaraokeLyricText(
     }
     // 位置情報は約0.3秒ごとの更新なので、届いた位置をアンカーにして経過時間で毎フレーム外挿する。
     // 追いかけ方式だと「進む→止まる」の波が出るため、アンカー＋外挿で一定速度に保つ
-    var anchorPos by remember(line) { mutableStateOf(positionMs) }
-    var anchorWall by remember(line) { mutableStateOf(System.currentTimeMillis()) }
+    var anchorPos by remember(effLine) { mutableStateOf(positionMs) }
+    var anchorWall by remember(effLine) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(positionMs, line) {
         anchorPos = positionMs
         anchorWall = System.currentTimeMillis()
     }
     var frameMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(line) {
+    LaunchedEffect(effLine) {
         var lastWriteMs = 0L
         while (true) {
             withFrameMillis {
@@ -842,7 +812,7 @@ fun KaraokeLyricText(
     }
     // 歌唱済みテキスト: ベースとまったく同じ span 構成にしないと、英字まわりで字形の進み幅が
     // レイヤー間で食い違ってワイプがずれて見えるため、ベースと同じ関数で作る
-    val sungAnnotated = lyricMixedFontText(line.text, enFontFamily)
+    val sungAnnotated = lyricMixedFontText(effLine.text, enFontFamily)
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Box(modifier = modifier) {
         if (unsungOutline) {
@@ -864,12 +834,12 @@ fun KaraokeLyricText(
                             break
                         }
                     }
-                    if (boundary >= line.text.length.toFloat()) return@drawWithContent
+                    if (boundary >= effLine.text.length.toFloat()) return@drawWithContent
                     val path = androidx.compose.ui.graphics.Path()
                     if (boundary <= 0f) {
                         path.addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
                     } else {
-                        val bi = boundary.toInt().coerceIn(0, line.text.length - 1)
+                        val bi = boundary.toInt().coerceIn(0, effLine.text.length - 1)
                         val frac = (boundary - bi).coerceIn(0f, 1f)
                         val cbox = lr.getBoundingBox(bi)
                         val wipeX = cbox.left + cbox.width * frac
@@ -895,7 +865,7 @@ fun KaraokeLyricText(
                 )
                 for ((ox, oy) in haloOffsets) {
                     Text(
-                        text = lyricMixedFontText(line.text, enFontFamily),
+                        text = lyricMixedFontText(effLine.text, enFontFamily),
                         color = Color.Black.copy(alpha = 0.9f),
                         fontSize = fontSize,
                         fontWeight = fontWeight,
@@ -911,7 +881,7 @@ fun KaraokeLyricText(
         }
         // ベース（未歌唱色）
         Text(
-            text = lyricMixedFontText(line.text, enFontFamily),
+            text = lyricMixedFontText(effLine.text, enFontFamily),
             color = baseColor,
             fontSize = fontSize,
             fontWeight = fontWeight,
@@ -942,10 +912,10 @@ fun KaraokeLyricText(
                 }
                 if (boundary <= 0f) return@drawWithContent
                 val path = androidx.compose.ui.graphics.Path()
-                if (boundary >= line.text.length.toFloat()) {
+                if (boundary >= effLine.text.length.toFloat()) {
                     path.addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
                 } else {
-                    val bi = boundary.toInt().coerceIn(0, line.text.length - 1)
+                    val bi = boundary.toInt().coerceIn(0, effLine.text.length - 1)
                     val frac = (boundary - bi).coerceIn(0f, 1f)
                     val cbox = lr.getBoundingBox(bi)
                     val wipeX = cbox.left + cbox.width * frac
@@ -3947,7 +3917,7 @@ fun LyricsBrowseOverlay(
         if (lines.isEmpty() && emptyMessage.isNotBlank()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp)
+                modifier = Modifier.align(Alignment.Center).zIndex(97f).padding(horizontal = 32.dp)
             ) {
                 Text(
                     text = emptyMessage,
@@ -4142,6 +4112,7 @@ fun LyricsBrowseOverlay(
                     // 再生中の行は、フォーカスが外れていてもカラオケ色付けで表示する
                     KaraokeLyricText(
                         line = lines[idx],
+                        lineEndMs = lines.getOrNull(idx + 1)?.timeMs ?: -1L,
                         positionMs = positionMs + lyricOffsetMs,
                         sungColor = sungColorWithFallback(accentColor, subColor, thirdColor).let { sc -> if (isFocusedLine) sc else sc.copy(alpha = 0.92f * fade) },
                         baseColor = if (isFocusedLine) Color.White else Color.White.copy(alpha = 0.92f * fade),
@@ -4239,7 +4210,7 @@ fun LyricsBrowseOverlay(
             Box(
                 modifier = Modifier
                     .offset(
-                        x = (browseWidthDp * 0.865f - 21f).dp,
+                        x = (browseWidthDp * 0.80f - 21f).dp,
                         y = (centerYDp - 21f).dp
                     )
                     .zIndex(95f)
@@ -4262,11 +4233,12 @@ fun LyricsBrowseOverlay(
     if (isLandscape) {
         // 横画面: 左ペインのヘッダー（ピルの下に大きなアートワーク＋曲名／アーティストを縦に並べる）
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .zIndex(96f)
-                .padding(start = 20.dp, top = topPaddingDp + 104.dp)
-                .widthIn(max = 210.dp)
+                .fillMaxWidth(0.30f)
+                .padding(start = 12.dp, end = 12.dp, top = topPaddingDp + 104.dp)
         ) {
             if (trackTitle.isNotBlank()) {
                 val artImgLand = remember(artwork) { artwork?.asImageBitmap() }
@@ -4291,6 +4263,7 @@ fun LyricsBrowseOverlay(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = uiFontFamily ?: fontFamily,
+                    textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -4300,6 +4273,7 @@ fun LyricsBrowseOverlay(
                         color = Color.White.copy(alpha = 0.65f),
                         fontSize = 13.sp,
                         fontFamily = uiFontFamily ?: fontFamily,
+                        textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -4366,7 +4340,7 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 84.dp, bottom = 42.dp)
+                .padding(start = (browseConfig.screenWidthDp * 0.15f + 8f).dp, bottom = 42.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .clip(CircleShape)
@@ -4972,6 +4946,7 @@ fun LyricsFullscreenOverlay(
                             if (!fsInterlude && fsCurK != null) {
                                 KaraokeLyricText(
                                     line = fsCurK,
+                                    lineEndMs = fsNextLine?.timeMs ?: -1L,
                                     positionMs = fsPos,
                                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
                                     baseColor = Color.White,
@@ -5012,6 +4987,7 @@ fun LyricsFullscreenOverlay(
                             if (!fsInterlude && fsCurK2 != null) {
                                 KaraokeLyricText(
                                     line = fsCurK2,
+                                    lineEndMs = fsNextLine?.timeMs ?: -1L,
                                     positionMs = fsPos,
                                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
                                     baseColor = Color.White,
@@ -5081,7 +5057,8 @@ private fun KaraokeTelopSlot(
     thirdColor: Color,
     accentGlow: Boolean,
     underlayHaloDp: Float,
-    widthDp: Float
+    widthDp: Float,
+    lineEndMs: Long = -1L
 ) {
     Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
@@ -5102,6 +5079,7 @@ private fun KaraokeTelopSlot(
             isCurrent -> {
                 KaraokeLyricText(
                     line = line,
+                    lineEndMs = lineEndMs,
                     positionMs = positionMs,
                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
                     baseColor = Color.White,
@@ -5372,6 +5350,7 @@ fun KaraokeTelopOverlay(
         ) {
             KaraokeTelopSlot(
                 line = topLine,
+                lineEndMs = if (topLine != null && topLine == curLine) nextLine?.timeMs ?: -1L else -1L,
                 isCurrent = topLine != null && topLine == curLine,
                 alignEnd = false,
                 showPlaceholder = topLine == null && bottomLine == null,
@@ -5388,6 +5367,7 @@ fun KaraokeTelopOverlay(
             Spacer(modifier = Modifier.height(14.dp))
             KaraokeTelopSlot(
                 line = bottomLine,
+                lineEndMs = if (bottomLine != null && bottomLine == curLine) nextLine?.timeMs ?: -1L else -1L,
                 isCurrent = bottomLine != null && bottomLine == curLine,
                 alignEnd = true,
                 showPlaceholder = false,
