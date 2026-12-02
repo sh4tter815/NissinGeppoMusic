@@ -3681,7 +3681,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 },
                 pvRuby = pvRuby,
                 pvInterludeArt = pvInterludeArt,
-                showExitButton = false
+                showExitButton = false,
+                contentLeftFraction = if (browseLandscape && !browseFullscreen) 0.33f else 0f,
+                contentRightFraction = if (browseLandscape && !browseFullscreen) 0.85f else 1f
             )
         }
 
