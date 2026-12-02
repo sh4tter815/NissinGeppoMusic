@@ -110,21 +110,26 @@ object AnalogAmpConfig {
 class AnalogAmpProcessor : BaseAudioProcessor() {
 
     private var channelCount = 0
+    private var sampleRate = 44100
+    private var lpState = FloatArray(0)
 
     override fun onConfigure(format: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (format.encoding != C.ENCODING_PCM_16BIT && format.encoding != C.ENCODING_PCM_FLOAT) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
         channelCount = format.channelCount
+        sampleRate = format.sampleRate
+        lpState = FloatArray(format.channelCount)
         return format
     }
 
     override fun onFlush() {
-        // 状態を持たないので何もしない
+        lpState.fill(0f)
     }
 
     override fun onReset() {
         channelCount = 0
+        lpState = FloatArray(0)
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -148,15 +153,24 @@ class AnalogAmpProcessor : BaseAudioProcessor() {
         val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val frames = size / frameSize
         val s = AnalogAmpConfig.level.coerceIn(0f, 1f)
-        val g = 1f + 3f * s
-        val b = 0.12f * s
-        val tanhB = tanh(g * b)
-        val denom = tanh(g * (1f + b)) - tanhB
-        val inv = if (denom > 0.05f) 1f / denom else 1f
+        // 低音を丸める: 約240Hz以下だけを穏やかに丸め（ソフトサチュレーション）、高音はほぼ素通し。
+        // 全体にかける歪みはごく軽くする（以前の全面サチュレーションが「歪みすぎ」だったための作り替え）
+        val alpha = (1.0 - kotlin.math.exp(-2.0 * Math.PI * 240.0 / sampleRate.coerceAtLeast(1))).toFloat()
+        val lowDrive = 0.15f + 1.5f * s
+        val lowNorm = tanh(lowDrive)
+        val lowTrim = 1f - 0.18f * s
+        val gAll = 0.1f + 0.5f * s
+        val allNorm = tanh(gAll)
+        if (lpState.size < channelCount) lpState = FloatArray(channelCount)
         for (f in 0 until frames) {
             for (c in 0 until channelCount) {
                 val x = if (isFloat) src.getFloat() else src.getShort() / 32768f
-                val y = ((tanh(g * (x + b)) - tanhB) * inv).coerceIn(-1f, 1f)
+                val lp = lpState[c] + alpha * (x - lpState[c])
+                lpState[c] = lp
+                val high = x - lp
+                val lowSoft = tanh(lowDrive * lp) / lowNorm * lowTrim
+                var y = tanh(gAll * (lowSoft + high)) / allNorm
+                y = y.coerceIn(-1f, 1f)
                 if (isFloat) out.putFloat(y) else out.putShort((y * 32767f).toInt().toShort())
             }
         }
