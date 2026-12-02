@@ -411,6 +411,7 @@ fun HomePageSection(
             rainbowGlow = dopagakiMode,
             artworkTilt3d = disc3d,
             spinFrozen = isLyricsBrowsing || pvFullscreen,
+            localPlayerManager = musicPlayerManager,
             onRackVisibilityChanged = { isRackShown = it },
             onThemeSettingsRequest = {
                 repo.prefManager.requestSettingsPath("lyrics,music_art,music_theme")
