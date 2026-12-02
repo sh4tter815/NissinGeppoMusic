@@ -600,6 +600,7 @@ fun LyricsBrowseOverlayHost(
     var dopagakiMode by dopagakiModeState
     var pvEnabled by pvEnabledState
     var lyricsMasterEnabled by lyricsMasterEnabledState
+    var launcherOverlayMode by remember { mutableStateOf(repo.prefManager.getPvOverlayMode()) }
     var karaokeUnderlay by karaokeUnderlayState
     var lyricsBoldUi by lyricsBoldUiState
     var boldScopeUi by boldScopeUiState
@@ -719,6 +720,18 @@ fun LyricsBrowseOverlayHost(
         onToggleHomeLyrics = {
             lyricsMasterEnabled = !lyricsMasterEnabled
             repo.prefManager.setLyricsEnabled(lyricsMasterEnabled)
+        },
+        launcherOverlayEnabled = launcherOverlayMode != "off",
+        onToggleLauncherOverlay = {
+            if (launcherOverlayMode == "off") {
+                val restoreMode = repo.prefManager.getPvOverlayLastMode()
+                launcherOverlayMode = restoreMode
+                repo.prefManager.setPvOverlayMode(restoreMode)
+            } else {
+                repo.prefManager.setPvOverlayLastMode(launcherOverlayMode)
+                launcherOverlayMode = "off"
+                repo.prefManager.setPvOverlayMode("off")
+            }
         },
         karaokeUnderlay = karaokeUnderlay,
         onToggleKaraokeUnderlay = {
