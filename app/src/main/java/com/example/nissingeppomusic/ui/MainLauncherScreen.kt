@@ -3103,6 +3103,36 @@ DisposableEffect(overlayLifecycleOwner) {
         if (showAudioQualityDialog) {
             BlurDialog(onDismissRequest = { showAudioQualityDialog = false }) {
                 BlurDialogTitle(text = "音質")
+                // 信号の流れ図（エフェクターボード風）: ペダルタップでもON/OFFできる
+                AudioChainBoard(
+                    vocalCancelEnabled = vocalCancelEnabled,
+                    vocalCancelLevel = vocalCancelLevel,
+                    bandwidthExtEnabled = bandwidthExtEnabled,
+                    bandwidthExtLevel = bandwidthExtLevel,
+                    cassetteEnabled = cassetteEnabled,
+                    cassetteLevel = cassetteLevel,
+                    keySemitones = keySemitones,
+                    playbackSpeed = playbackSpeed,
+                    bitPerfectEnabled = bitPerfectEnabled,
+                    accentColor = accentColor,
+                    onToggleVocalCancel = {
+                        vocalCancelEnabled = !vocalCancelEnabled
+                        repo.prefManager.setVocalCancelEnabled(vocalCancelEnabled)
+                        if (vocalCancelEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onToggleBandwidthExt = {
+                        bandwidthExtEnabled = !bandwidthExtEnabled
+                        repo.prefManager.setBandwidthExtensionEnabled(bandwidthExtEnabled)
+                        if (bandwidthExtEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onToggleCassette = {
+                        cassetteEnabled = !cassetteEnabled
+                        repo.prefManager.setCassetteModeEnabled(cassetteEnabled)
+                        if (cassetteEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                        musicPlayerManager.applyPlaybackTuning()
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable {
                         bandwidthExtEnabled = !bandwidthExtEnabled

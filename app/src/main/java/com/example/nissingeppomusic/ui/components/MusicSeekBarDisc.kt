@@ -69,9 +69,12 @@ fun MusicSeekBarDisc(
 
     var isDragging by remember { mutableStateOf(false) }
     var dragSeekSeconds by remember { mutableFloatStateOf(currentSeconds) }
+    // シーク直後のチカチカ防止: プレイヤーの位置報告が移動先に追いつくまで、表示を移動先に固定する
+    var seekTargetMs by remember { mutableLongStateOf(-1L) }
+    var seekHoldUntilMs by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(currentPositionMs) {
-        if (!isDragging) {
+        if (!isDragging && seekTargetMs < 0L) {
             dragSeekSeconds = currentSeconds
         }
     }
@@ -83,6 +86,20 @@ fun MusicSeekBarDisc(
     var sampleRate by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(currentPositionMs) {
         val nowMs = System.currentTimeMillis()
+        if (seekTargetMs >= 0L) {
+            val arrived = kotlin.math.abs(currentPositionMs - seekTargetMs) <= 750L
+            if (arrived || nowMs >= seekHoldUntilMs) {
+                // プレイヤーが移動先に到達した（または時間切れ）。ここから通常のアンカーに戻す
+                seekTargetMs = -1L
+                anchorPosMs = currentPositionMs
+                anchorTimeMs = nowMs
+                return@LaunchedEffect
+            }
+            // まだ追いついていない: 古い位置のサンプルで表示を戻さないよう、アンカーは移動先に置いたままにする
+            anchorPosMs = seekTargetMs
+            anchorTimeMs = nowMs
+            return@LaunchedEffect
+        }
         val dPos = currentPositionMs - anchorPosMs
         val dTime = nowMs - anchorTimeMs
         if (dTime in 50L..2000L && dPos in 0L..(dTime * 2L)) {
@@ -95,18 +112,23 @@ fun MusicSeekBarDisc(
     LaunchedEffect(isPlaying, isDragging, durationMs) {
         if (isDragging) return@LaunchedEffect
         if (!isPlaying) {
-            smoothPosMs = currentPositionMs
+            smoothPosMs = if (seekTargetMs >= 0L) seekTargetMs else currentPositionMs
             return@LaunchedEffect
         }
         while (true) {
             withFrameMillis { }
-            val est = anchorPosMs + ((System.currentTimeMillis() - anchorTimeMs) * sampleRate).toLong()
-            smoothPosMs = est.coerceIn(0L, durationMs)
+            if (seekTargetMs >= 0L) {
+                // シークの追いつき待ち: 表示は移動先に固定する（外挿で先行しない）
+                smoothPosMs = seekTargetMs
+            } else {
+                val est = anchorPosMs + ((System.currentTimeMillis() - anchorTimeMs) * sampleRate).toLong()
+                smoothPosMs = est.coerceIn(0L, durationMs)
+            }
         }
     }
     val smoothSeconds = (smoothPosMs / 1000f).coerceIn(0f, totalSeconds)
 
-    val activeSeconds = if (isDragging) dragSeekSeconds else if (isPlaying) smoothSeconds else currentSeconds
+    val activeSeconds = if (isDragging) dragSeekSeconds else if (isPlaying || seekTargetMs >= 0L) smoothSeconds else currentSeconds
     val totalSpanDegrees = 300f // 1周（360度）より少し足りない300度にして0と終端が被らないようにする
     val anglePerSecond = totalSpanDegrees / totalSeconds
     // 一番左（180度）に activeSeconds が来るような回転角度
@@ -171,7 +193,14 @@ fun MusicSeekBarDisc(
                                 if (onExternalToggle != null) onExternalToggle() else playerManager.togglePlayPause()
                             } else {
                                 isDragging = false
-                                if (onExternalSeek != null) onExternalSeek((dragSeekSeconds * 1000L).toLong()) else playerManager.seekTo((dragSeekSeconds * 1000L).toLong())
+                                val seekTarget = (dragSeekSeconds * 1000L).toLong()
+                                // 表示を移動先に固定し、プレイヤーの報告が追いつくまで古い位置に戻さない
+                                seekTargetMs = seekTarget
+                                seekHoldUntilMs = System.currentTimeMillis() + 2000L
+                                anchorPosMs = seekTarget
+                                anchorTimeMs = System.currentTimeMillis()
+                                smoothPosMs = seekTarget
+                                if (onExternalSeek != null) onExternalSeek(seekTarget) else playerManager.seekTo(seekTarget)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                         }

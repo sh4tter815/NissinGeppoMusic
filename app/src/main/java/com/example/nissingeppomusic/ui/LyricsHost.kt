@@ -260,6 +260,13 @@ fun BoxScope.LyricsBrowseChrome(
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeKey by karaokeKeyState
     var karaokeSpeed by karaokeSpeedState
+    // 横画面ではナビゲーションバーが左右どちらかの端に出る。右端の余白にその分を足して、ボタンが被らないようにする
+    val chromeConfig = LocalConfiguration.current
+    val chromeLandscape = chromeConfig.screenWidthDp > chromeConfig.screenHeightDp
+    val chromeDensity = androidx.compose.ui.platform.LocalDensity.current
+    val navEndInsetDp = with(chromeDensity) {
+        androidx.compose.foundation.layout.WindowInsets.navigationBars.getRight(chromeDensity).toDp()
+    }
     // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
@@ -285,9 +292,8 @@ fun BoxScope.LyricsBrowseChrome(
     // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）。没入中は標準・PVとも隠す
     if (isLyricsBrowsing && !karaokeMode && !browseFullscreen) {
         Row(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = bottomPaddingDp + 48.dp)
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = topPaddingDp + 48.dp)
+                else Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 48.dp))
                 .zIndex(300f)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color(0xFF263238))
@@ -338,7 +344,7 @@ fun BoxScope.LyricsBrowseChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 48.dp, end = 22.dp)
+                .padding(top = topPaddingDp + 48.dp, end = 22.dp + navEndInsetDp)
                 .zIndex(300f)
                 .size(44.dp)
                 .pressScale()
@@ -350,7 +356,7 @@ fun BoxScope.LyricsBrowseChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 100.dp, end = 22.dp)
+                .padding(top = topPaddingDp + 100.dp, end = 22.dp + navEndInsetDp)
                 .zIndex(300f)
                 .size(44.dp)
                 .pressScale()
@@ -362,7 +368,7 @@ fun BoxScope.LyricsBrowseChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 152.dp, end = 22.dp)
+                .padding(top = topPaddingDp + 152.dp, end = 22.dp + navEndInsetDp)
                 .zIndex(300f)
                 .size(44.dp)
                 .pressScale()

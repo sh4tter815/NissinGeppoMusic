@@ -3858,6 +3858,9 @@ fun LyricsBrowseOverlay(
 ) {
     val scope = rememberCoroutineScope()
     val toastCtx = LocalContext.current
+    // 横画面（標準モード）では、左ペイン＋中央リスト＋右端ボタン列の専用レイアウトにする
+    val browseConfig = LocalConfiguration.current
+    val isLandscape = browseConfig.screenWidthDp > browseConfig.screenHeightDp
     val haptic = LocalHapticFeedback.current
     var follow by remember { mutableStateOf(true) }
     var showOffsetPanel by remember { mutableStateOf(false) }
@@ -4088,6 +4091,10 @@ fun LyricsBrowseOverlay(
             return acc - fracPart * ((stepDp(baseIdx) + stepDp(baseIdx + 1)) / 2f) + focusSpread
         }
         val browseWidthDp = maxWidth.value
+        // 横画面ではリストを中央の帯（左30%〜右81.5%）に寄せ、左ペインと右端のボタン列を空ける
+        val isLandscapeList = browseWidthDp > maxHeight.value
+        val listLeftDp = if (isLandscapeList) browseWidthDp * 0.30f else 40f
+        val listRightDp = if (isLandscapeList) browseWidthDp * 0.815f else browseWidthDp
         val firstIdx = maxOf(0, floor(virtualPos - 7f).toInt())
         val lastIdx = minOf(lines.size - 1, ceil(virtualPos + 7f).toInt())
         for (idx in firstIdx..lastIdx) {
@@ -4095,8 +4102,9 @@ fun LyricsBrowseOverlay(
             val isFocusedLine = idx == focusedIdx
             val fade = (1f - (abs(relPos) - 4f) / 3f).coerceIn(0f, 1f)
             val myHeightDp = (lineHeightsPx[idx]?.let { it / densityNow.density } ?: 34f)
-            if (isFocusedLine) {
+            if (isFocusedLine && !isLandscapeList) {
                 // 「移動」ボタンは選択中の行の横に丸いアイコンボタンで置く（幅を取らず、歌詞にも被せない）
+                // 横画面では右端のボタン列に固定するので、行の横には出さない
                 Box(
                     modifier = Modifier
                         .offset(
@@ -4120,10 +4128,14 @@ fun LyricsBrowseOverlay(
             Column(
                 modifier = Modifier
                     .offset(
-                        x = (40f + relPos * 5f).dp,
+                        x = (listLeftDp + relPos * 5f).dp,
                         y = (centerYDp + offsetDpFor(idx) - myHeightDp / 2f).dp
                     )
-                    .fillMaxWidth(if (isFocusedLine) ((browseWidthDp - 118f) / browseWidthDp).coerceIn(0.3f, 0.85f) else 0.85f)
+                    .fillMaxWidth(
+                        if (isLandscapeList) ((listRightDp - listLeftDp) / browseWidthDp).coerceIn(0.3f, 0.9f)
+                        else if (isFocusedLine) ((browseWidthDp - 118f) / browseWidthDp).coerceIn(0.3f, 0.85f)
+                        else 0.85f
+                    )
                     .onGloballyPositioned { lineHeightsPx[idx] = it.size.height }
             ) {
                 if (idx == browsePlayingIdx) {
@@ -4222,10 +4234,79 @@ fun LyricsBrowseOverlay(
                 }
             }
         }
+        if (isLandscapeList && lines.isNotEmpty()) {
+            // 横画面: 「移動」ボタンは右端のボタン列（✕／没入／横画面の下）に固定し、選択中の行へ移動する
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = (browseWidthDp * 0.865f - 21f).dp,
+                        y = (centerYDp - 21f).dp
+                    )
+                    .zIndex(95f)
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(accentColor)
+                    .pressScale()
+                    .clickable {
+                        onSeek((lines[focusedIdx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(LucidePlay, size = 24.dp, color = Color.White)
+            }
+        }
     }
     // ヘッダー（アートワーク＋曲名／再検索／編集／閉じる）: フェードマスクの外（ルートBox直下）に置く
     // 没入中（isFullscreen）はヘッダーを隠す
     if (!isFullscreen) {
+    if (isLandscape) {
+        // 横画面: 左ペインのヘッダー（ピルの下に大きなアートワーク＋曲名／アーティストを縦に並べる）
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .zIndex(96f)
+                .padding(start = 20.dp, top = topPaddingDp + 104.dp)
+                .widthIn(max = 210.dp)
+        ) {
+            if (trackTitle.isNotBlank()) {
+                val artImgLand = remember(artwork) { artwork?.asImageBitmap() }
+                if (artImgLand != null) {
+                    Image(
+                        bitmap = artImgLand,
+                        contentDescription = null,
+                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = trackTitle,
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = uiFontFamily ?: fontFamily,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (trackArtist.isNotBlank()) {
+                    Text(
+                        text = trackArtist,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 13.sp,
+                        fontFamily = uiFontFamily ?: fontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    } else {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -4278,7 +4359,25 @@ fun LyricsBrowseOverlay(
         }
     }
     }
+    }
     // ✕／没入／横画面ボタンは LyricsBrowseChrome 側（標準・PV共通の位置）に移した
+    // 横画面: ☰は左下（カラオケのマイクボタンの隣）に置く
+    if (!isFullscreen && isLandscape) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 84.dp, bottom = 42.dp)
+                .zIndex(95f)
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(if (showBrowseMenu) accentColor else Color(0xFF263238))
+                .pressScale()
+                .clickable { showBrowseMenu = !showBrowseMenu },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
+        }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -4484,8 +4583,8 @@ fun LyricsBrowseOverlay(
             verticalAlignment = Alignment.Top
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            // ハンバーガーメニュー（ラベルなし）: 没入中は隠す
-            if (!isFullscreen) {
+            // ハンバーガーメニュー（ラベルなし）: 没入中は隠す。横画面では左下（マイクの隣）に別に出す
+            if (!isFullscreen && !isLandscape) {
             Box(
                 modifier = Modifier
                     .size(52.dp)
