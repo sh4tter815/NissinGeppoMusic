@@ -383,6 +383,52 @@ fun BoxScope.LyricsBrowseChrome(
     // メニューの実体は標準側にしか無いため、☰は標準へ切り替えてメニューを開く動作にする
     if (isLyricsBrowsing && browsePvMode && !browseFullscreen && !karaokeMode) {
         if (activeTitle.isNotBlank()) {
+            if (chromeLandscape) {
+                // 横画面: 左ペイン（標準と同じ並び）。ピルの下にアートワークと曲情報
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 20.dp, top = topPaddingDp + 104.dp)
+                        .zIndex(300f)
+                        .widthIn(max = 210.dp)
+                ) {
+                    val pvHeaderArtLand = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
+                    if (pvHeaderArtLand != null) {
+                        Image(
+                            bitmap = pvHeaderArtLand.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF263238)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = activeTitle,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (activeArtist.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = activeArtist,
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            } else {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -429,11 +475,11 @@ fun BoxScope.LyricsBrowseChrome(
                     }
                 }
             }
+            }
         }
         Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp)
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = 84.dp, bottom = 42.dp)
+                else Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp))
                 .zIndex(300f)
                 .size(52.dp)
                 .clip(CircleShape)
