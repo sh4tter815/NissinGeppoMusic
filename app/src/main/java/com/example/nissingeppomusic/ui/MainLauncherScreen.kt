@@ -2272,12 +2272,12 @@ DisposableEffect(overlayLifecycleOwner) {
 
 
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
-        if ((pvFullscreen && currentLauncherPage == 1) || browsePvMode) {
+        if (pvFullscreen && currentLauncherPage == 1) {
             LyricsFullscreenOverlay(
                 lines = activeLyricsLines,
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
-                displayMode = if (browsePvMode) "video" else lyricsDisplayMode,
+                displayMode = lyricsDisplayMode,
                 bold = lyricsBold && boldScope != "home",
                 fontFamily = lyricsFontFamily,
                 enFontFamily = lyricsEnFontFamily,
@@ -2295,7 +2295,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 title = activeTitle,
                 artist = activeArtist,
                 album = activeAlbum,
-                onClose = { if (browsePvMode) browsePvMode = false else pvFullscreen = false },
+                onClose = { pvFullscreen = false },
                 dopagaki = dopagakiMode,
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
                 pvFontScale = pvFontScale,
@@ -3583,7 +3583,45 @@ DisposableEffect(overlayLifecycleOwner) {
                         )
                     }
                     // 歌詞ページのタブ／カラオケボタン（背面ぼかしの外＝ルートBox直下に置いて鮮明に保つ）
-                    Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
+                    // 歌詞ページのPV表示: ぼかしBoxの外（ブラウズ本体と同じ層）に出す。操作系（ピル等）はこの後に描くChromeが担う
+        if (browsePvMode) {
+            LyricsFullscreenOverlay(
+                lines = activeLyricsLines,
+                positionMs = activePositionMs,
+                lyricOffsetMs = activeOffsetMs,
+                displayMode = "video",
+                bold = lyricsBold && boldScope != "home",
+                fontFamily = lyricsFontFamily,
+                enFontFamily = lyricsEnFontFamily,
+                partsEntry = pvPartsEntry,
+                pvTilt3d = disc3d,
+                lyricWeight = pagesLyricWeight,
+                accentColor = accentColor,
+                subColor = effectiveSub,
+                thirdColor = effectiveThird,
+                karaokeUnderlay = karaokeUnderlay,
+                underlayHaloDp = karaokeHalo,
+                artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+                artworkBackground = artworkBackground,
+                liquidEnabled = liquidBackground,
+                title = activeTitle,
+                artist = activeArtist,
+                album = activeAlbum,
+                onClose = { browsePvMode = false },
+                dopagaki = dopagakiMode,
+                onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
+                pvFontScale = pvFontScale,
+                pvBaseColor = when (pvTextColorMode) {
+                    "accent" -> effectiveAccent
+                    "black" -> Color.Black
+                    else -> Color.White
+                },
+                pvRuby = pvRuby,
+                pvInterludeArt = pvInterludeArt
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
                     LyricsBrowseChrome(
                         isLyricsBrowsingState = isLyricsBrowsingState,
                         browsePvModeState = browsePvModeState,
