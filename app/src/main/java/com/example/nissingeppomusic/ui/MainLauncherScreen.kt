@@ -641,6 +641,8 @@ fun MainLauncherScreen() {
     var browsePvMode by browsePvModeState
     val browseFullscreenState = remember { mutableStateOf(false) }
     var browseFullscreen by browseFullscreenState
+    val browseLandscapeState = remember { mutableStateOf(false) }
+    var browseLandscape by browseLandscapeState
     // カラオケモード（歌詞ページ内）: 入る前のボーカルキャンセル状態を覚えて、抜けるときに戻す
     var karaokeMode by remember { mutableStateOf(false) }
     var karaokePrevVocalCancel by remember { mutableStateOf(false) }
@@ -658,6 +660,7 @@ fun MainLauncherScreen() {
         if (!isLyricsBrowsing) {
             browsePvMode = false
             browseFullscreen = false
+            browseLandscape = false
             exitKaraokeMode()
         }
     }
@@ -682,8 +685,8 @@ fun MainLauncherScreen() {
         LyricEffectsData.init(context)
     }
     val pvActivity = LocalContext.current as? android.app.Activity
-    LaunchedEffect(pvFullscreen, browseFullscreen) {
-        pvActivity?.requestedOrientation = if (pvFullscreen || browseFullscreen) {
+    LaunchedEffect(pvFullscreen, browseLandscape) {
+        pvActivity?.requestedOrientation = if (pvFullscreen || browseLandscape) {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -2199,8 +2202,9 @@ DisposableEffect(overlayLifecycleOwner) {
                             onTap = {
                                 val lines = activeLyricsLines
                                 if (lines == null) {
-                                    // 歌詞が取得できていないときは、タグを指定して手動検索できるようにする
-                                    showLyricSearch = true
+                                    // 歌詞が取得できていないときは「歌詞なし」ページを開く（再検索ボタン付き）
+                                    lyricsBrowseStartIndex = 0
+                                    isLyricsBrowsing = true
                                 } else {
                                     lyricsBrowseStartIndex = lines.indexOfLast {
                                         it.timeMs <= activePositionMs + activeOffsetMs
@@ -3617,7 +3621,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     else -> Color.White
                 },
                 pvRuby = pvRuby,
-                pvInterludeArt = pvInterludeArt
+                pvInterludeArt = pvInterludeArt,
+                showExitButton = false
             )
         }
 
@@ -3626,6 +3631,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         isLyricsBrowsingState = isLyricsBrowsingState,
                         browsePvModeState = browsePvModeState,
                         browseFullscreenState = browseFullscreenState,
+                        browseLandscapeState = browseLandscapeState,
                         karaokeVcLevelState = karaokeVcLevelState,
                         karaokeKeyState = karaokeKeyState,
                         karaokeMode = karaokeMode,
