@@ -4988,7 +4988,10 @@ fun KaraokeTelopOverlay(
     vocalCancelLevel: Float = 0.7f,
     onVocalCancelLevelChange: (Float) -> Unit = {},
     keySemitones: Int = 0,
-    onKeySemitonesChange: (Int) -> Unit = {}
+    onKeySemitonesChange: (Int) -> Unit = {},
+    controlsEnabled: Boolean = true,
+    speed: Float = 1.0f,
+    onSpeedChange: (Float) -> Unit = {}
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // 背景: 歌詞ページ標準と同じ暗幕グラデーション
@@ -5046,6 +5049,96 @@ fun KaraokeTelopOverlay(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+            }
+        }
+        // 操作系（キー／スピード／ボーカルキャンセル）: 画面下部に常駐させる。
+        // 外部アプリ再生中はグレーアウトして操作不可にし、注意書きを上に被せる（トーストは使わない）
+        if (showControls) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, bottom = 124.dp)
+            ) {
+                if (!controlsEnabled) {
+                    Text(
+                        text = "外部アプリの再生中は使用できません",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.0.sp,
+                        style = LocalTextStyle.current.copy(fontFamily = fontFamily),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp)
+                    )
+                }
+                Column(modifier = if (controlsEnabled) Modifier else Modifier.graphicsLayer { alpha = 0.45f }) {
+                    // キーとスピードは同じ高さに横並び（どちらも丸ボタンのステッパー）
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("キー", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("♭", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
+                            color = accentColor,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("♯", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("スピード", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                .pressScale().clickable(enabled = controlsEnabled && speed > 0.5f) { onSpeedChange((Math.round((speed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("−", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(5.dp))
+                        Text(String.format("%.2f倍", speed), color = accentColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(5.dp))
+                        Box(
+                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                .pressScale().clickable(enabled = controlsEnabled && speed < 1.5f) { onSpeedChange((Math.round((speed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("+", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("ボーカルキャンセル", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Slider(
+                            value = vocalCancelLevel,
+                            onValueChange = onVocalCancelLevelChange,
+                            valueRange = 0f..1f,
+                            enabled = controlsEnabled,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = accentColor,
+                                activeTrackColor = accentColor,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            )
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("${(vocalCancelLevel * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -5127,54 +5220,6 @@ fun KaraokeTelopOverlay(
                 underlayHaloDp = underlayHaloDp,
                 widthDp = widthDp
             )
-            if (showControls) {
-                // 縦画面・ローカル再生時のみ: キー変更とボーカルキャンセルの量をその場で調整できる
-                Spacer(modifier = Modifier.height(22.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("キー", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                            .pressScale().clickable { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♭", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
-                        color = accentColor,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                            .pressScale().clickable { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♯", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ボーカルキャンセル", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Slider(
-                        value = vocalCancelLevel,
-                        onValueChange = onVocalCancelLevelChange,
-                        valueRange = 0f..1f,
-                        modifier = Modifier.weight(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                        )
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("${(vocalCancelLevel * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
         }
     }
 }
