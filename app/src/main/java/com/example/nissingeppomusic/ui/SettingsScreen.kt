@@ -888,7 +888,7 @@ fun SettingsScreen(
     var pvPartsEntry by remember { mutableStateOf(repo.prefManager.isPvPartsEntryEnabled()) }
     var dopagakiMode by remember { mutableStateOf(repo.prefManager.isDopagakiEnabled()) }
     var dopaBlackFont by remember { mutableStateOf(repo.prefManager.isDopaBlackFontEnabled()) }
-    var pvOverlay by remember { mutableStateOf(repo.prefManager.isPvOverlayEnabled()) }
+    var pvOverlayMode by remember { mutableStateOf(repo.prefManager.getPvOverlayMode()) }
         var pageSwitchStyle by remember { mutableStateOf(repo.prefManager.getPageSwitchStyle()) }
     var isUpdatingApps by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
@@ -1235,7 +1235,6 @@ fun SettingsScreen(
         "vocalCancel" to Pair({ vocalCancel }, { v: Boolean -> vocalCancel = v; repo.prefManager.setVocalCancelEnabled(v); onChanged() }),
         "cassetteMode" to Pair({ cassetteMode }, { v: Boolean -> cassetteMode = v; repo.prefManager.setCassetteModeEnabled(v); onChanged() }),
         "bitPerfect" to Pair({ bitPerfect }, { v: Boolean -> bitPerfect = v; repo.prefManager.setBitPerfectEnabled(v); onChanged() }),
-        "pvOverlay" to Pair({ pvOverlay }, { v: Boolean -> pvOverlay = v; repo.prefManager.setPvOverlayEnabled(v); if (v && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
         "pvPartsEntry" to Pair({ pvPartsEntry }, { v: Boolean -> pvPartsEntry = v; repo.prefManager.setPvPartsEntryEnabled(v); onChanged() }),
         "dopagaki" to Pair({ dopagakiMode }, { v: Boolean -> dopagakiMode = v; repo.prefManager.setDopagakiEnabled(v); onChanged() }),
         "dopaBlackFont" to Pair({ dopaBlackFont }, { v: Boolean -> dopaBlackFont = v; repo.prefManager.setDopaBlackFontEnabled(v); onChanged() }),
@@ -1310,6 +1309,7 @@ fun SettingsScreen(
         "lyricsPvFont" to Pair({ lyricsPvFont }, { v: String -> lyricsPvFont = v; repo.prefManager.setLyricsPvFont(v); onChanged() }),
         "lyricsEnFont" to Pair({ lyricsEnFont }, { v: String -> lyricsEnFont = v; repo.prefManager.setLyricsEnFont(v); onChanged() }),
         "pvTextColor" to Pair({ pvTextColor }, { v: String -> pvTextColor = v; repo.prefManager.setPvTextColor(v); onChanged() }),
+        "pvOverlay" to Pair({ pvOverlayMode }, { v: String -> pvOverlayMode = v; repo.prefManager.setPvOverlayMode(v); if (v != "off" && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
         "startupPage" to Pair({ startupPage }, { v: String -> startupPage = v; repo.prefManager.setStartupPage(v); onChanged() }),
         "dialVisibility" to Pair({ dialVisibility }, { v: String -> dialVisibility = v; repo.prefManager.setDialVisibility(v); onChanged() }),
         "appSort" to Pair({ appSortMode }, { v: String -> appSortMode = v; repo.prefManager.setAppSortMode(v); onChanged() }),
