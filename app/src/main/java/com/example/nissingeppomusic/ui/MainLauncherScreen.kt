@@ -3510,124 +3510,43 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                         }
                     }
-                    // 歌詞ブラウズ中: 歌詞全文をラック表示のように上から下へ並べる
-                    if (isLyricsBrowsing) {
-                        LyricsBrowseOverlayHost(
-                            isLyricsBrowsingState = isLyricsBrowsingState,
-                            browseFullscreenState = browseFullscreenState,
-                            dopagakiModeState = dopagakiModeState,
-                            pvEnabledState = pvEnabledState,
-                            lyricsMasterEnabledState = lyricsMasterEnabledState,
-                            karaokeUnderlayState = karaokeUnderlayState,
-                            lyricsBoldUiState = lyricsBoldUiState,
-                            boldScopeUiState = boldScopeUiState,
-                            lyricOffsetMsState = lyricOffsetMsState,
-                            translationEnabledState = translationEnabledState,
-                            lyricsSongUriState = lyricsSongUriState,
-                            lyricsLinesState = lyricsLinesState,
-                            showLyricSearchState = showLyricSearchState,
-                            lyricsRefreshTickState = lyricsRefreshTickState,
-                            isLocalPlayback = isLocalPlayback,
-                            accentColor = accentColor,
-                            accentGlow = accentGlow,
-                            activeAlbum = activeAlbum,
-                            activeArtist = activeArtist,
-                            activeDurationMs = activeDurationMs,
-                            activeLyricsLines = activeLyricsLines,
-                            activeLyricsLoading = activeLyricsLoading,
-                            activeLyricsSource = activeLyricsSource,
-                            activeOffsetMs = activeOffsetMs,
-                            activePositionMs = activePositionMs,
-                            activeTitle = activeTitle,
-                            activeTranslations = activeTranslations,
-                            context = context,
-                            coroutineScope = coroutineScope,
-                            currentFontFamily = currentFontFamily,
-                            effectiveSub = effectiveSub,
-                            effectiveThird = effectiveThird,
-                            karaokeHalo = karaokeHalo,
-                            lyricsBrowseStartIndex = lyricsBrowseStartIndex,
-                            lyricsEnFontFamily = lyricsEnFontFamily,
-                            lyricsFontFamily = lyricsFontFamily,
-                            music = music,
-                            musicPlayerManager = musicPlayerManager,
-                            pagesLyricWeight = pagesLyricWeight,
-                            repo = repo,
-                            subColor = subColor,
-                            thirdColor = thirdColor,
-                            topPaddingDp = topPaddingDp,
-                            browseMenuSignalState = browseMenuSignalState,
-                            timingEditorOpenState = timingEditorOpenState,
-                            positionProvider = activePositionProvider
-                        )
-                    }
-                    // 歌詞ページのタブ／カラオケボタン（背面ぼかしの外＝ルートBox直下に置いて鮮明に保つ）
-                    // 歌詞ページのPV表示: ぼかしBoxの外（ブラウズ本体と同じ層）に出す。操作系（ピル等）はこの後に描くChromeが担う
-        if (browsePvMode) {
-            LyricsFullscreenOverlay(
-                lines = activeLyricsLines,
-                positionMs = activePositionMs,
-                lyricOffsetMs = activeOffsetMs,
-                displayMode = "video",
-                bold = lyricsBold && boldScope != "home",
-                fontFamily = lyricsFontFamily,
-                enFontFamily = lyricsEnFontFamily,
-                partsEntry = repo.prefManager.isPvPartsEntryEnabled(),
-                pvTilt3d = disc3d,
-                lyricWeight = pagesLyricWeight,
-                accentColor = accentColor,
-                subColor = effectiveSub,
-                thirdColor = effectiveThird,
-                karaokeUnderlay = karaokeUnderlay,
-                underlayHaloDp = karaokeHalo,
-                artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
-                artworkBackground = artworkBackground,
-                liquidEnabled = liquidBackground,
-                title = activeTitle,
-                artist = activeArtist,
-                album = activeAlbum,
-                onClose = { browsePvMode = false },
-                dopagaki = dopagakiMode,
-                onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
-                pvFontScale = pvFontScale,
-                pvBaseColor = when (pvTextColorMode) {
-                    "accent" -> effectiveAccent
-                    "black" -> Color.Black
-                    else -> Color.White
-                },
-                pvRuby = pvRuby,
-                pvInterludeArt = pvInterludeArt,
-                showExitButton = false,
-                contentLeftFraction = if (browseLandscape && !browseFullscreen) 0.33f else 0f,
-                contentRightFraction = if (browseLandscape && !browseFullscreen) 0.85f else 1f
-            )
-        }
-
-        if (!timingEditorOpenState.value) {
-        Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
-                    LyricsBrowseChrome(
+                    // 歌詞ブラウズ中: 本体とクローム（別ファイルの層に切り出し）
+                    LyricsBrowseLayer(
+                        isLyricsBrowsing = isLyricsBrowsing,
                         isLyricsBrowsingState = isLyricsBrowsingState,
-                        browsePvModeState = browsePvModeState,
                         browseFullscreenState = browseFullscreenState,
-                        browseLandscapeState = browseLandscapeState,
-                        karaokeVcLevelState = karaokeVcLevelState,
-                        karaokeKeyState = karaokeKeyState,
-                        karaokeSpeedState = karaokeSpeedState,
-                        karaokeMode = karaokeMode,
+                        dopagakiModeState = dopagakiModeState,
+                        pvEnabledState = pvEnabledState,
+                        lyricsMasterEnabledState = lyricsMasterEnabledState,
+                        karaokeUnderlayState = karaokeUnderlayState,
+                        lyricsBoldUiState = lyricsBoldUiState,
+                        boldScopeUiState = boldScopeUiState,
+                        lyricOffsetMsState = lyricOffsetMsState,
+                        translationEnabledState = translationEnabledState,
+                        lyricsSongUriState = lyricsSongUriState,
+                        lyricsLinesState = lyricsLinesState,
+                        showLyricSearchState = showLyricSearchState,
+                        lyricsRefreshTickState = lyricsRefreshTickState,
+                        isLocalPlayback = isLocalPlayback,
                         accentColor = accentColor,
                         accentGlow = accentGlow,
-                        activeLyricsLines = activeLyricsLines,
-                        activePositionMs = activePositionMs,
-                        activeOffsetMs = activeOffsetMs,
-                        activeTitle = activeTitle,
+                        activeAlbum = activeAlbum,
                         activeArtist = activeArtist,
-                        bottomPaddingDp = bottomPaddingDp,
-                        topPaddingDp = topPaddingDp,
+                        activeDurationMs = activeDurationMs,
+                        activeLyricsLines = activeLyricsLines,
+                        activeLyricsLoading = activeLyricsLoading,
+                        activeLyricsSource = activeLyricsSource,
+                        activeOffsetMs = activeOffsetMs,
+                        activePositionMs = activePositionMs,
+                        activeTitle = activeTitle,
+                        activeTranslations = activeTranslations,
+                        context = context,
+                        coroutineScope = coroutineScope,
+                        currentFontFamily = currentFontFamily,
                         effectiveSub = effectiveSub,
                         effectiveThird = effectiveThird,
-                        isLocalPlayback = isLocalPlayback,
                         karaokeHalo = karaokeHalo,
-                        karaokeUnderlay = karaokeUnderlay,
+                        lyricsBrowseStartIndex = lyricsBrowseStartIndex,
                         lyricsEnFontFamily = lyricsEnFontFamily,
                         lyricsFontFamily = lyricsFontFamily,
                         music = music,
@@ -3636,12 +3555,22 @@ DisposableEffect(overlayLifecycleOwner) {
                         repo = repo,
                         subColor = subColor,
                         thirdColor = thirdColor,
+                        topPaddingDp = topPaddingDp,
+                        browseMenuSignalState = browseMenuSignalState,
+                        timingEditorOpenState = timingEditorOpenState,
+                        positionProvider = activePositionProvider,
+                        browsePvModeState = browsePvModeState,
+                        browseLandscapeState = browseLandscapeState,
+                        karaokeVcLevelState = karaokeVcLevelState,
+                        karaokeKeyState = karaokeKeyState,
+                        karaokeSpeedState = karaokeSpeedState,
+                        karaokeMode = karaokeMode,
+                        karaokeUnderlay = karaokeUnderlay,
+                        bottomPaddingDp = bottomPaddingDp,
                         exitKaraokeMode = { exitKaraokeMode() },
                         toggleKaraokeMode = { toggleKaraokeMode() },
                         onPvMenuOpen = { browsePvMode = false; browseMenuSignalState.intValue++ }
                     )
-                    }
-        }
 
         }
 }
