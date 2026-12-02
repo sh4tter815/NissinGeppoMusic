@@ -1004,6 +1004,11 @@ class AppPreferenceManager(private val context: Context) {
         setPvOverlayEnabled(v != "off")
     }
 
+    /** オーバーレイをOFFにする前のモード（歌詞ページのメニューでONに戻すときに復元する） */
+    fun getPvOverlayLastMode(): String = prefs.getString("pv_overlay_last_mode", "pv") ?: "pv"
+
+    fun setPvOverlayLastMode(v: String) = prefs.edit().putString("pv_overlay_last_mode", v).apply()
+
     /** オーバーレイを表示する対象ランチャーのパッケージ名（空 = 現在のデフォルトホームアプリ） */
     fun getOverlayTargetLauncher(): String = prefs.getString("overlay_target_launcher", "") ?: ""
 
