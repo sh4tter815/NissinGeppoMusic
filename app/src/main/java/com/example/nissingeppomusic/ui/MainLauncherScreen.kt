@@ -825,6 +825,10 @@ fun MainLauncherScreen() {
     var normalizeEnabled by remember { mutableStateOf(repo.prefManager.isNormalizeEnabled()) }
     var compressorEnabled by remember { mutableStateOf(repo.prefManager.isCompressorEnabled()) }
     var compressorLevel by remember { mutableFloatStateOf(repo.prefManager.getCompressorLevel()) }
+    var enhancerEnabled by remember { mutableStateOf(repo.prefManager.isEnhancerEnabled()) }
+    var enhancerLevel by remember { mutableFloatStateOf(repo.prefManager.getEnhancerLevel()) }
+    var analogAmpEnabled by remember { mutableStateOf(repo.prefManager.isAnalogAmpEnabled()) }
+    var analogAmpLevel by remember { mutableFloatStateOf(repo.prefManager.getAnalogAmpLevel()) }
     var playbackSpeed by remember { mutableFloatStateOf(repo.prefManager.getPlaybackSpeed()) }
     var keySemitones by remember { mutableIntStateOf(repo.prefManager.getKeySemitones()) }
     var bitPerfectEnabled by remember { mutableStateOf(repo.prefManager.isBitPerfectEnabled()) }
@@ -3125,6 +3129,10 @@ DisposableEffect(overlayLifecycleOwner) {
                     compressorLevel = compressorLevel,
                     bandwidthExtEnabled = bandwidthExtEnabled,
                     bandwidthExtLevel = bandwidthExtLevel,
+                    enhancerEnabled = enhancerEnabled,
+                    enhancerLevel = enhancerLevel,
+                    analogAmpEnabled = analogAmpEnabled,
+                    analogAmpLevel = analogAmpLevel,
                     cassetteEnabled = cassetteEnabled,
                     cassetteLevel = cassetteLevel,
                     vocalCancelEnabled = vocalCancelEnabled,
@@ -3155,6 +3163,24 @@ DisposableEffect(overlayLifecycleOwner) {
                     onBandwidthLevelChange = { v ->
                         bandwidthExtLevel = v
                         repo.prefManager.setBandwidthExtensionLevel(v)
+                    },
+                    onToggleEnhancer = {
+                        enhancerEnabled = !enhancerEnabled
+                        repo.prefManager.setEnhancerEnabled(enhancerEnabled)
+                        if (enhancerEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onEnhancerLevelChange = { v ->
+                        enhancerLevel = v
+                        repo.prefManager.setEnhancerLevel(v)
+                    },
+                    onToggleAnalogAmp = {
+                        analogAmpEnabled = !analogAmpEnabled
+                        repo.prefManager.setAnalogAmpEnabled(analogAmpEnabled)
+                        if (analogAmpEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onAnalogAmpLevelChange = { v ->
+                        analogAmpLevel = v
+                        repo.prefManager.setAnalogAmpLevel(v)
                     },
                     onToggleCassette = {
                         cassetteEnabled = !cassetteEnabled
@@ -3201,6 +3227,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (bitPerfectEnabled) {
                             normalizeEnabled = false; repo.prefManager.setNormalizeEnabled(false)
                             compressorEnabled = false; repo.prefManager.setCompressorEnabled(false)
+                            enhancerEnabled = false; repo.prefManager.setEnhancerEnabled(false)
+                            analogAmpEnabled = false; repo.prefManager.setAnalogAmpEnabled(false)
                             bandwidthExtEnabled = false; repo.prefManager.setBandwidthExtensionEnabled(false)
                             vocalCancelEnabled = false; repo.prefManager.setVocalCancelEnabled(false)
                             cassetteEnabled = false; repo.prefManager.setCassetteModeEnabled(false)
