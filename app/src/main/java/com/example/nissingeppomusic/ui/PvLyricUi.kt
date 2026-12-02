@@ -788,8 +788,12 @@ fun KaraokeLyricText(
     var anchorPos by remember(effLine) { mutableStateOf(positionMs) }
     var anchorWall by remember(effLine) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(positionMs, line) {
-        anchorPos = positionMs
-        anchorWall = System.currentTimeMillis()
+        val nowMs = System.currentTimeMillis()
+        // 届いた位置が外挿中の描画位置より少し後ろなら、後退させず外挿位置を新しいアンカーにする
+        // （報告値のブレでワイプが前後に揺れるのを防ぐ。800msを超えるズレはシークとみなして受け入れる）
+        val curDraw = anchorPos + (nowMs - anchorWall).coerceIn(0L, 500L)
+        anchorPos = if (positionMs < curDraw && curDraw - positionMs <= 800L) curDraw else positionMs
+        anchorWall = nowMs
     }
     var frameMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(effLine) {
@@ -800,8 +804,8 @@ fun KaraokeLyricText(
                 // 描画更新は24fps（約41ms間隔）に間引く。毎フレーム状態を書くと再描画が重くなるため
                 val now = System.currentTimeMillis()
                 if (now - lastWriteMs >= 41L) {
-                    val prevDraw = anchorPos + (frameMs - anchorWall).coerceIn(0L, 350L)
-                    val nextDraw = anchorPos + (now - anchorWall).coerceIn(0L, 350L)
+                    val prevDraw = anchorPos + (frameMs - anchorWall).coerceIn(0L, 500L)
+                    val nextDraw = anchorPos + (now - anchorWall).coerceIn(0L, 500L)
                     if (nextDraw != prevDraw) {
                         frameMs = now
                         lastWriteMs = now
@@ -821,7 +825,7 @@ fun KaraokeLyricText(
                 modifier = Modifier.drawWithContent {
                     val lr = layoutResult ?: return@drawWithContent
                     var boundary = 0f
-                    val drawPos = anchorPos + (frameMs - anchorWall).coerceIn(0L, 350L)
+                    val drawPos = anchorPos + (frameMs - anchorWall).coerceIn(0L, 500L)
                     for (i in timings.indices) {
                         val st = timings[i].first
                         val en = timings[i].second
@@ -897,7 +901,7 @@ fun KaraokeLyricText(
                 val lr = layoutResult ?: return@drawWithContent
                 // 歌唱境界（文字単位の小数）: 文字タイミングから補間する
                 var boundary = 0f
-                val drawPos = anchorPos + (frameMs - anchorWall).coerceIn(0L, 350L)
+                val drawPos = anchorPos + (frameMs - anchorWall).coerceIn(0L, 500L)
                 for (i in timings.indices) {
                     val st = timings[i].first
                     val en = timings[i].second
@@ -4153,8 +4157,12 @@ fun LyricsBrowseOverlay(
                     var barAnchorPos by remember(idx) { mutableStateOf(positionMs + lyricOffsetMs) }
                     var barAnchorWall by remember(idx) { mutableStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(positionMs, lyricOffsetMs) {
-                        barAnchorPos = positionMs + lyricOffsetMs
-                        barAnchorWall = System.currentTimeMillis()
+                        val nowMs = System.currentTimeMillis()
+                        // ワイプと同じ単調増加ガード（報告値のブレでバーが前後に揺れるのを防ぐ）
+                        val reported = positionMs + lyricOffsetMs
+                        val curEst = barAnchorPos + (nowMs - barAnchorWall).coerceIn(0L, 500L)
+                        barAnchorPos = if (reported < curEst && curEst - reported <= 800L) curEst else reported
+                        barAnchorWall = nowMs
                     }
                     var barFrameMs by remember { mutableStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(idx) {
@@ -4165,8 +4173,8 @@ fun LyricsBrowseOverlay(
                                 // 描画更新は24fps（約41ms間隔）に間引く
                                 val now = System.currentTimeMillis()
                                 if (now - barLastWriteMs >= 41L) {
-                                    val prevEst = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 350L)
-                                    val nextEst = barAnchorPos + (now - barAnchorWall).coerceIn(0L, 350L)
+                                    val prevEst = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 500L)
+                                    val nextEst = barAnchorPos + (now - barAnchorWall).coerceIn(0L, 500L)
                                     if (nextEst != prevEst) {
                                         barFrameMs = now
                                         barLastWriteMs = now
@@ -4183,7 +4191,7 @@ fun LyricsBrowseOverlay(
                             modifier = Modifier.fillMaxWidth().height(3.dp)
                                 .graphicsLayer {
                                     scaleX = run {
-                                        val estP = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 350L)
+                                        val estP = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 500L)
                                         ((estP - lineStartP).toFloat() / (lineEndP - lineStartP).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
                                     }
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
