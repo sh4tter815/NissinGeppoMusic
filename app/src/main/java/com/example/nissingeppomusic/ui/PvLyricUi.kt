@@ -3945,7 +3945,28 @@ fun LyricsBrowseOverlay(
                             .padding(horizontal = 22.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("歌詞を再検索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LucideIcon(LucideSearch, size = 16.dp, color = Color.White)
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text("歌詞を再検索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                        .pressScale()
+                        .clickable { showTimingEditor = true }
+                        .padding(horizontal = 22.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LucideIcon(LucidePencil, size = 16.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text("歌詞を作成", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
                     }
                 }
             }
