@@ -4679,10 +4679,17 @@ fun LyricsFullscreenOverlay(
     pvInterludeArt: Boolean = true,
     showExitButton: Boolean = true,
     liquidSpeed: Float = 1f,
-    liquidAlphaMul: Float = 1f
+    liquidAlphaMul: Float = 1f,
+    // 歌詞ページの横画面レイアウト用: 歌詞の表示領域を画面の左右の割合で絞る（0〜1は全画面＝従来どおり）
+    contentLeftFraction: Float = 0f,
+    contentRightFraction: Float = 1f
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().zIndex(96f)) {
         val fsWidth = maxWidth.value
+        val fsConfined = contentLeftFraction > 0f
+        val fsContentWidth = fsWidth * (contentRightFraction - contentLeftFraction).coerceIn(0.1f, 1f)
+        val fsPadStart = (fsWidth * contentLeftFraction).dp
+        val fsPadEnd = (fsWidth * (1f - contentRightFraction)).dp
         val fsLines = lines ?: emptyList()
         if (artwork != null) {
             Image(
@@ -4704,7 +4711,7 @@ fun LyricsFullscreenOverlay(
             } else accentColor
             LiquidGradientBackground(baseColor = fsLiquidBase, onBlack = false, layerAlpha = 1f, alphaBoost = 1.9f, speedFactor = liquidSpeed, alphaMul = liquidAlphaMul)
         }
-        if (fsLines.isEmpty()) {
+        if (fsLines.isEmpty() && !fsConfined) {
             // 歌詞が無い曲: 左にアートワーク、右に曲名などの情報だけを出す
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp),
@@ -4733,6 +4740,8 @@ fun LyricsFullscreenOverlay(
                     }
                 }
             }
+        } else if (fsLines.isEmpty()) {
+            // 横画面レイアウト時: 曲情報は左ペインに出ているので、ここでは何も出さない
         } else {
         val fsPos = positionMs + lyricOffsetMs
         val fsIndex = fsLines.indexOfLast { it.timeMs <= fsPos }
@@ -4830,7 +4839,9 @@ fun LyricsFullscreenOverlay(
                 LaunchedEffect(fsDarkTarget) {
                     fsDarkAlpha.animateTo(fsDarkTarget, animationSpec = tween(durationMillis = 700))
                 }
-                Box(modifier = Modifier.fillMaxSize().graphicsLayer {
+                Box(modifier = Modifier.fillMaxSize()
+                        .padding(start = fsPadStart, end = fsPadEnd)
+                        .graphicsLayer {
                         val tx = tiltX?.value ?: 0f
                         val ty = tiltY?.value ?: 0f
                         rotationX = tx * 0.38f
@@ -4850,7 +4861,7 @@ fun LyricsFullscreenOverlay(
                                 baseSeed = Math.floorMod(exIdx * 31 + exText.hashCode(), 997),
                                 fontFamily = fontFamily,
                                 accentColor = accentColor,
-                                screenWidthDp = fsWidth,
+                                screenWidthDp = fsContentWidth,
                                 bigText = true,
                                 lineDurationMs = fsLines.getOrNull(exIdx + 1)?.let { it.timeMs - fsLines[exIdx].timeMs } ?: Long.MAX_VALUE,
                                 startsInParen = pvStartsInParen(fsLines, exIdx),
@@ -4872,7 +4883,7 @@ fun LyricsFullscreenOverlay(
                                 baseSeed = Math.floorMod(curIdx * 31 + curText.hashCode(), 997),
                                 fontFamily = fontFamily,
                                 accentColor = accentColor,
-                                screenWidthDp = fsWidth,
+                                screenWidthDp = fsContentWidth,
                                 bigText = true,
                                 lineDurationMs = fsLines.getOrNull(curIdx + 1)?.let { it.timeMs - fsLines[curIdx].timeMs } ?: Long.MAX_VALUE,
                                 startsInParen = pvStartsInParen(fsLines, curIdx),
@@ -4890,26 +4901,26 @@ fun LyricsFullscreenOverlay(
                     }
                 }
                 if (fsDisplayIndex == -2) {
-                    if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(60.dp))
+                    if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(start = fsPadStart + 60.dp, end = fsPadEnd + 60.dp, top = 60.dp, bottom = 60.dp))
                     val fsSkipTarget = fsNextLine?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
                     val fsSkipLabel = if (fsCurLine == null) "前奏をスキップ▷" else "間奏をスキップ▷"
                     if (fsSkipTarget != null) {
                         if (dopagaki) {
-                            Box(Modifier.fillMaxSize().zIndex(999f), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd).zIndex(999f), contentAlignment = Alignment.Center) {
                                 PvSkipInterludeText(fsSkipLabel, fontFamily, big = true, accentColor = accentColor) { onSeek(fsSkipTarget) }
                             }
                         } else {
-                            Box(Modifier.fillMaxSize().padding(end = 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
+                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
                                 PvSkipInterludeText(fsSkipLabel, fontFamily) { onSeek(fsSkipTarget) }
                             }
                         }
                     } else if (fsCurLine != null) {
                         if (dopagaki) {
-                            Box(Modifier.fillMaxSize().zIndex(999f), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd).zIndex(999f), contentAlignment = Alignment.Center) {
                                 PvSkipInterludeText("次の曲へ▷", fontFamily, big = true, accentColor = accentColor) { onNextTrack() }
                             }
                         } else {
-                            Box(Modifier.fillMaxSize().padding(end = 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
+                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
                                 PvSkipInterludeText("次の曲へ▷", fontFamily) { onNextTrack() }
                             }
                         }
