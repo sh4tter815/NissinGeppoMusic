@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -186,6 +187,8 @@ class LyricsOverlayService : Service() {
 
     private var currentLine = ""
     private var accentColorInt: Int = Color.rgb(229, 57, 53)
+    // アクセント設定が「自動」（空文字）のとき true。この場合はアートワーク抽出色を使う
+    private var accentIsAuto: Boolean = true
 
     private var trackKey = ""
     private var trackTitle = ""
@@ -304,7 +307,11 @@ class LyricsOverlayService : Service() {
                 val enChoice = apm.getLyricsEnFont()
                 pvEnFontState.value = if (enChoice == "same") pvFontState.value else parseFontFamily(enChoice, if (enChoice == "custom") apm.getLyricsEnCustomFontPath() else null)
                 pvBoldState.value = apm.isLyricsBoldHome()
-                accentColorInt = try { Color.parseColor(apm.getAccentColorHex()) } catch (e: Exception) { accentColorInt }
+                val accentHex = apm.getAccentColorHex()
+                accentIsAuto = accentHex.isBlank()
+                if (!accentIsAuto) {
+                    accentColorInt = try { Color.parseColor(accentHex) } catch (e: Exception) { accentColorInt }
+                }
                 pvBgOverlayState.value = apm.getBackgroundOverlay()
                 if (pvBgOverlayState.value == "wallpaper") {
                     val path = apm.getCustomBackgroundPath()
@@ -351,6 +358,22 @@ class LyricsOverlayService : Service() {
                             metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
                                 ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                         } catch (e: Exception) { null }
+                        // アートワークが取れたら色を抽出する。自動モードなら自分のアクセントに使い、
+                        // ランチャーへも共有する（アプリ本体を開いていない再生中でも色と背景が渡るように）
+                        val newArt = pvArtState.value
+                        if (newArt != null) {
+                            try {
+                                val palette = com.example.nissingeppomusic.ui.extractArtworkColors(newArt)
+                                if (accentIsAuto) {
+                                    accentColorInt = palette.primary.toArgb()
+                                }
+                                com.example.nissingeppomusic.ui.sendPaletteToLauncher(
+                                    this@LyricsOverlayService,
+                                    palette.primary, palette.secondary, palette.third, palette.background,
+                                    "$title|$artist"
+                                )
+                            } catch (e: Exception) { }
+                        }
                         trackKey = key
                         trackTitle = title
                         trackArtist = artist
