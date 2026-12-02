@@ -292,33 +292,45 @@ fun BoxScope.LyricsBrowseChrome(
     }
     // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）。没入中は標準・PVとも隠す
     if (isLyricsBrowsing && !karaokeMode && !browseFullscreen) {
-        Row(
-            modifier = (if (chromeLandscape) Modifier.align(Alignment.TopStart).padding(start = 20.dp, top = topPaddingDp + 48.dp)
-                else Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 48.dp))
-                .zIndex(300f)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFF263238))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            listOf(false to "標準", true to "PV").forEach { (pv, label) ->
-                val selected = browsePvMode == pv
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) accentColor else Color.Transparent)
-                        .clickable { exitKaraokeMode(); browsePvMode = pv }
-                        .padding(horizontal = 22.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+        val pillContent: @androidx.compose.runtime.Composable () -> Unit = {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF263238))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(false to "標準", true to "PV").forEach { (pv, label) ->
+                    val selected = browsePvMode == pv
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) accentColor else Color.Transparent)
+                            .clickable { exitKaraokeMode(); browsePvMode = pv }
+                            .padding(horizontal = 22.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
+        }
+        if (chromeLandscape) {
+            // 横画面: 左ペイン（幅30%）の中央に揃える
+            Box(
+                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).padding(top = topPaddingDp + 48.dp).zIndex(300f),
+                contentAlignment = Alignment.TopCenter
+            ) { pillContent() }
+        } else {
+            Box(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 48.dp).zIndex(300f),
+                contentAlignment = Alignment.Center
+            ) { pillContent() }
         }
     }
 
@@ -327,7 +339,10 @@ fun BoxScope.LyricsBrowseChrome(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 20.dp, bottom = bottomPaddingDp + 42.dp)
+                .padding(
+                    start = if (chromeLandscape) (chromeConfig.screenWidthDp * 0.15f - 60f).dp else 20.dp,
+                    bottom = if (chromeLandscape) 42.dp else bottomPaddingDp + 42.dp
+                )
                 .zIndex(300f)
                 .size(52.dp)
                 .clip(CircleShape)
@@ -342,41 +357,40 @@ fun BoxScope.LyricsBrowseChrome(
 
     // 歌詞ページ右上: ✕／没入（ヘッダー等を隠す）／横画面ボタン（標準・PV共通の位置）
     if (isLyricsBrowsing && !karaokeMode) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 48.dp, end = 22.dp + navEndInsetDp)
-                .zIndex(300f)
-                .size(44.dp)
-                .pressScale()
-                .clickable { isLyricsBrowsing = false },
-            contentAlignment = Alignment.Center
+        Column(
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.CenterEnd)
+                else Modifier.align(Alignment.TopEnd).padding(top = topPaddingDp + 48.dp))
+                .padding(end = 22.dp + navEndInsetDp)
+                .zIndex(300f),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 100.dp, end = 22.dp + navEndInsetDp)
-                .zIndex(300f)
-                .size(44.dp)
-                .pressScale()
-                .clickable { browseFullscreen = !browseFullscreen },
-            contentAlignment = Alignment.Center
-        ) {
-            LucideIcon(if (browseFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = topPaddingDp + 152.dp, end = 22.dp + navEndInsetDp)
-                .zIndex(300f)
-                .size(44.dp)
-                .pressScale()
-                .clickable { browseLandscape = !browseLandscape },
-            contentAlignment = Alignment.Center
-        ) {
-            LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (browseLandscape) accentColor else Color.White.copy(alpha = 0.8f))
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .pressScale()
+                    .clickable { isLyricsBrowsing = false },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .pressScale()
+                    .clickable { browseFullscreen = !browseFullscreen },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(if (browseFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .pressScale()
+                    .clickable { browseLandscape = !browseLandscape },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (browseLandscape) accentColor else Color.White.copy(alpha = 0.8f))
+            }
         }
     }
 
@@ -387,11 +401,12 @@ fun BoxScope.LyricsBrowseChrome(
             if (chromeLandscape) {
                 // 横画面: 左ペイン（標準と同じ並び）。ピルの下にアートワークと曲情報
                 Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 20.dp, top = topPaddingDp + 104.dp)
+                        .padding(start = 12.dp, end = 12.dp, top = topPaddingDp + 104.dp)
                         .zIndex(300f)
-                        .widthIn(max = 210.dp)
+                        .fillMaxWidth(0.30f)
                 ) {
                     val pvHeaderArtLand = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
                     if (pvHeaderArtLand != null) {
@@ -415,6 +430,7 @@ fun BoxScope.LyricsBrowseChrome(
                         color = Color.White,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -424,7 +440,8 @@ fun BoxScope.LyricsBrowseChrome(
                             text = activeArtist,
                             color = Color.White.copy(alpha = 0.75f),
                             fontSize = 13.sp,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                        maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -479,7 +496,7 @@ fun BoxScope.LyricsBrowseChrome(
             }
         }
         Box(
-            modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = 84.dp, bottom = 42.dp)
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = (chromeConfig.screenWidthDp * 0.15f + 8f).dp, bottom = 42.dp)
                 else Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp))
                 .zIndex(300f)
                 .size(52.dp)
