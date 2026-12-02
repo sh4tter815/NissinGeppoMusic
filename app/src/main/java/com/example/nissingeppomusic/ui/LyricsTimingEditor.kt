@@ -20,10 +20,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -230,6 +233,16 @@ fun LyricsTimingEditor(
         return out
     }
 
+    // 再生中は自分で定期的に再描画して再生位置を読み直す。
+    // 上流の再構成だけに頼ると、エディタ内の時計が止まってしまうことがあったため
+    var positionTick by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(isPlaying) {
+        while (isPlaying) {
+            positionTick = System.currentTimeMillis()
+            delay(100)
+        }
+    }
+    val tickSnapshot = positionTick
     val currentPositionMs = positionProvider?.invoke() ?: positionMs
 
     Column(
