@@ -207,6 +207,14 @@ fun MusicMultiLineLyrics(
     }
 }
 
+// 横画面ボタンのアイコン（スマートフォンを横向きにした形）
+private val LucideSmartphoneLandscape = LucideDraw(
+    listOf(
+        "M2 7v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z",
+        "M18 12h.01"
+    )
+)
+
 // 歌詞ページのクローム（全体表示ボタン／表示切替タブ／マイクボタン／カラオケテロップ）。
 // MainLauncherScreen から切り出し（Method too large 対策）。
 @androidx.compose.runtime.Composable
@@ -214,6 +222,7 @@ fun BoxScope.LyricsBrowseChrome(
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
+    browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
     karaokeMode: Boolean,
@@ -245,6 +254,7 @@ fun BoxScope.LyricsBrowseChrome(
     var isLyricsBrowsing by isLyricsBrowsingState
     var browsePvMode by browsePvModeState
     var browseFullscreen by browseFullscreenState
+    var browseLandscape by browseLandscapeState
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeKey by karaokeKeyState
     // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
@@ -270,7 +280,7 @@ fun BoxScope.LyricsBrowseChrome(
         }
     }
     // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）
-    if (isLyricsBrowsing && !karaokeMode) {
+    if (isLyricsBrowsing && !karaokeMode && !(browseFullscreen && browsePvMode)) {
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -303,7 +313,7 @@ fun BoxScope.LyricsBrowseChrome(
     }
 
     // 歌詞ページ左下: カラオケモードのマイクボタン（タブと同じ高さ）
-    if (isLyricsBrowsing) {
+    if (isLyricsBrowsing && !(browseFullscreen && browsePvMode)) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -317,6 +327,46 @@ fun BoxScope.LyricsBrowseChrome(
             contentAlignment = Alignment.Center
         ) {
             LucideIcon(LucideMic, size = 24.dp, color = Color.White)
+        }
+    }
+
+    // 歌詞ページ右上: ✕／没入（ヘッダー等を隠す）／横画面ボタン（標準・PV共通の位置）
+    if (isLyricsBrowsing && !karaokeMode) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPaddingDp + 48.dp, end = 22.dp)
+                .zIndex(300f)
+                .size(44.dp)
+                .pressScale()
+                .clickable { isLyricsBrowsing = false },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPaddingDp + 100.dp, end = 22.dp)
+                .zIndex(300f)
+                .size(44.dp)
+                .pressScale()
+                .clickable { browseFullscreen = !browseFullscreen },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(if (browseFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPaddingDp + 152.dp, end = 22.dp)
+                .zIndex(300f)
+                .size(44.dp)
+                .pressScale()
+                .clickable { browseLandscape = !browseLandscape },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (browseLandscape) accentColor else Color.White.copy(alpha = 0.8f))
         }
     }
 
@@ -470,6 +520,20 @@ fun LyricsBrowseOverlayHost(
             isLyricsBrowsing = false
         },
         onOpenSearch = { showLyricSearch = true },
+        onResearch = if (!activeLyricsLoading && activeLyricsLines == null) {
+            {
+                LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
+                if (isLocalPlayback) {
+                    lyricsSongUri = null
+                    lyricsLines = null
+                    lyricsRefreshTick++
+                } else {
+                    music.lyricLines = emptyList()
+                    music.currentLineText = ""
+                    music.refreshLyrics()
+                }
+            }
+        } else null,
         enFontFamily = lyricsEnFontFamily,
         uiFontFamily = currentFontFamily,
         onSaveEditedLyrics = { editedText ->
