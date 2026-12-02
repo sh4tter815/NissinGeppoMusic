@@ -225,6 +225,7 @@ fun BoxScope.LyricsBrowseChrome(
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
+    karaokeSpeedState: androidx.compose.runtime.MutableState<Float>,
     karaokeMode: Boolean,
     accentColor: androidx.compose.ui.graphics.Color,
     accentGlow: Boolean,
@@ -258,6 +259,7 @@ fun BoxScope.LyricsBrowseChrome(
     var browseLandscape by browseLandscapeState
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeKey by karaokeKeyState
+    var karaokeSpeed by karaokeSpeedState
     // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
@@ -461,11 +463,14 @@ fun BoxScope.LyricsBrowseChrome(
                 isFullscreen = browseFullscreen,
                 onToggleFullscreen = { browseFullscreen = !browseFullscreen },
                 onClose = { isLyricsBrowsing = false },
-                showControls = !browseFullscreen && isLocalPlayback,
+                showControls = !browseFullscreen,
+                controlsEnabled = isLocalPlayback,
                 vocalCancelLevel = karaokeVcLevel,
                 onVocalCancelLevelChange = { karaokeVcLevel = it; repo.prefManager.setVocalCancelLevel(it) },
                 keySemitones = karaokeKey,
-                onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it) }
+                onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it); musicPlayerManager.applyPlaybackTuning() },
+                speed = karaokeSpeed,
+                onSpeedChange = { karaokeSpeed = it; repo.prefManager.setPlaybackSpeed(it); musicPlayerManager.applyPlaybackTuning() }
             )
         }
     }
