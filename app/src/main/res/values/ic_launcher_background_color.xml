@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- values/ic_launcher_background.xml に置く色定義 -->
+<resources>
+    <color name="ic_launcher_background">#FF101319</color>
+</resources>
