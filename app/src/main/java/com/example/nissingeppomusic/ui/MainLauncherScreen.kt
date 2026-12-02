@@ -652,6 +652,8 @@ fun MainLauncherScreen() {
     var karaokeVcLevel by karaokeVcLevelState
     val karaokeKeyState = remember { mutableStateOf(repo.prefManager.getKeySemitones()) }
     var karaokeKey by karaokeKeyState
+    val karaokeSpeedState = remember { mutableStateOf(repo.prefManager.getPlaybackSpeed()) }
+    var karaokeSpeed by karaokeSpeedState
     fun exitKaraokeMode() {
         if (karaokeMode) {
             repo.prefManager.setVocalCancelEnabled(karaokePrevVocalCancel)
@@ -664,6 +666,19 @@ fun MainLauncherScreen() {
             browseFullscreen = false
             browseLandscape = false
             exitKaraokeMode()
+        }
+    }
+
+    // 没入モード中はシステムバー（ナビゲーションバー＋ステータスバー）を隠す（端スワイプで一時的に出る）
+    val immersiveView = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(browseFullscreen) {
+        val activity = context as? android.app.Activity ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(activity.window, immersiveView)
+        if (browseFullscreen) {
+            controller.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
     }
 
@@ -770,11 +785,11 @@ fun MainLauncherScreen() {
             karaokePrevVocalCancel = repo.prefManager.isVocalCancelEnabled()
             karaokeVcLevel = repo.prefManager.getVocalCancelLevel()
             karaokeKey = repo.prefManager.getKeySemitones()
+            karaokeSpeed = repo.prefManager.getPlaybackSpeed()
             if (isLocalPlayback) {
                 repo.prefManager.setVocalCancelEnabled(true)
-            } else {
-                android.widget.Toast.makeText(context, "他アプリの再生中はボーカルキャンセルできません。再生中のアプリ側でカラオケにしてください", android.widget.Toast.LENGTH_LONG).show()
             }
+            // 外部アプリ再生中はトーストを出さない（テロップ側のグレーアウト＋注意書きで伝える）
             browsePvMode = false
             karaokeMode = true
         }
@@ -3179,59 +3194,69 @@ DisposableEffect(overlayLifecycleOwner) {
                         inactiveTrackColor = Color.White.copy(alpha = 0.25f)
                     )
                 )
-                Text("再生速度", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Slider(
-                        value = playbackSpeed,
-                        onValueChange = { v ->
-                            playbackSpeed = v
-                            repo.prefManager.setPlaybackSpeed(v)
-                            musicPlayerManager.applyPlaybackTuning()
-                        },
-                        valueRange = 0.5f..1.5f,
-                        enabled = !bitPerfectEnabled,
-                        colors = SliderDefaults.colors(
-                            thumbColor = accentColor,
-                            activeTrackColor = accentColor,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(String.format("%.2f倍", playbackSpeed), color = Color.White, fontSize = 13.sp)
-                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("キー", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        "−",
-                        color = if (keySemitones > -6 && !bitPerfectEnabled) accentColor else Color.White.copy(alpha = 0.35f),
-                        fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(enabled = !bitPerfectEnabled) {
-                            if (keySemitones > -6) {
+                    // キーとスピードは同じ高さに横並び（どちらも丸ボタンのステッパー）
+                    Text("キー", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .pressScale().clickable(enabled = !bitPerfectEnabled && keySemitones > -6) {
                                 keySemitones -= 1
                                 repo.prefManager.setKeySemitones(keySemitones)
                                 musicPlayerManager.applyPlaybackTuning()
-                            }
-                        }.padding(horizontal = 14.dp)
-                    )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("♭", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
-                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                        color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        "+",
-                        color = if (keySemitones < 6 && !bitPerfectEnabled) accentColor else Color.White.copy(alpha = 0.35f),
-                        fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(enabled = !bitPerfectEnabled) {
-                            if (keySemitones < 6) {
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .pressScale().clickable(enabled = !bitPerfectEnabled && keySemitones < 6) {
                                 keySemitones += 1
                                 repo.prefManager.setKeySemitones(keySemitones)
                                 musicPlayerManager.applyPlaybackTuning()
-                            }
-                        }.padding(horizontal = 14.dp)
-                    )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("♯", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("スピード", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .pressScale().clickable(enabled = !bitPerfectEnabled && playbackSpeed > 0.5f) {
+                                playbackSpeed = (Math.round((playbackSpeed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
+                                repo.prefManager.setPlaybackSpeed(playbackSpeed)
+                                musicPlayerManager.applyPlaybackTuning()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("−", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text(String.format("%.2f倍", playbackSpeed), color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(5.dp))
+                    Box(
+                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                            .pressScale().clickable(enabled = !bitPerfectEnabled && playbackSpeed < 1.5f) {
+                                playbackSpeed = (Math.round((playbackSpeed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
+                                repo.prefManager.setPlaybackSpeed(playbackSpeed)
+                                musicPlayerManager.applyPlaybackTuning()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("+", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable {
@@ -3638,6 +3663,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         browseLandscapeState = browseLandscapeState,
                         karaokeVcLevelState = karaokeVcLevelState,
                         karaokeKeyState = karaokeKeyState,
+                        karaokeSpeedState = karaokeSpeedState,
                         karaokeMode = karaokeMode,
                         accentColor = accentColor,
                         accentGlow = accentGlow,
