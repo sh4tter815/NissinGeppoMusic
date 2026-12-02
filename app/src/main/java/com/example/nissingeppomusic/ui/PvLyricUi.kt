@@ -3816,6 +3816,8 @@ fun LyricsBrowseOverlay(
     onTogglePv: () -> Unit = {},
     homeLyricsEnabled: Boolean = true,
     onToggleHomeLyrics: () -> Unit = {},
+    launcherOverlayEnabled: Boolean = false,
+    onToggleLauncherOverlay: () -> Unit = {},
     karaokeUnderlay: Boolean = true,
     onToggleKaraokeUnderlay: () -> Unit = {},
     boldEnabled: Boolean = false,
@@ -4492,13 +4494,24 @@ fun LyricsBrowseOverlay(
                         Text(if (translationEnabled) "ON" else "OFF", color = if (translationEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(
-                        modifier = Modifier.pressScale().clickable { onToggleHomeLyrics() }
+                        modifier = Modifier.pressScale().clickable { onToggleLauncherOverlay() }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LucideIcon(LucideCaptions, size = 18.dp, color = Color.White)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("ホームに表示", color = Color.White, fontSize = 14.sp)
+                        Text("ランチャーに歌詞表示（オーバーレイ）", color = Color.White, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.width(28.dp))
+                        Text(if (launcherOverlayEnabled) "ON" else "OFF", color = if (launcherOverlayEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(
+                        modifier = Modifier.pressScale().clickable { onToggleHomeLyrics() }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(LucideHome, size = 18.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("再生中ページに歌詞表示", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
                         Text(if (homeLyricsEnabled) "ON" else "OFF", color = if (homeLyricsEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
