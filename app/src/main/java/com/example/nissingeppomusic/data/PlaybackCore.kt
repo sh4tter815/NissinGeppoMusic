@@ -74,9 +74,10 @@ object PlaybackCore {
             .build()
         exoPlayer = player
         run {
-            val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
+            val cassetteRatio = if (CassetteConfig.enabled && !BitPerfectConfig.enabled) 432f / 440f else 1f
+            val speed = (if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed) * cassetteRatio
             val semi = if (BitPerfectConfig.enabled) 0 else PlaybackTuningConfig.keySemitones
-            val pitch = Math.pow(2.0, semi / 12.0).toFloat()
+            val pitch = Math.pow(2.0, semi / 12.0).toFloat() * cassetteRatio
             player.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
         }
         // 通知やランチャーのアートワークタップから開く先として、起動中の画面自身を指定する。
