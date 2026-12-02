@@ -822,6 +822,9 @@ fun MainLauncherScreen() {
     var vocalCancelLevel by remember { mutableFloatStateOf(repo.prefManager.getVocalCancelLevel()) }
     var cassetteEnabled by remember { mutableStateOf(repo.prefManager.isCassetteModeEnabled()) }
     var cassetteLevel by remember { mutableFloatStateOf(repo.prefManager.getCassetteLevel()) }
+    var normalizeEnabled by remember { mutableStateOf(repo.prefManager.isNormalizeEnabled()) }
+    var compressorEnabled by remember { mutableStateOf(repo.prefManager.isCompressorEnabled()) }
+    var compressorLevel by remember { mutableFloatStateOf(repo.prefManager.getCompressorLevel()) }
     var playbackSpeed by remember { mutableFloatStateOf(repo.prefManager.getPlaybackSpeed()) }
     var keySemitones by remember { mutableIntStateOf(repo.prefManager.getKeySemitones()) }
     var bitPerfectEnabled by remember { mutableStateOf(repo.prefManager.isBitPerfectEnabled()) }
@@ -3109,27 +3112,44 @@ DisposableEffect(overlayLifecycleOwner) {
         if (showAudioQualityDialog) {
             BlurDialog(onDismissRequest = { showAudioQualityDialog = false }) {
                 BlurDialogTitle(text = "音質")
-                // 信号の流れ図（エフェクターボード風）: ペダルタップでもON/OFFできる
-                AudioChainBoard(
-                    vocalCancelEnabled = vocalCancelEnabled,
-                    vocalCancelLevel = vocalCancelLevel,
+                // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
+                AudioQualityPanel(
+                    accentColor = accentColor,
+                    normalizeEnabled = normalizeEnabled,
+                    compressorEnabled = compressorEnabled,
+                    compressorLevel = compressorLevel,
                     bandwidthExtEnabled = bandwidthExtEnabled,
                     bandwidthExtLevel = bandwidthExtLevel,
                     cassetteEnabled = cassetteEnabled,
                     cassetteLevel = cassetteLevel,
+                    vocalCancelEnabled = vocalCancelEnabled,
+                    vocalCancelLevel = vocalCancelLevel,
                     keySemitones = keySemitones,
                     playbackSpeed = playbackSpeed,
                     bitPerfectEnabled = bitPerfectEnabled,
-                    accentColor = accentColor,
-                    onToggleVocalCancel = {
-                        vocalCancelEnabled = !vocalCancelEnabled
-                        repo.prefManager.setVocalCancelEnabled(vocalCancelEnabled)
-                        if (vocalCancelEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    outputSampleRate = musicPlayerManager.exoPlayer.audioFormat?.sampleRate ?: 0,
+                    onToggleNormalize = {
+                        normalizeEnabled = !normalizeEnabled
+                        repo.prefManager.setNormalizeEnabled(normalizeEnabled)
+                        if (normalizeEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onToggleCompressor = {
+                        compressorEnabled = !compressorEnabled
+                        repo.prefManager.setCompressorEnabled(compressorEnabled)
+                        if (compressorEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onCompressorLevelChange = { v ->
+                        compressorLevel = v
+                        repo.prefManager.setCompressorLevel(v)
                     },
                     onToggleBandwidthExt = {
                         bandwidthExtEnabled = !bandwidthExtEnabled
                         repo.prefManager.setBandwidthExtensionEnabled(bandwidthExtEnabled)
                         if (bandwidthExtEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onBandwidthLevelChange = { v ->
+                        bandwidthExtLevel = v
+                        repo.prefManager.setBandwidthExtensionLevel(v)
                     },
                     onToggleCassette = {
                         cassetteEnabled = !cassetteEnabled
@@ -3137,190 +3157,53 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (cassetteEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
                         musicPlayerManager.applyPlaybackTuning()
                     },
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        bandwidthExtEnabled = !bandwidthExtEnabled
-                        repo.prefManager.setBandwidthExtensionEnabled(bandwidthExtEnabled)
-                        if (bandwidthExtEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("帯域拡張（DSP）", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        if (bandwidthExtEnabled) "ON" else "OFF",
-                        color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.5f),
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-                Text("強さ", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                Slider(
-                    value = bandwidthExtLevel,
-                    onValueChange = { v ->
-                        bandwidthExtLevel = v
-                        repo.prefManager.setBandwidthExtensionLevel(v)
-                    },
-                    valueRange = 0f..1f,
-                    enabled = bandwidthExtEnabled,
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentColor,
-                        activeTrackColor = accentColor,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                    )
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        vocalCancelEnabled = !vocalCancelEnabled
-                        repo.prefManager.setVocalCancelEnabled(vocalCancelEnabled)
-                        if (vocalCancelEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("ボーカルキャンセル", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        if (vocalCancelEnabled) "ON" else "OFF",
-                        color = if (vocalCancelEnabled) accentColor else Color.White.copy(alpha = 0.5f),
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-                Text("強さ", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                Slider(
-                    value = vocalCancelLevel,
-                    onValueChange = { v ->
-                        vocalCancelLevel = v
-                        repo.prefManager.setVocalCancelLevel(v)
-                    },
-                    valueRange = 0f..1f,
-                    enabled = vocalCancelEnabled,
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentColor,
-                        activeTrackColor = accentColor,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                    )
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        cassetteEnabled = !cassetteEnabled
-                        repo.prefManager.setCassetteModeEnabled(cassetteEnabled)
-                        if (cassetteEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                        musicPlayerManager.applyPlaybackTuning()
-                    }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("カセットモード", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        if (cassetteEnabled) "ON" else "OFF",
-                        color = if (cassetteEnabled) accentColor else Color.White.copy(alpha = 0.5f),
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-                Text("劣化ぐあい", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                Slider(
-                    value = cassetteLevel,
-                    onValueChange = { v ->
+                    onCassetteLevelChange = { v ->
                         cassetteLevel = v
                         repo.prefManager.setCassetteLevel(v)
                     },
-                    valueRange = 0f..1f,
-                    enabled = cassetteEnabled,
-                    colors = SliderDefaults.colors(
-                        thumbColor = accentColor,
-                        activeTrackColor = accentColor,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                    )
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // キーとスピードは同じ高さに横並び（どちらも丸ボタンのステッパー）
-                    Text("キー", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                    Spacer(Modifier.width(5.dp))
-                    Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                            .pressScale().clickable(enabled = !bitPerfectEnabled && keySemitones > -6) {
-                                keySemitones -= 1
-                                repo.prefManager.setKeySemitones(keySemitones)
-                                musicPlayerManager.applyPlaybackTuning()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♭", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
-                        color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                            .pressScale().clickable(enabled = !bitPerfectEnabled && keySemitones < 6) {
-                                keySemitones += 1
-                                repo.prefManager.setKeySemitones(keySemitones)
-                                musicPlayerManager.applyPlaybackTuning()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("♯", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text("スピード", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                    Spacer(Modifier.width(5.dp))
-                    Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                            .pressScale().clickable(enabled = !bitPerfectEnabled && playbackSpeed > 0.5f) {
-                                playbackSpeed = (Math.round((playbackSpeed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
-                                repo.prefManager.setPlaybackSpeed(playbackSpeed)
-                                musicPlayerManager.applyPlaybackTuning()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("−", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.width(5.dp))
-                    Text(String.format("%.2f倍", playbackSpeed), color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(5.dp))
-                    Box(
-                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                            .pressScale().clickable(enabled = !bitPerfectEnabled && playbackSpeed < 1.5f) {
-                                playbackSpeed = (Math.round((playbackSpeed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
-                                repo.prefManager.setPlaybackSpeed(playbackSpeed)
-                                musicPlayerManager.applyPlaybackTuning()
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("+", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable {
+                    onToggleVocalCancel = {
+                        vocalCancelEnabled = !vocalCancelEnabled
+                        repo.prefManager.setVocalCancelEnabled(vocalCancelEnabled)
+                        if (vocalCancelEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                    },
+                    onVocalCancelLevelChange = { v ->
+                        vocalCancelLevel = v
+                        repo.prefManager.setVocalCancelLevel(v)
+                    },
+                    onKeyMinus = {
+                        keySemitones -= 1
+                        repo.prefManager.setKeySemitones(keySemitones)
+                        musicPlayerManager.applyPlaybackTuning()
+                    },
+                    onKeyPlus = {
+                        keySemitones += 1
+                        repo.prefManager.setKeySemitones(keySemitones)
+                        musicPlayerManager.applyPlaybackTuning()
+                    },
+                    onSpeedMinus = {
+                        playbackSpeed = (Math.round((playbackSpeed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
+                        repo.prefManager.setPlaybackSpeed(playbackSpeed)
+                        musicPlayerManager.applyPlaybackTuning()
+                    },
+                    onSpeedPlus = {
+                        playbackSpeed = (Math.round((playbackSpeed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
+                        repo.prefManager.setPlaybackSpeed(playbackSpeed)
+                        musicPlayerManager.applyPlaybackTuning()
+                    },
+                    onToggleBitPerfect = {
                         bitPerfectEnabled = !bitPerfectEnabled
                         repo.prefManager.setBitPerfectEnabled(bitPerfectEnabled)
                         if (bitPerfectEnabled) {
+                            normalizeEnabled = false; repo.prefManager.setNormalizeEnabled(false)
+                            compressorEnabled = false; repo.prefManager.setCompressorEnabled(false)
                             bandwidthExtEnabled = false; repo.prefManager.setBandwidthExtensionEnabled(false)
                             vocalCancelEnabled = false; repo.prefManager.setVocalCancelEnabled(false)
                             cassetteEnabled = false; repo.prefManager.setCassetteModeEnabled(false)
                         }
                         musicPlayerManager.applyPlaybackTuning()
-                    }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("ビットパーフェクト", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    Text(
-                        if (bitPerfectEnabled) "ON" else "OFF",
-                        color = if (bitPerfectEnabled) accentColor else Color.White.copy(alpha = 0.5f),
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold
-                    )
-                }
-                if (bitPerfectEnabled) {
-                    val outRate = musicPlayerManager.exoPlayer.audioFormat?.sampleRate ?: 0
-                    Text(
-                        if (outRate > 0) "出力サンプルレート: ${outRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
-                        color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
-                    )
-                }
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 BlurDialogButtonRow(
                     confirmText = "閉じる",
                     onConfirm = { showAudioQualityDialog = false },
