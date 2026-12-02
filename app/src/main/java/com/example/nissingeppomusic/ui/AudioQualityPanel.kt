@@ -48,6 +48,10 @@ fun AudioQualityPanel(
     compressorLevel: Float,
     bandwidthExtEnabled: Boolean,
     bandwidthExtLevel: Float,
+    enhancerEnabled: Boolean,
+    enhancerLevel: Float,
+    analogAmpEnabled: Boolean,
+    analogAmpLevel: Float,
     cassetteEnabled: Boolean,
     cassetteLevel: Float,
     vocalCancelEnabled: Boolean,
@@ -61,6 +65,10 @@ fun AudioQualityPanel(
     onCompressorLevelChange: (Float) -> Unit,
     onToggleBandwidthExt: () -> Unit,
     onBandwidthLevelChange: (Float) -> Unit,
+    onToggleEnhancer: () -> Unit,
+    onEnhancerLevelChange: (Float) -> Unit,
+    onToggleAnalogAmp: () -> Unit,
+    onAnalogAmpLevelChange: (Float) -> Unit,
     onToggleCassette: () -> Unit,
     onCassetteLevelChange: (Float) -> Unit,
     onToggleVocalCancel: () -> Unit,
@@ -108,8 +116,8 @@ fun AudioQualityPanel(
             ChainLink()
             CategoryPedal(
                 label = "高音質化",
-                items = listOf("帯域拡張" to bandwidthExtEnabled),
-                anyOn = bandwidthExtEnabled,
+                items = listOf("エンハンサー" to enhancerEnabled, "帯域拡張" to bandwidthExtEnabled),
+                anyOn = enhancerEnabled || bandwidthExtEnabled,
                 selected = category == 1,
                 accentColor = accentColor,
                 modifier = Modifier.weight(1f)
@@ -117,8 +125,8 @@ fun AudioQualityPanel(
             ChainLink()
             CategoryPedal(
                 label = "アナログ",
-                items = listOf("カセット" to cassetteEnabled),
-                anyOn = cassetteEnabled,
+                items = listOf("アナログアンプ" to analogAmpEnabled, "カセット" to cassetteEnabled),
+                anyOn = analogAmpEnabled || cassetteEnabled,
                 selected = category == 2,
                 accentColor = accentColor,
                 modifier = Modifier.weight(1f)
@@ -147,10 +155,14 @@ fun AudioQualityPanel(
                 EffectLevelSlider("強さ", compressorLevel, compressorEnabled, onCompressorLevelChange, accentColor)
             }
             1 -> {
+                EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer)
+                EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
                 EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt)
                 EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
             }
             2 -> {
+                EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp)
+                EffectLevelSlider("強さ", analogAmpLevel, analogAmpEnabled, onAnalogAmpLevelChange, accentColor)
                 EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette)
                 EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
             }
