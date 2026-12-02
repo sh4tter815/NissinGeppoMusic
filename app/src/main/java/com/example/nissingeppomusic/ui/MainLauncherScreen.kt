@@ -3593,7 +3593,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 bold = lyricsBold && boldScope != "home",
                 fontFamily = lyricsFontFamily,
                 enFontFamily = lyricsEnFontFamily,
-                partsEntry = pvPartsEntry,
+                partsEntry = repo.prefManager.isPvPartsEntryEnabled(),
                 pvTilt3d = disc3d,
                 lyricWeight = pagesLyricWeight,
                 accentColor = accentColor,
