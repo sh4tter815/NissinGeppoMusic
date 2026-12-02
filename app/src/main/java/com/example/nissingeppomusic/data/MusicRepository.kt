@@ -10,7 +10,10 @@ import android.os.Build
 import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,6 +24,12 @@ typealias AppRepository = MusicRepository
 
 class MusicRepository(private val context: Context) {
     val prefManager = AppPreferenceManager(context)
+
+    // 起動時のアート補完（ヒール）をリスト表示の裏で回すためのスコープ
+    private val healScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var healTargetRecords: List<TrackRecord>? = null
+    private var healForceRetry: Boolean = false
+    private var healVersionToApply: Int = -1
 
     companion object {
         private var cachedTracks: List<AppInfo>? = null
@@ -65,15 +74,12 @@ class MusicRepository(private val context: Context) {
             if (diskRecords != null) {
                 // 保存済みライブラリを読み、差分だけ最新化する
                 records = applyDiff(diskRecords) ?: diskRecords
-                // 起動パスでもアート未保存の曲を補完する（一覧のアイコンが欠けたままにならないように）。
-                // 「アートなし」マーカー済みの曲は、デコード方法の改善を取り込むため
-                // ヒール版数ごとに1回だけ取り直す（毎回やり直すと起動が重くなる）
+                // アート未保存の曲の補完は、リストを返した後に裏で回す（起動表示を待たせない）。
+                // ここでは対象の記録だけを覚えておく
                 val healVersion = 1
-                val forceHeal = prefManager.getArtHealVersion() < healVersion
-                records.forEach {
-                    if (!isExcluded(it.filePath)) loadArtBitmap(it, allowSourceDecode = true, forceRetry = forceHeal)
-                }
-                if (forceHeal) prefManager.setArtHealVersion(healVersion)
+                healTargetRecords = records
+                healForceRetry = prefManager.getArtHealVersion() < healVersion
+                healVersionToApply = if (healForceRetry) healVersion else -1
             } else {
                 // 初回（保存データなし）はフルスキャン
                 records = fullScan()
@@ -86,14 +92,35 @@ class MusicRepository(private val context: Context) {
                 records = updated
                 cachedRecords = updated
             }
-            // 除外を解除した曲など、アートが未保存の曲があれば補完する
+            // 除外を解除した曲など、アートが未保存の曲があれば補完する（保存済みの曲は触らない）
             records.forEach {
-                if (!isExcluded(it.filePath)) loadArtBitmap(it, allowSourceDecode = true)
+                if (!isExcluded(it.filePath) && !artFile(it.artKey()).exists()) {
+                    loadArtBitmap(it, allowSourceDecode = true)
+                }
             }
         }
 
         val result = buildAppInfoList(records)
         cachedTracks = result
+        // アート補完（ヒール）はリスト表示の裏で回す。対象は「アートファイルが無い曲」と、
+        // ヒール版数が上がったときの「アートなしマーカー済みの曲」だけ（全曲デコードはしない）
+        val healTargets = healTargetRecords
+        healTargetRecords = null
+        if (healTargets != null) {
+            val forceRetry = healForceRetry
+            val versionToApply = healVersionToApply
+            healScope.launch {
+                healTargets.forEach { rec ->
+                    if (isExcluded(rec.filePath)) return@forEach
+                    val missingArt = !artFile(rec.artKey()).exists()
+                    val retryMarked = forceRetry && File(artDir(), "${rec.artKey()}.none").exists()
+                    if (missingArt || retryMarked) {
+                        loadArtBitmap(rec, allowSourceDecode = true, forceRetry = forceRetry)
+                    }
+                }
+                if (versionToApply >= 0) prefManager.setArtHealVersion(versionToApply)
+            }
+        }
         result
     }
 
