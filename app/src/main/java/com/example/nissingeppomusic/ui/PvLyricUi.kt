@@ -4040,8 +4040,8 @@ fun LyricsBrowseOverlay(
                         .background(accentColor)
                         .pressScale()
                         .clickable {
+                            // 移動しても歌詞ページは閉じない（閉じたいときは✕で閉じる）
                             onSeek((lines[idx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
-                            onClose()
                         },
                     contentAlignment = Alignment.Center
                 ) {
