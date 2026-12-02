@@ -3783,7 +3783,8 @@ fun LyricsBrowseOverlay(
     boldScope: String = "both",
     onBoldScopeChange: (String) -> Unit = {},
     underlayHaloDp: Float = 0.75f,
-    emptyMessage: String = ""
+    emptyMessage: String = "",
+    onResearch: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val toastCtx = LocalContext.current
@@ -3867,15 +3868,33 @@ fun LyricsBrowseOverlay(
     LaunchedEffect(lines.size) { scrollAnim.updateBounds(0f, maxPos) }
     Box(modifier = Modifier.fillMaxSize().zIndex(96f)) {
         if (lines.isEmpty() && emptyMessage.isNotBlank()) {
-            Text(
-                text = emptyMessage,
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 14.sp,
-                fontFamily = fontFamily,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp)
-            )
+            ) {
+                Text(
+                    text = emptyMessage,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 14.sp,
+                    fontFamily = fontFamily
+                )
+                if (onResearch != null) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentColor)
+                            .pressScale()
+                            .clickable { onResearch() }
+                            .padding(horizontal = 22.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("歌詞を再検索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
+                    }
+                }
+            }
         }
-    if (source.isNotBlank()) {
+    if (source.isNotBlank() && !isFullscreen) {
         Text(
             text = "歌詞ソース: $source",
             color = Color.White.copy(alpha = 0.65f),
@@ -3982,15 +4001,17 @@ fun LyricsBrowseOverlay(
         val baseIdx = floor(virtualPos).toInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         val fracPart = virtualPos - floor(virtualPos)
         fun offsetDpFor(idx: Int): Float {
+            // 中心間隔は「隣り合う行の高さの平均」で取る（片方の実測高さをそのまま使うと、
+            // 折り返して背が高くなった行の上が詰まり下が空く）
             var acc = 0f
             if (idx > baseIdx) {
-                for (i in baseIdx until idx) acc += stepDp(i)
+                for (i in baseIdx until idx) acc += (stepDp(i) + stepDp(i + 1)) / 2f
             } else if (idx < baseIdx) {
-                for (i in idx until baseIdx) acc -= stepDp(i)
+                for (i in idx until baseIdx) acc -= (stepDp(i) + stepDp(i + 1)) / 2f
             }
             // 選択中の行の前後は間隔を広げて、選択位置を分かりやすくする（スクロールに滑らかに追従）
             val focusSpread = 13f * (idx - virtualPos).coerceIn(-1f, 1f)
-            return acc - fracPart * stepDp(baseIdx) + focusSpread
+            return acc - fracPart * ((stepDp(baseIdx) + stepDp(baseIdx + 1)) / 2f) + focusSpread
         }
         val browseWidthDp = maxWidth.value
         val firstIdx = maxOf(0, floor(virtualPos - 7f).toInt())
@@ -4129,6 +4150,8 @@ fun LyricsBrowseOverlay(
         }
     }
     // ヘッダー（アートワーク＋曲名／再検索／編集／閉じる）: フェードマスクの外（ルートBox直下）に置く
+    // 没入中（isFullscreen）はヘッダーを隠す
+    if (!isFullscreen) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -4180,32 +4203,8 @@ fun LyricsBrowseOverlay(
             Spacer(Modifier.weight(1f))
         }
     }
-    // フルスクリーン（横画面）切り替え: ✕の下
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = topPaddingDp + 100.dp, end = 22.dp)
-            .size(44.dp)
-            .zIndex(95f)
-            .pressScale()
-            .clickable { onToggleFullscreen() },
-        contentAlignment = Alignment.Center
-    ) {
-        LucideIcon(if (isFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
     }
-    // 閉じる（従来どおり右上の独立した✕）
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(top = topPaddingDp + 48.dp, end = 22.dp)
-            .size(44.dp)
-            .zIndex(95f)
-            .pressScale()
-            .clickable { onClose() },
-        contentAlignment = Alignment.Center
-    ) {
-        LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
-    }
+    // ✕／没入／横画面ボタンは LyricsBrowseChrome 側（標準・PV共通の位置）に移した
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -4279,7 +4278,7 @@ fun LyricsBrowseOverlay(
             }
             Spacer(modifier = Modifier.height(10.dp))
         }
-        if (showBrowseMenu) {
+        if (showBrowseMenu && !isFullscreen) {
             // ハンバーガーメニューの中身（アイコン＋文字。フォント系もここに統合）
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
                 Column(
@@ -4411,7 +4410,8 @@ fun LyricsBrowseOverlay(
             verticalAlignment = Alignment.Top
         ) {
             Spacer(modifier = Modifier.weight(1f))
-            // ハンバーガーメニュー（ラベルなし）
+            // ハンバーガーメニュー（ラベルなし）: 没入中は隠す
+            if (!isFullscreen) {
             Box(
                 modifier = Modifier
                     .size(52.dp)
@@ -4422,6 +4422,7 @@ fun LyricsBrowseOverlay(
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
+            }
             }
         }
         // タイミング作成エディタ（最前面に出す）
@@ -4503,6 +4504,7 @@ fun LyricsFullscreenOverlay(
     pvBaseColor: Color = Color.White,
     pvRuby: Boolean = true,
     pvInterludeArt: Boolean = true,
+    showExitButton: Boolean = true,
     liquidSpeed: Float = 1f,
     liquidAlphaMul: Float = 1f
 ) {
@@ -4860,6 +4862,7 @@ fun LyricsFullscreenOverlay(
         }
         // 終了ボタン: もう一度押すと縦画面に戻る。
         // 横画面では右端にナビゲーションバーが出るため、その幅の分だけ左へ逃がす
+        if (showExitButton) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -4874,6 +4877,7 @@ fun LyricsFullscreenOverlay(
                 size = 26.dp,
                 color = Color.White.copy(alpha = 0.85f)
             )
+        }
         }
     }
 }
