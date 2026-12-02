@@ -911,6 +911,13 @@ class AppPreferenceManager(private val context: Context) {
         CassetteConfig.enabled = v
     }
 
+    fun isPitch432Enabled(): Boolean = prefs.getBoolean("pitch_432", false)
+
+    fun setPitch432Enabled(v: Boolean) {
+        prefs.edit().putBoolean("pitch_432", v).apply()
+        Pitch432Config.enabled = v
+    }
+
     fun getCassetteLevel(): Float = prefs.getFloat("cassette_level", 0.5f)
 
     fun setCassetteLevel(v: Float) {
