@@ -163,7 +163,8 @@ fun HomePageSection(
     thirdColor: Color,
     topPaddingDp: Dp,
     translationEnabled: Boolean,
-    changePageWithTransition: (Int) -> Unit
+    changePageWithTransition: (Int) -> Unit,
+    onEnterLayoutEdit: () -> Unit = {}
 ) {
     var artworkViewerOpen by artworkViewerOpenState
     var isRackShown by isRackShownState
@@ -179,6 +180,10 @@ fun HomePageSection(
             .zIndex(10f)
             .fillMaxWidth()
             .heightIn(min = 190.dp)
+            // 画面上部（ヘッダー帯）の長押しでレイアウト編集モードに入る（ランチャーと同じ入り方）
+            .pointerInput(Unit) {
+                detectTapGestures(onLongPress = { onEnterLayoutEdit() })
+            }
     ) {
         Row(verticalAlignment = Alignment.Top) {
             val headerArt = if (focusedTrackPreview != null) null else if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
