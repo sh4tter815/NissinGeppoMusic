@@ -3830,7 +3830,9 @@ fun LyricsBrowseOverlay(
     onBoldScopeChange: (String) -> Unit = {},
     underlayHaloDp: Float = 0.75f,
     emptyMessage: String = "",
-    onResearch: (() -> Unit)? = null
+    onResearch: (() -> Unit)? = null,
+    timingEditorOpenState: androidx.compose.runtime.MutableState<Boolean>? = null,
+    positionProvider: (() -> Long)? = null
 ) {
     val scope = rememberCoroutineScope()
     val toastCtx = LocalContext.current
@@ -3846,7 +3848,8 @@ fun LyricsBrowseOverlay(
         if (menuOpenSignal > 0) showBrowseMenu = true
     }
     var showLyricEditor by remember { mutableStateOf(false) }
-    var showTimingEditor by remember { mutableStateOf(false) }
+    val localTimingEditorState = remember { mutableStateOf(false) }
+    var showTimingEditor by (timingEditorOpenState ?: localTimingEditorState)
     var editText by remember { mutableStateOf("") }
     var editError by remember { mutableStateOf(false) }
     var publishPhase by remember { mutableStateOf(0) }
@@ -3920,7 +3923,7 @@ fun LyricsBrowseOverlay(
     val maxPos = (lines.size - 1).coerceAtLeast(0).toFloat()
     LaunchedEffect(lines.size) { scrollAnim.updateBounds(0f, maxPos) }
     Box(modifier = Modifier.fillMaxSize().zIndex(96f)) {
-        if (lines.isEmpty() && emptyMessage.isNotBlank()) {
+        if (lines.isEmpty() && emptyMessage.isNotBlank() && !showBrowseMenu && !showTimingEditor) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.Center).zIndex(97f).padding(horizontal = 32.dp)
@@ -4599,6 +4602,7 @@ fun LyricsBrowseOverlay(
                 LyricsTimingEditor(
                     sourceLines = lines.map { it.text },
                     positionMs = positionMs,
+                    positionProvider = positionProvider,
                     durationMs = durationMs,
                     isPlaying = isPlaying,
                     isLocal = isLocal,
