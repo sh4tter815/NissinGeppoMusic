@@ -276,9 +276,9 @@ private fun PedalItemList(
             Text(
                 text = (if (on) "●" else "○") + name,
                 color = if (on) accentColor else Color.White.copy(alpha = 0.45f),
-                fontSize = 7.5.sp,
+                fontSize = 9.5.sp,
                 textAlign = TextAlign.Center,
-                lineHeight = 10.sp,
+                lineHeight = 12.sp,
                 maxLines = 1
             )
         }
@@ -300,46 +300,45 @@ private fun CategoryPedal(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = if (selected) 0.16f else if (anyOn) 0.11f else 0.05f))
             .border(
-                1.dp,
+                if (selected) 2.dp else 1.dp,
                 if (selected) accentColor else if (anyOn) accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
-                RoundedCornerShape(10.dp)
+                RoundedCornerShape(12.dp)
             )
             .pressScale().clickable { onClick() }
-            .padding(vertical = 7.dp, horizontal = 2.dp)
+            .padding(vertical = 9.dp, horizontal = 2.dp)
     ) {
         Box(
-            Modifier.size(6.dp).clip(CircleShape)
+            Modifier.size(7.dp).clip(CircleShape)
                 .background(if (anyOn) accentColor else Color.White.copy(alpha = 0.25f))
         )
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = label,
             color = if (selected || anyOn) Color.White else Color.White.copy(alpha = 0.6f),
-            fontSize = 10.5.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1
         )
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LucideIcon(
-                icon = icon,
-                size = 10.dp,
-                color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
-            )
-            Spacer(Modifier.width(3.dp))
-            Text(
-                text = english,
-                color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.55f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = english,
+            color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.55f),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.5.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(6.dp))
+        LucideIcon(
+            icon = icon,
+            size = 20.dp,
+            color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
+        )
     }
 }
 
