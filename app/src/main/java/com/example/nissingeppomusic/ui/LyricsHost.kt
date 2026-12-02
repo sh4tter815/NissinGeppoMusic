@@ -593,7 +593,9 @@ fun LyricsBrowseOverlayHost(
     subColor: androidx.compose.ui.graphics.Color,
     thirdColor: androidx.compose.ui.graphics.Color,
     topPaddingDp: androidx.compose.ui.unit.Dp,
-    browseMenuSignalState: androidx.compose.runtime.MutableIntState
+    browseMenuSignalState: androidx.compose.runtime.MutableIntState,
+    timingEditorOpenState: androidx.compose.runtime.MutableState<Boolean>,
+    positionProvider: () -> Long
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browseFullscreen by browseFullscreenState
@@ -618,6 +620,8 @@ fun LyricsBrowseOverlayHost(
     } else null
     LyricsBrowseOverlay(
         lines = activeLyricsLines ?: emptyList(),
+        timingEditorOpenState = timingEditorOpenState,
+        positionProvider = positionProvider,
         emptyMessage = when {
             activeLyricsLines != null -> ""
             activeLyricsLoading -> "取得中…"
