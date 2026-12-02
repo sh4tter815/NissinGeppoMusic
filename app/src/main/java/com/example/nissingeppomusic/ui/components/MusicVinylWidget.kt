@@ -195,6 +195,9 @@ fun MusicVinylWidget(
     val widgetScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val rackScrollAnim = remember { Animatable(0f) }
+    // 上下スワイプで曲を送る/戻すプレビュー用: 値が指の動き（-1..1、正=次の曲）
+    val trackSwipeAnim = remember { Animatable(0f) }
+    val trackSwipeSignState = remember { mutableIntStateOf(0) }
     var rackTargetOffset by remember { mutableIntStateOf(0) }
     var rackStepAnimRunning by remember { mutableStateOf(false) }
     // ダブルタップ判定: シングルタップは少し保留し、その間に2回目のタップが来たらダブルタップとして扱う
@@ -429,6 +432,9 @@ fun MusicVinylWidget(
     // 外部キューモードではキューの先頭が再生中曲になることが多く、そのままだと前の曲に戻れない。
     // 先頭より前に仮想スロット（負のインデックス）を5つ置き、離したときに skipToPrevious をその回数だけ送る
     val rackMinIndex = if (!localQueueMode && queueMode) -5 else 0
+    // 上下スワイプの行き先があるか（ローカルは再生順の範囲内だけ、外部はいつでもスキップ可能）
+    val canNextTrack = if (localQueueMode) (lm != null && lm.currentQueueIndex + 1 < lm.playOrder.size) else sessionController != null
+    val canPrevTrack = if (localQueueMode) (lm != null && lm.currentQueueIndex > 0) else sessionController != null
     val rackCurrentIndex = if (localQueueMode) localCurrentPos else if (queueMode) queueCurrentIndex else 1
     fun rackTitleAt(index: Int): String = when {
         index < 0 -> "前の曲"
@@ -473,6 +479,8 @@ fun MusicVinylWidget(
     val latestQueueMode by rememberUpdatedState(queueMode)
     val latestLocalQueueMode by rememberUpdatedState(localQueueMode)
     val latestRackMinIndex by rememberUpdatedState(rackMinIndex)
+    val latestCanNext by rememberUpdatedState(canNextTrack)
+    val latestCanPrev by rememberUpdatedState(canPrevTrack)
     // 先読みは廃止（常時は計算しない）。ラックを開いた瞬間だけ、キューを取り直して
     // 見える範囲の色と線画を裏で温めておく（開いた直後のカクつき防止）
     LaunchedEffect(rackShow) {
@@ -692,7 +700,14 @@ fun MusicVinylWidget(
         }
         Box(
             modifier = Modifier
-                .offset(x = (discCenterXDp - discRadiusDp).dp, y = (discCenterYDp - discRadiusDp).dp)
+                .offset {
+                    // 上下スワイプ中はディスクが指に付いて上下する（レイアウトフェーズで読むので再コンポーズしない）
+                    val fullStepPx = 170.dp.toPx()
+                    IntOffset(
+                        x = ((discCenterXDp - discRadiusDp) * density).roundToInt(),
+                        y = ((discCenterYDp - discRadiusDp) * density - trackSwipeAnim.value * fullStepPx).roundToInt()
+                    )
+                }
                 .size((discRadiusDp * 2f).dp)
                 .then(if (prefManager.isCaseCircleClipEnabled() || !isCaseStyle(effectiveDiscStyle(prefManager))) Modifier.clip(CircleShape) else Modifier)
                 .pointerInput(sessionController != null) {
@@ -709,6 +724,8 @@ fun MusicVinylWidget(
                             val hasSession = sessionController != null
                             val startIdx = latestRackCurrentIndex
                             rackTargetOffset = 0
+                            var swipeEngaged = false
+                            var swipeSign = 0
                             var moved = false
                             var maxDist = 0f
                             var stepBaseY = down.position.y
@@ -775,10 +792,65 @@ fun MusicVinylWidget(
                                             dy -= 40f
                                         }
                                     }
+                                } else if (hasSession && !longPressFired && !rackOpen) {
+                                    // 上下スワイプ: 次/前の曲のプレビュー（縦方向に十分動いたら取り込む）
+                                    val totalDy = change.position.y - down.position.y
+                                    val totalDx = change.position.x - down.position.x
+                                    if (!swipeEngaged && kotlin.math.abs(totalDy) > 30f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx) * 1.2f) {
+                                        swipeEngaged = true
+                                        moved = true
+                                        if (pendingTapJob != null) {
+                                            pendingTapJob?.cancel()
+                                            pendingTapJob = null
+                                            lastTapReleaseMs = 0L
+                                            tapCount = 0
+                                        }
+                                    }
+                                    if (swipeEngaged) {
+                                        val fullStep = 170.dp.toPx()
+                                        var sv = (-totalDy / fullStep).coerceIn(-1f, 1f)
+                                        if (sv > 0f && !latestCanNext) sv = 0f
+                                        if (sv < 0f && !latestCanPrev) sv = 0f
+                                        swipeSign = if (sv > 0.02f) 1 else if (sv < -0.02f) -1 else 0
+                                        trackSwipeSignState.value = swipeSign
+                                        val svSnap = sv
+                                        widgetScope.launch { trackSwipeAnim.snapTo(svSnap) }
+                                    }
                                 }
                                 change.consume()
                             }
                             longPressJob?.cancel()
+                            if (swipeEngaged) {
+                                val svUp = trackSwipeAnim.value
+                                val signUp = swipeSign
+                                if (kotlin.math.abs(svUp) >= 0.55f && signUp != 0) {
+                                    widgetScope.launch {
+                                        trackSwipeAnim.animateTo(signUp.toFloat(), animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing))
+                                        try {
+                                            val tc = sessionController?.transportControls
+                                            if (latestLocalQueueMode) {
+                                                localPlayerManager?.playAtQueuePosition(latestRackCurrentIndex + signUp)
+                                            } else if (latestQueueMode) {
+                                                val targetItem = latestSessionQueue.getOrNull(latestRackCurrentIndex + signUp)
+                                                if (targetItem != null) tc?.skipToQueueItem(targetItem.queueId)
+                                                else if (signUp > 0) tc?.skipToNext() else tc?.skipToPrevious()
+                                            } else {
+                                                if (signUp > 0) tc?.skipToNext() else tc?.skipToPrevious()
+                                            }
+                                        } catch (e: Exception) {
+                                            // 操作できないセッションでは何もしない
+                                        }
+                                        trackSwipeAnim.snapTo(0f)
+                                        trackSwipeSignState.value = 0
+                                    }
+                                } else {
+                                    // しきい値に届かなければキャンセル（元の位置へ戻る）
+                                    widgetScope.launch {
+                                        trackSwipeAnim.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+                                        trackSwipeSignState.value = 0
+                                    }
+                                }
+                            }
                             if (!longPressFired && !moved && !grabActive) {
                                 val velX = velocityTracker.calculateVelocity().x
                                 val velY = velocityTracker.calculateVelocity().y
@@ -1065,6 +1137,50 @@ fun MusicVinylWidget(
             }
             }
         }
+    }
+
+    // --- 上下スワイプのプレビュー: 次/前の曲のディスクと曲名が反対側から入ってくる ---
+    val swipeSignNow = trackSwipeSignState.value
+    if (swipeSignNow != 0) {
+        val swipeTargetIdx = rackCurrentIndex + swipeSignNow
+        val incomingArt = rackArtAt(swipeTargetIdx)
+        val incomingArtImage = remember(incomingArt) { incomingArt?.asImageBitmap() }
+        val incomingTitle = rackTitleAt(swipeTargetIdx).ifBlank { if (swipeSignNow > 0) "次の曲" else "前の曲" }
+        Box(
+            modifier = Modifier
+                .offset {
+                    val fullStepPx = 170.dp.toPx()
+                    IntOffset(
+                        x = ((discCenterXDp - discRadiusDp) * density).roundToInt(),
+                        y = ((discCenterYDp - discRadiusDp) * density + (swipeSignNow - trackSwipeAnim.value) * fullStepPx).roundToInt()
+                    )
+                }
+                .size((discRadiusDp * 2f).dp)
+                .graphicsLayer { alpha = (kotlin.math.abs(trackSwipeAnim.value) * 1.8f).coerceIn(0f, 1f) }
+                .clip(CircleShape)
+                .background(Color(0xFF14161C)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (incomingArtImage != null) {
+                Image(bitmap = incomingArtImage, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+        }
+        Text(
+            text = incomingTitle,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier
+                .offset {
+                    val fullStepPx = 170.dp.toPx()
+                    IntOffset(
+                        x = ((discCenterXDp + discRadiusDp + 18f) * density).roundToInt(),
+                        y = ((discCenterYDp - 10f) * density + (swipeSignNow - trackSwipeAnim.value) * fullStepPx).roundToInt()
+                    )
+                }
+                .graphicsLayer { alpha = (kotlin.math.abs(trackSwipeAnim.value) * 1.8f).coerceIn(0f, 1f) }
+        )
     }
 
     // --- ディスクラック: 横倒しのレコード盤がカスケード状に並ぶ（音楽アプリと同じ見た目） ---
