@@ -762,7 +762,7 @@ fun LyricsBrowseOverlayHost(
 // 歌詞ブラウズの本体（オーバーレイ）とクロームをまとめて描く層。
 // MainLauncherScreen から切り出し（Method too large 対策）。
 @androidx.compose.runtime.Composable
-fun BoxScope.LyricsBrowseLayer(
+fun LyricsBrowseLayer(
     isLyricsBrowsing: Boolean,
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
