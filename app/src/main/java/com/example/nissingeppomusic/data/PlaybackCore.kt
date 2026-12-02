@@ -46,6 +46,9 @@ object PlaybackCore {
             .build()
         // 帯域拡張（DSP）プロセッサを常時チェーンに入れる（無効時はそのまま通すだけ）
         val apm = AppPreferenceManager(appContext)
+        NormalizeConfig.enabled = apm.isNormalizeEnabled()
+        CompressorConfig.enabled = apm.isCompressorEnabled()
+        CompressorConfig.level = apm.getCompressorLevel()
         BandwidthExtensionConfig.enabled = apm.isBandwidthExtensionEnabled()
         BandwidthExtensionConfig.level = apm.getBandwidthExtensionLevel()
         VocalCancelConfig.enabled = apm.isVocalCancelEnabled()
@@ -62,7 +65,7 @@ object PlaybackCore {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder()
-                    .setAudioProcessors(arrayOf(VocalCancelProcessor(), BandwidthExtensionProcessor(), CassetteProcessor()))
+                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), BandwidthExtensionProcessor(), CassetteProcessor()))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
