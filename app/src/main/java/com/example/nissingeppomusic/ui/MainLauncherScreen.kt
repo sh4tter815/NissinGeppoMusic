@@ -3146,6 +3146,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         cassetteEnabled = !cassetteEnabled
                         repo.prefManager.setCassetteModeEnabled(cassetteEnabled)
                         if (cassetteEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                        musicPlayerManager.applyPlaybackTuning()
                     }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

@@ -214,8 +214,8 @@ class CassetteProcessor : BaseAudioProcessor() {
         aLp = lpAlpha(12000f + (6500f - 12000f) * level, sampleRate.toFloat())
         val fs = sampleRate.toDouble()
         // 揺れの深さ: ワウ（遅い・深い）＋フラッター（速い・浅い）＋ドリフト（たるみ）
-        val wowDepthMs = 4.5 * level
-        val flutterDepthMs = 0.7 * level
+        val wowDepthMs = 1.8 * level
+        val flutterDepthMs = 0.3 * level
         val baseDelayMs = 25.0
         val drive = 1f + 1.6f * level
         val hissAmp = 0.0045f * level
@@ -226,7 +226,7 @@ class CassetteProcessor : BaseAudioProcessor() {
             driftCounter++
             if (driftCounter >= 2048) {
                 driftCounter = 0
-                driftTarget = (nextNoise() * 3.0 * level).toDouble()
+                driftTarget = (nextNoise() * 1.2 * level).toDouble()
             }
             drift += (driftTarget - drift) * 0.002
             val delayMs = baseDelayMs + sin(phaseWow) * wowDepthMs + sin(phaseFlutter) * flutterDepthMs + drift
