@@ -1025,7 +1025,8 @@ DisposableEffect(overlayLifecycleOwner) {
 
     var isHideMode by remember { mutableStateOf(false) }
     var showPasscodeDialog by remember { mutableStateOf(false) }
-    var isReadyToOpenHiddenList by remember { mutableStateOf(false) }
+    var indexTapCount by remember { mutableIntStateOf(0) }
+    var lastIndexTapMs by remember { mutableLongStateOf(0L) }
 
     var newFolderNameInput by remember { mutableStateOf("") }
 
@@ -1173,7 +1174,6 @@ DisposableEffect(overlayLifecycleOwner) {
     val animatedDisc1CenterX by animateFloatAsState(
         targetValue = when {
             isTransitioning -> -disc1RadiusDp
-            isReadyToOpenHiddenList -> activeDisc1CenterX + 110f // 右の円等が開く際のオフセット
             else -> activeDisc1CenterX
         },
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
@@ -1574,17 +1574,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         restLabelText = selectedIndexChar,
                         onFocusChange = { indexSelected = it },
                         centerContent = {
-                            if (isReadyToOpenHiddenList) {
-                                Text(
-                                    text = "非表示\nリストへ",
-                                    color = accentColor,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                )
-                            } else {
-                                WhiteSearchIcon(size = 24.dp)
-                            }
+                            WhiteSearchIcon(size = 24.dp)
                         }
                     )
 
@@ -2374,6 +2364,8 @@ DisposableEffect(overlayLifecycleOwner) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
                                         var lastY = down.position.y
+                                        var maxDist = 0f
+                                        val downTimeMs = System.currentTimeMillis()
                                         var accumulatedDy = 0f
                                         var currentStepCount = if (isIndexWheel) {
                                             (-indexDiscState.rawRotation / stepAngle).roundToInt()
@@ -2384,17 +2376,8 @@ DisposableEffect(overlayLifecycleOwner) {
 
                                         drag(down.id) { change ->
                                             change.consume()
+                                            maxDist = maxOf(maxDist, (change.position - down.position).getDistance())
                                             if (isIndexWheel) indexDiscState.isScrolling = true
-                                            val pos = change.position
-                                            if (currentLauncherPage == 2 && !isEditingFolder) {
-                                                val shouldOpen = pos.x >= size.width * 0.78f
-                                                if (shouldOpen != isReadyToOpenHiddenList) {
-                                                    isReadyToOpenHiddenList = shouldOpen
-                                                    if (shouldOpen) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    }
-                                                }
-                                            }
 
                                             val rawDeltaY = change.position.y - lastY
                                             val deltaY = rawDeltaY * (if (repo.prefManager.isReverseScroll()) -1f else 1f)
@@ -2466,16 +2449,23 @@ DisposableEffect(overlayLifecycleOwner) {
                                             }
                                         }
 
-                                        // 指を離した瞬間
+                                        // 指を離した瞬間: 索引ダイヤルのタップを数え、5回タップで非表示リストを開く
                                         if (currentLauncherPage == 2 && !isEditingFolder) {
-                                            if (isReadyToOpenHiddenList) {
-                                                if (repo.prefManager.isUsePasscodeForHidden()) {
-                                                    showPasscodeDialog = true
-                                                } else {
-                                                    isHideMode = true
+                                            val heldMs = System.currentTimeMillis() - downTimeMs
+                                            if (maxDist < 14f && heldMs < 300L) {
+                                                val nowTap = System.currentTimeMillis()
+                                                indexTapCount = if (nowTap - lastIndexTapMs < 3000L) indexTapCount + 1 else 1
+                                                lastIndexTapMs = nowTap
+                                                if (indexTapCount >= 5) {
+                                                    indexTapCount = 0
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    if (repo.prefManager.isUsePasscodeForHidden()) {
+                                                        showPasscodeDialog = true
+                                                    } else {
+                                                        isHideMode = true
+                                                    }
                                                 }
                                             }
-                                            isReadyToOpenHiddenList = false
                                         }
 
                                         if (currentLauncherPage == 3 && folderItemsWithNew.isNotEmpty()) {
@@ -3105,7 +3095,7 @@ DisposableEffect(overlayLifecycleOwner) {
         if (showHideTutorial) {
             TutorialDialog(
                 title = "非表示リストの開き方",
-                message = "左の円を長押ししたまま、画面の右端までグッとスワイプすると、パスコード認証を経て「非表示アプリリスト」を開くことができます。",
+                message = "曲一覧の左にある索引ダイヤルを5回タップすると、パスコード認証を経て「非表示リスト」を開くことができます。",
                 onDismiss = { dontShow ->
                     if (dontShow) {
                         repo.prefManager.setFirstHideTutorialShown(true)
