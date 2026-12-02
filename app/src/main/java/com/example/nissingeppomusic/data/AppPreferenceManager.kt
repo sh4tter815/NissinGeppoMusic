@@ -941,6 +941,34 @@ class AppPreferenceManager(private val context: Context) {
         CompressorConfig.level = v
     }
 
+    fun isEnhancerEnabled(): Boolean = prefs.getBoolean("enhancer", false)
+
+    fun setEnhancerEnabled(v: Boolean) {
+        prefs.edit().putBoolean("enhancer", v).apply()
+        EnhancerConfig.enabled = v
+    }
+
+    fun getEnhancerLevel(): Float = prefs.getFloat("enhancer_level", 0.5f)
+
+    fun setEnhancerLevel(v: Float) {
+        prefs.edit().putFloat("enhancer_level", v).apply()
+        EnhancerConfig.level = v
+    }
+
+    fun isAnalogAmpEnabled(): Boolean = prefs.getBoolean("analog_amp", false)
+
+    fun setAnalogAmpEnabled(v: Boolean) {
+        prefs.edit().putBoolean("analog_amp", v).apply()
+        AnalogAmpConfig.enabled = v
+    }
+
+    fun getAnalogAmpLevel(): Float = prefs.getFloat("analog_amp_level", 0.5f)
+
+    fun setAnalogAmpLevel(v: Float) {
+        prefs.edit().putFloat("analog_amp_level", v).apply()
+        AnalogAmpConfig.level = v
+    }
+
     fun getPlaybackSpeed(): Float = prefs.getFloat("playback_speed", 1.0f)
 
     fun setPlaybackSpeed(v: Float) {
