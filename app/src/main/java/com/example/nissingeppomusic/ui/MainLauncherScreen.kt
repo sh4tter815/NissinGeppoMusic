@@ -1520,7 +1520,13 @@ DisposableEffect(overlayLifecycleOwner) {
                     thirdColor = thirdColor,
                     topPaddingDp = topPaddingDp,
                     translationEnabled = translationEnabled,
-                    changePageWithTransition = ::changePageWithTransition
+                    changePageWithTransition = ::changePageWithTransition,
+                    onEnterLayoutEdit = {
+                        if (!layoutEditMode && !isLyricsBrowsing) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            layoutEditMode = true
+                        }
+                    }
                 )
                 2 -> {
                     // --- 2: アプリ一覧画面 ---
