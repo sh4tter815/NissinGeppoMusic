@@ -249,7 +249,8 @@ fun BoxScope.LyricsBrowseChrome(
     subColor: androidx.compose.ui.graphics.Color,
     thirdColor: androidx.compose.ui.graphics.Color,
     exitKaraokeMode: () -> Unit,
-    toggleKaraokeMode: () -> Unit
+    toggleKaraokeMode: () -> Unit,
+    onPvMenuOpen: () -> Unit
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browsePvMode by browsePvModeState
@@ -279,8 +280,8 @@ fun BoxScope.LyricsBrowseChrome(
             )
         }
     }
-    // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）
-    if (isLyricsBrowsing && !karaokeMode && !(browseFullscreen && browsePvMode)) {
+    // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）。没入中は標準・PVとも隠す
+    if (isLyricsBrowsing && !karaokeMode && !browseFullscreen) {
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -312,8 +313,8 @@ fun BoxScope.LyricsBrowseChrome(
         }
     }
 
-    // 歌詞ページ左下: カラオケモードのマイクボタン（タブと同じ高さ）
-    if (isLyricsBrowsing && !(browseFullscreen && browsePvMode)) {
+    // 歌詞ページ左下: カラオケモードのマイクボタン（タブと同じ高さ）。没入中は標準・PVとも隠す
+    if (isLyricsBrowsing && !browseFullscreen) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -367,6 +368,73 @@ fun BoxScope.LyricsBrowseChrome(
             contentAlignment = Alignment.Center
         ) {
             LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (browseLandscape) accentColor else Color.White.copy(alpha = 0.8f))
+        }
+    }
+
+    // PV表示中（非没入）: 標準と同じヘッダー（アートワーク＋曲名）と右下の☰を出す。
+    // メニューの実体は標準側にしか無いため、☰は標準へ切り替えてメニューを開く動作にする
+    if (isLyricsBrowsing && browsePvMode && !browseFullscreen && !karaokeMode) {
+        if (activeTitle.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 20.dp, top = topPaddingDp + 48.dp)
+                    .zIndex(300f)
+            ) {
+                val pvHeaderArt = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
+                if (pvHeaderArt != null) {
+                    Image(
+                        bitmap = pvHeaderArt.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF263238)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = activeTitle,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 220.dp)
+                    )
+                    if (activeArtist.isNotBlank()) {
+                        Text(
+                            text = activeArtist,
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 220.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp)
+                .zIndex(300f)
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF263238))
+                .pressScale()
+                .clickable { onPvMenuOpen() },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
         }
     }
 
@@ -449,7 +517,8 @@ fun LyricsBrowseOverlayHost(
     repo: com.example.nissingeppomusic.data.AppRepository,
     subColor: androidx.compose.ui.graphics.Color,
     thirdColor: androidx.compose.ui.graphics.Color,
-    topPaddingDp: androidx.compose.ui.unit.Dp
+    topPaddingDp: androidx.compose.ui.unit.Dp,
+    browseMenuSignalState: androidx.compose.runtime.MutableIntState
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browseFullscreen by browseFullscreenState
@@ -592,6 +661,7 @@ fun LyricsBrowseOverlayHost(
             repo.prefManager.setLyricsBoldScope(s)
         },
         underlayHaloDp = karaokeHalo,
-        onClose = { isLyricsBrowsing = false }
+        onClose = { isLyricsBrowsing = false },
+        menuOpenSignal = browseMenuSignalState.intValue
     )
 }

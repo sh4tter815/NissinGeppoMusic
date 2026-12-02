@@ -3763,6 +3763,7 @@ fun LyricsBrowseOverlay(
     onSetSpeed: (Float) -> Unit = {},
     onSaveLocalLrc: ((String, (String) -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
+    menuOpenSignal: Int = 0,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
     artwork: Bitmap? = null,
@@ -3792,6 +3793,10 @@ fun LyricsBrowseOverlay(
     var follow by remember { mutableStateOf(true) }
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
+    // PV側の☰から「標準へ切り替えてメニューを開く」ための外部信号
+    LaunchedEffect(menuOpenSignal) {
+        if (menuOpenSignal > 0) showBrowseMenu = true
+    }
     var showLyricEditor by remember { mutableStateOf(false) }
     var showTimingEditor by remember { mutableStateOf(false) }
     var editText by remember { mutableStateOf("") }
