@@ -193,9 +193,18 @@ fun HomePageSection(
                         .clickable { artworkViewerOpen = true }
                 )
                 Spacer(modifier = Modifier.width(12.dp))
+            } else if (focusedTrackPreview == null) {
+                // 未再生・画像なしでも枠を出して、ヘッダーのレイアウトが詰まらないようにする
+                Box(
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                }
+                Spacer(modifier = Modifier.width(12.dp))
             }
             Column {
-                if (focusedTrackPreview != null || musicPlayerManager.currentTitle.isNotBlank() || music.trackTitle.isNotBlank()) {
+                // 未再生でも「楽曲未選択」などの仮表示で出し続ける
                 Text(
                     text = displayTitle,
                     color = Color.White,
@@ -242,7 +251,6 @@ fun HomePageSection(
                         modifier = Modifier.padding(end = 76.dp)
                     )
                 }
-            }
         }
         }
         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
