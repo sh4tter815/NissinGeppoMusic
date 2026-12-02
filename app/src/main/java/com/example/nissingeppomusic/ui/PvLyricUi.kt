@@ -707,6 +707,7 @@ fun KaraokeLyricText(
     textAlign: TextAlign = TextAlign.Start,
     shadow: Shadow? = null,
     sungUnderlay: Boolean = false,
+    unsungOutline: Boolean = false,
     underlayHaloDp: Float = 0.75f,
     lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     modifier: Modifier = Modifier
@@ -846,6 +847,70 @@ fun KaraokeLyricText(
     val sungAnnotated = lyricMixedFontText(line.text, enFontFamily)
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Box(modifier = modifier) {
+        if (unsungOutline) {
+            // 未歌唱部分の黒い枠線: 黒文字を8方向にずらした下敷きを、ワイプされていない側だけにクリップして敷く
+            Box(
+                modifier = Modifier.drawWithContent {
+                    val lr = layoutResult ?: return@drawWithContent
+                    var boundary = 0f
+                    val drawPos = anchorPos + (frameMs - anchorWall).coerceIn(0L, 350L)
+                    for (i in timings.indices) {
+                        val st = timings[i].first
+                        val en = timings[i].second
+                        if (drawPos >= en) {
+                            boundary = (i + 1).toFloat()
+                        } else if (drawPos > st) {
+                            boundary = i + (drawPos - st).toFloat() / (en - st).coerceAtLeast(1L).toFloat()
+                            break
+                        } else {
+                            break
+                        }
+                    }
+                    if (boundary >= line.text.length.toFloat()) return@drawWithContent
+                    val path = androidx.compose.ui.graphics.Path()
+                    if (boundary <= 0f) {
+                        path.addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                    } else {
+                        val bi = boundary.toInt().coerceIn(0, line.text.length - 1)
+                        val frac = (boundary - bi).coerceIn(0f, 1f)
+                        val cbox = lr.getBoundingBox(bi)
+                        val wipeX = cbox.left + cbox.width * frac
+                        for (l in 0 until lr.lineCount) {
+                            val top = lr.getLineTop(l)
+                            val bottom = lr.getLineBottom(l)
+                            if (bottom <= cbox.top + 1f) {
+                                // 歌唱済みの行には付けない
+                            } else if (top < cbox.bottom - 1f) {
+                                path.addRect(androidx.compose.ui.geometry.Rect(wipeX, top, lr.getLineRight(l), bottom))
+                            } else {
+                                path.addRect(androidx.compose.ui.geometry.Rect(0f, top, lr.getLineRight(l), bottom))
+                            }
+                        }
+                    }
+                    clipPath(path) { this@drawWithContent.drawContent() }
+                }
+            ) {
+                val halo = 1.2.dp
+                val haloOffsets = listOf(
+                    -halo to 0.dp, halo to 0.dp, 0.dp to -halo, 0.dp to halo,
+                    -halo to -halo, halo to -halo, -halo to halo, halo to halo
+                )
+                for ((ox, oy) in haloOffsets) {
+                    Text(
+                        text = lyricMixedFontText(line.text, enFontFamily),
+                        color = Color.Black.copy(alpha = 0.9f),
+                        fontSize = fontSize,
+                        fontWeight = fontWeight,
+                        letterSpacing = letterSpacing,
+                        textAlign = textAlign,
+                        maxLines = maxLines,
+                        overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
+                        style = LocalTextStyle.current.copy(fontFamily = fontFamily, lineHeight = lineHeight),
+                        modifier = Modifier.offset(x = ox, y = oy)
+                    )
+                }
+            }
+        }
         // ベース（未歌唱色）
         Text(
             text = lyricMixedFontText(line.text, enFontFamily),
@@ -4940,6 +5005,7 @@ private fun KaraokeTelopSlot(
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     shadow = if (accentGlow) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
                     sungUnderlay = true,
+                    unsungOutline = true,
                     underlayHaloDp = underlayHaloDp
                 )
             }
@@ -4947,7 +5013,7 @@ private fun KaraokeTelopSlot(
                 Text(
                     text = lyricMixedFontText(line.text, enFontFamily),
                     color = Color.White.copy(alpha = 0.85f),
-                    fontSize = fitFontSizeSp(line.text, 22f, widthDp - 48f).sp,
+                    fontSize = fitFontSizeSp(line.text, 30f, widthDp - 48f).sp,
                     letterSpacing = 1.0.sp,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     maxLines = 1,
