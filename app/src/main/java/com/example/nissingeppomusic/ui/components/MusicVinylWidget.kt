@@ -196,7 +196,8 @@ fun MusicVinylWidget(
     val haptic = LocalHapticFeedback.current
     val rackScrollAnim = remember { Animatable(0f) }
     // 上下スワイプで曲を送る/戻すプレビュー用: 値が指の動き（-1..1、正=次の曲）
-    val trackSwipeAnim = remember { Animatable(0f) }
+    // 上下スワイプの追随値。ジェスチャ側で同期的に書く（非同期の Animatable だと計測補正ができない）
+    val trackSwipeDrag = remember { mutableFloatStateOf(0f) }
     val trackSwipeSignState = remember { mutableIntStateOf(0) }
     var rackTargetOffset by remember { mutableIntStateOf(0) }
     var rackStepAnimRunning by remember { mutableStateOf(false) }
@@ -705,7 +706,7 @@ fun MusicVinylWidget(
                     val fullStepPx = 170.dp.toPx()
                     IntOffset(
                         x = ((discCenterXDp - discRadiusDp) * density).roundToInt(),
-                        y = ((discCenterYDp - discRadiusDp) * density - trackSwipeAnim.value * fullStepPx).roundToInt()
+                        y = ((discCenterYDp - discRadiusDp) * density - trackSwipeDrag.value * fullStepPx).roundToInt()
                     )
                 }
                 .size((discRadiusDp * 2f).dp)
@@ -808,24 +809,26 @@ fun MusicVinylWidget(
                                     }
                                     if (swipeEngaged) {
                                         val fullStep = 170.dp.toPx()
-                                        var sv = (-totalDy / fullStep).coerceIn(-1f, 1f)
+                                        // 指の位置は「動いているディスクの中の座標」で届くため、そのまま使うと
+                                        // ディスクの移動分だけ計測が食われて半分しか付いてこず、戻ろうとして揺れる。
+                                        // いま適用中の追随値で補正して画面上の実移動に直し、同期的に書き込む
+                                        var sv = (trackSwipeDrag.value - totalDy / fullStep).coerceIn(-1f, 1f)
                                         if (sv > 0f && !latestCanNext) sv = 0f
                                         if (sv < 0f && !latestCanPrev) sv = 0f
                                         swipeSign = if (sv > 0.02f) 1 else if (sv < -0.02f) -1 else 0
                                         trackSwipeSignState.value = swipeSign
-                                        val svSnap = sv
-                                        widgetScope.launch { trackSwipeAnim.snapTo(svSnap) }
+                                        trackSwipeDrag.value = sv
                                     }
                                 }
                                 change.consume()
                             }
                             longPressJob?.cancel()
                             if (swipeEngaged) {
-                                val svUp = trackSwipeAnim.value
+                                val svUp = trackSwipeDrag.value
                                 val signUp = swipeSign
                                 if (kotlin.math.abs(svUp) >= 0.55f && signUp != 0) {
                                     widgetScope.launch {
-                                        trackSwipeAnim.animateTo(signUp.toFloat(), animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing))
+                                        animate(svUp, signUp.toFloat(), animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)) { v, _ -> trackSwipeDrag.value = v }
                                         try {
                                             val tc = sessionController?.transportControls
                                             if (latestLocalQueueMode) {
@@ -840,13 +843,13 @@ fun MusicVinylWidget(
                                         } catch (e: Exception) {
                                             // 操作できないセッションでは何もしない
                                         }
-                                        trackSwipeAnim.snapTo(0f)
+                                        trackSwipeDrag.value = 0f
                                         trackSwipeSignState.value = 0
                                     }
                                 } else {
                                     // しきい値に届かなければキャンセル（元の位置へ戻る）
                                     widgetScope.launch {
-                                        trackSwipeAnim.animateTo(0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+                                        animate(svUp, 0f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) { v, _ -> trackSwipeDrag.value = v }
                                         trackSwipeSignState.value = 0
                                     }
                                 }
@@ -1152,11 +1155,11 @@ fun MusicVinylWidget(
                     val fullStepPx = 170.dp.toPx()
                     IntOffset(
                         x = ((discCenterXDp - discRadiusDp) * density).roundToInt(),
-                        y = ((discCenterYDp - discRadiusDp) * density + (swipeSignNow - trackSwipeAnim.value) * fullStepPx).roundToInt()
+                        y = ((discCenterYDp - discRadiusDp) * density + (swipeSignNow - trackSwipeDrag.value) * fullStepPx).roundToInt()
                     )
                 }
                 .size((discRadiusDp * 2f).dp)
-                .graphicsLayer { alpha = (kotlin.math.abs(trackSwipeAnim.value) * 1.8f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (kotlin.math.abs(trackSwipeDrag.value) * 1.8f).coerceIn(0f, 1f) }
                 .clip(CircleShape)
                 .background(Color(0xFF14161C)),
             contentAlignment = Alignment.Center
@@ -1176,10 +1179,10 @@ fun MusicVinylWidget(
                     val fullStepPx = 170.dp.toPx()
                     IntOffset(
                         x = ((discCenterXDp + discRadiusDp + 18f) * density).roundToInt(),
-                        y = ((discCenterYDp - 10f) * density + (swipeSignNow - trackSwipeAnim.value) * fullStepPx).roundToInt()
+                        y = ((discCenterYDp - 10f) * density + (swipeSignNow - trackSwipeDrag.value) * fullStepPx).roundToInt()
                     )
                 }
-                .graphicsLayer { alpha = (kotlin.math.abs(trackSwipeAnim.value) * 1.8f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = (kotlin.math.abs(trackSwipeDrag.value) * 1.8f).coerceIn(0f, 1f) }
         )
     }
 

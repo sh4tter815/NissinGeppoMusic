@@ -306,8 +306,9 @@ fun MainLauncherScreen() {
     // 傾き連動の現在値（ローパス済み）。graphicsLayer の中でのみ読むので再コンポーズは走らない
     val discTiltX = remember { mutableFloatStateOf(0f) }
     val discTiltY = remember { mutableFloatStateOf(0f) }
+    // 設定ページ(0)でも止めない: 設定のプレビュー円盤も同じ傾き値で描くため
     DisposableEffect(disc3d, disc3dTilt, currentLauncherPage) {
-        if (!disc3d || !disc3dTilt || currentLauncherPage !in 1..3) {
+        if (!disc3d || !disc3dTilt || currentLauncherPage !in 0..3) {
             discTiltX.value = 0f
             discTiltY.value = 0f
             return@DisposableEffect onDispose { }
