@@ -4118,7 +4118,9 @@ fun LyricsBrowseOverlay(
                         .pressScale()
                         .clickable {
                             // 移動しても歌詞ページは閉じない（閉じたいときは✕で閉じる）
+                            // 止まっているときは、移動と同時に再生も始める
                             onSeek((lines[idx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
+                            if (!isPlaying) onPlayPause()
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -4253,7 +4255,9 @@ fun LyricsBrowseOverlay(
                     .background(accentColor)
                     .pressScale()
                     .clickable {
+                        // 止まっているときは、移動と同時に再生も始める
                         onSeek((lines[focusedIdx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
+                        if (!isPlaying) onPlayPause()
                     },
                 contentAlignment = Alignment.Center
             ) {
