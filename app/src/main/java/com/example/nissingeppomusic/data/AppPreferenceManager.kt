@@ -716,6 +716,9 @@ class AppPreferenceManager(private val context: Context) {
     fun requestLayoutEdit() = prefs.edit().putBoolean("layout_edit_request", true).apply()
     fun isLayoutEditRequested(): Boolean = prefs.getBoolean("layout_edit_request", false)
     fun clearLayoutEditRequest() = prefs.edit().putBoolean("layout_edit_request", false).apply()
+    fun requestOpenLyrics() = prefs.edit().putBoolean("open_lyrics_request", true).apply()
+    fun isOpenLyricsRequested(): Boolean = prefs.getBoolean("open_lyrics_request", false)
+    fun clearOpenLyricsRequest() = prefs.edit().putBoolean("open_lyrics_request", false).apply()
 
     // ===== 設定バックアップ（読み仮名・お気に入り・フォルダを含む全設定をJSONへ） =====
     // --- 他社製ウィジェットの配置 ---
@@ -913,6 +916,29 @@ class AppPreferenceManager(private val context: Context) {
     fun setCassetteLevel(v: Float) {
         prefs.edit().putFloat("cassette_level", v).apply()
         CassetteConfig.level = v
+    }
+
+    // ===== 音量調整DSP（ノーマライズ／コンプレッサー） =====
+
+    fun isNormalizeEnabled(): Boolean = prefs.getBoolean("normalize", false)
+
+    fun setNormalizeEnabled(v: Boolean) {
+        prefs.edit().putBoolean("normalize", v).apply()
+        NormalizeConfig.enabled = v
+    }
+
+    fun isCompressorEnabled(): Boolean = prefs.getBoolean("compressor", false)
+
+    fun setCompressorEnabled(v: Boolean) {
+        prefs.edit().putBoolean("compressor", v).apply()
+        CompressorConfig.enabled = v
+    }
+
+    fun getCompressorLevel(): Float = prefs.getFloat("compressor_level", 0.5f)
+
+    fun setCompressorLevel(v: Float) {
+        prefs.edit().putFloat("compressor_level", v).apply()
+        CompressorConfig.level = v
     }
 
     fun getPlaybackSpeed(): Float = prefs.getFloat("playback_speed", 1.0f)
