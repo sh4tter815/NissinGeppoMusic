@@ -264,8 +264,9 @@ fun BoxScope.LyricsBrowseChrome(
     val chromeConfig = LocalConfiguration.current
     val chromeLandscape = chromeConfig.screenWidthDp > chromeConfig.screenHeightDp
     val chromeDensity = androidx.compose.ui.platform.LocalDensity.current
+    val chromeLayoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
     val navEndInsetDp = with(chromeDensity) {
-        androidx.compose.foundation.layout.WindowInsets.navigationBars.getRight(chromeDensity).toDp()
+        androidx.compose.foundation.layout.WindowInsets.navigationBars.getRight(chromeDensity, chromeLayoutDirection).toDp()
     }
     // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
