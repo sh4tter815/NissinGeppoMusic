@@ -4893,7 +4893,76 @@ fun LyricsFullscreenOverlay(
     }
 }
 
-/** カラオケモードのテロップ表示: 画面下部に2行（今の行はワイプで歌唱色、次行は予告）を大きく出す */
+/** カラオケテロップの1スロット分: 歌う行はワイプ表示、待機行は予告表示、空なら何も出さない（両スロット空のときだけ♪） */
+@Composable
+private fun KaraokeTelopSlot(
+    line: LyricLine?,
+    isCurrent: Boolean,
+    alignEnd: Boolean,
+    showPlaceholder: Boolean,
+    positionMs: Long,
+    fontFamily: FontFamily?,
+    enFontFamily: FontFamily?,
+    accentColor: Color,
+    subColor: Color,
+    thirdColor: Color,
+    accentGlow: Boolean,
+    underlayHaloDp: Float,
+    widthDp: Float
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+        contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        when {
+            line == null -> {
+                if (showPlaceholder) {
+                    Text(
+                        text = "♪",
+                        color = Color.White,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = LocalTextStyle.current.copy(fontFamily = fontFamily)
+                    )
+                }
+            }
+            isCurrent -> {
+                KaraokeLyricText(
+                    line = line,
+                    positionMs = positionMs,
+                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
+                    baseColor = Color.White,
+                    fontSize = fitFontSizeSp(line.text, 30f, widthDp - 48f).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily,
+                    enFontFamily = enFontFamily,
+                    letterSpacing = 1.0.sp,
+                    textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                    shadow = if (accentGlow) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
+                    sungUnderlay = true,
+                    underlayHaloDp = underlayHaloDp
+                )
+            }
+            else -> {
+                Text(
+                    text = lyricMixedFontText(line.text, enFontFamily),
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = fitFontSizeSp(line.text, 22f, widthDp - 48f).sp,
+                    letterSpacing = 1.0.sp,
+                    textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                    maxLines = 1,
+                    style = LocalTextStyle.current.copy(
+                        fontFamily = fontFamily,
+                        fontWeight = FontWeight.Bold,
+                        shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
+                    )
+                )
+            }
+        }
+    }
+}
+
+/** カラオケモードのテロップ表示: 画面中央に2行を大きく出す。上=左揃え・下=右揃えの固定スロットへ行番号の偶奇で交互に入れ、歌う行はワイプで歌唱色、待機行は予告表示にする */
 @Composable
 fun KaraokeTelopOverlay(
     lines: List<LyricLine>,
@@ -5007,59 +5076,57 @@ fun KaraokeTelopOverlay(
         ) {
             LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
         }
-        // テロップ2行（画面中央、今の行＋次の行）
+        // テロップ2行（画面中央）: 上スロット=左揃え、下スロット=右揃えの固定配置で、
+        // 歌詞を行番号の偶奇で交互に入れる（下が歌い始めたら上には次の行が出る、カラオケ機式）
         val pos = positionMs + lyricOffsetMs
         val curIdx = lines.indexOfLast { it.timeMs <= pos }
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
         val widthDp = maxWidth.value
+        val topLine: LyricLine?
+        val bottomLine: LyricLine?
+        when {
+            curLine == null -> { topLine = nextLine; bottomLine = null }
+            curIdx % 2 == 0 -> { topLine = curLine; bottomLine = nextLine }
+            else -> { topLine = nextLine; bottomLine = curLine }
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
                 .padding(start = 24.dp, end = 24.dp)
         ) {
-            if (curLine != null) {
-                KaraokeLyricText(
-                    line = curLine,
-                    positionMs = pos,
-                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
-                    baseColor = Color.White,
-                    fontSize = fitFontSizeSp(curLine.text, 30f, widthDp - 48f).sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = fontFamily,
-                    enFontFamily = enFontFamily,
-                    letterSpacing = 1.0.sp,
-                    textAlign = TextAlign.Start,
-                    shadow = if (accentGlow) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
-                    sungUnderlay = true,
-                    underlayHaloDp = underlayHaloDp
-                )
-            } else {
-                Text(
-                    text = "♪",
-                    color = Color.White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = LocalTextStyle.current.copy(fontFamily = fontFamily)
-                )
-            }
-            if (nextLine != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = lyricMixedFontText(nextLine.text, enFontFamily),
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = fitFontSizeSp(nextLine.text, 22f, widthDp - 48f).sp,
-                    letterSpacing = 1.0.sp,
-                    textAlign = TextAlign.Start,
-                    maxLines = 1,
-                    style = LocalTextStyle.current.copy(
-                        fontFamily = fontFamily,
-                        fontWeight = FontWeight.Bold,
-                        shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
-                    )
-                )
-            }
+            KaraokeTelopSlot(
+                line = topLine,
+                isCurrent = topLine != null && topLine == curLine,
+                alignEnd = false,
+                showPlaceholder = topLine == null && bottomLine == null,
+                positionMs = pos,
+                fontFamily = fontFamily,
+                enFontFamily = enFontFamily,
+                accentColor = accentColor,
+                subColor = subColor,
+                thirdColor = thirdColor,
+                accentGlow = accentGlow,
+                underlayHaloDp = underlayHaloDp,
+                widthDp = widthDp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            KaraokeTelopSlot(
+                line = bottomLine,
+                isCurrent = bottomLine != null && bottomLine == curLine,
+                alignEnd = true,
+                showPlaceholder = false,
+                positionMs = pos,
+                fontFamily = fontFamily,
+                enFontFamily = enFontFamily,
+                accentColor = accentColor,
+                subColor = subColor,
+                thirdColor = thirdColor,
+                accentGlow = accentGlow,
+                underlayHaloDp = underlayHaloDp,
+                widthDp = widthDp
+            )
             if (showControls) {
                 // 縦画面・ローカル再生時のみ: キー変更とボーカルキャンセルの量をその場で調整できる
                 Spacer(modifier = Modifier.height(22.dp))
