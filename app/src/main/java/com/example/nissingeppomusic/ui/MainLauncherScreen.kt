@@ -1345,7 +1345,7 @@ DisposableEffect(overlayLifecycleOwner) {
 
             // 文字PV風レイヤー: 背景のすぐ上（他の要素の奥）に、行ごとに大きさ・傾き・位置を変えて大きく表示
             val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()
-            if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing) {
+            if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && !isRackShown) {
                 val pvLines = activeLyricsLines
                 if (pvLines != null) {
                     Box(modifier = Modifier.offset(x = pvOffsetX.dp)) {

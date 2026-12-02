@@ -426,8 +426,12 @@ fun MusicVinylWidget(
     val localOrder: List<MusicPlayerManager.QueueItem> = if (localQueueMode) lm?.playOrder ?: emptyList() else emptyList()
     val localCurrentPos = if (localQueueMode) lm?.playOrderCurrentPos ?: 0 else 0
     val rackSize = if (localQueueMode) localOrder.size else if (queueMode) sessionQueue.size else 3
+    // 外部キューモードではキューの先頭が再生中曲になることが多く、そのままだと前の曲に戻れない。
+    // 先頭より前に仮想スロット（負のインデックス）を5つ置き、離したときに skipToPrevious をその回数だけ送る
+    val rackMinIndex = if (!localQueueMode && queueMode) -5 else 0
     val rackCurrentIndex = if (localQueueMode) localCurrentPos else if (queueMode) queueCurrentIndex else 1
     fun rackTitleAt(index: Int): String = when {
+        index < 0 -> "前の曲"
         localQueueMode -> localOrder.getOrNull(index)?.title ?: ""
         queueMode -> sessionQueue.getOrNull(index)?.description?.title?.toString() ?: ""
         index == rackCurrentIndex -> trackTitle
@@ -468,11 +472,15 @@ fun MusicVinylWidget(
     val latestRackSize by rememberUpdatedState(rackSize)
     val latestQueueMode by rememberUpdatedState(queueMode)
     val latestLocalQueueMode by rememberUpdatedState(localQueueMode)
+    val latestRackMinIndex by rememberUpdatedState(rackMinIndex)
     // 先読みは廃止（常時は計算しない）。ラックを開いた瞬間だけ、キューを取り直して
     // 見える範囲の色と線画を裏で温めておく（開いた直後のカクつき防止）
     LaunchedEffect(rackShow) {
         if (rackShow) {
-            if (localQueueMode) {
+            // 再生順がまだ組み上がっていない（localQueueMode=false）ときこそ取り直す。
+            // 以前は localQueueMode のときだけ更新していたため、組み立て前は
+            // セッション側のライブラリ順（名前順）に落ちたまま直らなかった
+            if (lm != null && activePackageName == null) {
                 try { localPlayerManager?.refreshPlayOrder() } catch (_: Exception) {}
             }
             try {
@@ -748,7 +756,7 @@ fun MusicVinylWidget(
                                     while (dy <= -40f || dy >= 40f) {
                                         val dir = (if (dy <= -40f) 1 else -1) * dirSign
                                         val newTarget = rackTargetOffset + dir
-                                        if (startIdx + newTarget in 0 until latestRackSize) {
+                                        if (startIdx + newTarget in latestRackMinIndex until latestRackSize) {
                                             rackTargetOffset = newTarget
                                             moved = true
                                             if (pendingTapJob != null) {
@@ -803,7 +811,7 @@ fun MusicVinylWidget(
                                 }
                             }
                             val heldMs = System.currentTimeMillis() - downWall
-                            val finalIndex = (startIdx + rackTargetOffset).coerceIn(0, (latestRackSize - 1).coerceAtLeast(0))
+                            val finalIndex = (startIdx + rackTargetOffset).coerceIn(latestRackMinIndex, (latestRackSize - 1).coerceAtLeast(0))
                             val shouldJump = hasSession && moved && finalIndex != startIdx
                             if (shouldJump) {
                                 widgetScope.launch {
@@ -816,7 +824,13 @@ fun MusicVinylWidget(
                                         val tc = sessionController?.transportControls
                                         if (shouldJump) {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            if (latestLocalQueueMode) {
+                                            if (finalIndex < 0) {
+                                                // 仮想スロット分だけ「前の曲へ」を繰り返す
+                                                repeat(-finalIndex) {
+                                                    tc?.skipToPrevious()
+                                                    delay(350)
+                                                }
+                                            } else if (latestLocalQueueMode) {
                                                 localPlayerManager?.playAtQueuePosition(finalIndex)
                                             } else if (latestQueueMode) {
                                                 latestSessionQueue.getOrNull(finalIndex)?.let { tc?.skipToQueueItem(it.queueId) }
@@ -1060,6 +1074,7 @@ fun MusicVinylWidget(
             rackScrollAnim = rackScrollAnim,
             rackCurrentIndex = rackCurrentIndex,
             rackSize = rackSize,
+            rackMinIndex = rackMinIndex,
             rackShow = rackShow,
             discCenterXDp = discCenterXDp,
             discCenterYDp = discCenterYDp,
@@ -1263,6 +1278,7 @@ private fun RackDiscLayer(
     rackScrollAnim: Animatable<Float, AnimationVector1D>,
     rackCurrentIndex: Int,
     rackSize: Int,
+    rackMinIndex: Int = 0,
     rackShow: Boolean,
     discCenterXDp: Float,
     discCenterYDp: Float,
@@ -1277,7 +1293,7 @@ private fun RackDiscLayer(
     caseCircleClip: Boolean
 ) {
     val stillSpinState = remember { mutableFloatStateOf(0f) }
-    val rackFocusedIndex = if (rackSize == 0) 0 else (rackCurrentIndex + rackScrollAnim.value.roundToInt()).coerceIn(0, rackSize - 1)
+    val rackFocusedIndex = if (rackSize == 0) 0 else (rackCurrentIndex + rackScrollAnim.value.roundToInt()).coerceIn(rackMinIndex, rackSize - 1)
     var rackLastHapticIndex by remember { mutableIntStateOf(-1) }
     LaunchedEffect(rackShow, rackFocusedIndex) {
         if (rackShow && rackLastHapticIndex != -1 && rackFocusedIndex != rackLastHapticIndex) {
@@ -1286,7 +1302,7 @@ private fun RackDiscLayer(
         if (rackShow) rackLastHapticIndex = rackFocusedIndex
     }
     val virtualPos = rackCurrentIndex + rackScrollAnim.value
-    val firstIdx = maxOf(0, floor(virtualPos - 6f).toInt())
+    val firstIdx = maxOf(rackMinIndex, floor(virtualPos - 6f).toInt())
     val lastIdx = minOf(rackSize - 1, ceil(virtualPos + 6f).toInt())
     for (targetIdx in firstIdx..lastIdx) {
         val isFocused = targetIdx == rackFocusedIndex
