@@ -131,6 +131,7 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
 fun LyricsTimingEditor(
     sourceLines: List<String>,
     positionMs: Long,
+    positionProvider: (() -> Long)? = null,
     durationMs: Long,
     isPlaying: Boolean,
     isLocal: Boolean,
@@ -229,6 +230,8 @@ fun LyricsTimingEditor(
         return out
     }
 
+    val currentPositionMs = positionProvider?.invoke() ?: positionMs
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -258,7 +261,7 @@ fun LyricsTimingEditor(
         Spacer(Modifier.height(12.dp))
         // 再生コントロール
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SmallButton("−5秒") { onSeek((positionMs - 5000L).coerceAtLeast(0L)) }
+            SmallButton("−5秒") { onSeek((currentPositionMs - 5000L).coerceAtLeast(0L)) }
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier.size(44.dp).clip(RoundedCornerShape(999.dp)).background(accentColor)
@@ -276,9 +279,9 @@ fun LyricsTimingEditor(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            SmallButton("＋5秒") { onSeek(positionMs + 5000L) }
+            SmallButton("＋5秒") { onSeek(currentPositionMs + 5000L) }
             Spacer(Modifier.width(12.dp))
-            Text("${formatClock(positionMs)} / ${formatClock(durationMs)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            Text("${formatClock(currentPositionMs)} / ${formatClock(durationMs)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
             if (isLocal) {
                 Spacer(Modifier.weight(1f))
                 listOf(0.5f to "0.5x", 0.75f to "0.75x", 1.0f to "1.0x").forEach { (v, label) ->
@@ -340,7 +343,7 @@ fun LyricsTimingEditor(
                         .pressScale()
                         .clickable(enabled = curText != null) {
                             val m = stamps.toMutableList()
-                            m[curLine] = positionMs
+                            m[curLine] = currentPositionMs
                             stamps = m
                             if (curLine < texts.size - 1) curLine++
                         },
@@ -472,7 +475,7 @@ fun LyricsTimingEditor(
                             .clickable(enabled = curSeg < segs.size) {
                                 val m = wordStamps.toMutableMap()
                                 val list = (m[lineIdx] ?: List(segs.size) { null }).toMutableList()
-                                list[curSeg] = positionMs
+                                list[curSeg] = currentPositionMs
                                 m[lineIdx] = list
                                 wordStamps = m
                                 if (curSeg < segs.size - 1) {
