@@ -643,6 +643,8 @@ fun MainLauncherScreen() {
     var browseFullscreen by browseFullscreenState
     val browseLandscapeState = remember { mutableStateOf(false) }
     var browseLandscape by browseLandscapeState
+    // PV側の☰から標準側のメニューを開くための信号（増えるたびにメニューを開く）
+    val browseMenuSignalState = remember { mutableIntStateOf(0) }
     // カラオケモード（歌詞ページ内）: 入る前のボーカルキャンセル状態を覚えて、抜けるときに戻す
     var karaokeMode by remember { mutableStateOf(false) }
     var karaokePrevVocalCancel by remember { mutableStateOf(false) }
@@ -3583,7 +3585,8 @@ DisposableEffect(overlayLifecycleOwner) {
                             repo = repo,
                             subColor = subColor,
                             thirdColor = thirdColor,
-                            topPaddingDp = topPaddingDp
+                            topPaddingDp = topPaddingDp,
+                            browseMenuSignalState = browseMenuSignalState
                         )
                     }
                     // 歌詞ページのタブ／カラオケボタン（背面ぼかしの外＝ルートBox直下に置いて鮮明に保つ）
@@ -3658,7 +3661,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         subColor = subColor,
                         thirdColor = thirdColor,
                         exitKaraokeMode = { exitKaraokeMode() },
-                        toggleKaraokeMode = { toggleKaraokeMode() }
+                        toggleKaraokeMode = { toggleKaraokeMode() },
+                        onPvMenuOpen = { browsePvMode = false; browseMenuSignalState.intValue++ }
                     )
                     }
 
