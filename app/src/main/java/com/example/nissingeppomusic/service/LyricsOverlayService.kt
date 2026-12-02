@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -105,6 +106,11 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.nissingeppomusic.ui.components.parseFontFamily
 import com.example.nissingeppomusic.data.LyricsManager
+import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideListMusic
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.draw.blur
 import com.example.nissingeppomusic.ui.LyricEffectsData
 import com.example.nissingeppomusic.ui.splitLyricUnits
 import com.example.nissingeppomusic.ui.lyricInterludeThresholdMs
@@ -146,6 +152,14 @@ class LyricsOverlayService : Service() {
     private var pvOverlayView: ComposeView? = null
     private var pvOverlayOwner: OverlayLifecycleOwner? = null
     private var pvOverlayAttached = false
+    private var lyricsButtonView: ComposeView? = null
+    private var lyricsButtonOwner: OverlayLifecycleOwner? = null
+    private var lyricsButtonAttached = false
+    // 一行／複数行モード用の歌詞だけの窓（PV窓とは別）
+    private var linesOverlayView: ComposeView? = null
+    private var linesOverlayOwner: OverlayLifecycleOwner? = null
+    private var linesOverlayAttached = false
+    private val linesOverlayModeState = mutableStateOf("pv")
     // オーバーレイ編集モード（5回タップで入る。他アプリを見ながら位置・サイズを調整する）
     private var pvOverlayParams: WindowManager.LayoutParams? = null
     private val pvEditState = mutableStateOf(false)
@@ -225,6 +239,7 @@ class LyricsOverlayService : Service() {
         isAlive = false
         serviceScope.cancel()
         detachPvOverlay()
+        detachLyricsButton()
         super.onDestroy()
     }
 
@@ -491,13 +506,147 @@ class LyricsOverlayService : Service() {
     }
 
     private fun updatePvOverlayVisibility() {
-        val show = AppPreferenceManager(this).isPvOverlayEnabled() &&
+        val mode = AppPreferenceManager(this).getPvOverlayMode()
+        val show = mode == "pv" &&
             !launcherInForeground &&
             trackTitle.isNotBlank() &&
             pvFullLinesState.value.isNotEmpty() &&
             targetHomeVisible()
         if (show && !pvOverlayAttached) attachPvOverlay()
         else if (!show && pvOverlayAttached) detachPvOverlay()
+        // 一行／複数行モード: PV窓ではなく歌詞だけの小さい窓を出す
+        linesOverlayModeState.value = mode
+        val showLines = (mode == "line" || mode == "multi") &&
+            !launcherInForeground &&
+            trackTitle.isNotBlank() &&
+            pvFullLinesState.value.isNotEmpty() &&
+            targetHomeVisible()
+        if (showLines && !linesOverlayAttached) attachLinesOverlay()
+        else if (!showLines && linesOverlayAttached) detachLinesOverlay()
+        updateLyricsButtonVisibility()
+    }
+
+    // 歌詞ボタン（オーバーレイ版）: ホーム画面が見えている間だけ右上に出す。
+    // タップで音楽アプリの歌詞ページを開き、長押しで歌詞を取り直す（本体のボタンと同じ役割）
+    private fun updateLyricsButtonVisibility() {
+        val show = AppPreferenceManager(this).getPvOverlayMode() != "off" && !launcherInForeground && trackTitle.isNotBlank() && targetHomeVisible()
+        if (show && !lyricsButtonAttached) attachLyricsButton()
+        else if (!show && lyricsButtonAttached) detachLyricsButton()
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun attachLyricsButton() {
+        val wm = windowManager ?: getSystemService(WindowManager::class.java)?.also { windowManager = it } ?: return
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val owner = OverlayLifecycleOwner()
+            owner.performCreate()
+            lyricsButtonOwner = owner
+            val view = ComposeView(this).apply {
+                setViewTreeLifecycleOwner(owner)
+                setViewTreeViewModelStoreOwner(owner)
+                setViewTreeSavedStateRegistryOwner(owner)
+                setBackgroundColor(Color.TRANSPARENT)
+                setContent {
+                    Box(
+                        modifier = androidx.compose.ui.Modifier
+                            .size(40.dp)
+                            .combinedClickable(
+                                onClick = { onLyricsButtonTap() },
+                                onLongClick = { refreshOverlayLyrics() }
+                            ),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    ) {
+                        LucideIcon(
+                            icon = LucideListMusic,
+                            size = 24.dp,
+                            color = pvAccentState.value,
+                            modifier = androidx.compose.ui.Modifier.blur(6.dp)
+                        )
+                        LucideIcon(
+                            icon = LucideListMusic,
+                            size = 24.dp,
+                            color = pvAccentState.value
+                        )
+                    }
+                }
+            }
+            val density = resources.displayMetrics.density
+            val statusBarH = try {
+                val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+                if (resId > 0) resources.getDimensionPixelSize(resId) else (24 * density).toInt()
+            } catch (e: Exception) {
+                (24 * density).toInt()
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                x = (22 * density).toInt()
+                y = statusBarH + (48 * density).toInt()
+            }
+            wm.addView(view, params)
+            lyricsButtonView = view
+            lyricsButtonAttached = true
+            owner.performResume()
+        } catch (e: Exception) {
+            lyricsButtonAttached = false
+        }
+    }
+
+    private fun detachLyricsButton() {
+        val view = lyricsButtonView
+        if (view != null && lyricsButtonAttached) {
+            try {
+                windowManager?.removeView(view)
+            } catch (e: Exception) {
+                // 既に外れていたら何もしない
+            }
+        }
+        lyricsButtonAttached = false
+        lyricsButtonView = null
+        lyricsButtonOwner?.performDestroy()
+        lyricsButtonOwner = null
+    }
+
+    private fun onLyricsButtonTap() {
+        try {
+            AppPreferenceManager(this).requestOpenLyrics()
+            val intent = Intent(this, com.example.nissingeppomusic.MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            // 起動できなくてもサービスは継続する
+        }
+    }
+
+    // 歌詞ボタンの長押し: キャッシュを無効化し、ポーリング側で取り直させる
+    private fun refreshOverlayLyrics() {
+        try {
+            LyricsManager.invalidateCache(this, trackTitle, trackArtist, trackAlbum)
+        } catch (e: Exception) {
+            // キャッシュが無くても取り直しは進める
+        }
+        trackKey = ""
+    }
+
+    // ランチャーへPVオーバーレイの表示状態を知らせる（円盤を下げる判定に使う。段階③の先行配線）
+    private fun notifyLauncherPvState(showing: Boolean) {
+        try {
+            val intent = Intent(ACTION_PV_STATE).apply {
+                setPackage("com.example.nissingeppolauncher")
+                putExtra("pv_showing", showing)
+            }
+            sendBroadcast(intent)
+        } catch (e: Exception) {
+            // ランチャーが無くても何もしない
+        }
     }
 
     private fun attachPvOverlay() {
@@ -530,6 +679,7 @@ class LyricsOverlayService : Service() {
             wm.addView(view, params)
             pvOverlayView = view
             pvOverlayAttached = true
+            notifyLauncherPvState(true)
             pvOverlayParams = params
             val apm = AppPreferenceManager(this)
             pvOverlayOffsetXState.value = apm.getOverlayPvOffsetX()
@@ -559,6 +709,86 @@ class LyricsOverlayService : Service() {
         pvOverlayParams = null
         pvOverlayOwner?.performDestroy()
         pvOverlayOwner = null
+        notifyLauncherPvState(false)
+    }
+
+    private fun attachLinesOverlay() {
+        val wm = windowManager ?: getSystemService(WindowManager::class.java)?.also { windowManager = it } ?: return
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val owner = OverlayLifecycleOwner()
+            owner.performCreate()
+            linesOverlayOwner = owner
+            val view = ComposeView(this).apply {
+                setViewTreeLifecycleOwner(owner)
+                setViewTreeViewModelStoreOwner(owner)
+                setViewTreeSavedStateRegistryOwner(owner)
+                setBackgroundColor(Color.TRANSPARENT)
+                setContent { LinesOverlayContent() }
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                x = 0
+                y = (100 * resources.displayMetrics.density).toInt()
+            }
+            wm.addView(view, params)
+            linesOverlayView = view
+            linesOverlayAttached = true
+            owner.performResume()
+        } catch (e: Exception) {
+            linesOverlayAttached = false
+        }
+    }
+
+    private fun detachLinesOverlay() {
+        val view = linesOverlayView
+        if (view != null && linesOverlayAttached) {
+            try {
+                windowManager?.removeView(view)
+            } catch (e: Exception) {
+                // 既に外れていたら何もしない
+            }
+        }
+        linesOverlayAttached = false
+        linesOverlayView = null
+        linesOverlayOwner?.performDestroy()
+        linesOverlayOwner = null
+    }
+
+    // 一行モード=現在の行だけ、複数行モード=前の行・現在の行・次の行を画面下部に字幕のように出す
+    @Composable
+    private fun LinesOverlayContent() {
+        val lines = pvFullLinesState.value
+        val pos = pvFullPosState.value + lyricOffsetMs
+        val idx = lines.indexOfLast { it.timeMs <= pos }
+        val multi = linesOverlayModeState.value == "multi"
+        val shadow = Shadow(color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.85f), blurRadius = 8f)
+        Column(
+            modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (multi) {
+                lines.getOrNull(idx - 1)?.let {
+                    Text(it.text, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = pvFontState.value, shadow = shadow))
+                }
+            }
+            lines.getOrNull(idx)?.let {
+                Text(it.text, color = androidx.compose.ui.graphics.Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = pvFontState.value, shadow = shadow))
+            }
+            if (multi) {
+                lines.getOrNull(idx + 1)?.let {
+                    Text(it.text, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = pvFontState.value, shadow = shadow))
+                }
+            }
+        }
     }
 
     @Composable
@@ -877,6 +1107,8 @@ class LyricsOverlayService : Service() {
     companion object {
         // ランチャーから「ホーム画面が見えている」ことを知らせる信号
         const val ACTION_HOME_VISIBILITY = "com.example.nissingeppomusic.action.HOME_VISIBILITY"
+        // ランチャーへ「PVオーバーレイ表示中」を知らせる信号（円盤を下げる判定用）
+        const val ACTION_PV_STATE = "com.example.nissingeppomusic.action.PV_STATE"
         const val EXTRA_PKG = "pkg"
         const val EXTRA_HOME_VISIBLE = "home_visible"
         // ランチャー本体が前面にいる間はオーバーレイを隠す（本体側で同じ歌詞が見えているため）
