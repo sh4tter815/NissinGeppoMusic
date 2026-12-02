@@ -731,6 +731,10 @@ fun LyricsBrowseOverlayHost(
                 val restoreMode = repo.prefManager.getPvOverlayLastMode()
                 launcherOverlayMode = restoreMode
                 repo.prefManager.setPvOverlayMode(restoreMode)
+                // 設定を入れただけではサービスが起動せず表示されないことがあるため、ここでも起動する
+                if (android.provider.Settings.canDrawOverlays(context)) {
+                    com.example.nissingeppomusic.service.LyricsOverlayService.start(context)
+                }
             } else {
                 repo.prefManager.setPvOverlayLastMode(launcherOverlayMode)
                 launcherOverlayMode = "off"
@@ -823,6 +827,45 @@ fun LyricsBrowseLayer(
     onPvMenuOpen: () -> Unit
 ) {
     if (isLyricsBrowsing) {
+        if (browsePvModeState.value && !karaokeMode) {
+            // PVモード: 標準リスト（オーバーレイ本体）は出さず、PVレイヤーだけを描く。
+            // メニューやエディタの実体は標準側にあるため、クロームの☰で標準へ戻して開く設計
+            val browsePvLines = activeLyricsLines
+            if (browsePvLines != null) {
+                LyricsPvLayer(
+                    lines = browsePvLines,
+                    positionMs = activePositionMs,
+                    lyricOffsetMs = activeOffsetMs,
+                    bold = lyricsBoldUiState.value && boldScopeUiState.value != "pages",
+                    fontFamily = lyricsFontFamily,
+                    accentColor = accentColor,
+                    screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat(),
+                    translationEnabled = translationEnabledState.value,
+                    translations = activeTranslations,
+                    pvTopDp = 195.dp,
+                    interludeTopDp = 175.dp,
+                    translationTopDp = 350.dp,
+                    partsEntry = repo.prefManager.isPvPartsEntryEnabled(),
+                    enFontFamily = lyricsEnFontFamily,
+                    dopagaki = dopagakiModeState.value,
+                    onSeek = { pos -> if (isLocalPlayback) musicPlayerManager.seekTo(pos) else music.seekTo(pos) },
+                    onNextTrack = {
+                        if (isLocalPlayback) {
+                            val qi = musicPlayerManager.currentQueueIndex
+                            if (qi >= 0) musicPlayerManager.playAtQueuePosition(qi + 1)
+                        }
+                    },
+                    pvFontScale = repo.prefManager.getPvFontScale(),
+                    pvBaseColor = when (repo.prefManager.getPvTextColor()) {
+                        "accent" -> accentColor
+                        "black" -> Color.Black
+                        else -> Color.White
+                    },
+                    pvRuby = repo.prefManager.isPvRubyEnabled(),
+                    pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled()
+                )
+            }
+        } else {
         LyricsBrowseOverlayHost(
             isLyricsBrowsingState = isLyricsBrowsingState,
             browseFullscreenState = browseFullscreenState,
@@ -871,6 +914,7 @@ fun LyricsBrowseLayer(
             timingEditorOpenState = timingEditorOpenState,
             positionProvider = positionProvider
         )
+        }
     }
     // タイミング作成エディタ表示中はクローム（✕列・マイク・ピル）を全部隠す
     if (!timingEditorOpenState.value) {
