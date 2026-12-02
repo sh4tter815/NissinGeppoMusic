@@ -584,35 +584,33 @@ fun PvInterludeArt(accentColor: Color, modifier: Modifier = Modifier) {
         val w = size.width
         val h = size.height
         val ph = t * 6.2832f
-        // 波の線: 中央に密に寄せ、2つのサイン波の重ね合わせでうねらせる
-        val lineOffsets = floatArrayOf(-0.20f, -0.13f, -0.07f, -0.025f, 0f, 0.025f, 0.07f, 0.13f, 0.20f)
-        for (i in lineOffsets.indices) {
+        // 縦長の表示では元の広がりのまま中央の帯に寄せる（横長では元の配置そのまま）
+        val squeeze = if (h > w) 0.45f else 1f
+        fun centerY(frac: Float): Float = h * (0.5f + (frac - 0.5f) * squeeze)
+        val ampScale = if (h > w) 0.6f else 1f
+        for (i in 0 until 7) {
             val seed = i * 1.618f
-            val yBase = h * (0.5f + lineOffsets[i])
-            val amp1 = h * (0.085f + 0.02f * (i % 3))
-            val amp2 = h * 0.045f
-            val colr = if (i % 3 == 0) Color.White.copy(alpha = 0.32f) else accentColor.copy(alpha = 0.42f)
+            val yBase = centerY(0.16f + 0.12f * i)
+            val amp = h * (0.16f + 0.05f * (i % 3)) * ampScale
+            val colr = if (i % 3 == 0) Color.White.copy(alpha = 0.30f) else accentColor.copy(alpha = 0.38f)
             val path = Path().apply {
-                val steps = 48
-                for (s in 0..steps) {
-                    val fx = s.toFloat() / steps
-                    val x = -w * 0.05f + fx * w * 1.1f
-                    val y = yBase +
-                        amp1 * sin(fx * 5.6f + ph * (0.8f + 0.07f * (i % 3)) + seed) +
-                        amp2 * sin(fx * 11.9f - ph * 1.15f + seed * 2.3f)
-                    if (s == 0) moveTo(x, y) else lineTo(x, y)
-                }
+                moveTo(-w * 0.05f, yBase + sin(ph + seed) * h * 0.05f)
+                cubicTo(
+                    w * 0.30f, yBase - amp * sin(ph * 0.9f + seed * 2f),
+                    w * 0.65f, yBase + amp * kotlin.math.cos(ph * 0.8f + seed),
+                    w * 1.05f, yBase - sin(ph + seed * 3f) * h * 0.06f
+                )
             }
             drawPath(path, colr, style = Stroke(width = 2.2f + (i % 3) * 0.9f, cap = StrokeCap.Round))
         }
-        // 漂う粒子: 中央の帯に寄せて、ゆっくり漂いながら明滅する小さな点
-        for (i in 0 until 26) {
+        // 漂う粒子: ゆっくり上昇しながら漂い、明滅する小さな点
+        for (i in 0 until 22) {
             val s1 = ((i * 37) % 100) / 100f
             val s2 = ((i * 53 + 17) % 100) / 100f
             val driftX = sin(ph * 0.35f + i * 1.7f) * w * 0.03f
             val rise = (s2 + t * (0.02f + 0.015f * (i % 4))) % 1f
             val px = (s1 * w + driftX).coerceIn(0f, w)
-            val py = h * (0.5f + (rise - 0.5f) * 0.6f)
+            val py = centerY(1f - rise)
             val tw = 0.5f + 0.5f * sin(ph * (0.8f + (i % 5) * 0.23f) + i * 2.1f)
             val r = (1.3f + (i % 3) * 0.8f) * (0.7f + 0.5f * tw)
             drawCircle(
@@ -621,10 +619,10 @@ fun PvInterludeArt(accentColor: Color, modifier: Modifier = Modifier) {
                 center = Offset(px, py)
             )
         }
-        // たまにキラッと光る星: 中央付近で3点が順番に明滅する
+        // たまにキラッと光る星: 3点が順番に明滅する
         for (i in 0 until 3) {
             val sx = w * (0.22f + 0.27f * i)
-            val sy = h * (0.40f + 0.10f * ((i * 2) % 3))
+            val sy = centerY(0.30f + 0.18f * ((i * 2) % 3))
             val pulse = sin(ph * 0.9f + i * 2.1f) * 0.5f + 0.5f
             val sa = pulse * pulse * pulse * 0.85f
             if (sa > 0.03f) drawSparkle(sx, sy, 9f + 5f * pulse, Color(0xFFFFF2B0), sa)
@@ -5126,7 +5124,7 @@ fun KaraokeTelopOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 124.dp)
+                    .padding(start = 24.dp, end = 24.dp, bottom = 144.dp)
             ) {
                 if (!controlsEnabled) {
                     Text(
@@ -5140,51 +5138,58 @@ fun KaraokeTelopOverlay(
                     )
                 }
                 Column(modifier = if (controlsEnabled) Modifier else Modifier.graphicsLayer { alpha = 0.45f }) {
-                    // キーとスピードは同じ高さに横並び（どちらも丸ボタンのステッパー）
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("キー", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("♭", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    // キーとスピードは同じ高さに横並び（どちらも丸ボタンのステッパー）。左右の両端に均等配置
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("キー", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                            Spacer(Modifier.width(5.dp))
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                    .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("♭", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
+                                color = accentColor,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                    .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("♯", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
-                            color = accentColor,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("♯", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text("スピード", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                .pressScale().clickable(enabled = controlsEnabled && speed > 0.5f) { onSpeedChange((Math.round((speed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("−", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(5.dp))
-                        Text(String.format("%.2f倍", speed), color = accentColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(5.dp))
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                .pressScale().clickable(enabled = controlsEnabled && speed < 1.5f) { onSpeedChange((Math.round((speed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("+", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("スピード", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                            Spacer(Modifier.width(5.dp))
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                    .pressScale().clickable(enabled = controlsEnabled && speed > 0.5f) { onSpeedChange((Math.round((speed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("−", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(5.dp))
+                            Text(String.format("%.2f倍", speed), color = accentColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(5.dp))
+                            Box(
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                                    .pressScale().clickable(enabled = controlsEnabled && speed < 1.5f) { onSpeedChange((Math.round((speed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("+", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
