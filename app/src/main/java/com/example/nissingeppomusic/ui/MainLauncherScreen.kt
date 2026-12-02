@@ -2192,7 +2192,8 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // 歌詞ボタン: 曲名と同じ高さ、画面右側。タップで歌詞全文表示（歌詞が無いときはタグ検索）、長押しで歌詞を再取得
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
+        // 未再生でも表示したままにする（タップすると「歌詞なし」ページが開く）
+        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -2249,8 +2250,8 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
-        // 音質ボタン: 歌詞ボタンの下。帯域拡張（DSP）のON/OFFと強さをその場で切り替える
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing && (musicPlayerManager.currentSongUri != null || music.trackTitle.isNotBlank())) {
+        // 音質ボタン: 歌詞ボタンの下。帯域拡張（DSP）のON/OFFと強さをその場で切り替える。未再生でも表示したままにする
+        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
