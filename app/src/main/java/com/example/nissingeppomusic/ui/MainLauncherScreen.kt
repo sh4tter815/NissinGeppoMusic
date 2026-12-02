@@ -824,6 +824,7 @@ fun MainLauncherScreen() {
     var vocalCancelLevel by remember { mutableFloatStateOf(repo.prefManager.getVocalCancelLevel()) }
     var cassetteEnabled by remember { mutableStateOf(repo.prefManager.isCassetteModeEnabled()) }
     var cassetteLevel by remember { mutableFloatStateOf(repo.prefManager.getCassetteLevel()) }
+    var pitch432Enabled by remember { mutableStateOf(repo.prefManager.isPitch432Enabled()) }
     var normalizeEnabled by remember { mutableStateOf(repo.prefManager.isNormalizeEnabled()) }
     var compressorEnabled by remember { mutableStateOf(repo.prefManager.isCompressorEnabled()) }
     var compressorLevel by remember { mutableFloatStateOf(repo.prefManager.getCompressorLevel()) }
@@ -935,6 +936,7 @@ DisposableEffect(overlayLifecycleOwner) {
         vocalCancelLevel = repo.prefManager.getVocalCancelLevel()
         cassetteEnabled = repo.prefManager.isCassetteModeEnabled()
         cassetteLevel = repo.prefManager.getCassetteLevel()
+        pitch432Enabled = repo.prefManager.isPitch432Enabled()
         playbackSpeed = repo.prefManager.getPlaybackSpeed()
         keySemitones = repo.prefManager.getKeySemitones()
         bitPerfectEnabled = repo.prefManager.isBitPerfectEnabled()
@@ -3127,6 +3129,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     analogAmpLevel = analogAmpLevel,
                     cassetteEnabled = cassetteEnabled,
                     cassetteLevel = cassetteLevel,
+                    pitch432Enabled = pitch432Enabled,
                     vocalCancelEnabled = vocalCancelEnabled,
                     vocalCancelLevel = vocalCancelLevel,
                     keySemitones = keySemitones,
@@ -3184,6 +3187,12 @@ DisposableEffect(overlayLifecycleOwner) {
                         cassetteLevel = v
                         repo.prefManager.setCassetteLevel(v)
                     },
+                    onTogglePitch432 = {
+                        pitch432Enabled = !pitch432Enabled
+                        repo.prefManager.setPitch432Enabled(pitch432Enabled)
+                        if (pitch432Enabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
+                        musicPlayerManager.applyPlaybackTuning()
+                    },
                     onToggleVocalCancel = {
                         vocalCancelEnabled = !vocalCancelEnabled
                         repo.prefManager.setVocalCancelEnabled(vocalCancelEnabled)
@@ -3214,17 +3223,10 @@ DisposableEffect(overlayLifecycleOwner) {
                         musicPlayerManager.applyPlaybackTuning()
                     },
                     onToggleBitPerfect = {
+                        // ビットパーフェクトは「バイパス」専用。他エフェクトの設定は保持したまま、
+                        // 効かなくするだけ（DAWのソロ機能のように、解除すれば元の設定がそのまま戻る）
                         bitPerfectEnabled = !bitPerfectEnabled
                         repo.prefManager.setBitPerfectEnabled(bitPerfectEnabled)
-                        if (bitPerfectEnabled) {
-                            normalizeEnabled = false; repo.prefManager.setNormalizeEnabled(false)
-                            compressorEnabled = false; repo.prefManager.setCompressorEnabled(false)
-                            enhancerEnabled = false; repo.prefManager.setEnhancerEnabled(false)
-                            analogAmpEnabled = false; repo.prefManager.setAnalogAmpEnabled(false)
-                            bandwidthExtEnabled = false; repo.prefManager.setBandwidthExtensionEnabled(false)
-                            vocalCancelEnabled = false; repo.prefManager.setVocalCancelEnabled(false)
-                            cassetteEnabled = false; repo.prefManager.setCassetteModeEnabled(false)
-                        }
                         musicPlayerManager.applyPlaybackTuning()
                     },
                     modifier = Modifier.padding(bottom = 8.dp)
