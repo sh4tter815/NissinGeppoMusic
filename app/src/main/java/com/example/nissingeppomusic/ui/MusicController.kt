@@ -401,7 +401,6 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
 
 // 再生位置に合わせて現在の歌詞行を更新する
     LaunchedEffect(music.lyricLines) {
-        if (music.lyricLines.isEmpty()) return@LaunchedEffect
         val mediaSessionManager = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
         val listenerComponent = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
         // Spotify などはセッションの再生位置の更新が粗く、位置が止まって見えることがある。
@@ -439,19 +438,21 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                         posMs = reportedMs
                     }
                     music.positionMs = posMs
-                    // 間奏（次の行まで間が空いている区間）では歌詞の代わりに音符マークを出す
-                    val curIdx = music.lyricLines.indexOfLast { it.timeMs <= posMs }
-                    val curLine = music.lyricLines.getOrNull(curIdx)
-                    val nextLine = music.lyricLines.getOrNull(curIdx + 1)
-                    val inInterlude = when {
-                        curLine == null -> nextLine != null && (nextLine.timeMs - posMs) > com.example.nissingeppomusic.ui.lyricInterludeThresholdMs(music.lyricLines)
-                        nextLine == null -> (posMs - curLine.timeMs) > 15000
-                        else -> (nextLine.timeMs - curLine.timeMs) > com.example.nissingeppomusic.ui.lyricInterludeThresholdMs(music.lyricLines) && (posMs - curLine.timeMs) > 10000
-                    }
-                    music.currentLineText = when {
-                        inInterlude -> "♪"
-                        curLine != null -> curLine.text
-                        else -> ""
+                    if (music.lyricLines.isNotEmpty()) {
+                        // 間奏（次の行まで間が空いている区間）では歌詞の代わりに音符マークを出す
+                        val curIdx = music.lyricLines.indexOfLast { it.timeMs <= posMs }
+                        val curLine = music.lyricLines.getOrNull(curIdx)
+                        val nextLine = music.lyricLines.getOrNull(curIdx + 1)
+                        val inInterlude = when {
+                            curLine == null -> nextLine != null && (nextLine.timeMs - posMs) > com.example.nissingeppomusic.ui.lyricInterludeThresholdMs(music.lyricLines)
+                            nextLine == null -> (posMs - curLine.timeMs) > 15000
+                            else -> (nextLine.timeMs - curLine.timeMs) > com.example.nissingeppomusic.ui.lyricInterludeThresholdMs(music.lyricLines) && (posMs - curLine.timeMs) > 10000
+                        }
+                        music.currentLineText = when {
+                            inInterlude -> "♪"
+                            curLine != null -> curLine.text
+                            else -> ""
+                        }
                     }
                 }
             } catch (e: Exception) {
