@@ -2,11 +2,11 @@
 
 <p align="center">
   <img src="images/screenshot_music_1.jpg" width="160">
-    <img src="images/screenshot_music_6.jpg" width="160">
-    <img src="images/screenshot_music_2.jpg" width="160">
-      <img src="images/screenshot_music_3.jpg" width="160">
-        <img src="images/screenshot_music_4.jpg" width="160">
-          <img src="images/screenshot_music_5.jpg" width="160">
+  <img src="images/screenshot_music_2.jpg" width="160">
+  <img src="images/screenshot_music_3.jpg" width="160">
+  <img src="images/screenshot_music_4.jpg" width="160">
+  <img src="images/screenshot_music_5.jpg" width="160">
+  <img src="images/screenshot_music_6.jpg" width="160">
 </p>
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%2B-blue.svg)](https://kotlinlang.org)
