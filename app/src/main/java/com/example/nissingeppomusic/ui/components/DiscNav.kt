@@ -1183,13 +1183,12 @@ fun DiscAppItem(
     accentColor: Color,
     selectedPackages: Set<String>?,
     iconTilt3d: Boolean,
-    rainbowGlow: Boolean = false,
     showLabels: Boolean = true,
     isFocused: Boolean = false,
     onAppClick: (AppInfo) -> Unit,
     onLongClick: (AppInfo) -> Unit
 ) {
-    val effAccent = if (rainbowGlow) dopaRainbowColor(seed = 9) else accentColor
+    val effAccent = accentColor
     val outerAppRadiusDp = discRadiusDp + 8f
     val innerIconRadiusDp = discRadiusDp - 18f
     when (item) {
