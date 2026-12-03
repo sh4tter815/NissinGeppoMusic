@@ -557,6 +557,17 @@ class LyricsOverlayService : Service() {
         return usageForegroundPkg() == target
     }
 
+    /**
+     * オーバーレイ円盤専用の「ホーム画面が見えているか」。
+     * 使用状況アクセスの判定は HyperOS のタスク一覧などで誤判定して他のアプリの上に
+     * 円盤が残ることがあるため、円盤は対象ランチャーからの新しい信号があるときだけ出す。
+     */
+    private fun discHomeVisible(): Boolean {
+        val target = overlayTargetPkg()
+        val fresh = SystemClock.elapsedRealtime() - homeSignalAtMs < 15000L
+        return fresh && homeSignalPkg == target && homeSignalVisible
+    }
+
     private fun updatePvOverlayVisibility() {
         val mode = AppPreferenceManager(this).getPvOverlayMode()
         val show = mode == "pv" &&
@@ -725,7 +736,7 @@ class LyricsOverlayService : Service() {
             trackTitle.isNotBlank() &&
             discRectSize > 0 &&
             (!discRackOpen || discOwnRackOpen) &&
-            targetHomeVisible()
+            discHomeVisible()
         if (show && !discOverlayAttached) {
             attachDiscOverlay()
         } else if (!show && discOverlayAttached) {
