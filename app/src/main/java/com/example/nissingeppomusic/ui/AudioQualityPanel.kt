@@ -3,6 +3,7 @@ package com.example.nissingeppomusic.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,157 +86,187 @@ fun AudioQualityPanel(
     onSpeedMinus: () -> Unit,
     onSpeedPlus: () -> Unit,
     onToggleBitPerfect: () -> Unit,
+    externalPlayback: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var category by remember { mutableIntStateOf(0) }
-    Column(modifier = modifier.fillMaxWidth()) {
-        if (bitPerfectEnabled) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().then(if (externalPlayback) Modifier.graphicsLayer { alpha = 0.35f } else Modifier)) {
+            if (bitPerfectEnabled) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                ) {
+                    Box(Modifier.weight(1f).height(2.dp).background(accentColor.copy(alpha = 0.8f)))
+                    Text(
+                        text = " バイパス中 ",
+                        color = accentColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box(Modifier.weight(1f).height(2.dp).background(accentColor.copy(alpha = 0.8f)))
+                }
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                modifier = Modifier.fillMaxWidth().then(
+                    if (bitPerfectEnabled) Modifier.graphicsLayer { alpha = 0.35f } else Modifier
+                )
             ) {
-                Box(Modifier.weight(1f).height(2.dp).background(accentColor.copy(alpha = 0.8f)))
-                Text(
-                    text = " バイパス中 ",
-                    color = accentColor,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Box(Modifier.weight(1f).height(2.dp).background(accentColor.copy(alpha = 0.8f)))
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().then(
-                if (bitPerfectEnabled) Modifier.graphicsLayer { alpha = 0.35f } else Modifier
-            )
-        ) {
-            ChainJack(label = "ソース", dotColor = Color.White.copy(alpha = 0.85f))
-            ChainLink()
-            CategoryPedal(
-                label = "音量調整",
-                english = "Dynamics",
-                icon = LucideAudioLinesIcon,
-                anyOn = normalizeEnabled || compressorEnabled,
-                selected = category == 0,
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            ) { category = 0 }
-            ChainLink()
-            CategoryPedal(
-                label = "高音質化",
-                english = "Hi-Fi",
-                icon = LucideSparkles,
-                anyOn = enhancerEnabled || bandwidthExtEnabled,
-                selected = category == 1,
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            ) { category = 1 }
-            ChainLink()
-            CategoryPedal(
-                label = "アナログ",
-                english = "Lo-Fi",
-                icon = LucideDisc,
-                anyOn = analogAmpEnabled || cassetteEnabled || pitch432Enabled,
-                selected = category == 2,
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            ) { category = 2 }
-            ChainLink()
-            CategoryPedal(
-                label = "カラオケ",
-                english = "Karaoke",
-                icon = LucideMic,
-                anyOn = vocalCancelEnabled || keySemitones != 0 || playbackSpeed != 1.0f,
-                selected = category == 3,
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            ) { category = 3 }
-            ChainLink()
-            ChainJack(label = "出力", dotColor = accentColor.copy(alpha = 0.9f))
-        }
-        // ペダルの枠外（下）に、各ジャンルの項目を小さくリスト表示
-        Spacer(Modifier.height(5.dp))
-        Row(
-            verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().then(
-                if (bitPerfectEnabled) Modifier.graphicsLayer { alpha = 0.35f } else Modifier
-            )
-        ) {
-            Spacer(Modifier.width(26.dp))
-            Spacer(Modifier.width(8.dp))
-            PedalItemList(
-                items = listOf("ノーマライズ" to normalizeEnabled, "コンプレッサー" to compressorEnabled),
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            PedalItemList(
-                items = listOf("エンハンサー" to enhancerEnabled, "帯域拡張" to bandwidthExtEnabled),
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            PedalItemList(
-                items = listOf("アナログアンプ" to analogAmpEnabled, "カセット" to cassetteEnabled, "432Hz" to pitch432Enabled),
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            PedalItemList(
-                items = listOf(
-                    "ボーカルキャンセル" to vocalCancelEnabled,
-                    "キー変更" to (keySemitones != 0),
-                    "スピード変更" to (playbackSpeed != 1.0f)
-                ),
-                accentColor = accentColor,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
-            Spacer(Modifier.width(26.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        when (category) {
-            0 -> {
-                EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize)
-                EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor)
-                EffectLevelSlider("強さ", compressorLevel, compressorEnabled, onCompressorLevelChange, accentColor)
-            }
-            1 -> {
-                EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer)
-                EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
-                EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt)
-                EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
-            }
-            2 -> {
-                EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp)
-                EffectLevelSlider("強さ", analogAmpLevel, analogAmpEnabled, onAnalogAmpLevelChange, accentColor)
-                EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette)
-                EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
-                EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432)
-            }
-            else -> {
-                EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel)
-                EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
-                KeySpeedRow(
-                    keySemitones = keySemitones,
-                    playbackSpeed = playbackSpeed,
-                    bitPerfectEnabled = bitPerfectEnabled,
+                ChainJack(label = "ソース", dotColor = Color.White.copy(alpha = 0.85f))
+                ChainLink()
+                CategoryPedal(
+                    label = "音量調整",
+                    english = "Dynamics",
+                    icon = LucideAudioLinesIcon,
+                    anyOn = normalizeEnabled || compressorEnabled,
+                    selected = category == 0,
                     accentColor = accentColor,
-                    onKeyMinus = onKeyMinus,
-                    onKeyPlus = onKeyPlus,
-                    onSpeedMinus = onSpeedMinus,
-                    onSpeedPlus = onSpeedPlus
+                    modifier = Modifier.weight(1f)
+                ) { category = 0 }
+                ChainLink()
+                CategoryPedal(
+                    label = "高音質化",
+                    english = "Hi-Fi",
+                    icon = LucideSparkles,
+                    anyOn = enhancerEnabled || bandwidthExtEnabled,
+                    selected = category == 1,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                ) { category = 1 }
+                ChainLink()
+                CategoryPedal(
+                    label = "アナログ",
+                    english = "Lo-Fi",
+                    icon = LucideDisc,
+                    anyOn = analogAmpEnabled || cassetteEnabled || pitch432Enabled,
+                    selected = category == 2,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                ) { category = 2 }
+                ChainLink()
+                CategoryPedal(
+                    label = "カラオケ",
+                    english = "Karaoke",
+                    icon = LucideMic,
+                    anyOn = vocalCancelEnabled || keySemitones != 0 || playbackSpeed != 1.0f,
+                    selected = category == 3,
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                ) { category = 3 }
+                ChainLink()
+                ChainJack(label = "出力", dotColor = accentColor.copy(alpha = 0.9f))
+            }
+            // ペダルの枠外（下）に、各ジャンルの項目を小さくリスト表示
+            Spacer(Modifier.height(5.dp))
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth().then(
+                    if (bitPerfectEnabled) Modifier.graphicsLayer { alpha = 0.35f } else Modifier
+                )
+            ) {
+                Spacer(Modifier.width(26.dp))
+                Spacer(Modifier.width(8.dp))
+                PedalItemList(
+                    items = listOf("ノーマライズ" to normalizeEnabled, "コンプレッサー" to compressorEnabled),
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                PedalItemList(
+                    items = listOf("エンハンサー" to enhancerEnabled, "帯域拡張" to bandwidthExtEnabled),
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                PedalItemList(
+                    items = listOf("アナログアンプ" to analogAmpEnabled, "カセット" to cassetteEnabled, "432Hz" to pitch432Enabled),
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                PedalItemList(
+                    items = listOf(
+                        "ボーカルキャンセル" to vocalCancelEnabled,
+                        "キー変更" to (keySemitones != 0),
+                        "スピード変更" to (playbackSpeed != 1.0f)
+                    ),
+                    accentColor = accentColor,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(26.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            when (category) {
+                0 -> {
+                    EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize)
+                    EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor)
+                    EffectLevelSlider("強さ", compressorLevel, compressorEnabled, onCompressorLevelChange, accentColor)
+                }
+                1 -> {
+                    EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer)
+                    EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
+                    EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt)
+                    EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
+                }
+                2 -> {
+                    EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp)
+                    EffectLevelSlider("強さ", analogAmpLevel, analogAmpEnabled, onAnalogAmpLevelChange, accentColor)
+                    EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette)
+                    EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
+                    EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432)
+                }
+                else -> {
+                    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel)
+                    EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
+                    KeySpeedRow(
+                        keySemitones = keySemitones,
+                        playbackSpeed = playbackSpeed,
+                        bitPerfectEnabled = bitPerfectEnabled,
+                        accentColor = accentColor,
+                        onKeyMinus = onKeyMinus,
+                        onKeyPlus = onKeyPlus,
+                        onSpeedMinus = onSpeedMinus,
+                        onSpeedPlus = onSpeedPlus
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect)
+            if (bitPerfectEnabled) {
+                Text(
+                    if (outputSampleRate > 0) "出力サンプルレート: ${outputSampleRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
+                    color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect)
-        if (bitPerfectEnabled) {
-            Text(
-                if (outputSampleRate > 0) "出力サンプルレート: ${outputSampleRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
-                color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
+        if (externalPlayback) {
+            // 外部アプリ再生中は音質エフェクトが効かないため、操作を受け付けず理由を表示する
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { }
             )
+            Column(
+                Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "外部アプリで再生中のため使用できません",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = "音質エフェクトは、このアプリで再生している曲にだけ効きます",
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 10.5.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
