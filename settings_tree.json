@@ -1,5 +1,5 @@
 {
- "version": 83,
+ "version": 84,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -2181,20 +2181,6 @@
       }
      ],
      "desc": "ジャケット画像（アートワーク）の表示に関する設定です"
-    },
-    {
-     "id": "overlay_disc",
-     "label": "オーバーレイ円盤",
-     "glyph": "disc",
-     "desc": "ランチャーのホーム画面に重ねて表示する円盤の設定です",
-     "children": [
-      {
-       "item": "overlayDiscTouch"
-      },
-      {
-       "item": "overlayDiscDoubleTap"
-      }
-     ]
     },
     {
      "id": "music_audio",
