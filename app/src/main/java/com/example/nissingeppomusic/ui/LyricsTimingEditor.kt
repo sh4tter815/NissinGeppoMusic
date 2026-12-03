@@ -38,6 +38,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -181,6 +182,15 @@ fun LyricsTimingEditor(
     }
     var stamps by remember { mutableStateOf<List<Long?>>(preload?.map { it.timeMs } ?: List(sourceLines.size) { null }) }
     var curLine by remember { mutableStateOf(0) }
+    // 再生中の行（打刻済みの時刻から推定。行リストと3行表示の「現在」タグ用）
+    val playingIdx: Int = run {
+        var idx = -1
+        for (i in stamps.indices) {
+            val s = stamps[i]
+            if (s != null && s <= positionMs) idx = i
+        }
+        idx
+    }
     var wordStamps by remember { mutableStateOf<Map<Int, List<Long?>>>(preloadWordStamps) }
     var charModes by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var wordLinePos by remember { mutableStateOf(0) }
@@ -367,6 +377,8 @@ fun LyricsTimingEditor(
         Spacer(Modifier.height(12.dp))
         // 再生コントロール
         Row(verticalAlignment = Alignment.CenterVertically) {
+            SmallButton("最初") { onSeek(0L) }
+            Spacer(Modifier.width(8.dp))
             SmallButton("−5秒") { onSeek((currentPositionMs - 5000L).coerceAtLeast(0L)) }
             Spacer(Modifier.width(8.dp))
             Box(
@@ -438,18 +450,35 @@ fun LyricsTimingEditor(
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)
                 ) {
-                    Text(prevText ?: " ", color = Color.White.copy(alpha = 0.40f), fontSize = 13.sp, maxLines = 1)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        curText ?: "（おわり）",
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = lyricWeight,
+                    TimingPreviewLine(
+                        text = prevText,
+                        isSetting = false,
+                        isPlaying = prevText != null && playingIdx == curLine - 1,
+                        accentColor = accentColor,
                         fontFamily = fontFamily,
-                        maxLines = 2
+                        big = false,
+                        lyricWeight = lyricWeight
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(nextText ?: " ", color = Color.White.copy(alpha = 0.40f), fontSize = 13.sp, maxLines = 1)
+                    TimingPreviewLine(
+                        text = curText ?: "（おわり）",
+                        isSetting = true,
+                        isPlaying = playingIdx == curLine,
+                        accentColor = accentColor,
+                        fontFamily = fontFamily,
+                        big = true,
+                        lyricWeight = lyricWeight
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    TimingPreviewLine(
+                        text = nextText,
+                        isSetting = false,
+                        isPlaying = nextText != null && playingIdx == curLine + 1,
+                        accentColor = accentColor,
+                        fontFamily = fontFamily,
+                        big = false,
+                        lyricWeight = lyricWeight
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 Box(
@@ -517,6 +546,14 @@ fun LyricsTimingEditor(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(44.dp)
                             )
+                            if (idx == curLine) {
+                                TimingLineTag("設定中", accentColor)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            if (idx == playingIdx) {
+                                TimingLineTag("現在", Color(0xFF43A047))
+                                Spacer(Modifier.width(6.dp))
+                            }
                             Text(lineText, color = Color.White.copy(alpha = if (st != null) 0.95f else 0.55f), fontSize = 14.sp, fontFamily = fontFamily, maxLines = 1)
                         }
                     }
@@ -847,5 +884,48 @@ fun LyricsTimingEditor(
                 SmallButton("閉じる") { closeEditor() }
             }
         }
+    }
+}
+
+/** 行フェーズの3行表示・行リスト用タグ（設定中／現在） */
+@Composable
+private fun TimingLineTag(label: String, color: Color) {
+    Box(
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 5.dp, vertical = 1.dp)
+    ) {
+        Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** 行フェーズ上部の3行表示の1行分: タグ（設定中／現在）＋歌詞フォントのテキスト */
+@Composable
+private fun TimingPreviewLine(
+    text: String?,
+    isSetting: Boolean,
+    isPlaying: Boolean,
+    accentColor: Color,
+    fontFamily: FontFamily?,
+    big: Boolean,
+    lyricWeight: FontWeight
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        if (isSetting) {
+            TimingLineTag("設定中", accentColor)
+            Spacer(Modifier.width(6.dp))
+        }
+        if (isPlaying) {
+            TimingLineTag("現在", Color(0xFF43A047))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text = text ?: " ",
+            color = if (big) Color.White else Color.White.copy(alpha = 0.40f),
+            fontSize = if (big) 20.sp else 13.sp,
+            fontWeight = if (big) lyricWeight else FontWeight.Normal,
+            fontFamily = fontFamily,
+            maxLines = if (big) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
