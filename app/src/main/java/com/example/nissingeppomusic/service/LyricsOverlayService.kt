@@ -160,6 +160,18 @@ class LyricsOverlayService : Service() {
     private var linesOverlayView: ComposeView? = null
     private var linesOverlayOwner: OverlayLifecycleOwner? = null
     private var linesOverlayAttached = false
+    private var discOverlayView: ComposeView? = null
+    private var discOverlayOwner: OverlayLifecycleOwner? = null
+    private var discOverlayAttached = false
+    private var discOverlayParams: WindowManager.LayoutParams? = null
+    private var discAppliedRect: Triple<Int, Int, Int>? = null
+    private var discAppliedTouch: Boolean? = null
+    @Volatile private var discRectLeft: Int = -1
+    @Volatile private var discRectTop: Int = -1
+    @Volatile private var discRectSize: Int = 0
+    @Volatile private var discRackOpen: Boolean = false
+    private var discLastTrackKey: String = ""
+    private var discLastPlaying: Boolean = false
     private val linesOverlayModeState = mutableStateOf("pv")
     // オーバーレイ編集モード（5回タップで入る。他アプリを見ながら位置・サイズを調整する）
     private var pvOverlayParams: WindowManager.LayoutParams? = null
@@ -226,11 +238,18 @@ class LyricsOverlayService : Service() {
             homeSignalPkg = intent.getStringExtra(EXTRA_PKG)
             homeSignalVisible = intent.getBooleanExtra(EXTRA_HOME_VISIBLE, false)
             homeSignalAtMs = SystemClock.elapsedRealtime()
+            // オーバーレイ円盤用: ランチャー側の円盤の位置・大きさとラック開閉状態（付いてない信号では保持）
+            if (intent.hasExtra("disc_size")) {
+                discRectLeft = intent.getIntExtra("disc_left", -1)
+                discRectTop = intent.getIntExtra("disc_top", -1)
+                discRectSize = intent.getIntExtra("disc_size", 0)
+                discRackOpen = intent.getBooleanExtra("rack_open", false)
+            }
         }
         // 信号だけで起動された場合、表示機能が全部OFFなら通知だけ残らないよう即座に止める
         if (intent?.action == ACTION_HOME_VISIBILITY) {
             val apm = AppPreferenceManager(this)
-            if (!apm.isPvOverlayEnabled()) {
+            if (!apm.isPvOverlayEnabled() && intent.getStringExtra(EXTRA_PKG) != "com.example.nissingeppolauncher") {
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -245,6 +264,7 @@ class LyricsOverlayService : Service() {
         serviceScope.cancel()
         detachPvOverlay()
         detachLyricsButton()
+        detachDiscOverlay()
         super.onDestroy()
     }
 
@@ -551,6 +571,7 @@ class LyricsOverlayService : Service() {
         if (showLines && !linesOverlayAttached) attachLinesOverlay()
         else if (!showLines && linesOverlayAttached) detachLinesOverlay()
         updateLyricsButtonVisibility()
+        try { updateDiscOverlayVisibility() } catch (e: Exception) { }
     }
 
     // 歌詞ボタン（オーバーレイ版）: ホーム画面が見えている間だけ右上に出す。
@@ -671,6 +692,193 @@ class LyricsOverlayService : Service() {
                 putExtra("pv_showing", showing)
             }
             sendBroadcast(intent)
+        } catch (e: Exception) {
+            // ランチャーが無くても何もしない
+        }
+    }
+
+    // ===== オーバーレイ円盤（ランチャーの左円の場所に、音楽アプリ側から出す円盤） =====
+
+    private fun notifyLauncherDiscState(showing: Boolean) {
+        try {
+            val intent = Intent(ACTION_DISC_STATE).apply {
+                setPackage("com.example.nissingeppolauncher")
+                putExtra("disc_showing", showing)
+            }
+            sendBroadcast(intent)
+        } catch (e: Exception) {
+            // ランチャーが無くても何もしない
+        }
+    }
+
+    private fun updateDiscOverlayVisibility() {
+        // 円盤の状態（絵・再生中かどうか）を現在のセッションに合わせる
+        val controller = try { activeController() } catch (e: Exception) { null }
+        val md = controller?.metadata
+        val key = if (md != null) {
+            (md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "") + "|" + (md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+        } else {
+            ""
+        }
+        val playingNow = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+        if (key != discLastTrackKey) {
+            discLastTrackKey = key
+            OverlayDiscState.art.value = md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        }
+        if (playingNow != discLastPlaying) {
+            discLastPlaying = playingNow
+            OverlayDiscState.playing.value = playingNow
+        }
+        val show = !launcherInForeground &&
+            trackTitle.isNotBlank() &&
+            discRectSize > 0 &&
+            !discRackOpen &&
+            targetHomeVisible()
+        if (show && !discOverlayAttached) {
+            attachDiscOverlay()
+        } else if (!show && discOverlayAttached) {
+            detachDiscOverlay()
+        } else if (show && discOverlayAttached) {
+            // 位置・大きさ・タッチ可否が変わっていたら窓へ反映し、表示中信号の鮮度も保つ
+            val touch = AppPreferenceManager(this).isOverlayDiscTouchEnabled()
+            val rect = Triple(discRectLeft, discRectTop, discRectSize)
+            if (rect != discAppliedRect || touch != discAppliedTouch) {
+                val params = discOverlayParams
+                val view = discOverlayView
+                if (params != null && view != null) {
+                    params.width = discRectSize
+                    params.height = discRectSize
+                    params.x = discRectLeft
+                    params.y = discRectTop
+                    params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        (if (touch) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+                    try { windowManager?.updateViewLayout(view, params) } catch (e: Exception) { }
+                    discAppliedRect = rect
+                    discAppliedTouch = touch
+                }
+            }
+            notifyLauncherDiscState(true)
+        }
+    }
+
+    private fun attachDiscOverlay() {
+        val wm = windowManager ?: getSystemService(WindowManager::class.java)?.also { windowManager = it } ?: return
+        if (!Settings.canDrawOverlays(this)) return
+        if (discRectSize <= 0) return
+        try {
+            val owner = OverlayLifecycleOwner()
+            owner.performCreate()
+            discOverlayOwner = owner
+            val view = ComposeView(this).apply {
+                setViewTreeLifecycleOwner(owner)
+                setViewTreeViewModelStoreOwner(owner)
+                setViewTreeSavedStateRegistryOwner(owner)
+                setBackgroundColor(Color.TRANSPARENT)
+                setContent {
+                    OverlayDiscView(
+                        onPlayPause = { onDiscPlayPause() },
+                        onNext = { onDiscNextPrev(true) },
+                        onPrev = { onDiscNextPrev(false) },
+                        onDoubleTapAction = { onDiscDoubleTap() },
+                        onRackRequest = { onDiscRackRequest() }
+                    )
+                }
+            }
+            val touch = AppPreferenceManager(this).isOverlayDiscTouchEnabled()
+            val params = WindowManager.LayoutParams(
+                discRectSize,
+                discRectSize,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    (if (touch) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = discRectLeft
+                y = discRectTop
+            }
+            wm.addView(view, params)
+            discOverlayView = view
+            discOverlayParams = params
+            discOverlayAttached = true
+            discAppliedRect = Triple(discRectLeft, discRectTop, discRectSize)
+            discAppliedTouch = touch
+            owner.performResume()
+            notifyLauncherDiscState(true)
+        } catch (e: Exception) {
+            discOverlayAttached = false
+        }
+    }
+
+    private fun detachDiscOverlay() {
+        val view = discOverlayView
+        if (view != null && discOverlayAttached) {
+            try {
+                windowManager?.removeView(view)
+            } catch (e: Exception) {
+                // 既に外れていたら何もしない
+            }
+        }
+        if (discOverlayAttached) notifyLauncherDiscState(false)
+        discOverlayAttached = false
+        discOverlayView = null
+        discOverlayParams = null
+        discAppliedRect = null
+        discAppliedTouch = null
+        discOverlayOwner?.performDestroy()
+        discOverlayOwner = null
+    }
+
+    private fun onDiscPlayPause() {
+        try {
+            val controller = activeController() ?: return
+            if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                controller.transportControls?.pause()
+                OverlayDiscState.playing.value = false
+                discLastPlaying = false
+            } else {
+                controller.transportControls?.play()
+                OverlayDiscState.playing.value = true
+                discLastPlaying = true
+            }
+        } catch (e: Exception) { }
+    }
+
+    private fun onDiscNextPrev(next: Boolean) {
+        try {
+            val controller = activeController() ?: return
+            if (next) controller.transportControls?.skipToNext() else controller.transportControls?.skipToPrevious()
+        } catch (e: Exception) { }
+    }
+
+    private fun onDiscDoubleTap() {
+        try {
+            val target = AppPreferenceManager(this).getOverlayDiscDoubleTap()
+            val pkg = if (target == "source") {
+                try { activeController()?.packageName } catch (e: Exception) { null }
+            } else {
+                packageName
+            } ?: packageName
+            val intent = packageManager.getLaunchIntentForPackage(pkg)
+                ?: packageManager.getLaunchIntentForPackage(packageName)
+            if (intent != null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+            }
+        } catch (e: Exception) { }
+    }
+
+    private fun onDiscRackRequest() {
+        try {
+            val intent = Intent().apply {
+                setClassName("com.example.nissingeppolauncher", "com.example.nissingeppolauncher.service.LyricsOverlayService")
+                action = "com.example.nissingeppolauncher.action.OPEN_RACK"
+            }
+            startService(intent)
         } catch (e: Exception) {
             // ランチャーが無くても何もしない
         }
@@ -1136,6 +1344,8 @@ class LyricsOverlayService : Service() {
         const val ACTION_HOME_VISIBILITY = "com.example.nissingeppomusic.action.HOME_VISIBILITY"
         // ランチャーへ「PVオーバーレイ表示中」を知らせる信号（円盤を下げる判定用）
         const val ACTION_PV_STATE = "com.example.nissingeppomusic.action.PV_STATE"
+        // ランチャーへ「オーバーレイ円盤表示中」を知らせる信号（ランチャー側の円盤の絵を消す判定用）
+        const val ACTION_DISC_STATE = "com.example.nissingeppomusic.action.DISC_STATE"
         const val EXTRA_PKG = "pkg"
         const val EXTRA_HOME_VISIBLE = "home_visible"
         // ランチャー本体が前面にいる間はオーバーレイを隠す（本体側で同じ歌詞が見えているため）
