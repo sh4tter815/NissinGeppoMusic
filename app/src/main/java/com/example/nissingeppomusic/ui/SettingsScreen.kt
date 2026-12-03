@@ -727,6 +727,8 @@ fun SettingsScreen(
     var matchWallpaper by remember { mutableStateOf(repo.prefManager.isMatchWallpaperColor()) }
     var bgMode by remember { mutableStateOf(repo.prefManager.getBackgroundMode()) }
     var bgOverlay by remember { mutableStateOf(repo.prefManager.getBackgroundOverlay()) }
+    var overlayDiscTouch by remember { mutableStateOf(repo.prefManager.isOverlayDiscTouchEnabled()) }
+    var overlayDiscDoubleTap by remember { mutableStateOf(repo.prefManager.getOverlayDiscDoubleTap()) }
     var liquidBackground by remember { mutableStateOf(repo.prefManager.isLiquidBackgroundEnabled()) }
     var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
     var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
@@ -1288,6 +1290,8 @@ fun SettingsScreen(
         "dateDisplayMode" to Pair({ dateDisplayMode }, { v: String -> dateDisplayMode = v; repo.prefManager.setDateDisplayMode(v); onChanged() }),
         "bgMode" to Pair({ bgMode }, { v: String -> bgMode = v; repo.prefManager.setBackgroundMode(v); onChanged() }),
         "bgOverlay" to Pair({ bgOverlay }, { v: String -> bgOverlay = v; repo.prefManager.setBackgroundOverlay(v); onChanged() }),
+        "overlayDiscTouch" to Pair({ overlayDiscTouch }, { v: Boolean -> overlayDiscTouch = v; repo.prefManager.setOverlayDiscTouchEnabled(v); onChanged() }),
+        "overlayDiscDoubleTap" to Pair({ overlayDiscDoubleTap }, { v: String -> overlayDiscDoubleTap = v; repo.prefManager.setOverlayDiscDoubleTap(v); onChanged() }),
         "accentHex" to Pair({ accentHex }, { v: String -> accentHex = v; repo.prefManager.setAccentColorHex(v); onChanged() }),
         "subHex" to Pair({ subHex }, { v: String -> subHex = v; repo.prefManager.setSubColorHex(v); onChanged() }),
         "thirdHex" to Pair({ thirdHex }, { v: String -> thirdHex = v; repo.prefManager.setThirdColorHex(v); onChanged() }),
