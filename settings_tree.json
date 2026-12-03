@@ -1,5 +1,5 @@
 {
- "version": 82,
+ "version": 83,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1813,6 +1813,30 @@
      "label": "複数行"
     }
    ]
+  },
+  "overlayDiscTouch": {
+   "label": "円盤のタッチ操作",
+   "desc": "ランチャーのホーム画面に表示する円盤で、タップやスワイプなどの操作を受け付けます。オフにするとタッチはランチャー側へ通り抜けます",
+   "glyph": "cursor",
+   "type": "toggle",
+   "bind": "overlayDiscTouch"
+  },
+  "overlayDiscDoubleTap": {
+   "label": "ダブルタップで開くアプリ",
+   "desc": "オーバーレイ円盤をダブルタップしたときに開くアプリです",
+   "glyph": "cursor",
+   "type": "choices",
+   "bind": "overlayDiscDoubleTap",
+   "choices": [
+    {
+     "v": "music",
+     "label": "日進月歩ミュージック"
+    },
+    {
+     "v": "source",
+     "label": "再生中のアプリ"
+    }
+   ]
   }
  },
  "tree": [
@@ -2157,6 +2181,20 @@
       }
      ],
      "desc": "ジャケット画像（アートワーク）の表示に関する設定です"
+    },
+    {
+     "id": "overlay_disc",
+     "label": "オーバーレイ円盤",
+     "glyph": "disc",
+     "desc": "ランチャーのホーム画面に重ねて表示する円盤の設定です",
+     "children": [
+      {
+       "item": "overlayDiscTouch"
+      },
+      {
+       "item": "overlayDiscDoubleTap"
+      }
+     ]
     },
     {
      "id": "music_audio",

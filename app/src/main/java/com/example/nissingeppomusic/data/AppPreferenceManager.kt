@@ -281,6 +281,10 @@ class AppPreferenceManager(private val context: Context) {
     fun setBackgroundMode(mode: String) = prefs.edit().putString("background_mode", mode).apply()
     fun getBackgroundOverlay(): String = prefs.getString("background_overlay", "off") ?: "off"
     fun setBackgroundOverlay(mode: String) = prefs.edit().putString("background_overlay", mode).apply()
+    fun isOverlayDiscTouchEnabled(): Boolean = prefs.getBoolean("overlay_disc_touch", true)
+    fun setOverlayDiscTouchEnabled(v: Boolean) = prefs.edit().putBoolean("overlay_disc_touch", v).apply()
+    fun getOverlayDiscDoubleTap(): String = prefs.getString("overlay_disc_double_tap", "music") ?: "music"
+    fun setOverlayDiscDoubleTap(v: String) = prefs.edit().putString("overlay_disc_double_tap", v).apply()
     fun setArtworkBackgroundStyle(style: String) = prefs.edit().putString("artwork_background_style", style).apply()
 
     fun isLiquidBackgroundEnabled(): Boolean = prefs.getBoolean("liquid_background", true)
