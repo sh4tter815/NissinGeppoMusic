@@ -137,325 +137,9 @@ import kotlin.math.floor
 import kotlin.math.ceil
 import androidx.compose.animation.core.exponentialDecay
 
-// 歌詞PVの描画まわり一式（文字PV・間奏アート・アイコン描画・自動フィット・設定のプレビューカード）。
+// 歌詞PVの描画まわり一式（文字PV・間奏アート・自動フィット・設定のプレビューカード）。
 // 正本は音楽アプリ（NissinGeppoMusic）側。変更は音楽側でしてから、こちらへコピーすること。
 
-/** 白い枠線だけの小さな線画アイコンを描く（キャンバスは正方形前提） */
-fun DrawScope.drawLyricIcon(kind: Int) {
-    val col = Color.White.copy(alpha = 0.92f)
-    val u = size.width / 100f
-    val cx = size.width / 2f
-    val cy = size.height / 2f
-    val st = Stroke(width = 2.3f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    fun pt(dx: Float, dy: Float) = Offset(cx + dx * u, cy + dy * u)
-    when (kind) {
-        LyricIcon.STAR -> {
-            val path = Path()
-            for (i in 0..9) {
-                val ang = Math.toRadians(-90.0 + i * 36.0)
-                val r = if (i % 2 == 0) 34.0 else 15.0
-                val x = cx + (r * kotlin.math.cos(ang)).toFloat() * u
-                val y = cy + (r * kotlin.math.sin(ang)).toFloat() * u
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-            path.close()
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.HEART -> {
-            val path = Path().apply {
-                moveTo(cx, cy + 30f * u)
-                cubicTo(cx - 44f * u, cy + 2f * u, cx - 28f * u, cy - 32f * u, cx, cy - 13f * u)
-                cubicTo(cx + 28f * u, cy - 32f * u, cx + 44f * u, cy + 2f * u, cx, cy + 30f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.MOON -> {
-            // 三日月: 左に膨らんだ外周と、右から食い込む内周（中心基準で描く）
-            val path = Path().apply {
-                moveTo(cx + 12f * u, cy - 24f * u)
-                cubicTo(cx - 26f * u, cy - 13f * u, cx - 26f * u, cy + 13f * u, cx + 12f * u, cy + 24f * u)
-                cubicTo(cx - 3f * u, cy + 12f * u, cx - 3f * u, cy - 12f * u, cx + 12f * u, cy - 24f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.SUN -> {
-            drawCircle(col, radius = 15f * u, center = pt(0f, 0f), style = st)
-            for (i in 0 until 8) {
-                val ang = Math.toRadians(i * 45.0)
-                val c = kotlin.math.cos(ang).toFloat(); val sn = kotlin.math.sin(ang).toFloat()
-                drawLine(col, pt(c * 23f, sn * 23f), pt(c * 31f, sn * 31f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            }
-        }
-        LyricIcon.CLOUD, LyricIcon.RAIN -> {
-            val oy = if (kind == LyricIcon.RAIN) -8f else 0f
-            drawLine(col, pt(-26f, 16f + oy), pt(26f, 16f + oy), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawArc(col, topLeft = pt(-28f, -8f + oy), size = Size(30f * u, 24f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-            drawArc(col, topLeft = pt(-4f, -18f + oy), size = Size(34f * u, 34f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-            drawArc(col, topLeft = pt(12f, -6f + oy), size = Size(26f * u, 22f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-            drawLine(col, pt(-26f, 4f + oy), pt(-26f, 16f + oy), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(26f, 4f + oy), pt(26f, 16f + oy), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            if (kind == LyricIcon.RAIN) {
-                drawLine(col, pt(-16f, 26f), pt(-20f, 36f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-                drawLine(col, pt(0f, 26f), pt(-4f, 36f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-                drawLine(col, pt(16f, 26f), pt(12f, 36f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            }
-        }
-        LyricIcon.SNOW -> {
-            for (i in 0 until 3) {
-                val ang = Math.toRadians(i * 60.0)
-                val c = kotlin.math.cos(ang).toFloat(); val sn = kotlin.math.sin(ang).toFloat()
-                drawLine(col, pt(-c * 30f, -sn * 30f), pt(c * 30f, sn * 30f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-            }
-            drawCircle(col, radius = 5f * u, center = pt(0f, 0f), style = st)
-        }
-        LyricIcon.UMBRELLA -> {
-            drawArc(col, topLeft = pt(-32f, -28f), size = Size(64f * u, 54f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-            drawLine(col, pt(-32f, -1f), pt(-11f, -1f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(-11f, -1f), pt(11f, -1f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(11f, -1f), pt(32f, -1f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(0f, -28f), pt(0f, 20f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawArc(col, topLeft = pt(0f, 10f), size = Size(18f * u, 18f * u), startAngle = 0f, sweepAngle = 180f, useCenter = false, style = st)
-        }
-        LyricIcon.FLOWER -> {
-            for (i in 0 until 5) {
-                val ang = Math.toRadians(-90.0 + i * 72.0)
-                val px = (15.0 * kotlin.math.cos(ang)).toFloat(); val py = (15.0 * kotlin.math.sin(ang)).toFloat()
-                drawCircle(col, radius = 10.5f * u, center = pt(px, py), style = st)
-            }
-            drawCircle(col, radius = 5.5f * u, center = pt(0f, 0f), style = st)
-        }
-        LyricIcon.WAVES -> {
-            val path = Path()
-            for (yOff in listOf(-6f, 12f)) {
-                path.moveTo(cx - 32f * u, cy + yOff * u)
-                path.quadraticBezierTo(cx - 16f * u, cy + (yOff - 15f) * u, cx, cy + yOff * u)
-                path.quadraticBezierTo(cx + 16f * u, cy + (yOff + 15f) * u, cx + 32f * u, cy + yOff * u)
-            }
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.KEY -> {
-            drawCircle(col, radius = 13f * u, center = pt(-13f, -7f), style = st)
-            drawLine(col, pt(-4f, 2f), pt(25f, 29f), strokeWidth = 3.3f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(15f, 19f), pt(23f, 11f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(21f, 25f), pt(28f, 18f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.NOTE -> {
-            drawOval(col, topLeft = pt(-26f, 10f), size = Size(17f * u, 13f * u), style = st)
-            drawOval(col, topLeft = pt(9f, 4f), size = Size(17f * u, 13f * u), style = st)
-            drawLine(col, pt(-9f, 13f), pt(-9f, -22f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(26f, 7f), pt(26f, -28f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(-9f, -22f), pt(26f, -28f), strokeWidth = 5.0f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.ENVELOPE -> {
-            drawRoundRect(col, topLeft = pt(-30f, -18f), size = Size(60f * u, 36f * u), cornerRadius = CornerRadius(4f * u, 4f * u), style = st)
-            drawLine(col, pt(-29f, -17f), pt(0f, 5f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(29f, -17f), pt(0f, 5f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.CLOCK -> {
-            drawCircle(col, radius = 28f * u, center = pt(0f, 0f), style = st)
-            drawLine(col, pt(0f, 0f), pt(0f, -15f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(0f, 0f), pt(11f, 6f), strokeWidth = 3.0f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.FLAME -> {
-            // 炎: 先端を右へ倒し、左側に小さな flick（はね）を入れた非対称な輪郭＋内側の芯。
-            // 左右対称な涙型（DROP）と見間違えないようにする
-            val outer = Path().apply {
-                moveTo(cx + 2f * u, cy - 34f * u)
-                cubicTo(cx + 10f * u, cy - 20f * u, cx + 20f * u, cy - 14f * u, cx + 21f * u, cy - 2f * u)
-                cubicTo(cx + 22f * u, cy + 8f * u, cx + 16f * u, cy + 14f * u, cx + 15f * u, cy + 20f * u)
-                cubicTo(cx + 13f * u, cy + 30f * u, cx + 6f * u, cy + 33f * u, cx, cy + 33f * u)
-                cubicTo(cx - 10f * u, cy + 33f * u, cx - 18f * u, cy + 27f * u, cx - 19f * u, cy + 16f * u)
-                cubicTo(cx - 20f * u, cy + 6f * u, cx - 12f * u, cy, cx - 11f * u, cy - 8f * u)
-                cubicTo(cx - 10f * u, cy - 15f * u, cx - 4f * u, cy - 18f * u, cx - 3f * u, cy - 24f * u)
-                cubicTo(cx - 2f * u, cy - 28f * u, cx, cy - 31f * u, cx + 2f * u, cy - 34f * u)
-                close()
-            }
-            drawPath(outer, col, style = st)
-            val core = Path().apply {
-                moveTo(cx, cy + 4f * u)
-                cubicTo(cx + 6f * u, cy + 12f * u, cx + 9f * u, cy + 17f * u, cx + 9f * u, cy + 22f * u)
-                cubicTo(cx + 9f * u, cy + 28f * u, cx - 9f * u, cy + 28f * u, cx - 9f * u, cy + 22f * u)
-                cubicTo(cx - 9f * u, cy + 17f * u, cx - 5f * u, cy + 11f * u, cx, cy + 4f * u)
-                close()
-            }
-            drawPath(core, col, style = st)
-        }
-        LyricIcon.DROP -> {
-            val path = Path().apply {
-                moveTo(cx, cy - 30f * u)
-                cubicTo(cx + 17f * u, cy - 2f * u, cx + 20f * u, cy + 8f * u, cx + 20f * u, cy + 14f * u)
-                cubicTo(cx + 20f * u, cy + 27f * u, cx - 20f * u, cy + 27f * u, cx - 20f * u, cy + 14f * u)
-                cubicTo(cx - 20f * u, cy + 8f * u, cx - 17f * u, cy - 2f * u, cx, cy - 30f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.RAINBOW -> {
-            drawArc(col, topLeft = pt(-32f, -10f), size = Size(64f * u, 64f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-            drawArc(col, topLeft = pt(-23f, -1f), size = Size(46f * u, 46f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-            drawArc(col, topLeft = pt(-14f, 8f), size = Size(28f * u, 28f * u), startAngle = 180f, sweepAngle = 180f, useCenter = false, style = st)
-        }
-        LyricIcon.LIGHTNING -> {
-            val path = Path().apply {
-                moveTo(cx + 7f * u, cy - 31f * u)
-                lineTo(cx - 14f * u, cy + 6f * u)
-                lineTo(cx - 1f * u, cy + 6f * u)
-                lineTo(cx - 7f * u, cy + 31f * u)
-                lineTo(cx + 16f * u, cy - 8f * u)
-                lineTo(cx + 3f * u, cy - 8f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.SMILE -> {
-            drawCircle(col, radius = 27f * u, center = pt(0f, 0f), style = st)
-            drawCircle(col, radius = 2.8f * u, center = pt(-11f, -6f))
-            drawCircle(col, radius = 2.8f * u, center = pt(11f, -6f))
-            drawArc(col, topLeft = pt(-14f, -3f), size = Size(28f * u, 22f * u), startAngle = 25f, sweepAngle = 130f, useCenter = false, style = st)
-        }
-        LyricIcon.FISH -> {
-            drawOval(col, topLeft = pt(-29f, -11f), size = Size(45f * u, 22f * u), style = st)
-            val path = Path().apply {
-                moveTo(cx + 13f * u, cy)
-                lineTo(cx + 30f * u, cy - 12f * u)
-                lineTo(cx + 30f * u, cy + 12f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-            drawCircle(col, radius = 2.6f * u, center = pt(-17f, -3f))
-        }
-        LyricIcon.MOUNTAIN -> {
-            val path = Path().apply {
-                moveTo(cx - 32f * u, cy + 22f * u)
-                lineTo(cx - 8f * u, cy - 16f * u)
-                lineTo(cx + 9f * u, cy + 22f * u)
-                moveTo(cx - 3f * u, cy + 22f * u)
-                lineTo(cx + 17f * u, cy - 5f * u)
-                lineTo(cx + 32f * u, cy + 22f * u)
-            }
-            drawPath(path, col, style = st)
-        }
-        LyricIcon.LINE -> {
-            // 「線」そのもの: 少し斜めの線を1本引く
-            drawLine(col, pt(-30f, 8f), pt(30f, -10f), strokeWidth = 3.3f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.CIRCLE -> {
-            // 「円」そのもの: 円を描く
-            drawCircle(col, radius = 26f * u, center = pt(0f, 0f), style = st)
-        }
-        LyricIcon.COFFIN -> {
-            // 棺: 頭側は狭く、肩で広がって足へ絞る六角形＋十字（中心基準で描く）
-            val path = Path().apply {
-                moveTo(cx - 10f * u, cy - 30f * u)
-                lineTo(cx + 10f * u, cy - 30f * u)
-                lineTo(cx + 24f * u, cy - 8f * u)
-                lineTo(cx + 12f * u, cy + 30f * u)
-                lineTo(cx - 12f * u, cy + 30f * u)
-                lineTo(cx - 24f * u, cy - 8f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-            drawLine(col, pt(0f, -21f), pt(0f, -3f), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(-6f, -15f), pt(6f, -15f), strokeWidth = 2.6f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.BANDAGE -> {
-            // 絆創膏: 斜めの帯＋中央のパッド＋穴2つ
-            val cosr = 0.906f; val sinr = -0.423f
-            fun rp(dx: Float, dy: Float) = Offset(cx + (dx * cosr - dy * sinr) * u, cy + (dx * sinr + dy * cosr) * u)
-            val band = Path().apply {
-                val a = rp(-34f, -12f); val b = rp(34f, -12f); val c = rp(34f, 12f); val d = rp(-34f, 12f)
-                moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
-            }
-            drawPath(band, col, style = st)
-            val pad = Path().apply {
-                val a = rp(-9f, -12f); val b = rp(9f, -12f); val c = rp(9f, 12f); val d = rp(-9f, 12f)
-                moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
-            }
-            drawPath(pad, col.copy(alpha = 0.35f))
-            drawCircle(col, radius = 2.2f * u, center = rp(-22f, 0f))
-            drawCircle(col, radius = 2.2f * u, center = rp(22f, 0f))
-        }
-        LyricIcon.CROSS -> {
-            // バツ印
-            drawLine(col, pt(-15f, -15f), pt(15f, 15f), strokeWidth = 3.9f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(15f, -15f), pt(-15f, 15f), strokeWidth = 3.9f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.EYE -> {
-            // 目: アーモンド型の輪郭に虹彩（中心基準で描く）
-            val path = Path().apply {
-                moveTo(cx - 30f * u, cy)
-                quadraticTo(cx, cy - 38f * u, cx + 30f * u, cy)
-                quadraticTo(cx, cy + 38f * u, cx - 30f * u, cy)
-                close()
-            }
-            drawPath(path, col, style = st)
-            drawCircle(col, radius = 9f * u, center = pt(0f, 0f), style = st)
-            drawCircle(col, radius = 3f * u, center = pt(0f, 0f))
-        }
-        LyricIcon.PLUS -> {
-            drawLine(col, pt(-17f, 0f), pt(17f, 0f), strokeWidth = 3.9f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(0f, -17f), pt(0f, 17f), strokeWidth = 3.9f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.MINUS -> {
-            drawLine(col, pt(-17f, 0f), pt(17f, 0f), strokeWidth = 3.9f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.MAP -> {
-            // 折れた地図: 三つ折りの面と折り目（中心基準で描く）
-            val path = Path().apply {
-                moveTo(cx - 28f * u, cy - 17f * u)
-                lineTo(cx - 10f * u, cy - 23f * u)
-                lineTo(cx + 10f * u, cy - 17f * u)
-                lineTo(cx + 28f * u, cy - 23f * u)
-                lineTo(cx + 28f * u, cy + 17f * u)
-                lineTo(cx + 10f * u, cy + 23f * u)
-                lineTo(cx - 10f * u, cy + 17f * u)
-                lineTo(cx - 28f * u, cy + 23f * u)
-                close()
-            }
-            drawPath(path, col, style = st)
-            drawLine(col, pt(-10f, -23f), pt(-10f, 17f), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(10f, -17f), pt(10f, 23f), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.BONE -> {
-            // 骨: 斜めの軸の両端にこぶ
-            drawLine(col, pt(-14f, 14f), pt(14f, -14f), strokeWidth = 5.0f * u, cap = StrokeCap.Round)
-            drawCircle(col, radius = 7.5f * u, center = pt(-19f, 11f), style = st)
-            drawCircle(col, radius = 7.5f * u, center = pt(-11f, 19f), style = st)
-            drawCircle(col, radius = 7.5f * u, center = pt(11f, -19f), style = st)
-            drawCircle(col, radius = 7.5f * u, center = pt(19f, -11f), style = st)
-        }
-        LyricIcon.GLOBE -> {
-            // 地球儀: 円に経線と緯線
-            drawCircle(col, radius = 27f * u, center = pt(0f, 0f), style = st)
-            drawOval(col, topLeft = pt(-13f, -27f), size = Size(26f * u, 54f * u), style = st)
-            drawOval(col, topLeft = pt(-27f, -10f), size = Size(54f * u, 20f * u), style = st)
-            drawLine(col, pt(0f, -27f), pt(0f, 27f), strokeWidth = 2.2f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.BUBBLE -> {
-            // 夢の吹き出し: 角丸の四角にしっぽ
-            drawRoundRect(col, topLeft = pt(-28f, -25f), size = Size(56f * u, 40f * u), cornerRadius = CornerRadius(11f * u, 11f * u), style = st)
-            drawLine(col, pt(-12f, 14f), pt(-19f, 30f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-            drawLine(col, pt(3f, 14f), pt(-19f, 30f), strokeWidth = 2.8f * u, cap = StrokeCap.Round)
-        }
-        LyricIcon.WIND -> {
-            val path = Path().apply {
-                moveTo(cx - 30f * u, cy - 13f * u)
-                lineTo(cx + 6f * u, cy - 13f * u)
-                quadraticBezierTo(cx + 27f * u, cy - 13f * u, cx + 25f * u, cy - 24f * u)
-                quadraticBezierTo(cx + 23f * u, cy - 32f * u, cx + 15f * u, cy - 28f * u)
-                moveTo(cx - 30f * u, cy + 2f * u)
-                lineTo(cx + 14f * u, cy + 2f * u)
-                quadraticBezierTo(cx + 31f * u, cy + 2f * u, cx + 29f * u, cy - 7f * u)
-                quadraticBezierTo(cx + 27f * u, cy - 14f * u, cx + 20f * u, cy - 11f * u)
-                moveTo(cx - 30f * u, cy + 17f * u)
-                lineTo(cx + 2f * u, cy + 17f * u)
-            }
-            drawPath(path, col, style = st)
-        }
-    }
-}
 
 /** 4方向に尖ったキラキラ（スパークル）を塗りで描く */
 fun DrawScope.drawSparkle(cx: Float, cy: Float, r: Float, color: Color, alpha: Float) {
@@ -1612,7 +1296,6 @@ fun PvLyricLine(
         var globalIndex = 0
         var prevUnitGi = -1
         var prevCharFactor = 1f
-        var negIconPlaced = false
         var inParen = startsInParen
         rows.forEachIndexed { rowIdx, rowChunks ->
         val unitsInRow = rowChunks.sumOf { renderUnitsOf(it).size }
@@ -1924,9 +1607,6 @@ fun PvLyricLine(
                 val chunkDim = inParen || chunk.startsWith("（") || chunk.startsWith("(") || isChorusWord(chunk)
                 if (chunk.contains("（") || chunk.contains("(")) inParen = true
                 if (chunk.contains("）") || chunk.contains(")")) inParen = false
-                val chunkIconMatches = findIconWords(chunk)
-                // 否定語の開始位置（この塊の中に否定語があれば、その文字に☓アイコンを付ける）
-                val chunkNegStart = NEG_WORDS.mapNotNull { w -> chunk.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: -1
                 val chunkGhost = GHOST_WORDS.any { chunk.contains(it) }
                 val chunkPileWord = PILE_WORDS.firstOrNull { chunk.contains(it) }
                 val chunkPileStart = chunkPileWord?.let { chunk.indexOf(it) } ?: -1
@@ -1970,7 +1650,6 @@ fun PvLyricLine(
                 var unitIdxInChunk = 0
                 for (ru in chunkUnits) {
                     val gi = globalIndex++
-                    var thisUnitIcon: Int? = null
                     unitIdxInChunk++
                     val rIdx = rowUnitIdx++
                     // 文字同士がほんの少し被るくらいに、行の中心へ向けて詰める（画面外へのはみ出しは増やさない）
@@ -2007,20 +1686,11 @@ fun PvLyricLine(
                     // 行頭がひらがな続きの行は、先頭の1文字だけ漢字並みの大きさにする（2文字目より大きく）
                     val sizeFactor = if (gi == 0 && leadHiraganaBoost) 1.25f else effCharFactor
                     val unitStart = chunkCharPos; chunkCharPos += ru.length
-                    // アイコン単語は塊の中の全部が対象（時計→時計、見る→目、のように複数出せる）
-                    if (thisUnitIcon == null) {
-                        thisUnitIcon = chunkIconMatches.firstOrNull { it.third >= unitStart && it.third < unitStart + ru.length }?.second
-                    }
                     // 文字同期がある行では、このユニットの実時刻（行頭からの差分）で入場させる
                     var unitDelayMs = -1L
                     if (charStartArr != null) {
                         charStartArr.getOrNull(pvCharCursor)?.let { unitDelayMs = (it - lineStartMs).coerceIn(0L, 6000L) }
                         pvCharCursor += ru.length
-                    }
-                    // 否定語の先頭文字には☓アイコン（既に別アイコンが付いている場合はそちらを優先）
-                    if (!negIconPlaced && thisUnitIcon == null && chunkNegStart >= 0 && unitStart <= chunkNegStart && chunkNegStart < unitStart + ru.length) {
-                        thisUnitIcon = LyricIcon.CROSS
-                        negIconPlaced = true
                     }
                     // モザイク対象語の文字にだけモザイクをかける
                     val mosaicStart = chunkMosaicStart
@@ -2055,7 +1725,6 @@ fun PvLyricLine(
                         fontFamily = if (unitEnFlags.getOrElse(gi) { false }) enFontFamily else fontFamily,
                         accentColor = accentColor,
                         effectKind = effKind,
-                        iconKind = thisUnitIcon,
                         dimmed = chunkDim,
                         ghost = chunkGhost,
                         mosaic = unitMosaic,
@@ -2132,7 +1801,6 @@ fun PvLyricUnit(
     fontFamily: FontFamily?,
     accentColor: Color,
     effectKind: Int = 0,
-    iconKind: Int? = null,
     dimmed: Boolean = false,
     bold: Boolean = true,
     swayScale: Float = 1f,
@@ -2771,30 +2439,6 @@ fun PvLyricUnit(
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
-        }
-        if (!exiting && iconKind != null) {
-            // アイコンは大きく・薄く、文字に被せるように重ねる。
-            // レイアウト上の大きさは0にして、文字の間隔が広がらないようにする（描画だけ大きく出す）
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .layout { measurable, _ ->
-                        val iconPx = (uSize.value * 1.15f).dp.roundToPx()
-                        val placeable = measurable.measure(Constraints.fixed(iconPx, iconPx))
-                        layout(0, 0) {
-                            placeable.place(
-                                x = -iconPx / 2 + (uSize.value * 0.20f).dp.roundToPx(),
-                                y = (uSize.value * 0.02f).dp.roundToPx()
-                            )
-                        }
-                    }
-                    .graphicsLayer {
-                        alpha = ulAnim.value.coerceIn(0f, 1f) * 0.15f
-                        rotationZ = -9f
-                    }
-            ) {
-                drawLyricIcon(iconKind)
-            }
         }
     }
 }
