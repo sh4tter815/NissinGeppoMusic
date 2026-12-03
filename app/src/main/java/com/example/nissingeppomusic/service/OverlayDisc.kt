@@ -18,15 +18,18 @@ import com.example.nissingeppomusic.ui.components.MusicVinylWidget
 
 /** オーバーレイ円盤の表示状態（サービスが書き、ホストの Compose が読む） */
 object OverlayDiscState {
-    // 窓は画面の見える範囲だけにし、円盤は窓の中でこの分だけずらして描く（負の窓座標が使えない端末向け）
-    val discSizePx = mutableStateOf(0)
-    val shiftXPx = mutableStateOf(0)
-    val shiftYPx = mutableStateOf(0)
+    // ウィジェットには画面全体ぶんのキャンバスを渡し、窓はその見える範囲だけを切り取る。
+    // これでウィジェット側の座標の基準がアプリ内・ランチャー内と完全に一致する。
+    // canvasShift は、窓の位置ぶんだけキャンバスをずらす量（キャンバスの原点を画面の原点に合わせる）
+    val canvasWPx = mutableStateOf(0)
+    val canvasHPx = mutableStateOf(0)
+    val canvasShiftXPx = mutableStateOf(0)
+    val canvasShiftYPx = mutableStateOf(0)
     // ラック表示中は窓を全画面に広げる
     val rackMode = mutableStateOf(false)
-    // ウィジェットへ渡す円盤の幾何（dp）。通常時は窓の中での中心（＝半径と同値）、ラック時は画面上の中心
-    val centerXDp = mutableStateOf(165f)
-    val centerYDp = mutableStateOf(165f)
+    // ウィジェットへ渡す円盤の幾何（dp）。常に画面上の中心と半径
+    val centerXDp = mutableStateOf(15f)
+    val centerYDp = mutableStateOf(452f)
     val radiusDp = mutableStateOf(165f)
     // 色（サービスが曲ごとに抽出して入れる。paletteKey は色が追いついた曲のキー）
     val accentArgb = mutableStateOf(0xFFE53935.toInt())
@@ -52,9 +55,10 @@ fun OverlayDiscView(
     val context = LocalContext.current
     val tilt3d = remember { AppPreferenceManager(context).isDisc3dEnabled() }
     val rackMode by OverlayDiscState.rackMode
-    val sizePx by OverlayDiscState.discSizePx
-    val shiftX by OverlayDiscState.shiftXPx
-    val shiftY by OverlayDiscState.shiftYPx
+    val canvasW by OverlayDiscState.canvasWPx
+    val canvasH by OverlayDiscState.canvasHPx
+    val shiftX by OverlayDiscState.canvasShiftXPx
+    val shiftY by OverlayDiscState.canvasShiftYPx
     val centerX by OverlayDiscState.centerXDp
     val centerY by OverlayDiscState.centerYDp
     val radius by OverlayDiscState.radiusDp
@@ -67,8 +71,14 @@ fun OverlayDiscView(
                 Modifier
                     .offset { IntOffset(shiftX, shiftY) }
                     .then(
-                        if (sizePx > 0) Modifier.requiredSize(with(density) { sizePx.toDp() })
-                        else Modifier.fillMaxSize()
+                        if (canvasW > 0 && canvasH > 0) {
+                            Modifier.requiredSize(
+                                with(density) { canvasW.toDp() },
+                                with(density) { canvasH.toDp() }
+                            )
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
                     )
             }
         ) {
