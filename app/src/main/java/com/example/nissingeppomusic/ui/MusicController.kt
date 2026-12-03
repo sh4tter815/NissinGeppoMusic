@@ -159,7 +159,7 @@ class MusicController(
         try {
             val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
             val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
-            val controllers = msm?.getActiveSessions(comp)
+            val controllers = msm?.getActiveSessions(comp)?.filter { it.packageName != context.packageName }
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
@@ -174,7 +174,7 @@ class MusicController(
         try {
             val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
             val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
-            val controllers = msm?.getActiveSessions(comp)
+            val controllers = msm?.getActiveSessions(comp)?.filter { it.packageName != context.packageName }
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
@@ -189,7 +189,7 @@ class MusicController(
         try {
             val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
             val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
-            val controllers = msm?.getActiveSessions(comp)
+            val controllers = msm?.getActiveSessions(comp)?.filter { it.packageName != context.packageName }
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
@@ -206,7 +206,7 @@ class MusicController(
         try {
             val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
             val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
-            val controllers = msm?.getActiveSessions(comp)
+            val controllers = msm?.getActiveSessions(comp)?.filter { it.packageName != context.packageName }
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
@@ -232,7 +232,7 @@ class MusicController(
         try {
             val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
             val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
-            val controllers = msm?.getActiveSessions(comp)
+            val controllers = msm?.getActiveSessions(comp)?.filter { it.packageName != context.packageName }
             val active = controllers?.firstOrNull {
                 it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
             } ?: controllers?.firstOrNull()
@@ -286,7 +286,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                 continue
             }
             try {
-                val controllers = mediaSessionManager?.getActiveSessions(listenerComponent)
+                val controllers = mediaSessionManager?.getActiveSessions(listenerComponent)?.filter { it.packageName != context.packageName }
                 val activeController = controllers?.firstOrNull {
                     it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
                 } ?: controllers?.firstOrNull()
@@ -414,7 +414,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                 continue
             }
             try {
-                val controllers = mediaSessionManager?.getActiveSessions(listenerComponent)
+                val controllers = mediaSessionManager?.getActiveSessions(listenerComponent)?.filter { it.packageName != context.packageName }
                 val activeController = controllers?.firstOrNull {
                     it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
                 } ?: controllers?.firstOrNull()
