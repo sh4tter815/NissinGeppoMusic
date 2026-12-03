@@ -36,6 +36,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.ContentScale
@@ -3075,8 +3077,23 @@ DisposableEffect(overlayLifecycleOwner) {
 
         // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用
         if (showAudioQualityDialog) {
-            BlurDialog(onDismissRequest = { showAudioQualityDialog = false }) {
-                BlurDialogTitle(text = "音質")
+            BlurDialog(onDismissRequest = { showAudioQualityDialog = false }, modifier = Modifier.fillMaxHeight()) {
+                // 画面上部に固定するヘッダー（タイトル＋✕）。下の内容だけがスクロールする
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        BlurDialogTitle(text = "音質エフェクト")
+                    }
+                    Box(
+                        modifier = Modifier.size(40.dp).pressScale().clickable { showAudioQualityDialog = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
+                    }
+                }
+                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
                 AudioQualityPanel(
                     accentColor = accentColor,
@@ -3199,6 +3216,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     onConfirm = { showAudioQualityDialog = false },
                     confirmColor = accentColor
                 )
+                }
             }
         }
 
