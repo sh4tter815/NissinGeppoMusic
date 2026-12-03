@@ -5196,6 +5196,8 @@ fun KaraokeTelopOverlay(
     onSpeedChange: (Float) -> Unit = {}
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // 横画面では複数行（標準）と同じレイアウトにする: 左ペイン＋右の帯＋右端のボタン列
+        val isLandscape = maxWidth > maxHeight
         // 背景: 歌詞ページ標準と同じ暗幕グラデーション
         Box(
             modifier = Modifier.fillMaxSize().background(
@@ -5208,7 +5210,54 @@ fun KaraokeTelopOverlay(
                 )
             )
         )
-        // ヘッダー（アートワーク＋曲名）: 歌詞ページ標準と同位置
+        // ヘッダー: 横画面では標準と同じ左ペイン（大きなアート＋曲名を縦に並べる）
+        if (isLandscape) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth(0.30f)
+                    .padding(start = 12.dp, end = 12.dp, top = topPaddingDp + 104.dp)
+            ) {
+                if (title.isNotBlank()) {
+                    val artImgLand = remember(artwork) { artwork?.asImageBitmap() }
+                    if (artImgLand != null) {
+                        Image(
+                            bitmap = artImgLand,
+                            contentDescription = null,
+                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (artist.isNotBlank()) {
+                        Text(
+                            text = artist,
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        } else {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -5255,14 +5304,23 @@ fun KaraokeTelopOverlay(
                 }
             }
         }
+        }
         // 操作系（キー／スピード／ボーカルキャンセル）: 画面下部に常駐させる。
         // 外部アプリ再生中はグレーアウトして操作不可にし、注意書きを上に被せる（トーストは使わない）
         if (showControls) {
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 144.dp)
+                modifier = if (isLandscape) {
+                    // 横画面: 操作系も右の帯の中に収める（下のピルに被らない高さ）
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(start = maxWidth * 0.30f + 8.dp, end = maxWidth * 0.185f, bottom = 104.dp)
+                } else {
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, bottom = 144.dp)
+                }
             ) {
                 if (!controlsEnabled) {
                     Text(
@@ -5352,6 +5410,30 @@ fun KaraokeTelopOverlay(
                 }
             }
         }
+        if (isLandscape) {
+            // 横画面: 標準と同じ右端のボタン列（縦中央）に置き、ナビゲーションバーの分だけ左へ逃がす
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(end = 22.dp)
+                    .zIndex(95f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier.size(44.dp).pressScale().clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
+                }
+                Box(
+                    modifier = Modifier.size(44.dp).pressScale().clickable { onToggleFullscreen() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LucideIcon(if (isFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
+                }
+            }
+        } else {
         // フルスクリーン（横画面）切り替え: ✕の下
         Box(
             modifier = Modifier
@@ -5378,13 +5460,14 @@ fun KaraokeTelopOverlay(
         ) {
             LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
         }
+        }
         // テロップ2行（画面中央）: 上スロット=左揃え、下スロット=右揃えの固定配置で、
         // 歌詞を行番号の偶奇で交互に入れる（下が歌い始めたら上には次の行が出る、カラオケ機式）
         val pos = positionMs + lyricOffsetMs
         val curIdx = lines.indexOfLast { it.timeMs <= pos }
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
-        val widthDp = maxWidth.value
+        val widthDp = if (isLandscape) maxWidth.value * 0.515f else maxWidth.value
         val topLine: LyricLine?
         val bottomLine: LyricLine?
         when {
@@ -5393,10 +5476,19 @@ fun KaraokeTelopOverlay(
             else -> { topLine = nextLine; bottomLine = curLine }
         }
         Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp)
+            modifier = if (isLandscape) {
+                // 横画面: テロップは右の帯（左30%〜右81.5%）の中に出し、上下スロットの左右ずらしは維持。
+                // 操作系とピルの分だけ表示中心を上へ寄せる
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth()
+                    .padding(start = maxWidth * 0.30f + 8.dp, end = maxWidth * 0.185f, bottom = 180.dp)
+            } else {
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp)
+            }
         ) {
             KaraokeTelopSlot(
                 line = topLine,
