@@ -36,8 +36,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.ContentScale
@@ -3093,7 +3091,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
                     }
                 }
-                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
                 AudioQualityPanel(
                     accentColor = accentColor,
@@ -3210,11 +3208,6 @@ DisposableEffect(overlayLifecycleOwner) {
                         musicPlayerManager.applyPlaybackTuning()
                     },
                     modifier = Modifier.padding(bottom = 8.dp)
-                )
-                BlurDialogButtonRow(
-                    confirmText = "閉じる",
-                    onConfirm = { showAudioQualityDialog = false },
-                    confirmColor = accentColor
                 )
                 }
             }
