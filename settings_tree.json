@@ -1,5 +1,5 @@
 {
- "version": 87,
+ "version": 88,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1813,6 +1813,13 @@
      "label": "再生中のアプリ"
     }
    ]
+  },
+  "searchDestinations": {
+   "label": "検索に表示するサービス",
+   "desc": "検索パネルから外部サービスで検索するとき、行き先に表示するサービスを選べます",
+   "glyph": "apps",
+   "type": "action",
+   "action": "searchDestinations"
   }
  },
  "tree": [
@@ -2298,6 +2305,9 @@
     },
     {
      "item": "excludedFolders"
+    },
+    {
+     "item": "searchDestinations"
     }
    ],
    "desc": "曲ライブラリの更新や並び順、除外フォルダの設定です"
