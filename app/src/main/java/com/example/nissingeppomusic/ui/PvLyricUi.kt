@@ -4472,7 +4472,7 @@ private fun KaraokeTelopSlot(
                     enFontFamily = enFontFamily,
                     letterSpacing = 1.0.sp,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
-                    shadow = if (accentGlow) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
+                    shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
                     sungUnderlay = true,
                     unsungOutline = true,
                     underlayHaloDp = underlayHaloDp
