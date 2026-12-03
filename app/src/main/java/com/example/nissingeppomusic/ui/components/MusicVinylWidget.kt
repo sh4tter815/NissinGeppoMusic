@@ -99,7 +99,9 @@ fun MusicVinylWidget(
     spinFrozen: Boolean = false,
     paletteArtKey: String = "",
     // ローカル再生時のラック表示用（実再生順）。音楽アプリだけが渡し、ランチャー側は null のまま
-    localPlayerManager: MusicPlayerManager? = null
+    localPlayerManager: MusicPlayerManager? = null,
+    // 「アプリを開く」アクションの委譲先（オーバーレイ表示時だけホストが渡す。通常表示では null で従来どおり再生中のアプリを開く）
+    onOpenAppRequest: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val effAccent = if (rainbowGlow) dopaRainbowColor(seed = 13) else accentColor
@@ -668,7 +670,7 @@ fun MusicVinylWidget(
                 "toggle" -> if (isPlaying) tc?.pause() else tc?.play()
                 "next" -> tc?.skipToNext()
                 "prev" -> tc?.skipToPrevious()
-                "app" -> openPlayerApp()
+                "app" -> if (onOpenAppRequest != null) onOpenAppRequest() else openPlayerApp()
                 "theme" -> onThemeSettingsRequest()
             }
         } catch (e: Exception) {
