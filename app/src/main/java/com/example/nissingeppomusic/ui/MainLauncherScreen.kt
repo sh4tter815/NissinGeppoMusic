@@ -932,6 +932,7 @@ DisposableEffect(overlayLifecycleOwner) {
     // ページが切り替わるたびにアクセントカラー等を自動再読込
     LaunchedEffect(currentLauncherPage) {
         accentHex = repo.prefManager.getAccentColorHex()
+        searchDestSel = repo.prefManager.getSearchDestinations()
         subHex = repo.prefManager.getSubColorHex()
         thirdHex = repo.prefManager.getThirdColorHex()
         matchArtwork = repo.prefManager.isMatchArtworkColor()
@@ -968,6 +969,7 @@ DisposableEffect(overlayLifecycleOwner) {
     }
 
     var searchQuery by remember { mutableStateOf("") }
+    var searchDestSel by remember { mutableStateOf(repo.prefManager.getSearchDestinations()) }
     var searchPanelOpen by remember { mutableStateOf(false) }
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
@@ -980,6 +982,9 @@ DisposableEffect(overlayLifecycleOwner) {
             "apple" -> "https://music.apple.com/jp/search?term=$enc"
             "soundcloud" -> "https://soundcloud.com/search?q=$enc"
             "niconico" -> "https://www.nicovideo.jp/search/$enc"
+            "amazon" -> "https://music.amazon.co.jp/search/$enc"
+            "linemusic" -> "https://music.line.me/webapp/search?query=$enc"
+            "awa" -> "https://s.awa.fm/search?q=$enc"
             else -> null
         } ?: return
         try {
@@ -1471,6 +1476,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             },
                             onChanged = {
                                 accentHex = repo.prefManager.getAccentColorHex()
+        searchDestSel = repo.prefManager.getSearchDestinations()
                                 customBackgroundPath = repo.prefManager.getCustomBackgroundPath()
                                 backgroundUpdateKey = System.currentTimeMillis()
                                 customFontPath = repo.prefManager.getCustomFontPath()
@@ -2556,15 +2562,19 @@ DisposableEffect(overlayLifecycleOwner) {
                         .background(Color(0xE6101728), RoundedCornerShape(16.dp))
                         .padding(vertical = 6.dp)
                 ) {
-                    val destinations = listOf(
-                        "local" to "このデバイス内で検索",
+                    val allDestinations = listOf(
                         "spotify" to "Spotifyで検索",
                         "ytmusic" to "YouTube Musicで検索",
                         "youtube" to "YouTubeで検索",
                         "apple" to "Apple Musicで検索",
                         "soundcloud" to "SoundCloudで検索",
-                        "niconico" to "ニコニコ動画で検索"
+                        "niconico" to "ニコニコ動画で検索",
+                        "amazon" to "Amazon Musicで検索",
+                        "linemusic" to "LINE MUSICで検索",
+                        "awa" to "AWAで検索"
                     )
+                    val destinations = listOf("local" to "このデバイス内で検索") +
+                        allDestinations.filter { searchDestSel.isEmpty() || it.first in searchDestSel }
                     destinations.forEach { (kind, label) ->
                         Row(
                             modifier = Modifier
