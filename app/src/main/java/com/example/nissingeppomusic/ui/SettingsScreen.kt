@@ -2364,7 +2364,6 @@ private fun SettingsDialogsSection(
     setRandomPoolSel: (Set<String>) -> Unit,
     showSearchDestDialog: Boolean,
     setShowSearchDestDialog: (Boolean) -> Unit,
-    searchDestLabels: List<Pair<String, String>>,
     searchDestSel: Set<String>,
     setSearchDestSel: (Set<String>) -> Unit,    showFavSortDialog: Boolean,
     setShowFavSortDialog: (Boolean) -> Unit,
