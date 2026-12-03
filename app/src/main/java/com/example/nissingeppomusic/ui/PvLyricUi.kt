@@ -2,7 +2,6 @@ package com.example.nissingeppomusic.ui
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
@@ -35,14 +34,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
-import android.graphics.SurfaceTexture
-import android.media.MediaPlayer
-import android.view.Surface
-import android.view.TextureView
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.viewinterop.AndroidView
-import com.example.nissingeppomusic.R
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -55,6 +46,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -1014,7 +1007,6 @@ fun PvLyricLine(
     enFontFamily: FontFamily? = null,
     camFlow: Int = -1,
     tilt3d: Boolean = false,
-    dopagaki: Boolean = false,
     // 追加設定: 文字サイズ倍率 / 素の文字色 / ルビ表示
     fontScale: Float = 1f,
     baseColor: Color = Color.White,
@@ -1283,7 +1275,7 @@ fun PvLyricLine(
         else -> 64f
     }
     val heightCap = if (bigText) heightCapBase * 1.8f else heightCapBase
-    val fitSize = (if (dopagaki) minOf((screenWidthDp - 2f) / (longestRowEm * 1.01f), heightCap * 1.7f) else minOf((screenWidthDp - 8f) / (longestRowEm * 1.06f), heightCap)) * fontScale
+    val fitSize = minOf((screenWidthDp - 8f) / (longestRowEm * 1.06f), heightCap) * fontScale
     val lineOffsetX = ((baseSeed / 7) % 17 - 8).dp
     val lineOffsetY = ((baseSeed / 11) % 13 - 6).dp
     val row2Indent = ((baseSeed / 13) % 4 * 14).dp
@@ -1332,24 +1324,6 @@ fun PvLyricLine(
     val camDriftAmpXPx = with(camDensity) { (5f * TUNE_DRIFT_AMP).dp.toPx() }
     val camDriftAmpYPx = with(camDensity) { (3.5f * TUNE_DRIFT_AMP).dp.toPx() }
     // 規制の白塗りは行全体で1つの時計を共有し、連なった伏せ字を一気に覆う
-    // ドパガキモード: 行全体で共有する虹色の位相（約1.4秒で色相が一周する）
-    val dopaPhaseState = if (dopagaki) {
-        val dopaTransition = rememberInfiniteTransition(label = "dopa")
-        dopaTransition.animateFloat(
-            initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
-            label = "dopaPhase"
-        )
-    } else null
-    // ドパガキモード: 鼓動の位相（約1.05秒周期、行全体で共有する）
-    val dopaBeatState = if (dopagaki) {
-        val beatTransition = rememberInfiniteTransition(label = "dopaBeat")
-        beatTransition.animateFloat(
-            initialValue = 0f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
-            label = "dopaBeatPh"
-        )
-    } else null
     val censorProgress = remember { Animatable(if (exiting) 1f else 0f) }
     if (!exiting) {
         LaunchedEffect(Unit) {
@@ -1597,30 +1571,18 @@ fun PvLyricLine(
                     val pe = 1f - (1f - ft) * (1f - ft) * (1f - ft)
                     val bcx = size.width / 2f
                     val bcy = size.height / 2f
-                    for (i in 0 until if (dopagaki) 26 else 12) {
+                    for (i in 0 until 12) {
                         val ang = (i * 137.5f + baseSeed * 7f) * 0.0174533f
                         val dist = pe * size.width * (0.16f + (i % 4) * 0.05f)
                         val px = bcx + kotlin.math.cos(ang.toDouble()).toFloat() * dist
                         val py = bcy + kotlin.math.sin(ang.toDouble()).toFloat() * dist * 0.6f
                         val pa = (1f - ft) * 0.8f
                         if (i % 3 == 0) {
-                            drawSparkle(px, py, (1f - ft * 0.5f) * 13f, if (dopagaki) Color(0xFFFFE97A) else accentColor, pa)
+                            drawSparkle(px, py, (1f - ft * 0.5f) * 13f, accentColor, pa)
                         } else {
-                            drawCircle(color = (if (dopagaki) Color(0xFFFFF2B0) else accentColor).copy(alpha = pa), radius = if (dopagaki) 4.6f else 3.2f, center = Offset(px, py))
+                            drawCircle(color = accentColor.copy(alpha = pa), radius = 3.2f, center = Offset(px, py))
                         }
                     }
-                }
-            }
-        }
-        if (dopagaki && !exiting) {
-            // ドパガキ改: 行のまわりに星屑を散らして瞬かせる
-            Canvas(modifier = Modifier.matchParentSize().zIndex(6f)) {
-                val phV = dopaPhaseState?.value ?: 0f
-                for (i in 0 until 40) {
-                    val sx = ((i * 389 + baseSeed * 53) % 100) / 100f * size.width
-                    val sy = ((i * 641 + baseSeed * 29) % 100) / 100f * size.height
-                    val al = (0.35f + 0.6f * ((i * 29) % 10) / 10f) * (0.55f + 0.45f * sin(phV * 6.2832f + i * 2.39f))
-                    drawSparkle(sx, sy, 7f + (i % 3) * 3.5f, Color(0xFFFFF2B0), al * 0.9f)
                 }
             }
         }
@@ -2111,9 +2073,6 @@ fun PvLyricLine(
                         wordParts = unitParts,
                         bounce = unitBounce,
                         quake = unitQuake,
-                        dopagaki = dopagaki,
-                        dopaPhase = dopaPhaseState,
-                        dopaBeat = dopaBeatState,
                         repeatIndex = repeatIdxHere,
                         repeatCount = repeatLenHere,
                         stretchKind = unitStretchKind,
@@ -2192,9 +2151,6 @@ fun PvLyricUnit(
     wordParts: Boolean = false,
     bounce: Boolean = false,
     quake: Boolean = false,
-    dopagaki: Boolean = false,
-    dopaPhase: State<Float>? = null,
-    dopaBeat: State<Float>? = null,
     repeatIndex: Int = -1,
     repeatCount: Int = 0,
     stretchKind: Int = 0,
@@ -2247,7 +2203,7 @@ fun PvLyricUnit(
     if (!exiting) {
         LaunchedEffect(staggerIndex) {
             delay(effDelayMs)
-            uAnim.animateTo(1f, animationSpec = if (dopagaki) tween(durationMillis = 360, easing = FastOutSlowInEasing) else tween(durationMillis = 380, easing = FastOutSlowInEasing))
+            uAnim.animateTo(1f, animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing))
         }
         LaunchedEffect(staggerIndex) {
             sway.animateTo(
@@ -2259,11 +2215,7 @@ fun PvLyricUnit(
             )
         }
     }
-    // ドパガキ中は文字の周りのグローを虹色にする（位相は24段階に量子化して再描画を抑える）
-    val glowColor = if (dopagaki) {
-        val ph = dopaPhase?.value ?: 0f
-        Color.hsv((((ph * 24f).toInt() * 15 + uSeed * 47) % 360).toFloat(), 0.62f, 1f)
-    } else accentColor
+    val glowColor = accentColor
     val annotatedUnit = remember(unitText, uSize) {
         buildAnnotatedString {
             for (ch in unitText) {
@@ -2441,15 +2393,6 @@ fun PvLyricUnit(
                         translationX += sin(qp * 3f + uSeed * 2.2f) * 1.7f
                         translationY += cos(qp * 4f + uSeed * 1.7f) * 1.4f
                     }
-                    if (dopagaki) {
-                        // ドパガキ改: 入場や揺れは通常PVのまま、鼓動パルスだけ上乗せする
-                        val bt = dopaBeat?.value ?: 0f
-                        val bump1 = if (bt < 0.18f) sin(bt / 0.18f * 3.14159f) else 0f
-                        val bump2 = if (bt >= 0.24f && bt < 0.42f) sin((bt - 0.24f) / 0.18f * 3.14159f) else 0f
-                        val pulseS = 1f + 0.10f * bump1 + 0.07f * bump2
-                        scaleX *= pulseS
-                        scaleY *= pulseS
-                    }
                     if (rubyKana) {
                         // ルビは散らさない: 入場の飛来と揺れを消して、定位置にすっと出す
                         translationX = 0f
@@ -2568,7 +2511,7 @@ fun PvLyricUnit(
                             style = LocalTextStyle.current.copy(
                                 fontFamily = fontFamily,
                                 lineHeight = uSize * 1.02f,
-                                shadow = Shadow(color = glowColor.copy(alpha = if (dimmed) 0.35f else 0.9f), blurRadius = if (dopagaki) 46f else 13f)
+                                shadow = Shadow(color = glowColor.copy(alpha = if (dimmed) 0.35f else 0.9f), blurRadius = 13f)
                             ),
                             modifier = Modifier
                                 .graphicsLayer {
@@ -2597,7 +2540,7 @@ fun PvLyricUnit(
             style = LocalTextStyle.current.copy(
                 fontFamily = fontFamily,
                 lineHeight = uSize * 1.02f,
-                    shadow = Shadow(color = glowColor.copy(alpha = if (dimmed) 0.35f else 0.9f), blurRadius = if (dopagaki) 46f else 13f)
+                    shadow = Shadow(color = glowColor.copy(alpha = if (dimmed) 0.35f else 0.9f), blurRadius = 13f)
                 )
             )
             }
@@ -3366,62 +3309,9 @@ fun LyricTagSearchDialog(
 // 画面本体から切り出してここに置く。音楽アプリ側が正本。
 // ============================================================
 
-/** PVレイヤー: 現在の行を文字PVで表示し、前行を退場アニメーションで消す。対訳もここに出す */
-@Composable
-fun PvDopagakiBackground(modifier: Modifier = Modifier, rotate90: Boolean = false) {
-    // ドパガキ専用背景: 金の渦の動画をループ再生する。ホーム（縦画面）では90度回して敷き、フルスクリーン（横画面）ではそのまま流す
-    val videoAspect = 16f / 9f
-    BoxWithConstraints(modifier = modifier.background(Color.Black), contentAlignment = Alignment.Center) {
-        val areaW = if (rotate90) maxHeight.value else maxWidth.value
-        val areaH = if (rotate90) maxWidth.value else maxHeight.value
-        val viewW: Float
-        val viewH: Float
-        if (areaW / areaH > videoAspect) {
-            viewW = areaW
-            viewH = areaW / videoAspect
-        } else {
-            viewH = areaH
-            viewW = areaH * videoAspect
-        }
-        AndroidView(
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    var mp: MediaPlayer? = null
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
-                            val player = MediaPlayer()
-                            mp = player
-                            try {
-                                player.setSurface(Surface(st))
-                                player.setDataSource(ctx, Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.dopagaki_bg))
-                                player.isLooping = true
-                                player.setVolume(0f, 0f)
-                                player.setOnPreparedListener { it.start() }
-                                player.prepareAsync()
-                            } catch (e: Exception) {
-                            }
-                        }
-                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {}
-                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                            try { mp?.stop() } catch (e: Exception) {
-                            }
-                            mp?.release()
-                            mp = null
-                            return true
-                        }
-                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-                    }
-                }
-            },
-            modifier = Modifier
-                .requiredSize(viewW.dp, viewH.dp)
-                .then(if (rotate90) Modifier.rotate(90f) else Modifier)
-        )
-    }
-}
 
 @Composable
-private fun PvSkipInterludeButton(label: String, dopagaki: Boolean, fontFamily: FontFamily?, accentColor: Color, big: Boolean = false, onClick: () -> Unit) {
+private fun PvSkipInterludeButton(label: String, fontFamily: FontFamily?, accentColor: Color, big: Boolean = false, onClick: () -> Unit) {
     val skipCtx = LocalContext.current
     // 間奏スキップ（大きめ表示用）: 半透明の黒ピルに白太文字の、普通のボタン
     Box(
@@ -3484,7 +3374,6 @@ fun LyricsPvLayer(
     enFontFamily: FontFamily? = null,
     onAccentFlash: (Color?) -> Unit = {},
     pvTilt3d: Boolean = false,
-    dopagaki: Boolean = false,
     tiltX: State<Float>? = null,
     tiltY: State<Float>? = null,
     onSeek: (Long) -> Unit = {},
@@ -3503,7 +3392,7 @@ fun LyricsPvLayer(
     val pvNextLine = lines.getOrNull(pvIndex + 1)
     val pvInterludeThreshold = remember(lines) { lyricInterludeThresholdMs(lines) }
     val pvInterlude = when {
-        pvCurLine == null -> pvIndex < 0 && (lines.firstOrNull()?.let { (it.timeMs - pvPos) > pvInterludeThreshold } ?: false) // 前奏も間奏アートを出す（相当長い時だけ）
+        pvCurLine == null -> pvIndex < 0 && (lines.firstOrNull()?.let { it.timeMs > 5000L } ?: false) // 前奏（最初の行まで5秒を超える場合）も間奏アートを出す
         pvNextLine == null -> (pvPos - pvCurLine.timeMs) > 15000
         else -> (pvNextLine.timeMs - pvCurLine.timeMs) > pvInterludeThreshold && (pvPos - pvCurLine.timeMs) > 10000 // 行間が平均+10秒を超える間奏だけ。次の行が近づいたら前の行に戻る、をしない
     }
@@ -3594,31 +3483,9 @@ fun LyricsPvLayer(
         LaunchedEffect(chorusTarget) {
             chorusGlow.animateTo(chorusTarget, animationSpec = tween(durationMillis = 900))
         }
-        // ドパガキ改: 通常PVの上に、行が変わるたびのフラッシュと星の瞬きを重ねる
-        val dopaFlash = remember { Animatable(0f) }
-        LaunchedEffect(pvDisplayIndex) {
-            if (dopagaki && pvDisplayIndex >= 0) {
-                dopaFlash.snapTo(0.26f)
-                dopaFlash.animateTo(0f, animationSpec = tween(durationMillis = 320))
-            }
-        }
-        // ドパガキ: 行が変わるたび、キラキラが画面を左から右へ流れる
-        val dopaFlow = remember { Animatable(0f) }
         LaunchedEffect(pvDisplayIndex) {
             onLineChange(pvDisplayIndex)
-            if (dopagaki) {
-                dopaFlow.snapTo(0f)
-                dopaFlow.animateTo(1f, animationSpec = tween(durationMillis = 800, easing = LinearEasing))
-            }
         }
-        val dopaTwinkleState = if (dopagaki) {
-            val tr = rememberInfiniteTransition(label = "dopaTwinkle")
-            tr.animateFloat(
-                initialValue = 0f, targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
-                label = "dopaTwinklePh"
-            )
-        } else null
         Box(modifier = Modifier.fillMaxSize().graphicsLayer {
                         val tx = tiltX?.value ?: 0f
                         val ty = tiltY?.value ?: 0f
@@ -3630,22 +3497,6 @@ fun LyricsPvLayer(
                     }, contentAlignment = Alignment.TopCenter) {
             if (darkAlpha.value > 0.001f) {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = darkAlpha.value)))
-            }
-            if (dopagaki) {
-                // 画面全体に星の瞬きを散らす（位相は描画時にだけ読む）
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val tw = dopaTwinkleState?.value ?: 0f
-                    for (i in 0 until 22) {
-                        val sx = ((i * 389 + 71) % 100) / 100f * size.width
-                        val sy = ((i * 641 + 37) % 100) / 100f * size.height
-                        val al = 0.30f + 0.70f * (0.5f + 0.5f * sin(tw * 6.2832f * (1f + (i % 3) * 0.37f) + i * 2.39f))
-                        drawSparkle(sx, sy, 6f + (i % 3) * 3f, Color(0xFFFFF2B0), al * 0.85f)
-                    }
-                }
-                // 行が変わる瞬間のフラッシュ
-                if (dopaFlash.value > 0.01f) {
-                    Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = dopaFlash.value)))
-                }
             }
             if (chorusGlow.value > 0.001f) {
                 Box(
@@ -3673,7 +3524,7 @@ fun LyricsPvLayer(
                         partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                         camFlow = pvCurrent?.let { pvCamFlowFor(it.first, it.second) } ?: pvCamFlowFor(exIdx + 1, lines.getOrNull(exIdx + 1)?.text ?: ""),
-                        tilt3d = pvTilt3d, dopagaki = dopagaki, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                        tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
                         modifier = Modifier.padding(top = pvTopDp)
                     )
                 }
@@ -3695,7 +3546,7 @@ fun LyricsPvLayer(
                                 partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                                 camFlow = pvCamFlowFor(curIdx, curText),
-                                tilt3d = pvTilt3d, dopagaki = dopagaki, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
                                 effectKind = pvKindFor(curIdx, curText),
                                 lineDurationMs = lines.getOrNull(curIdx + 1)?.let { it.timeMs - lines[curIdx].timeMs } ?: Long.MAX_VALUE,
                                 startsInParen = pvStartsInParen(lines, curIdx),
@@ -3708,38 +3559,7 @@ fun LyricsPvLayer(
         }
         if (pvDisplayIndex == -2) {
             if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height(230.dp))
-            // ドパガキモードの間奏中だけ、ギラギラボタンを出す（通常は次の行へスキップ、ラストの間奏は次の曲へ）
-            val pvSkipTarget = pvNextLine?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
-            val pvSkipLabel = if (pvCurLine == null) "前奏をスキップ▷" else "間奏をスキップ▷"
-            if (dopagaki) {
-                // 行の入退場に合わせてキラキラが流れる（位相は描画時にだけ読む）
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val fv = dopaFlow.value
-                    if (fv > 0f && fv < 1f) {
-                        val fade = sin(fv * 3.14159f)
-                        for (i in 0 until 26) {
-                            val fx = ((i * 0.61803f) + fv * (0.5f + (i % 4) * 0.18f)) % 1f
-                            val fy = ((i * 389 + 53) % 100) / 100f
-                            val a = fade * (0.35f + 0.65f * ((i * 29) % 10) / 10f)
-                            drawSparkle(size.width * fx, size.height * fy, 5f + (i % 3) * 3.5f, Color(0xFFFFF2B0), a * 0.9f)
-                        }
-                    }
-                }
-            }
-            // 通常モードのスキップ表示は Main 側の最前面オーバーレイに移設した（円盤レイヤーにタップを奪われないため）
-            if (pvSkipTarget != null) {
-                if (dopagaki) {
-                    Box(Modifier.fillMaxSize().zIndex(999f), contentAlignment = Alignment.Center) {
-                        PvSkipInterludeText(pvSkipLabel, fontFamily, big = true, accentColor = accentColor) { onSeek(pvSkipTarget) }
-                    }
-                }
-            } else if (pvCurLine != null) {
-                if (dopagaki) {
-                    Box(Modifier.fillMaxSize().zIndex(999f), contentAlignment = Alignment.Center) {
-                        PvSkipInterludeText("次の曲へ▷", fontFamily, big = true, accentColor = accentColor) { onNextTrack() }
-                    }
-                }
-            }
+            // スキップ表示は Main 側の最前面オーバーレイに移設した（円盤レイヤーにタップを奪われないため）
         }
         // 対訳: PVの3行目として、現在の行の日本語訳を小さく出す
         if (translationEnabled && pvDisplayIndex >= 0) {
@@ -3774,6 +3594,23 @@ fun LyricsPvLayer(
 }
 
 /** 歌詞の全文ブラウズ: ドラッグで前後の行へ移動し、下部ボタンでシークやタイミング調整ができる */
+/** メニュー／ポップアップ共通の小型スイッチ（ON/OFF 表示をスイッチの見た目に統一する） */
+@Composable
+private fun MenuSwitch(checked: Boolean, accentColor: Color, onToggle: () -> Unit) {
+    Switch(
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = accentColor,
+            uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+            uncheckedTrackColor = Color.White.copy(alpha = 0.25f),
+            checkedBorderColor = accentColor,
+            uncheckedBorderColor = Color.White.copy(alpha = 0.35f)
+        )
+    )
+}
+
 @Composable
 fun LyricsBrowseOverlay(
     lines: List<LyricLine>,
@@ -3814,8 +3651,6 @@ fun LyricsBrowseOverlay(
     trackArtist: String = "",
     enFontFamily: FontFamily? = null,
     uiFontFamily: FontFamily? = null,
-    dopagaki: Boolean = false,
-    onToggleDopagaki: () -> Unit = {},
     pvEnabled: Boolean = true,
     onTogglePv: () -> Unit = {},
     homeLyricsEnabled: Boolean = true,
@@ -3843,6 +3678,7 @@ fun LyricsBrowseOverlay(
     var follow by remember { mutableStateOf(true) }
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
+    var showTextSettings by remember { mutableStateOf(false) }
     // PV側の☰から「標準へ切り替えてメニューを開く」ための外部信号
     LaunchedEffect(menuOpenSignal) {
         if (menuOpenSignal > 0) showBrowseMenu = true
@@ -4442,7 +4278,7 @@ fun LyricsBrowseOverlay(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("翻訳", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
-                        Text(if (translationEnabled) "ON" else "OFF", color = if (translationEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        MenuSwitch(checked = translationEnabled, accentColor = accentColor, onToggle = onToggleTranslation)
                     }
                     Row(
                         modifier = Modifier.pressScale().clickable { onToggleLauncherOverlay() }
@@ -4453,7 +4289,7 @@ fun LyricsBrowseOverlay(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("ランチャーに歌詞表示（オーバーレイ）", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
-                        Text(if (launcherOverlayEnabled) "ON" else "OFF", color = if (launcherOverlayEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        MenuSwitch(checked = launcherOverlayEnabled, accentColor = accentColor, onToggle = onToggleLauncherOverlay)
                     }
                     Row(
                         modifier = Modifier.pressScale().clickable { onToggleHomeLyrics() }
@@ -4464,33 +4300,11 @@ fun LyricsBrowseOverlay(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("再生中ページに歌詞表示", color = Color.White, fontSize = 14.sp)
                         Spacer(modifier = Modifier.width(28.dp))
-                        Text(if (homeLyricsEnabled) "ON" else "OFF", color = if (homeLyricsEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        MenuSwitch(checked = homeLyricsEnabled, accentColor = accentColor, onToggle = onToggleHomeLyrics)
                     }
                     Row(
-                        modifier = Modifier.pressScale().clickable { onToggleKaraokeUnderlay() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideSquare, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("白枠線", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        Text(if (karaokeUnderlay) "ON" else "OFF", color = if (karaokeUnderlay) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { if (!dopagaki) Toast.makeText(toastCtx, "ドパガキモード始動", Toast.LENGTH_SHORT).show()
-                            onToggleDopagaki() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideSparkles, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("ドパガキモード", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        Text(if (dopagaki) "ON" else "OFF", color = if (dopagaki) Color(0xFFFFB300) else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { onToggleBold() }
+                        modifier = Modifier.pressScale().clickable { showTextSettings = true
+                            showBrowseMenu = false }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -4498,19 +4312,7 @@ fun LyricsBrowseOverlay(
                             Text("B", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("太字", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        Text(if (boldEnabled) "ON" else "OFF", color = if (boldEnabled) accentColor else Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { onBoldScopeChange(when (boldScope) { "both" -> "pages"; "pages" -> "home"; else -> "both" }) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Spacer(modifier = Modifier.width(28.dp))
-                        Text("太字の範囲", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        Text(when (boldScope) { "pages" -> "ページのみ"; "home" -> "ホームのみ"; else -> "両方" }, color = accentColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("文字設定", color = Color.White, fontSize = 14.sp)
                     }
                 }
             }
@@ -4534,6 +4336,40 @@ fun LyricsBrowseOverlay(
             ) {
                 LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
             }
+            }
+        }
+        // 文字設定ポップアップ（白枠線／太字／太字の範囲をまとめたもの）
+        if (showTextSettings) {
+            BlurDialog(onDismissRequest = { showTextSettings = false }) {
+                BlurDialogTitle(text = "文字設定")
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().pressScale().clickable { onToggleKaraokeUnderlay() }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("白枠線", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    MenuSwitch(checked = karaokeUnderlay, accentColor = accentColor, onToggle = onToggleKaraokeUnderlay)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().pressScale().clickable { onToggleBold() }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("太字", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    MenuSwitch(checked = boldEnabled, accentColor = accentColor, onToggle = onToggleBold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().pressScale().clickable { onBoldScopeChange(when (boldScope) { "both" -> "pages"; "pages" -> "home"; else -> "both" }) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("太字の範囲", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(when (boldScope) { "pages" -> "ページのみ"; "home" -> "ホームのみ"; else -> "両方" }, color = accentColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showTextSettings = false }) {
+                        Text("閉じる", color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         // タイミング作成エディタ（最前面に出す）
@@ -4595,7 +4431,6 @@ fun LyricsFullscreenOverlay(
     partsEntry: Boolean = false,
     enFontFamily: FontFamily? = null,
     pvTilt3d: Boolean = false,
-    dopagaki: Boolean = false,
     tiltX: State<Float>? = null,
     tiltY: State<Float>? = null,
     onSeek: (Long) -> Unit = {},
@@ -4632,11 +4467,7 @@ fun LyricsFullscreenOverlay(
         }
         // 横画面でも液体グラデーションを流す（設定ONのとき）
         if (liquidEnabled) {
-            // ドパガキ中は、行が変わるごとに液体の色も変わる
-            val fsLiquidBase = if (dopagaki) {
-                val fsIdxForHue = fsLines.indexOfLast { it.timeMs <= positionMs + lyricOffsetMs }
-                Color.hsv(Math.floorMod(fsIdxForHue * 47, 360).toFloat(), 0.72f, 1f)
-            } else accentColor
+            val fsLiquidBase = accentColor
             LiquidGradientBackground(baseColor = fsLiquidBase, onBlack = false, layerAlpha = 1f, alphaBoost = 1.9f, speedFactor = liquidSpeed, alphaMul = liquidAlphaMul)
         }
         if (fsLines.isEmpty() && !fsConfined) {
@@ -4677,63 +4508,13 @@ fun LyricsFullscreenOverlay(
         val fsNextLine = fsLines.getOrNull(fsIndex + 1)
         val fsInterludeThreshold = remember(fsLines) { lyricInterludeThresholdMs(fsLines) }
         val fsInterlude = when {
-            fsCurLine == null -> fsIndex < 0 && (fsLines.firstOrNull()?.let { (it.timeMs - fsPos) > fsInterludeThreshold } ?: false) // 前奏も間奏アートを出す（相当長い時だけ）
+            fsCurLine == null -> fsIndex < 0 && (fsLines.firstOrNull()?.let { it.timeMs > 5000L } ?: false) // 前奏（最初の行まで5秒を超える場合）も間奏アートを出す
             fsNextLine == null -> (fsPos - fsCurLine.timeMs) > 15000
             else -> (fsNextLine.timeMs - fsCurLine.timeMs) > fsInterludeThreshold && (fsPos - fsCurLine.timeMs) > 10000
         }
         if (displayMode == "video") {
             // PVだけを中央に
             val fsDisplayIndex = if (fsInterlude) -2 else fsIndex
-            // ドパガキ改: 行が変わるたびのフラッシュと星の瞬き（通常PVの上に重ねる）
-            val fsDopaFlash = remember { Animatable(0f) }
-            LaunchedEffect(fsDisplayIndex) {
-                if (dopagaki && fsDisplayIndex >= 0) {
-                    fsDopaFlash.snapTo(0.26f)
-                    fsDopaFlash.animateTo(0f, animationSpec = tween(durationMillis = 320))
-                }
-            }
-            val fsDopaTwinkleState = if (dopagaki) {
-                val tr = rememberInfiniteTransition(label = "fsDopaTwinkle")
-                tr.animateFloat(
-                    initialValue = 0f, targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart),
-                    label = "fsDopaTwinklePh"
-                )
-            } else null
-            val fsDopaFlow = remember { Animatable(0f) }
-            LaunchedEffect(fsDisplayIndex) {
-                if (dopagaki) {
-                    fsDopaFlow.snapTo(0f)
-                    fsDopaFlow.animateTo(1f, animationSpec = tween(durationMillis = 800, easing = LinearEasing))
-                }
-            }
-            if (dopagaki) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val tw = fsDopaTwinkleState?.value ?: 0f
-                    for (i in 0 until 22) {
-                        val sx = ((i * 389 + 71) % 100) / 100f * size.width
-                        val sy = ((i * 641 + 37) % 100) / 100f * size.height
-                        val al = 0.30f + 0.70f * (0.5f + 0.5f * sin(tw * 6.2832f * (1f + (i % 3) * 0.37f) + i * 2.39f))
-                        drawSparkle(sx, sy, 6f + (i % 3) * 3f, Color(0xFFFFF2B0), al * 0.85f)
-                    }
-                }
-                if (fsDopaFlash.value > 0.01f) {
-                    Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = fsDopaFlash.value)))
-                }
-                // 行の入退場に合わせてキラキラが流れる（位相は描画時にだけ読む）
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val fv = fsDopaFlow.value
-                    if (fv > 0f && fv < 1f) {
-                        val fade = sin(fv * 3.14159f)
-                        for (i in 0 until 26) {
-                            val fx = ((i * 0.61803f) + fv * (0.5f + (i % 4) * 0.18f)) % 1f
-                            val fy = ((i * 389 + 53) % 100) / 100f
-                            val a = fade * (0.35f + 0.65f * ((i * 29) % 10) / 10f)
-                            drawSparkle(size.width * fx, size.height * fy, 5f + (i % 3) * 3.5f, Color(0xFFFFF2B0), a * 0.9f)
-                        }
-                    }
-                }
-            }
             if (fsIndex >= 0) {
                 var fsCurrent by remember { mutableStateOf<Pair<Int, String>?>(null) }
                 var fsExiting by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -4796,7 +4577,7 @@ fun LyricsFullscreenOverlay(
                                 partsEntry = partsEntry,
                                 enFontFamily = enFontFamily,
                                 camFlow = fsCurrent?.let { fsCamFlowFor(it.first, it.second) } ?: fsCamFlowFor(exIdx + 1, fsLines.getOrNull(exIdx + 1)?.text ?: ""),
-                                tilt3d = pvTilt3d, dopagaki = dopagaki, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
                                 exiting = true,
                                 effectKind = Math.floorMod(Math.floorMod(exIdx * 31 + exText.hashCode(), 997), 8),
                                 modifier = Modifier
@@ -4818,7 +4599,7 @@ fun LyricsFullscreenOverlay(
                                 partsEntry = partsEntry,
                                 enFontFamily = enFontFamily,
                                 camFlow = fsCamFlowFor(curIdx, curText),
-                                tilt3d = pvTilt3d, dopagaki = dopagaki, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
                                 exiting = false,
                                 words = fsLines[curIdx].words,
                                 lineStartMs = fsLines[curIdx].timeMs,
@@ -4833,24 +4614,12 @@ fun LyricsFullscreenOverlay(
                     val fsSkipTarget = fsNextLine?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
                     val fsSkipLabel = if (fsCurLine == null) "前奏をスキップ▷" else "間奏をスキップ▷"
                     if (fsSkipTarget != null) {
-                        if (dopagaki) {
-                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd).zIndex(999f), contentAlignment = Alignment.Center) {
-                                PvSkipInterludeText(fsSkipLabel, fontFamily, big = true, accentColor = accentColor) { onSeek(fsSkipTarget) }
-                            }
-                        } else {
-                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
-                                PvSkipInterludeText(fsSkipLabel, fontFamily) { onSeek(fsSkipTarget) }
-                            }
+                        Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
+                            PvSkipInterludeText(fsSkipLabel, fontFamily) { onSeek(fsSkipTarget) }
                         }
                     } else if (fsCurLine != null) {
-                        if (dopagaki) {
-                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd).zIndex(999f), contentAlignment = Alignment.Center) {
-                                PvSkipInterludeText("次の曲へ▷", fontFamily, big = true, accentColor = accentColor) { onNextTrack() }
-                            }
-                        } else {
-                            Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
-                                PvSkipInterludeText("次の曲へ▷", fontFamily) { onNextTrack() }
-                            }
+                        Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
+                            PvSkipInterludeText("次の曲へ▷", fontFamily) { onNextTrack() }
                         }
                     }
                 }
