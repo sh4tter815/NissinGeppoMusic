@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.LyricLine
-import com.example.nissingeppomusic.ui.components.dopaRainbowColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,16 +52,13 @@ fun LauncherMultiLineLyrics(
     underlayHaloDp: Float = 0.75f,
     screenWidthDp: Float,
     topPaddingDp: Dp,
-    dopagaki: Boolean = false,
     inLayoutPart: Boolean = false
 ) {
     val multiLines = lines
-    // ドパガキ中もサイズは通常のまま。今の行にだけ虹色グローをかける
     val curBase = 30f
     val sideBase = 18f
     // 色・影・字間は歌詞ページ（標準）表示に合わせる: 影は黒の柔らかい影が基本で、グロー設定時のみアクセント色
     val curShadow = when {
-        dopagaki -> Shadow(color = dopaRainbowColor(seed = 17).copy(alpha = 0.9f), blurRadius = 26f)
         accentGlow -> Shadow(color = accentColor, blurRadius = 14f)
         else -> Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
     }
