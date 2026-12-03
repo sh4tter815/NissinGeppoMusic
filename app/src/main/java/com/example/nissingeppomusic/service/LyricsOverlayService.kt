@@ -170,8 +170,8 @@ class LyricsOverlayService : Service() {
     @Volatile private var discRectTop: Int = -1
     @Volatile private var discRectSize: Int = 0
     @Volatile private var discRackOpen: Boolean = false
-    private var discLastTrackKey: String = ""
-    private var discLastPlaying: Boolean = false
+    // オーバーレイ側のウィジェット自身のラックが開いているか（開いている間は窓を全画面に広げる）
+    private var discOwnRackOpen: Boolean = false
     private val linesOverlayModeState = mutableStateOf("pv")
     // オーバーレイ編集モード（5回タップで入る。他アプリを見ながら位置・サイズを調整する）
     private var pvOverlayParams: WindowManager.LayoutParams? = null
@@ -392,6 +392,11 @@ class LyricsOverlayService : Service() {
                                     palette.primary, palette.secondary, palette.third, palette.background,
                                     "$title|$artist"
                                 )
+                                // オーバーレイ円盤（ウィジェット）へ渡す色も同じ抽出結果で更新する
+                                OverlayDiscState.accentArgb.value = accentColorInt
+                                OverlayDiscState.subArgb.value = palette.secondary.toArgb()
+                                OverlayDiscState.thirdArgb.value = palette.third.toArgb()
+                                OverlayDiscState.paletteKey.value = key
                             } catch (e: Exception) { }
                         }
                         trackKey = key
@@ -712,29 +717,14 @@ class LyricsOverlayService : Service() {
     }
 
     private fun updateDiscOverlayVisibility() {
-        // 円盤の状態（絵・再生中かどうか）を現在のセッションに合わせる
-        val controller = try { activeController() } catch (e: Exception) { null }
-        val md = controller?.metadata
-        val key = if (md != null) {
-            (md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "") + "|" + (md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
-        } else {
-            ""
-        }
-        val playingNow = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
-        if (key != discLastTrackKey) {
-            discLastTrackKey = key
-            OverlayDiscState.art.value = md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-                ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
-                ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        }
-        if (playingNow != discLastPlaying) {
-            discLastPlaying = playingNow
-            OverlayDiscState.playing.value = playingNow
-        }
+        // 円盤の中身はウィジェット自身がセッションを見て描くので、ここでは表示の着脱と
+        // 窓の幾何・幾何状態の受け渡しだけを行う
+        OverlayDiscState.pvShowing.value = pvOverlayAttached
+        updateDiscGeometryStates()
         val show = !launcherInForeground &&
             trackTitle.isNotBlank() &&
             discRectSize > 0 &&
-            !discRackOpen &&
+            (!discRackOpen || discOwnRackOpen) &&
             targetHomeVisible()
         if (show && !discOverlayAttached) {
             attachDiscOverlay()
@@ -744,7 +734,7 @@ class LyricsOverlayService : Service() {
             // 位置・大きさ・タッチ可否が変わっていたら窓へ反映し、表示中信号の鮮度も保つ
             val touch = AppPreferenceManager(this).isOverlayDiscTouchEnabled()
             val rect = Triple(discRectLeft, discRectTop, discRectSize)
-            if (rect != discAppliedRect || touch != discAppliedTouch) {
+            if (!discOwnRackOpen && (rect != discAppliedRect || touch != discAppliedTouch)) {
                 val params = discOverlayParams
                 val view = discOverlayView
                 if (params != null && view != null) {
@@ -798,11 +788,9 @@ class LyricsOverlayService : Service() {
                 setBackgroundColor(Color.TRANSPARENT)
                 setContent {
                     OverlayDiscView(
-                        onPlayPause = { onDiscPlayPause() },
-                        onNext = { onDiscNextPrev(true) },
-                        onPrev = { onDiscNextPrev(false) },
-                        onDoubleTapAction = { onDiscDoubleTap() },
-                        onRackRequest = { onDiscRackRequest() }
+                        onOpenAppRequest = { onDiscDoubleTap() },
+                        onRackVisibilityChanged = { open -> onDiscRackVisibilityChanged(open) },
+                        onThemeSettingsRequest = { onDiscThemeRequest() }
                     )
                 }
             }
@@ -848,32 +836,65 @@ class LyricsOverlayService : Service() {
         discOverlayParams = null
         discAppliedRect = null
         discAppliedTouch = null
+        discOwnRackOpen = false
+        OverlayDiscState.rackMode.value = false
         discOverlayOwner?.performDestroy()
         discOverlayOwner = null
     }
 
-    private fun onDiscPlayPause() {
+    /** ウィジェットへ渡す円盤の幾何（dp）を、現在の報告 rect とラック状態から計算して状態へ書く */
+    private fun updateDiscGeometryStates() {
+        if (discRectSize <= 0) return
+        val density = resources.displayMetrics.density
+        if (density <= 0f) return
+        val radiusDp = discRectSize / 2f / density
+        OverlayDiscState.radiusDp.value = radiusDp
+        if (discOwnRackOpen) {
+            OverlayDiscState.centerXDp.value = (discRectLeft + discRectSize / 2f) / density
+            OverlayDiscState.centerYDp.value = (discRectTop + discRectSize / 2f) / density
+        } else {
+            OverlayDiscState.centerXDp.value = radiusDp
+            OverlayDiscState.centerYDp.value = radiusDp
+        }
+    }
+
+    /** ウィジェット側のラック開閉に合わせて、窓を全画面⇔円盤の見える範囲に切り替える */
+    private fun onDiscRackVisibilityChanged(open: Boolean) {
+        if (open == discOwnRackOpen) return
+        discOwnRackOpen = open
+        OverlayDiscState.rackMode.value = open
+        updateDiscGeometryStates()
+        val params = discOverlayParams ?: return
+        val view = discOverlayView ?: return
         try {
-            val controller = activeController() ?: return
-            if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
-                controller.transportControls?.pause()
-                OverlayDiscState.playing.value = false
-                discLastPlaying = false
+            if (open) {
+                val dm = resources.displayMetrics
+                params.width = dm.widthPixels
+                params.height = dm.heightPixels
+                params.x = 0
+                params.y = 0
             } else {
-                controller.transportControls?.play()
-                OverlayDiscState.playing.value = true
-                discLastPlaying = true
+                val winX = maxOf(0, discRectLeft)
+                val winY = maxOf(0, discRectTop)
+                params.width = discRectSize - (winX - discRectLeft)
+                params.height = discRectSize - (winY - discRectTop)
+                params.x = winX
+                params.y = winY
             }
+            windowManager?.updateViewLayout(view, params)
         } catch (e: Exception) { }
     }
 
-    private fun onDiscNextPrev(next: Boolean) {
+    /** テーマ設定の要求（オーバーレイからは音楽アプリ本体を開く） */
+    private fun onDiscThemeRequest() {
         try {
-            val controller = activeController() ?: return
-            if (next) controller.transportControls?.skipToNext() else controller.transportControls?.skipToPrevious()
+            val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
         } catch (e: Exception) { }
     }
 
+    // ウィジェットの「アプリを開く」アクションの受け口。飛び先は設定（日進月歩／再生中のアプリ）で決める
     private fun onDiscDoubleTap() {
         try {
             val target = AppPreferenceManager(this).getOverlayDiscDoubleTap()
@@ -889,18 +910,6 @@ class LyricsOverlayService : Service() {
                 startActivity(intent)
             }
         } catch (e: Exception) { }
-    }
-
-    private fun onDiscRackRequest() {
-        try {
-            val intent = Intent().apply {
-                setClassName("com.example.nissingeppolauncher", "com.example.nissingeppolauncher.service.LyricsOverlayService")
-                action = "com.example.nissingeppolauncher.action.OPEN_RACK"
-            }
-            startService(intent)
-        } catch (e: Exception) {
-            // ランチャーが無くても何もしない
-        }
     }
 
     private fun attachPvOverlay() {
