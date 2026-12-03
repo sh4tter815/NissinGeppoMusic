@@ -486,7 +486,7 @@ fun MainLauncherScreen() {
     LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
         // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
         val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
-        if (matchArtwork && art != null) {
+        if (art != null) {
             val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
             artworkAccent = palette.primary
             artworkSub = palette.secondary
@@ -1341,9 +1341,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 customPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
-                currentAlbumArt = if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") musicPlayerManager.currentAlbumArt else null,
-                dynamicBackground = if (matchArtwork) artworkBackground else null,
-                artworkBackgroundStyle = if (bgMode == "artwork_blur") "blur" else "solid",
+                currentAlbumArt = if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null,
+                dynamicBackground = artworkBackground,
+                artworkBackgroundStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork" -> "raw"; else -> "solid" },
                 overlayMode = bgOverlay,
                 liquidEnabled = liquidBackground,
                 liquidAccent = effectiveAccent,
