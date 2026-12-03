@@ -451,12 +451,14 @@ fun extractArtworkColors(bitmap: Bitmap): ArtworkPalette {
         background = Color(red = background.red * f, green = background.green * f, blue = background.blue * f)
     }
     if (bestBucket < 0) {
-        // 無彩色（グレー系）の画像: 色味が取れないため、明るさの階調でパレットを作る。
-        // 明るいグレーはアクセントとして使えるので、一次色は明るく、サブは一段暗くする
-        val base = accent
-        accent = grayToneOf(base, 0.85f)
-        secondary = grayToneOf(base, 0.60f)
-        third = grayToneOf(base, 0.45f)
+        // 無彩色（グレー系）の画像: 色味が取れないため、既定色（赤）を基にパレットを作る。
+        // サブと第3色は通常時のフォールバックと同じく、色相を回して作る
+        val base = vividAccentColor(Color(0xFFE53935))
+        accent = base
+        secondary = ensureSubDistinct(base, vividAccentColor(rotateHueColor(base, 40f)))
+        val t120 = rotateHueColor(base, 120f)
+        val t240 = rotateHueColor(base, 240f)
+        third = vividAccentColor(if (hueDistanceOf(t120, secondary) >= hueDistanceOf(t240, secondary)) t120 else t240)
     }
     return ArtworkPalette(accent, secondary, third, background)
 }
