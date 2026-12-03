@@ -387,9 +387,9 @@ private fun EffectToggleRow(
     ) {
         Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Text(
-            if (on) "ON" else "OFF",
-            color = if (on) accentColor else Color.White.copy(alpha = 0.5f),
-            fontSize = 14.sp, fontWeight = FontWeight.Bold
+            if (on) "●" else "○",
+            color = if (on) accentColor else Color.White.copy(alpha = 0.45f),
+            fontSize = 15.sp, fontWeight = FontWeight.Bold
         )
     }
 }
