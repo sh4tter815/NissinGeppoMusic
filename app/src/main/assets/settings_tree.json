@@ -1,5 +1,5 @@
 {
- "version": 86,
+ "version": 87,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -371,11 +371,6 @@
      "label": "築豊明朝"
     },
     {
-     "v": "kaibunsho",
-     "label": "怪聞書フォント",
-     "short": "怪聞書"
-    },
-    {
      "v": "zenkaku",
      "label": "Zen Kaku Gothic New",
      "short": "Zen Kaku"
@@ -493,11 +488,6 @@
      "label": "築豊明朝"
     },
     {
-     "v": "kaibunsho",
-     "label": "怪聞書フォント",
-     "short": "怪聞書"
-    },
-    {
      "v": "zenkaku",
      "label": "Zen Kaku Gothic New",
      "short": "Zen Kaku"
@@ -548,11 +538,6 @@
     {
      "v": "tsukuhou",
      "label": "築豊明朝"
-    },
-    {
-     "v": "kaibunsho",
-     "label": "怪聞書フォント",
-     "short": "怪聞書"
     },
     {
      "v": "zenkaku",

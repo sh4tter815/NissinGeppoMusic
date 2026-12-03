@@ -39,8 +39,6 @@ val FreeLicenseFontFamily = FontFamily(Font(R.font.free_license))
 
 val MontserratBoldItalicFontFamily = FontFamily(Font(R.font.montserrat_bold_italic))
 
-val KaibunshoFontFamily = FontFamily(Font(R.font.kaibunsyo_font))
-
 // ドパガキ用フォント（音楽側にはまだ dopagaki_font.ttf が無いため暫定で Default。
 // 本物のフォントファイルを res/font に追加したら Font(R.font.dopagaki_font) に差し替える）
 val DopagakiFontFamily: FontFamily = FontFamily.Default
@@ -55,7 +53,6 @@ fun parseFontFamily(fontChoice: String, customPath: String?): FontFamily {
 
         "montserratbi" -> MontserratBoldItalicFontFamily
 
-        "kaibunsho" -> KaibunshoFontFamily
         "custom" -> loadCustomFontFamily(customPath) ?: FontFamily.Default
         else -> {
             if (!customPath.isNullOrBlank()) {
@@ -100,13 +97,6 @@ fun parseNativeTypeface(context: Context, fontChoice: String, customPath: String
         "montserratbi" -> {
             try {
                 ResourcesCompat.getFont(context, R.font.montserrat_bold_italic) ?: Typeface.DEFAULT
-            } catch (_: Exception) {
-                Typeface.DEFAULT
-            }
-        }
-        "kaibunsho" -> {
-            try {
-                ResourcesCompat.getFont(context, R.font.kaibunsyo_font) ?: Typeface.DEFAULT
             } catch (_: Exception) {
                 Typeface.DEFAULT
             }
