@@ -1,5 +1,5 @@
 {
- "version": 85,
+ "version": 86,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -580,20 +580,6 @@
    "glyph": "puzzle",
    "type": "toggle",
    "bind": "pvPartsEntry"
-  },
-  "dopagaki": {
-   "label": "ドパガキモード",
-   "desc": "リリックビデオにエフェクトを大量に重ねて派手にします",
-   "glyph": "sparkles",
-   "type": "toggle",
-   "bind": "dopagaki"
-  },
-  "dopaBlack": {
-   "label": "ドパガキ中は極太フォント",
-   "desc": "ドパガキモードのとき、歌詞を Zen Kaku Gothic New の極太（Black）で表示します",
-   "glyph": "brush",
-   "type": "toggle",
-   "bind": "dopaBlackFont"
   },
   "fxUpdate": {
    "label": "歌詞エフェクト更新",
@@ -2242,9 +2228,6 @@
          "item": "parts"
         },
         {
-         "item": "dopagaki"
-        },
-        {
          "item": "pvInterludeArt"
         }
        ],
@@ -2269,9 +2252,6 @@
         },
         {
          "item": "boldScope"
-        },
-        {
-         "item": "dopaBlack"
         },
         {
          "item": "translation"
