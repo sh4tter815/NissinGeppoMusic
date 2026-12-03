@@ -929,6 +929,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var showIndexTutorial by remember { mutableStateOf(false) }
     var showHideTutorial by remember { mutableStateOf(false) }
 
+    var searchDestSel by remember { mutableStateOf(repo.prefManager.getSearchDestinations()) }
     // ページが切り替わるたびにアクセントカラー等を自動再読込
     LaunchedEffect(currentLauncherPage) {
         accentHex = repo.prefManager.getAccentColorHex()
@@ -969,7 +970,6 @@ DisposableEffect(overlayLifecycleOwner) {
     }
 
     var searchQuery by remember { mutableStateOf("") }
-    var searchDestSel by remember { mutableStateOf(repo.prefManager.getSearchDestinations()) }
     var searchPanelOpen by remember { mutableStateOf(false) }
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
