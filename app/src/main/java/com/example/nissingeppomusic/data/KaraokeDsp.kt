@@ -34,13 +34,19 @@ object VocalCancelConfig {
 /**
  * ボーカルキャンセルプロセッサ（センター除去方式）。
  * ボーカルは中央定位で左右同一という前提で、サイド成分 (L−R) を取り出す。
- * 低域だけはセンター (L+R) を残して、ベースやキックまで消えてスカスカになるのを防ぐ。
+ * センター成分は帯域ごとに除去の強さを変える: 低域（180Hz以下）はそのまま残して
+ * ベースやキックを守り、180〜300Hz は弱め、ボーカルの芯である 300Hz〜3.4kHz は
+ * フルに除去し、3.4kHz 超は半分ほど残して抜け感（スカスカ感）を抑える。
  * ステレオ専用（モノラルや多チャンネルはそのまま通す）。
  */
 class VocalCancelProcessor : BaseAudioProcessor() {
 
-    private var lpState = 0f
-    private var aLp = 0f
+    private var lpLow = 0f
+    private var lpWarm = 0f
+    private var lpCore = 0f
+    private var aLow = 0f
+    private var aWarm = 0f
+    private var aCore = 0f
 
     private fun lpAlpha(fc: Float, fs: Float): Float {
         val rc = 1f / (2f * Math.PI.toFloat() * fc)
@@ -52,16 +58,23 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         if (format.encoding != C.ENCODING_PCM_16BIT && format.encoding != C.ENCODING_PCM_FLOAT) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
-        aLp = lpAlpha(180f, format.sampleRate.toFloat())
+        val fs = format.sampleRate.toFloat()
+        aLow = lpAlpha(180f, fs)
+        aWarm = lpAlpha(300f, fs)
+        aCore = lpAlpha(3400f, fs)
         return format
     }
 
     override fun onFlush() {
-        lpState = 0f
+        lpLow = 0f
+        lpWarm = 0f
+        lpCore = 0f
     }
 
     override fun onReset() {
-        lpState = 0f
+        lpLow = 0f
+        lpWarm = 0f
+        lpCore = 0f
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -85,18 +98,24 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val frames = size / frameSize
         val t = VocalCancelConfig.level.coerceIn(0f, 1f)
+        val warmKeep = 1f - 0.7f * t
+        val coreKeep = 1f - t
+        val highKeep = 1f - 0.55f * t
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val mid = (l + r) * 0.5f
             val side = (l - r) * 0.5f
-            // 低域だけセンターを残す
-            lpState += aLp * (mid - lpState)
-            val lowMid = lpState
-            val pl = lowMid + side
-            val pr = lowMid - side
-            val ol = (l + (pl - l) * t).coerceIn(-1f, 1f)
-            val orr = (r + (pr - r) * t).coerceIn(-1f, 1f)
+            lpLow += aLow * (mid - lpLow)
+            lpWarm += aWarm * (mid - lpWarm)
+            lpCore += aCore * (mid - lpCore)
+            val low = lpLow
+            val warm = lpWarm - lpLow
+            val core = lpCore - lpWarm
+            val high = mid - lpCore
+            val outMid = low + warm * warmKeep + core * coreKeep + high * highKeep
+            val ol = (outMid + side).coerceIn(-1f, 1f)
+            val orr = (outMid - side).coerceIn(-1f, 1f)
             if (isFloat) {
                 out.putFloat(ol); out.putFloat(orr)
             } else {
