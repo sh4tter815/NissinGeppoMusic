@@ -1556,6 +1556,36 @@ DisposableEffect(overlayLifecycleOwner) {
                     topPaddingDp = topPaddingDp,
                     translationEnabled = translationEnabled,
                     changePageWithTransition = ::changePageWithTransition,
+                    bandwidthExtEnabled = bandwidthExtEnabled,
+                    onLyricsButtonTap = {
+                        val lines = activeLyricsLines
+                        if (lines == null) {
+                            // 歌詞が取得できていないときは「歌詞なし」ページを開く（再検索ボタン付き）
+                            lyricsBrowseStartIndex = 0
+                            isLyricsBrowsing = true
+                        } else {
+                            lyricsBrowseStartIndex = lines.indexOfLast {
+                                it.timeMs <= activePositionMs + activeOffsetMs
+                            }.coerceAtLeast(0)
+                            isLyricsBrowsing = true
+                        }
+                    },
+                    onLyricsButtonLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        // 歌詞の再取得（誤った歌詞を掴んだとき用）: キャッシュを消して取り直す
+                        LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
+                        if (isLocalPlayback) {
+                            lyricsSongUri = null
+                            lyricsLines = null
+                            lyricsRefreshTick++
+                        } else {
+                            music.lyricLines = emptyList()
+                            music.currentLineText = ""
+                            music.refreshLyrics()
+                        }
+                        showLyrics = true
+                    },
+                    onAudioQualityClick = { showAudioQualityDialog = true },
                     onEnterLayoutEdit = {
                         if (!layoutEditMode && !isLyricsBrowsing) {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2236,93 +2266,6 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
             }
         }
-
-        // 歌詞ボタン: 曲名と同じ高さ、画面右側。タップで歌詞全文表示（歌詞が無いときはタグ検索）、長押しで歌詞を再取得
-        // 未再生でも表示したままにする（タップすると「歌詞なし」ページが開く）
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = topPaddingDp + 48.dp, end = 22.dp)
-                    .size(44.dp)
-                    .zIndex(95f)
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                val lines = activeLyricsLines
-                                if (lines == null) {
-                                    // 歌詞が取得できていないときは「歌詞なし」ページを開く（再検索ボタン付き）
-                                    lyricsBrowseStartIndex = 0
-                                    isLyricsBrowsing = true
-                                } else {
-                                    lyricsBrowseStartIndex = lines.indexOfLast {
-                                        it.timeMs <= activePositionMs + activeOffsetMs
-                                    }.coerceAtLeast(0)
-                                    isLyricsBrowsing = true
-                                }
-                            },
-                            onLongPress = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                // 歌詞の再取得（誤った歌詞を掴んだとき用）: キャッシュを消して取り直す
-                                LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
-                                if (isLocalPlayback) {
-                                    lyricsSongUri = null
-                                    lyricsLines = null
-                                    lyricsRefreshTick++
-                                } else {
-                                    music.lyricLines = emptyList()
-                                    music.currentLineText = ""
-                                    music.refreshLyrics()
-                                }
-                                showLyrics = true
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (accentGlow) {
-                    LucideIcon(
-                        icon = LucideListMusic,
-                        size = 24.dp,
-                        color = accentColor,
-                        modifier = Modifier.blur(6.dp)
-                    )
-                }
-                LucideIcon(
-                    icon = LucideListMusic,
-                    size = 24.dp,
-                    color = accentColor
-                )
-            }
-        }
-
-        // 音質ボタン: 歌詞ボタンの下。帯域拡張（DSP）のON/OFFと強さをその場で切り替える。未再生でも表示したままにする
-        if (currentLauncherPage == 1 && !isRackShown && !isLyricsBrowsing) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = topPaddingDp + 100.dp, end = 22.dp)
-                    .size(44.dp)
-                    .zIndex(95f)
-                    .clickable { showAudioQualityDialog = true },
-                contentAlignment = Alignment.Center
-            ) {
-                if (accentGlow && bandwidthExtEnabled) {
-                    LucideIcon(
-                        icon = LucideSparkles,
-                        size = 24.dp,
-                        color = accentColor,
-                        modifier = Modifier.blur(6.dp)
-                    )
-                }
-                LucideIcon(
-                    icon = LucideSparkles,
-                    size = 24.dp,
-                    color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f)
-                )
-            }
-        }
-
 
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
         if (pvFullscreen && currentLauncherPage == 1) {
