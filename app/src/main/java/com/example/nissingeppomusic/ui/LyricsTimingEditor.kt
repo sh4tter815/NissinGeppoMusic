@@ -192,7 +192,8 @@ fun LyricsTimingEditor(
         idx
     }
     var wordStamps by remember { mutableStateOf<Map<Int, List<Long?>>>(preloadWordStamps) }
-    var charModes by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    // 区切りモード（自動/文字ごと）は全行共通。行を移動してもリセットされない
+    var charModeAll by remember { mutableStateOf(false) }
     var wordLinePos by remember { mutableStateOf(0) }
     var curSeg by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(playbackSpeed) }
@@ -211,7 +212,7 @@ fun LyricsTimingEditor(
 
     fun segmentsOf(lineIdx: Int): List<String> =
         customSegs[lineIdx]
-            ?: if (lineIdx in charModes) splitSegmentsChar(texts.getOrElse(lineIdx) { "" })
+            ?: if (charModeAll) splitSegmentsChar(texts.getOrElse(lineIdx) { "" })
             else splitSegmentsAuto(texts.getOrElse(lineIdx) { "" })
 
     fun paddedStamps(lineIdx: Int, segs: List<String>): List<Long?> {
@@ -270,7 +271,7 @@ fun LyricsTimingEditor(
             texts = parsed
             stamps = List(parsed.size) { null }
             wordStamps = emptyMap()
-            charModes = emptySet()
+            charModeAll = false
             customSegs = emptyMap()
             segEditMode = false
             curLine = 0
@@ -586,23 +587,34 @@ fun LyricsTimingEditor(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        EditorChip("自動", lineIdx !in charModes && lineIdx !in customSegs, accentColor) {
-                            charModes = charModes - lineIdx
+                        EditorChip("自動", !charModeAll && lineIdx !in customSegs, accentColor) {
+                            val modeChanged = charModeAll
+                            charModeAll = false
                             customSegs = customSegs - lineIdx
                             segEditMode = false
-                            val m = wordStamps.toMutableMap()
-                            m.remove(lineIdx)
-                            wordStamps = m
+                            if (modeChanged) {
+                                // モードが変わると自動/文字ごとの行は区切り自体が変わるため、その打刻はリセットする（カスタム区切りの行は維持）
+                                wordStamps = wordStamps.filterKeys { it in customSegs }
+                            } else {
+                                val m = wordStamps.toMutableMap()
+                                m.remove(lineIdx)
+                                wordStamps = m
+                            }
                             curSeg = 0
                         }
                         Spacer(Modifier.width(6.dp))
-                        EditorChip("文字ごと", lineIdx in charModes && lineIdx !in customSegs, accentColor) {
-                            charModes = charModes + lineIdx
+                        EditorChip("文字ごと", charModeAll && lineIdx !in customSegs, accentColor) {
+                            val modeChanged = !charModeAll
+                            charModeAll = true
                             customSegs = customSegs - lineIdx
                             segEditMode = false
-                            val m = wordStamps.toMutableMap()
-                            m.remove(lineIdx)
-                            wordStamps = m
+                            if (modeChanged) {
+                                wordStamps = wordStamps.filterKeys { it in customSegs }
+                            } else {
+                                val m = wordStamps.toMutableMap()
+                                m.remove(lineIdx)
+                                wordStamps = m
+                            }
                             curSeg = 0
                         }
                         Spacer(Modifier.width(6.dp))
@@ -676,7 +688,7 @@ fun LyricsTimingEditor(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("区切りは「自動」（空白・句読点・助詞）か「文字ごと」。打たなかった区切りは前後の単語に吸収されます", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+                    Text("区切りは全行共通で「自動」（空白・句読点・助詞）か「文字ごと」。打たなかった区切りは前後の単語に吸収されます", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
                     } else {
                         // 区切り編集: 一覧から区切りを選び、「前と結合/次と結合」か、文字タップで分割する
                         LaunchedEffect(editSegSel) {
