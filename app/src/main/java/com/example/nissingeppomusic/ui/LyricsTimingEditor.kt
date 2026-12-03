@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -168,10 +171,67 @@ fun LyricsTimingEditor(
     var destLocal by remember { mutableStateOf(false) }
     var destPublish by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
+    // 区切り編集: 行ごとのカスタム区切り（あれば自動/文字ごとより優先）と編集モードの状態
+    var customSegs by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+    var segEditMode by remember { mutableStateOf(false) }
+    var editSegSel by remember { mutableStateOf(0) }
+    // ループ再生（エディタ内だけの簡易ループ）
+    var loopOn by remember { mutableStateOf(false) }
+    val lineListState = rememberLazyListState()
+    val segListState = rememberLazyListState()
 
     fun segmentsOf(lineIdx: Int): List<String> =
-        if (lineIdx in charModes) splitSegmentsChar(texts.getOrElse(lineIdx) { "" })
-        else splitSegmentsAuto(texts.getOrElse(lineIdx) { "" })
+        customSegs[lineIdx]
+            ?: if (lineIdx in charModes) splitSegmentsChar(texts.getOrElse(lineIdx) { "" })
+            else splitSegmentsAuto(texts.getOrElse(lineIdx) { "" })
+
+    fun paddedStamps(lineIdx: Int, segs: List<String>): List<Long?> {
+        val ws = wordStamps[lineIdx] ?: return List(segs.size) { null }
+        return List(segs.size) { ws.getOrNull(it) }
+    }
+
+    fun applySegChange(lineIdx: Int, newSegs: List<String>, newStamps: List<Long?>) {
+        customSegs = customSegs + (lineIdx to newSegs)
+        val m = wordStamps.toMutableMap()
+        m[lineIdx] = newStamps
+        wordStamps = m
+        curSeg = curSeg.coerceIn(0, maxOf(0, newSegs.size - 1))
+        editSegSel = editSegSel.coerceIn(0, maxOf(0, newSegs.size - 1))
+    }
+
+    // 区切りの結合: 時刻は左の区切りのものを優先して引き継ぐ（無ければ右のもの）
+    fun mergeSeg(lineIdx: Int, index: Int, withNext: Boolean) {
+        val segs = segmentsOf(lineIdx)
+        val i = if (withNext) index else index - 1
+        if (i < 0 || i + 1 >= segs.size) return
+        val ws = paddedStamps(lineIdx, segs)
+        val newSegs = segs.toMutableList()
+        newSegs[i] = newSegs[i] + newSegs[i + 1]
+        newSegs.removeAt(i + 1)
+        val newStamps = ws.toMutableList()
+        newStamps[i] = ws.getOrNull(i) ?: ws.getOrNull(i + 1)
+        newStamps.removeAt(i + 1)
+        applySegChange(lineIdx, newSegs, newStamps)
+        editSegSel = i
+    }
+
+    // 区切りの分割: afterChar の直後で分ける。時刻は前半が引き継ぎ、後半は未打刻になる
+    fun splitSeg(lineIdx: Int, index: Int, afterChar: Int) {
+        val segs = segmentsOf(lineIdx)
+        val seg = segs.getOrNull(index) ?: return
+        if (afterChar < 0 || afterChar >= seg.length - 1) return
+        val head = seg.substring(0, afterChar + 1)
+        val tail = seg.substring(afterChar + 1)
+        if (head.isBlank() || tail.isBlank()) return
+        val ws = paddedStamps(lineIdx, segs)
+        val newSegs = segs.toMutableList()
+        newSegs[index] = head
+        newSegs.add(index + 1, tail)
+        val newStamps = ws.toMutableList()
+        newStamps.add(index + 1, null)
+        applySegChange(lineIdx, newSegs, newStamps)
+        editSegSel = index
+    }
 
     fun stampedLineIndices(): List<Int> = texts.indices.filter { stamps.getOrNull(it) != null }
 
@@ -182,6 +242,8 @@ fun LyricsTimingEditor(
             stamps = List(parsed.size) { null }
             wordStamps = emptyMap()
             charModes = emptySet()
+            customSegs = emptyMap()
+            segEditMode = false
             curLine = 0
             wordLinePos = 0
             curSeg = 0
@@ -245,6 +307,18 @@ fun LyricsTimingEditor(
     val tickSnapshot = positionTick
     val currentPositionMs = positionProvider?.invoke() ?: positionMs
 
+    // ループ再生: 曲の終わりに近づいたら先頭へ戻す。再生が止まって末尾にいたら再生も再開する
+    LaunchedEffect(currentPositionMs, loopOn, isPlaying) {
+        if (loopOn && durationMs > 0) {
+            val nearEnd = currentPositionMs >= durationMs - 400L
+            val atEnd = currentPositionMs >= durationMs - 50L
+            if (nearEnd && (isPlaying || atEnd)) {
+                onSeek(0L)
+                if (!isPlaying && atEnd) onPlayPause()
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -263,7 +337,7 @@ fun LyricsTimingEditor(
         }
         Spacer(Modifier.height(10.dp))
         Row {
-            listOf("テキスト", "行", "単語", "保存").forEachIndexed { idx, label ->
+            listOf("テキスト", "行", "単語", "プレビュー", "保存").forEachIndexed { idx, label ->
                 EditorChip(label, phase == idx, accentColor) {
                     if (idx >= 1) applyTextDraft()
                     phase = idx
@@ -295,6 +369,8 @@ fun LyricsTimingEditor(
             SmallButton("＋5秒") { onSeek(currentPositionMs + 5000L) }
             Spacer(Modifier.width(12.dp))
             Text("${formatClock(currentPositionMs)} / ${formatClock(durationMs)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            Spacer(Modifier.width(10.dp))
+            EditorChip("ループ", loopOn, accentColor) { loopOn = !loopOn }
             if (isLocal) {
                 Spacer(Modifier.weight(1f))
                 listOf(0.5f to "0.5x", 0.75f to "0.75x", 1.0f to "1.0x").forEach { (v, label) ->
@@ -331,6 +407,12 @@ fun LyricsTimingEditor(
                 }
             }
             1 -> {
+                // 打刻で現在の行が進んだら、一覧も追随してスクロールする
+                LaunchedEffect(curLine) {
+                    if (texts.isNotEmpty()) {
+                        lineListState.animateScrollToItem(curLine.coerceIn(0, texts.size - 1))
+                    }
+                }
                 val prevText = texts.getOrNull(curLine - 1)
                 val curText = texts.getOrNull(curLine)
                 val nextText = texts.getOrNull(curLine + 1)
@@ -398,7 +480,7 @@ fun LyricsTimingEditor(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(state = lineListState, modifier = Modifier.weight(1f)) {
                     itemsIndexed(texts) { idx, lineText ->
                         val st = stamps.getOrNull(idx)
                         Row(
@@ -434,6 +516,7 @@ fun LyricsTimingEditor(
                             if (wordLinePos > 0) {
                                 wordLinePos--
                                 curSeg = 0
+                                editSegSel = 0
                             }
                         }
                         Spacer(Modifier.width(10.dp))
@@ -443,26 +526,37 @@ fun LyricsTimingEditor(
                             if (wordLinePos < targets.size - 1) {
                                 wordLinePos++
                                 curSeg = 0
+                                editSegSel = 0
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        EditorChip("自動", lineIdx !in charModes, accentColor) {
+                        EditorChip("自動", lineIdx !in charModes && lineIdx !in customSegs, accentColor) {
                             charModes = charModes - lineIdx
+                            customSegs = customSegs - lineIdx
+                            segEditMode = false
                             val m = wordStamps.toMutableMap()
                             m.remove(lineIdx)
                             wordStamps = m
                             curSeg = 0
                         }
                         Spacer(Modifier.width(6.dp))
-                        EditorChip("文字ごと", lineIdx in charModes, accentColor) {
+                        EditorChip("文字ごと", lineIdx in charModes && lineIdx !in customSegs, accentColor) {
                             charModes = charModes + lineIdx
+                            customSegs = customSegs - lineIdx
+                            segEditMode = false
                             val m = wordStamps.toMutableMap()
                             m.remove(lineIdx)
                             wordStamps = m
                             curSeg = 0
                         }
+                        Spacer(Modifier.width(6.dp))
+                        EditorChip("区切り編集", segEditMode, accentColor) {
+                            segEditMode = !segEditMode
+                            editSegSel = curSeg.coerceIn(0, maxOf(0, segs.size - 1))
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
+                    if (!segEditMode) {
                     val annotated = buildAnnotatedString {
                         segs.forEachIndexed { si, seg ->
                             val done = ws.getOrNull(si) != null
@@ -527,6 +621,130 @@ fun LyricsTimingEditor(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("区切りは「自動」（空白・句読点・助詞）か「文字ごと」。打たなかった区切りは前後の単語に吸収されます", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+                    } else {
+                        // 区切り編集: 一覧から区切りを選び、「前と結合/次と結合」か、文字タップで分割する
+                        LaunchedEffect(editSegSel) {
+                            if (segs.isNotEmpty()) {
+                                segListState.animateScrollToItem(editSegSel.coerceIn(0, segs.size - 1))
+                            }
+                        }
+                        val selSeg = segs.getOrNull(editSegSel)
+                        LazyColumn(state = segListState, modifier = Modifier.fillMaxWidth().height(170.dp)) {
+                            itemsIndexed(segs) { si, seg ->
+                                val st = ws.getOrNull(si)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (si == editSegSel) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+                                        .clickable { editSegSel = si }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        if (st != null) formatClock(st) else "――",
+                                        color = if (st != null) accentColor else Color.White.copy(alpha = 0.35f),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.width(44.dp)
+                                    )
+                                    Text(seg, color = Color.White, fontSize = 15.sp, fontFamily = fontFamily, maxLines = 1)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row {
+                            SmallButton("前と結合") { mergeSeg(lineIdx, editSegSel, withNext = false) }
+                            Spacer(Modifier.width(8.dp))
+                            SmallButton("次と結合") { mergeSeg(lineIdx, editSegSel, withNext = true) }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        if (selSeg != null && selSeg.length >= 2) {
+                            Text("分割: 切りたい位置の直前の文字をタップ", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                selSeg.forEachIndexed { ci, ch ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color.White.copy(alpha = 0.10f))
+                                            .clickable(enabled = ci < selSeg.length - 1) { splitSeg(lineIdx, editSegSel, ci) }
+                                            .padding(horizontal = 9.dp, vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            ch.toString(),
+                                            color = if (ci < selSeg.length - 1) Color.White else Color.White.copy(alpha = 0.3f),
+                                            fontSize = 16.sp,
+                                            fontFamily = fontFamily
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                            }
+                        } else {
+                            Text("この区切りは分割できません（1文字だけ）", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("結合すると時刻は前の区切りのものを引き継ぎます。分割した後半は未打刻になります", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+                    }
+                }
+            }
+            3 -> {
+                // プレビュー: 保存される内容（buildLines の結果）そのままを、再生位置でワイプ表示して確認する
+                val built = buildLines()
+                if (built.isEmpty()) {
+                    Text("先に行同期で時刻を打ってください", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+                } else {
+                    val pos = currentPositionMs
+                    val curIdx = built.indexOfLast { it.timeMs <= pos }.let { if (it < 0) 0 else it }
+                    val cur = built[curIdx]
+                    val prev = built.getOrNull(curIdx - 1)
+                    val next = built.getOrNull(curIdx + 1)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)
+                    ) {
+                        Text(
+                            prev?.text ?: " ",
+                            color = Color.White.copy(alpha = 0.40f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            modifier = if (prev != null) Modifier.clickable { onSeek(prev.timeMs) } else Modifier
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        val wipe = buildAnnotatedString {
+                            if (cur.words.isEmpty()) {
+                                withStyle(SpanStyle(color = if (pos >= cur.timeMs) accentColor else Color.White.copy(alpha = 0.92f))) { append(cur.text) }
+                            } else {
+                                for (w in cur.words) {
+                                    when {
+                                        pos >= w.endMs -> withStyle(SpanStyle(color = accentColor)) { append(w.text) }
+                                        pos <= w.startMs -> withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) { append(w.text) }
+                                        else -> {
+                                            val span = maxOf(1L, w.endMs - w.startMs)
+                                            val n = (w.text.length * (pos - w.startMs) / span).toInt().coerceIn(0, w.text.length)
+                                            if (n > 0) withStyle(SpanStyle(color = accentColor)) { append(w.text.substring(0, n)) }
+                                            if (n < w.text.length) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) { append(w.text.substring(n)) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(wipe, fontSize = 20.sp, fontFamily = fontFamily, fontWeight = lyricWeight, lineHeight = 30.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            next?.text ?: " ",
+                            color = Color.White.copy(alpha = 0.40f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            modifier = if (next != null) Modifier.clickable { onSeek(next.timeMs) } else Modifier
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "プレビュー ${curIdx + 1}/${built.size}行。前後の行をタップするとその行へシークします",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 12.sp
+                    )
                 }
             }
             else -> {
