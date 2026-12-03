@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +32,7 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
@@ -43,6 +45,10 @@ import kotlin.math.roundToInt
 object OverlayDiscState {
     val art = mutableStateOf<Bitmap?>(null)
     val playing = mutableStateOf(false)
+    // 窓は画面の見える範囲だけにし、円盤は窓の中でこの分だけずらして描く（負の窓座標が使えない端末向け）
+    val discSizePx = mutableStateOf(0)
+    val shiftXPx = mutableStateOf(0)
+    val shiftYPx = mutableStateOf(0)
 }
 
 /**
@@ -60,6 +66,11 @@ fun OverlayDiscView(
 ) {
     val art by OverlayDiscState.art
     val playing by OverlayDiscState.playing
+    val discSizePx by OverlayDiscState.discSizePx
+    val shiftX by OverlayDiscState.shiftXPx
+    val shiftY by OverlayDiscState.shiftYPx
+    val density = LocalDensity.current
+    val discSizeDp = if (discSizePx > 0) with(density) { discSizePx.toDp() } else 0.dp
     val rotation = remember { Animatable(0f) }
     LaunchedEffect(playing) {
         if (playing) {
@@ -156,6 +167,11 @@ fun OverlayDiscView(
     ) {
         Box(
             modifier = Modifier
+                .offset { IntOffset(shiftX, shiftY) }
+                .then(if (discSizeDp > 0.dp) Modifier.requiredSize(discSizeDp) else Modifier.fillMaxSize())
+        ) {
+        Box(
+            modifier = Modifier
                 .fillMaxSize()
                 .offset { IntOffset(0, dragState.floatValue.roundToInt()) }
                 .clip(CircleShape)
@@ -185,6 +201,7 @@ fun OverlayDiscView(
                     .background(Color.Black)
                     .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
             )
+        }
         }
     }
 }
