@@ -277,6 +277,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
         val mediaSessionManager = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
         val listenerComponent = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
         var lastArtUriStr: String? = null
+        var lastCountedExtKey: String? = null
         var lastUriArtBitmap: Bitmap? = null
         var lastUriAttemptStr: String? = null
         var lastUriFetchAttemptMs = 0L
@@ -302,6 +303,16 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                 music.trackAlbum = metadata?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
                 music.durationMs = metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
                 music.isPlaying = activeController?.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                // 外部再生も再生履歴に記録する（ランキングでローカル再生と統合するため）。
+                // 再生中で曲が変わったときだけ1回数える（ローカル再生の記録方式と揃える）
+                val extPkg = activeController?.packageName ?: ""
+                val extKey = if (extPkg.isNotBlank() && music.trackTitle.isNotBlank()) {
+                    "ext|" + extPkg + "|" + music.trackTitle + "|" + music.trackArtist
+                } else ""
+                if (extKey.isNotEmpty() && music.isPlaying && extKey != lastCountedExtKey) {
+                    lastCountedExtKey = extKey
+                    music.prefManager.recordPlay(extKey)
+                }
                 // アートワークもセッションから取得する（円盤ウィジェットと同一方式）。
                 // 毎回のポーリングでメタデータから取り直す。Spotify は再生開始直後に
                 // 仮のアイコンを載せ、後から本物のジャケットへ差し替えることがあるため、

@@ -18,96 +18,6 @@ object LyricEffectsData {
     private const val DATA_URL = "https://raw.githubusercontent.com/sh4tter815/NissinGeppoLauncher/master/lyric_effects.json"
     private const val CACHE_FILE = "lyric_effects.json"
 
-    private val DEFAULT_ICON_WORDS: List<Pair<String, Int>> = listOf(
-    "傘" to LyricIcon.UMBRELLA,
-    "桜" to LyricIcon.FLOWER,
-    "雨" to LyricIcon.RAIN,
-    "凍" to LyricIcon.SNOW,
-    "氷" to LyricIcon.SNOW,
-    "雪" to LyricIcon.SNOW,
-    "星" to LyricIcon.STAR,
-    "月" to LyricIcon.MOON,
-    "太陽" to LyricIcon.SUN,
-    "雲" to LyricIcon.CLOUD,
-    "花" to LyricIcon.FLOWER,
-    "心" to LyricIcon.HEART,
-    "ハート" to LyricIcon.HEART,
-    "恋" to LyricIcon.HEART,
-    "愛" to LyricIcon.HEART,
-    "夜" to LyricIcon.MOON,
-    "鍵" to LyricIcon.KEY,
-    "音楽" to LyricIcon.NOTE,
-    "歌" to LyricIcon.NOTE,
-    "手紙" to LyricIcon.ENVELOPE,
-    "時計" to LyricIcon.CLOCK,
-    "炎" to LyricIcon.FLAME,
-    "火" to LyricIcon.FLAME,
-    "涙" to LyricIcon.DROP,
-    "雫" to LyricIcon.DROP,
-    "虹" to LyricIcon.RAINBOW,
-    "雷" to LyricIcon.LIGHTNING,
-    "笑顔" to LyricIcon.SMILE,
-    "魚" to LyricIcon.FISH,
-    "山" to LyricIcon.MOUNTAIN,
-    "風" to LyricIcon.WIND,
-    "音" to LyricIcon.NOTE,
-    "濡" to LyricIcon.DROP,
-    "時間" to LyricIcon.CLOCK,
-    "場所" to LyricIcon.MAP,
-    "死" to LyricIcon.COFFIN,
-    "傷" to LyricIcon.BANDAGE,
-    "キズ" to LyricIcon.BANDAGE,
-    "駄目" to LyricIcon.CROSS,
-    "ダメ" to LyricIcon.CROSS,
-    "見ている" to LyricIcon.EYE,
-    "見てる" to LyricIcon.EYE,
-    "見る" to LyricIcon.EYE,
-    "瞳" to LyricIcon.EYE,
-    "目" to LyricIcon.EYE,
-    "水" to LyricIcon.DROP,
-    "増" to LyricIcon.PLUS,
-    "減" to LyricIcon.MINUS,
-    "骨" to LyricIcon.BONE
-    )
-    private val DEFAULT_ICON_WORDS_EN: List<Pair<String, Int>> = listOf(
-    "umbrella" to LyricIcon.UMBRELLA,
-    "rainbow" to LyricIcon.RAINBOW,
-    "rain" to LyricIcon.RAIN,
-    "snow" to LyricIcon.SNOW,
-    "star" to LyricIcon.STAR,
-    "moon" to LyricIcon.MOON,
-    "sun" to LyricIcon.SUN,
-    "cloud" to LyricIcon.CLOUD,
-    "flower" to LyricIcon.FLOWER,
-    "sea" to LyricIcon.WAVES,
-    "wave" to LyricIcon.WAVES,
-    "heart" to LyricIcon.HEART,
-    "love" to LyricIcon.HEART,
-    "night" to LyricIcon.MOON,
-    "key" to LyricIcon.KEY,
-    "music" to LyricIcon.NOTE,
-    "song" to LyricIcon.NOTE,
-    "sound" to LyricIcon.NOTE,
-    "letter" to LyricIcon.ENVELOPE,
-    "clock" to LyricIcon.CLOCK,
-    "time" to LyricIcon.CLOCK,
-    "fire" to LyricIcon.FLAME,
-    "flame" to LyricIcon.FLAME,
-    "tear" to LyricIcon.DROP,
-    "thunder" to LyricIcon.LIGHTNING,
-    "smile" to LyricIcon.SMILE,
-    "fish" to LyricIcon.FISH,
-    "mountain" to LyricIcon.MOUNTAIN,
-    "wind" to LyricIcon.WIND,
-    "eye" to LyricIcon.EYE,
-    "bone" to LyricIcon.BONE,
-    "map" to LyricIcon.MAP,
-    "death" to LyricIcon.COFFIN
-    )
-    private val DEFAULT_ICON_EXCLUSIONS: Map<String, List<String>> = mapOf(
-    "心" to listOf("心配"),
-    "山" to listOf("沢山")
-    )
     private val DEFAULT_COLOR_WORDS: List<Pair<String, Color>> = listOf(
     "水色" to Color(0xFF7FD4F2),
     "ピンク" to Color(0xFFFF8FBF),
@@ -352,7 +262,6 @@ object LyricEffectsData {
     private val DEFAULT_PARTS_WORDS: List<String> = listOf("バラバラ", "ばらばら", "壊れ", "割れ", "砕け", "崩れ", "破", "割", "壊", "砕")
     private val DEFAULT_BOUNCE_WORDS: List<String> = listOf("跳ねる", "跳ね", "弾む", "弾み", "踊る", "踊り", "舞う", "舞い", "跳躍", "跳ぶ", "跳", "弾", "踊", "舞", "バウンス", "ジャンプ")
     private val DEFAULT_QUAKE_WORDS: List<String> = listOf("身震い", "戦慄", "震える", "震え", "怯える", "怯え", "怖い", "恐れる", "恐れ", "震", "怖", "怯", "慄", "恐")
-    private val DEFAULT_NEG_WORDS: List<String> = listOf("なかった", "じゃない", "なくて", "なくな", "無い", "ない", "間違い", "誤り")
     private val DEFAULT_GHOST_WORDS: List<String> = listOf("透明")
     private val DEFAULT_SPARKLE_WORDS: List<String> = listOf("光", "輝")
     private val DEFAULT_DARK_WORDS: List<String> = listOf("暗", "闇")
@@ -413,9 +322,6 @@ object LyricEffectsData {
     private val DEFAULT_PLACEHOLDER_MARKERS: List<String> = listOf("纯音乐", "純音樂", "纯音樂", "請欣賞", "请欣赏", "暫無歌詞", "暂无歌词")
     private val DEFAULT_CHORUS_SYLLABLES: List<String> = listOf("yeah", "yea", "ah", "oh", "ooh", "wow", "la", "na", "hey", "uh", "yay", "hoo", "ha", "mm", "hmm")
 
-    @Volatile var iconWords: List<Pair<String, Int>> = DEFAULT_ICON_WORDS; private set
-    @Volatile var iconWordsEn: List<Pair<String, Int>> = DEFAULT_ICON_WORDS_EN; private set
-    @Volatile var iconExclusions: Map<String, List<String>> = DEFAULT_ICON_EXCLUSIONS; private set
     @Volatile var colorWords: List<Pair<String, Color>> = DEFAULT_COLOR_WORDS; private set
     @Volatile var assocColorWords: List<Pair<String, Color>> = DEFAULT_ASSOC_COLOR_WORDS; private set
     @Volatile var katakanaEn: Map<String, String> = DEFAULT_KATAKANA_EN; private set
@@ -436,7 +342,6 @@ object LyricEffectsData {
     @Volatile var tuningSwayAmp: Float = 1f; private set
     @Volatile var tuningCamSlide: Float = 1f; private set
     @Volatile var tuningDriftAmp: Float = 1f; private set
-    @Volatile var negWords: List<String> = DEFAULT_NEG_WORDS; private set
     @Volatile var ghostWords: List<String> = DEFAULT_GHOST_WORDS; private set
     @Volatile var sparkleWords: List<String> = DEFAULT_SPARKLE_WORDS; private set
     @Volatile var darkWords: List<String> = DEFAULT_DARK_WORDS; private set
@@ -452,54 +357,7 @@ object LyricEffectsData {
     @Volatile var lastRefreshError: String? = null; private set
     @Volatile private var appliedRaw: String = ""
 
-    private val ICON_BY_NAME: Map<String, Int> = mapOf(
-"UMBRELLA" to LyricIcon.UMBRELLA,
-        "RAIN" to LyricIcon.RAIN,
-        "SNOW" to LyricIcon.SNOW,
-        "STAR" to LyricIcon.STAR,
-        "MOON" to LyricIcon.MOON,
-        "SUN" to LyricIcon.SUN,
-        "CLOUD" to LyricIcon.CLOUD,
-        "FLOWER" to LyricIcon.FLOWER,
-        "WAVES" to LyricIcon.WAVES,
-        "HEART" to LyricIcon.HEART,
-        "KEY" to LyricIcon.KEY,
-        "NOTE" to LyricIcon.NOTE,
-        "ENVELOPE" to LyricIcon.ENVELOPE,
-        "CLOCK" to LyricIcon.CLOCK,
-        "FLAME" to LyricIcon.FLAME,
-        "DROP" to LyricIcon.DROP,
-        "RAINBOW" to LyricIcon.RAINBOW,
-        "LIGHTNING" to LyricIcon.LIGHTNING,
-        "SMILE" to LyricIcon.SMILE,
-        "FISH" to LyricIcon.FISH,
-        "MOUNTAIN" to LyricIcon.MOUNTAIN,
-        "WIND" to LyricIcon.WIND,
-        "LINE" to LyricIcon.LINE,
-        "CIRCLE" to LyricIcon.CIRCLE,
-        "GLOBE" to LyricIcon.GLOBE,
-        "BUBBLE" to LyricIcon.BUBBLE,
-        "COFFIN" to LyricIcon.COFFIN,
-        "EYE" to LyricIcon.EYE,
-        "PLUS" to LyricIcon.PLUS,
-        "MINUS" to LyricIcon.MINUS,
-        "MAP" to LyricIcon.MAP,
-        "BONE" to LyricIcon.BONE,
-        "CROSS" to LyricIcon.CROSS,
-        "BANDAGE" to LyricIcon.BANDAGE
-    )
 
-    private fun parseIconPairs(arr: JSONArray): List<Pair<String, Int>>? {
-        val out = mutableListOf<Pair<String, Int>>()
-        for (i in 0 until arr.length()) {
-            val p = arr.optJSONArray(i) ?: return null
-            val word = p.optString(0)
-            val kind = ICON_BY_NAME[p.optString(1)] ?: return null
-            if (word.isEmpty()) return null
-            out.add(word to kind)
-        }
-        return out
-    }
 
     private fun parseColors(arr: JSONArray): List<Pair<String, Color>>? {
         val out = mutableListOf<Pair<String, Color>>()
@@ -564,18 +422,8 @@ object LyricEffectsData {
             val root = JSONObject(text)
             val version = root.optInt("version", -1)
             if (version < 1) return false
-            val iw = parseIconPairs(root.getJSONArray("iconWords")) ?: return false
-            val iwe = parseIconPairs(root.getJSONArray("iconWordsEn")) ?: return false
             val cw = parseColors(root.getJSONArray("colorWords")) ?: return false
             val aw = parseColors(root.getJSONArray("assocColorWords")) ?: return false
-            val exclObj = root.getJSONObject("iconExclusions")
-            val excl = mutableMapOf<String, List<String>>()
-            val keys = exclObj.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val a = exclObj.getJSONArray(k)
-                excl[k] = List(a.length()) { a.getString(it) }
-            }
             val kataObj = root.getJSONObject("katakanaEn")
             val kata = mutableMapOf<String, String>()
             val kkeys = kataObj.keys()
@@ -583,7 +431,7 @@ object LyricEffectsData {
                 val k = kkeys.next()
                 kata[k] = kataObj.getString(k)
             }
-            if (iw.isEmpty() || cw.isEmpty() || kata.isEmpty()) return false
+            if (cw.isEmpty() || kata.isEmpty()) return false
             // v7以降のエフェクト系セクションは任意。ある場合は検証して取り込み、無い場合は現行値（内蔵デフォルト等）を維持する
             val newDrip = root.optJSONArray("dripWords")?.let { parseColors(it) ?: return false }
             val newDripExcl = root.optJSONObject("dripExclusions")?.let { parseExclusions(it) }
@@ -602,7 +450,6 @@ object LyricEffectsData {
             val newSwayAmp = tuneObj?.optDouble("swayAmp", 1.0)?.toFloat()?.coerceIn(0f, 2f)
             val newCamSlide = tuneObj?.optDouble("camSlide", 1.0)?.toFloat()?.coerceIn(0f, 2f)
             val newDriftAmp = tuneObj?.optDouble("driftAmp", 1.0)?.toFloat()?.coerceIn(0f, 2.5f)
-            val newNeg = root.optJSONArray("negWords")?.let { parseWordList(it) ?: return false }
             val newGhost = root.optJSONArray("ghostWords")?.let { parseWordList(it) ?: return false }
             val newSparkle = root.optJSONArray("sparkleWords")?.let { parseWordList(it) ?: return false }
             val newDark = root.optJSONArray("darkWords")?.let { parseWordList(it) ?: return false }
@@ -617,9 +464,6 @@ object LyricEffectsData {
             if (newCredit != null && newCredit.isEmpty()) return false
             if (newPlaceholder != null && newPlaceholder.isEmpty()) return false
             if (newChorus != null && newChorus.isEmpty()) return false
-            iconWords = iw
-            iconWordsEn = iwe
-            iconExclusions = excl
             colorWords = cw
             assocColorWords = aw
             katakanaEn = kata
@@ -639,7 +483,6 @@ object LyricEffectsData {
             if (newSwayAmp != null) tuningSwayAmp = newSwayAmp
             if (newCamSlide != null) tuningCamSlide = newCamSlide
             if (newDriftAmp != null) tuningDriftAmp = newDriftAmp
-            if (newNeg != null) negWords = newNeg
             if (newGhost != null) ghostWords = newGhost
             if (newSparkle != null) sparkleWords = newSparkle
             if (newDark != null) darkWords = newDark
