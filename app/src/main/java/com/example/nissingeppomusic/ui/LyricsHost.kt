@@ -685,7 +685,12 @@ fun LyricsBrowseOverlayHost(
         uiFontFamily = currentFontFamily,
         onSaveEditedLyrics = { editedText ->
             LyricsManager.saveEditedLyrics(context, activeTitle, activeArtist, activeAlbum, editedText)
-            if (isLocalPlayback) lyricsRefreshTick++ else music.refreshLyrics()
+            if (isLocalPlayback) {
+                // 取得済みフラグを戻さないと、Main 側の取得が「同じ曲」と判断して再取得しない
+                lyricsSongUri = null
+                lyricsLines = null
+                lyricsRefreshTick++
+            } else music.refreshLyrics()
         },
         onPublishLyrics = { lrcText, report ->
             coroutineScope.launch {
