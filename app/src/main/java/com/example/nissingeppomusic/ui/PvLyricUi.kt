@@ -3679,6 +3679,7 @@ fun LyricsBrowseOverlay(
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
     var showTextSettings by remember { mutableStateOf(false) }
+    var showDisplaySettings by remember { mutableStateOf(false) }
     // PV側の☰から「標準へ切り替えてメニューを開く」ための外部信号
     LaunchedEffect(menuOpenSignal) {
         if (menuOpenSignal > 0) showBrowseMenu = true
@@ -4239,6 +4240,17 @@ fun LyricsBrowseOverlay(
                         .background(Color(0xFF1B2430).copy(alpha = 0.92f))
                         .padding(vertical = 6.dp)
                 ) {
+                        modifier = Modifier.pressScale().clickable { onToggleTranslation() }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(LucideLanguages, size = 18.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("翻訳", color = Color.White, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.width(28.dp))
+                        MenuSwitch(checked = translationEnabled, accentColor = accentColor, onToggle = onToggleTranslation)
+                    }
+                    Row(
                     Row(
                         modifier = Modifier.pressScale().clickable { showBrowseMenu = false
                             onOpenSearch() }
@@ -4270,39 +4282,16 @@ fun LyricsBrowseOverlay(
                         Text("歌詞データ作成/投稿", color = Color.White, fontSize = 14.sp)
                     }
                     Row(
-                        modifier = Modifier.pressScale().clickable { onToggleTranslation() }
+                    Row(
+                        modifier = Modifier.pressScale().clickable { showDisplaySettings = true
+                            showBrowseMenu = false }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LucideIcon(LucideLanguages, size = 18.dp, color = Color.White)
+                        LucideIcon(LucideSettings, size = 18.dp, color = Color.White)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("翻訳", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        MenuSwitch(checked = translationEnabled, accentColor = accentColor, onToggle = onToggleTranslation)
+                        Text("表示設定", color = Color.White, fontSize = 14.sp)
                     }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { onToggleLauncherOverlay() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideCaptions, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("ランチャーに歌詞表示（オーバーレイ）", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        MenuSwitch(checked = launcherOverlayEnabled, accentColor = accentColor, onToggle = onToggleLauncherOverlay)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { onToggleHomeLyrics() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideHome, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("再生中ページに歌詞表示", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        MenuSwitch(checked = homeLyricsEnabled, accentColor = accentColor, onToggle = onToggleHomeLyrics)
-                    }
-                    Row(
                         modifier = Modifier.pressScale().clickable { showTextSettings = true
                             showBrowseMenu = false }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -4367,6 +4356,33 @@ fun LyricsBrowseOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { showTextSettings = false }) {
+                        Text("閉じる", color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        // 表示設定ポップアップ（ランチャー表示／再生中ページ表示をまとめたもの）
+        if (showDisplaySettings) {
+            BlurDialog(onDismissRequest = { showDisplaySettings = false }) {
+                BlurDialogTitle(text = "表示設定")
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().pressScale().clickable { onToggleLauncherOverlay() }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("ランチャーに歌詞表示（オーバーレイ）", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    MenuSwitch(checked = launcherOverlayEnabled, accentColor = accentColor, onToggle = onToggleLauncherOverlay)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().pressScale().clickable { onToggleHomeLyrics() }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("再生中ページに歌詞表示", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    MenuSwitch(checked = homeLyricsEnabled, accentColor = accentColor, onToggle = onToggleHomeLyrics)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showDisplaySettings = false }) {
                         Text("閉じる", color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
