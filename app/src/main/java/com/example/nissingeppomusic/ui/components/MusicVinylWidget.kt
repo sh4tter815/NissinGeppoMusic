@@ -712,7 +712,7 @@ fun MusicVinylWidget(
                     )
                 }
                 .size((discRadiusDp * 2f).dp)
-                .then(if (prefManager.isCaseCircleClipEnabled() || !isCaseStyle(effectiveDiscStyle(prefManager))) Modifier.clip(CircleShape) else Modifier)
+                .then(if (prefManager.isCaseCircleClipEnabled() || !isCaseStyle(discStyleResolved)) Modifier.clip(CircleShape) else Modifier)
                 .pointerInput(sessionController != null) {
                     awaitPointerEventScope {
                         while (true) {
