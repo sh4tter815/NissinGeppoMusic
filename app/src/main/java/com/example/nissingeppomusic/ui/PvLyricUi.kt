@@ -3847,77 +3847,8 @@ fun LyricsBrowseOverlay(
     LaunchedEffect(menuOpenSignal) {
         if (menuOpenSignal > 0) showBrowseMenu = true
     }
-    var showLyricEditor by remember { mutableStateOf(false) }
     val localTimingEditorState = remember { mutableStateOf(false) }
     var showTimingEditor by (timingEditorOpenState ?: localTimingEditorState)
-    var editText by remember { mutableStateOf("") }
-    var editError by remember { mutableStateOf(false) }
-    var publishPhase by remember { mutableStateOf(0) }
-    var publishMessage by remember { mutableStateOf("") }
-    if (showLyricEditor) {
-                BlurDialog(onDismissRequest = { showLyricEditor = false }) {
-            Text("歌詞を編集", color = Color.White, fontSize = 18.sp)
-            Spacer(modifier = Modifier.height(10.dp))
-            Column {
-                    Text(
-                        "1行ごとに [分:秒.ミリ秒]歌詞 の形です。誤字の修正のほか、時刻も直せます。保存するとキャッシュに残るので、次回からも直した歌詞が出ます（文字同期は外れます）。",
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 11.5.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = editText,
-                        onValueChange = { editText = it; editError = false },
-                        textStyle = TextStyle(color = Color.White, fontSize = 13.sp, fontFamily = fontFamily),
-                        modifier = Modifier.fillMaxWidth().height(300.dp)
-                    )
-                    if (editError) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("時刻タグ [00:00.00] のある行が1つもありません", color = Color(0xFFFF9E9E), fontSize = 12.sp)
-                    }
-                    if (onPublishLyrics != null) {
-                        Spacer(Modifier.height(12.dp))
-                        when (publishPhase) {
-                            0 -> TextButton(onClick = { publishPhase = 1 }) {
-                                Text("この歌詞を LRCLIB に投稿する", color = accentColor, fontSize = 13.sp, fontFamily = uiFontFamily)
-                            }
-                            1 -> Column {
-                                Text(
-                                    "LRCLIB は公開データベースです。投稿すると誰でも見られるようになり、取り消しはできません。直した歌詞をみんなで共有できます。",
-                                    color = Color(0xFFFFD28F),
-                                    fontSize = 11.5.sp
-                                )
-                                Row {
-                                    TextButton(onClick = {
-                                        publishPhase = 2
-                                        onPublishLyrics.invoke(editText) { msg ->
-                                            publishMessage = msg
-                                            publishPhase = if (msg == "OK") 3 else 4
-                                        }
-                                    }) { Text("投稿する", color = accentColor, fontFamily = uiFontFamily) }
-                                    TextButton(onClick = { publishPhase = 0 }) { Text("やめる", color = Color.Gray, fontFamily = uiFontFamily) }
-                                }
-                            }
-                            2 -> Text("投稿中…（計算パズルを解くため、数十秒かかることがあります）", color = Color.Gray, fontSize = 12.sp)
-                            3 -> Text("LRCLIB に投稿しました", color = Color(0xFF7FD4F2), fontSize = 12.5.sp)
-                            else -> Text(publishMessage, color = Color(0xFFFF9E9E), fontSize = 12.sp)
-                        }
-                    }
-                }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { showLyricEditor = false }) { Text("キャンセル", color = Color.Gray, fontFamily = uiFontFamily) }
-                TextButton(onClick = {
-                    val ok = editText.lines().any { Regex("^\\[\\d{1,2}:\\d{2}").containsMatchIn(it) }
-                    if (!ok) {
-                        editError = true
-                    } else {
-                        onSaveEditedLyrics?.invoke(editText)
-                        showLyricEditor = false
-                    }
-                }) { Text("保存", color = accentColor, fontFamily = uiFontFamily) }
-            }
-        }
-    }
     // 自由スクロール: 位置は「行」単位の小数で持ち、指に追従させて離すと慣性で流れる
     val scrollAnim = remember { Animatable(startIndex.toFloat()) }
     val maxPos = (lines.size - 1).coerceAtLeast(0).toFloat()
@@ -4472,22 +4403,6 @@ fun LyricsBrowseOverlay(
                         .background(Color(0xFF1B2430).copy(alpha = 0.92f))
                         .padding(vertical = 6.dp)
                 ) {
-                    if (onSaveEditedLyrics != null && lines.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.pressScale().clickable { editText = buildLrcText(lines)
-                                editError = false
-                                publishPhase = 0
-                                publishMessage = ""
-                                showLyricEditor = true
-                                showBrowseMenu = false }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucidePencil, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("編集", color = Color.White, fontSize = 14.sp)
-                    }
-                    }
                     Row(
                         modifier = Modifier.pressScale().clickable { showBrowseMenu = false
                             onOpenSearch() }
@@ -4654,18 +4569,6 @@ fun LyricsBrowseOverlay(
     }
 }
 
-// 編集用に、行リストを LRC 形式のテキストへ戻す（LyricsManager.linesToLrc と同じ書式）
-private fun buildLrcText(lines: List<LyricLine>): String {
-    val sb = StringBuilder()
-    for (line in lines) {
-        val totalSec = line.timeMs / 1000
-        val mm = (totalSec / 60).toString().padStart(2, '0')
-        val ss = (totalSec % 60).toString().padStart(2, '0')
-        val cs = ((line.timeMs % 1000) / 10).toString().padStart(2, '0')
-        sb.append("[$mm:$ss.$cs]").append(line.text).append("\n")
-    }
-    return sb.toString()
-}
 
 /** 歌詞フルスクリーン（横画面）: PVだけ、または曲情報と歌詞を大きく表示する */
 @Composable

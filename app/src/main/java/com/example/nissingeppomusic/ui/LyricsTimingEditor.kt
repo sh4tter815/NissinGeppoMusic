@@ -267,17 +267,28 @@ fun LyricsTimingEditor(
 
     fun applyTextDraft() {
         val parsed = textDraft.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (parsed != texts) {
+        if (parsed == texts) return
+        if (parsed.size == texts.size) {
+            // 行数が同じなら行の時刻はそのまま使える。文面が変わった行だけ、単語同期をリセットする
+            val changed = texts.indices.filter { texts[it] != parsed[it] }
             texts = parsed
-            stamps = List(parsed.size) { null }
-            wordStamps = emptyMap()
-            charModeAll = false
-            customSegs = emptyMap()
+            if (changed.isNotEmpty()) {
+                wordStamps = wordStamps.filterKeys { it !in changed }
+                customSegs = customSegs.filterKeys { it !in changed }
+            }
             segEditMode = false
-            curLine = 0
-            wordLinePos = 0
-            curSeg = 0
+            return
         }
+        // 行数が変わったときは従来どおり全リセット
+        texts = parsed
+        stamps = List(parsed.size) { null }
+        wordStamps = emptyMap()
+        charModeAll = false
+        customSegs = emptyMap()
+        segEditMode = false
+        curLine = 0
+        wordLinePos = 0
+        curSeg = 0
     }
 
     fun closeEditor() {
@@ -418,7 +429,7 @@ fun LyricsTimingEditor(
 
         when (phase) {
             0 -> {
-                Text("1行が歌詞の1行になるよう、テキストを整えてください", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                Text("1行が歌詞の1行になるよう、テキストを整えてください。行数を変えなければ行の時刻は残ります（文面を直した行だけ単語同期がリセット）", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = textDraft,
