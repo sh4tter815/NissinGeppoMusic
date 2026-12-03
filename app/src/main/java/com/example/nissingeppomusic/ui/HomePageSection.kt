@@ -135,6 +135,7 @@ fun HomePageSection(
     animatedDisc1CenterX: Float,
     animatedDisc2CenterX: Float,
     artworkViewerOpenState: MutableState<Boolean>,
+    bandwidthExtEnabled: Boolean,
     disc1CenterY: Float,
     disc1RadiusDp: Float,
     disc2CenterY: Float,
@@ -164,7 +165,10 @@ fun HomePageSection(
     topPaddingDp: Dp,
     translationEnabled: Boolean,
     changePageWithTransition: (Int) -> Unit,
-    onEnterLayoutEdit: () -> Unit = {}
+    onEnterLayoutEdit: () -> Unit = {},
+    onLyricsButtonTap: () -> Unit = {},
+    onLyricsButtonLongPress: () -> Unit = {},
+    onAudioQualityClick: () -> Unit = {}
 ) {
     var artworkViewerOpen by artworkViewerOpenState
     var isRackShown by isRackShownState
@@ -185,7 +189,7 @@ fun HomePageSection(
                 detectTapGestures(onLongPress = { onEnterLayoutEdit() })
             }
     ) {
-        Row(verticalAlignment = Alignment.Top) {
+        Row(verticalAlignment = Alignment.Top, modifier = Modifier.height(IntrinsicSize.Max)) {
             val headerArt = if (focusedTrackPreview != null) null else if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
             if (headerArt != null) {
                 Image(
@@ -193,7 +197,7 @@ fun HomePageSection(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(56.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { artworkViewerOpen = true }
                 )
@@ -201,14 +205,14 @@ fun HomePageSection(
             } else if (focusedTrackPreview == null) {
                 // 未再生・画像なしでも枠を出して、ヘッダーのレイアウトが詰まらないようにする
                 Box(
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
                     contentAlignment = Alignment.Center
                 ) {
                     DiscGlyph("music", Color.White.copy(alpha = 0.5f))
                 }
                 Spacer(modifier = Modifier.width(12.dp))
             }
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 // 未再生でも「楽曲未選択」などの仮表示で出し続ける
                 Text(
                     text = displayTitle,
@@ -218,8 +222,7 @@ fun HomePageSection(
                     letterSpacing = 2.5.sp,
                     textAlign = TextAlign.Start,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 76.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -229,8 +232,7 @@ fun HomePageSection(
                     letterSpacing = 1.5.sp,
                     textAlign = TextAlign.Start,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 76.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -240,8 +242,7 @@ fun HomePageSection(
                     letterSpacing = 1.0.sp,
                     textAlign = TextAlign.Start,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 76.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (focusedTrackPreview == null && !isLocalPlayback && music.sourceAppName.isNotBlank()) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -252,11 +253,68 @@ fun HomePageSection(
                         letterSpacing = 1.0.sp,
                         textAlign = TextAlign.Start,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 76.dp)
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
         }
+            // 右端の2ボタン: 曲名ブロック（曲名たち）の上下に揃える。
+            // 上端=歌詞ボタン、下端=音質ボタンがブロックの端と一致するよう SpaceBetween で開く
+            if (!isLyricsBrowsing && !isRackShown) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(
+                    modifier = Modifier.fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp).pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { onLyricsButtonTap() },
+                                onLongPress = { onLyricsButtonLongPress() }
+                            )
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (accentGlow) {
+                            LucideIcon(
+                                icon = LucideListMusic,
+                                size = 24.dp,
+                                color = accentColor,
+                                modifier = Modifier.blur(6.dp)
+                            )
+                        }
+                        LucideIcon(
+                            icon = LucideListMusic,
+                            size = 24.dp,
+                            color = accentColor
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.size(44.dp).pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { onAudioQualityClick() },
+                                onLongPress = {}
+                            )
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (accentGlow && bandwidthExtEnabled) {
+                            LucideIcon(
+                                icon = LucideSparkles,
+                                size = 24.dp,
+                                color = accentColor,
+                                modifier = Modifier.blur(6.dp)
+                            )
+                        }
+                        LucideIcon(
+                            icon = LucideSparkles,
+                            size = 24.dp,
+                            color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(22.dp))
+            }
         }
         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
             Spacer(modifier = Modifier.height(10.dp))
