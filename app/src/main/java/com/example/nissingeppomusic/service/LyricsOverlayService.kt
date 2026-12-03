@@ -758,9 +758,10 @@ class LyricsOverlayService : Service() {
                     params.height = winH
                     params.x = winX
                     params.y = winY
-                    OverlayDiscState.discSizePx.value = discRectSize
-                    OverlayDiscState.shiftXPx.value = discRectLeft - winX
-                    OverlayDiscState.shiftYPx.value = discRectTop - winY
+                    OverlayDiscState.canvasWPx.value = resources.displayMetrics.widthPixels
+                    OverlayDiscState.canvasHPx.value = resources.displayMetrics.heightPixels
+                    OverlayDiscState.canvasShiftXPx.value = -winX
+                    OverlayDiscState.canvasShiftYPx.value = -winY
                     params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         (if (touch) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
@@ -785,9 +786,10 @@ class LyricsOverlayService : Service() {
         val winW = discRectSize - (winX - discRectLeft)
         val winH = discRectSize - (winY - discRectTop)
         if (winW <= 0 || winH <= 0) return
-        OverlayDiscState.discSizePx.value = discRectSize
-        OverlayDiscState.shiftXPx.value = discRectLeft - winX
-        OverlayDiscState.shiftYPx.value = discRectTop - winY
+        OverlayDiscState.canvasWPx.value = resources.displayMetrics.widthPixels
+        OverlayDiscState.canvasHPx.value = resources.displayMetrics.heightPixels
+        OverlayDiscState.canvasShiftXPx.value = -winX
+        OverlayDiscState.canvasShiftYPx.value = -winY
         try {
             val owner = OverlayLifecycleOwner()
             owner.performCreate()
@@ -860,13 +862,10 @@ class LyricsOverlayService : Service() {
         if (density <= 0f) return
         val radiusDp = discRectSize / 2f / density
         OverlayDiscState.radiusDp.value = radiusDp
-        if (discOwnRackOpen) {
-            OverlayDiscState.centerXDp.value = (discRectLeft + discRectSize / 2f) / density
-            OverlayDiscState.centerYDp.value = (discRectTop + discRectSize / 2f) / density
-        } else {
-            OverlayDiscState.centerXDp.value = radiusDp
-            OverlayDiscState.centerYDp.value = radiusDp
-        }
+        // ウィジェットには常に画面上の中心を渡す（キャンバス全体が画面と一致する方式のため、
+        // 通常時もラック時も座標の基準は切り替わらない）
+        OverlayDiscState.centerXDp.value = (discRectLeft + discRectSize / 2f) / density
+        OverlayDiscState.centerYDp.value = (discRectTop + discRectSize / 2f) / density
     }
 
     /** ウィジェット側のラック開閉に合わせて、窓を全画面⇔円盤の見える範囲に切り替える */
@@ -884,6 +883,8 @@ class LyricsOverlayService : Service() {
                 params.height = dm.heightPixels
                 params.x = 0
                 params.y = 0
+                OverlayDiscState.canvasShiftXPx.value = 0
+                OverlayDiscState.canvasShiftYPx.value = 0
             } else {
                 val winX = maxOf(0, discRectLeft)
                 val winY = maxOf(0, discRectTop)
@@ -891,6 +892,8 @@ class LyricsOverlayService : Service() {
                 params.height = discRectSize - (winY - discRectTop)
                 params.x = winX
                 params.y = winY
+                OverlayDiscState.canvasShiftXPx.value = -winX
+                OverlayDiscState.canvasShiftYPx.value = -winY
             }
             windowManager?.updateViewLayout(view, params)
         } catch (e: Exception) { }
