@@ -453,7 +453,7 @@ fun LyricsTimingEditor(
                 // 打刻で現在の行が進んだら、一覧も追随してスクロールする
                 LaunchedEffect(curLine) {
                     if (texts.isNotEmpty()) {
-                        lineListState.animateScrollToItem(curLine.coerceIn(0, texts.size - 1))
+                        lineListState.animateScrollToItem((curLine - 1).coerceIn(0, texts.size - 1))
                     }
                 }
                 val prevText = texts.getOrNull(curLine - 1)
