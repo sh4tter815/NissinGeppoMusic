@@ -552,7 +552,6 @@ fun BoxScope.LyricsBrowseChrome(
 fun LyricsBrowseOverlayHost(
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
-    dopagakiModeState: androidx.compose.runtime.MutableState<Boolean>,
     pvEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     lyricsMasterEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeUnderlayState: androidx.compose.runtime.MutableState<Boolean>,
@@ -599,7 +598,6 @@ fun LyricsBrowseOverlayHost(
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browseFullscreen by browseFullscreenState
-    var dopagakiMode by dopagakiModeState
     var pvEnabled by pvEnabledState
     var lyricsMasterEnabled by lyricsMasterEnabledState
     var launcherOverlayMode by remember { mutableStateOf(repo.prefManager.getPvOverlayMode()) }
@@ -710,11 +708,6 @@ fun LyricsBrowseOverlayHost(
         trackArtist = activeArtist,
         isFullscreen = browseFullscreen,
         onToggleFullscreen = { browseFullscreen = !browseFullscreen },
-        dopagaki = dopagakiMode,
-        onToggleDopagaki = {
-            dopagakiMode = !dopagakiMode
-            repo.prefManager.setDopagakiEnabled(dopagakiMode)
-        },
         pvEnabled = pvEnabled,
         onTogglePv = {
             pvEnabled = !pvEnabled
@@ -770,7 +763,6 @@ fun LyricsBrowseLayer(
     isLyricsBrowsing: Boolean,
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
-    dopagakiModeState: androidx.compose.runtime.MutableState<Boolean>,
     pvEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     lyricsMasterEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeUnderlayState: androidx.compose.runtime.MutableState<Boolean>,
@@ -849,7 +841,6 @@ fun LyricsBrowseLayer(
                     translationTopDp = browsePvTopDp + 155.dp,
                     partsEntry = repo.prefManager.isPvPartsEntryEnabled(),
                     enFontFamily = lyricsEnFontFamily,
-                    dopagaki = dopagakiModeState.value,
                     onSeek = { pos -> if (isLocalPlayback) musicPlayerManager.seekTo(pos) else music.seekTo(pos) },
                     onNextTrack = {
                         if (isLocalPlayback) {
@@ -871,7 +862,6 @@ fun LyricsBrowseLayer(
         LyricsBrowseOverlayHost(
             isLyricsBrowsingState = isLyricsBrowsingState,
             browseFullscreenState = browseFullscreenState,
-            dopagakiModeState = dopagakiModeState,
             pvEnabledState = pvEnabledState,
             lyricsMasterEnabledState = lyricsMasterEnabledState,
             karaokeUnderlayState = karaokeUnderlayState,

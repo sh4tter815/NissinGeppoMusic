@@ -343,8 +343,6 @@ fun MainLauncherScreen() {
     var pvInterludeArt by remember { mutableStateOf(repo.prefManager.isPvInterludeArtEnabled()) }
     val lyricsMasterEnabledState = remember { mutableStateOf(repo.prefManager.isLyricsEnabled()) }
     var lyricsMasterEnabled by lyricsMasterEnabledState
-    val dopagakiModeState = remember { mutableStateOf(repo.prefManager.isDopagakiEnabled()) }
-    var dopagakiMode by dopagakiModeState
     var keepScreenOnPref by remember { mutableStateOf(repo.prefManager.isKeepScreenOn()) }
     var dialVisibility by remember { mutableStateOf(repo.prefManager.getDialVisibility()) }
     var dialLastTouchMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -1378,7 +1376,6 @@ DisposableEffect(overlayLifecycleOwner) {
                             enFontFamily = lyricsEnFontFamily,
                             onAccentFlash = { pvFlashColor = it },
                             pvTilt3d = disc3d,
-                            dopagaki = dopagakiMode,
                             tiltX = discTiltX,
                             tiltY = discTiltY,
                             onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
@@ -1454,7 +1451,6 @@ DisposableEffect(overlayLifecycleOwner) {
                         underlayHaloDp = karaokeHalo,
                         screenWidthDp = screenWidthDp,
                         topPaddingDp = topPaddingDp,
-                        dopagaki = dopagakiMode
                     )
                 }
             }
@@ -1494,7 +1490,6 @@ DisposableEffect(overlayLifecycleOwner) {
                                 pvRuby = repo.prefManager.isPvRubyEnabled()
                                 pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled()
                                 lyricsMasterEnabled = repo.prefManager.isLyricsEnabled()
-                                dopagakiMode = repo.prefManager.isDopagakiEnabled()
                                 keepScreenOnPref = repo.prefManager.isKeepScreenOn()
                                 dialVisibility = repo.prefManager.getDialVisibility()
                                 pageTransitionSpeed = repo.prefManager.getPageTransitionSpeed()
@@ -1534,7 +1529,6 @@ DisposableEffect(overlayLifecycleOwner) {
                     disc3d = disc3d,
                     discTiltX = discTiltX,
                     discTiltY = discTiltY,
-                    dopagakiMode = dopagakiMode,
                     homeLyricWeight = homeLyricWeight,
                     isLocalPlayback = isLocalPlayback,
                     isLyricsBrowsing = isLyricsBrowsing,
@@ -1789,7 +1783,6 @@ DisposableEffect(overlayLifecycleOwner) {
                                 accentColor = accentColor,
                                 selectedPackages = null,
                                 iconTilt3d = disc3d,
-                                rainbowGlow = dopagakiMode,
                                 isFocused = isSelected,
                                 onAppClick = { app ->
                                     if (isSelected) {
@@ -1953,7 +1946,6 @@ DisposableEffect(overlayLifecycleOwner) {
                                 accentColor = accentColor,
                                 selectedPackages = if (isEditingFolder) editingSelectedPackages else null,
                                 iconTilt3d = disc3d,
-                                rainbowGlow = dopagakiMode,
                                 isFocused = isSelected,
                                 onAppClick = { app ->
                                     if (isSelected) {
@@ -2292,7 +2284,6 @@ DisposableEffect(overlayLifecycleOwner) {
                 artist = activeArtist,
                 album = activeAlbum,
                 onClose = { pvFullscreen = false },
-                dopagaki = dopagakiMode,
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
                 pvFontScale = pvFontScale,
                 pvBaseColor = when (pvTextColorMode) {
@@ -3491,7 +3482,6 @@ DisposableEffect(overlayLifecycleOwner) {
                         isLyricsBrowsing = isLyricsBrowsing,
                         isLyricsBrowsingState = isLyricsBrowsingState,
                         browseFullscreenState = browseFullscreenState,
-                        dopagakiModeState = dopagakiModeState,
                         pvEnabledState = pvEnabledState,
                         lyricsMasterEnabledState = lyricsMasterEnabledState,
                         karaokeUnderlayState = karaokeUnderlayState,
