@@ -820,6 +820,15 @@ fun SettingsScreen(
     )
     val randomPoolSelState = remember { mutableStateOf(repo.prefManager.getDiscRandomPool().ifEmpty { discPoolLabels.map { it.first }.toSet() }) }
     var randomPoolSel by randomPoolSelState
+    val searchDestLabels = listOf(
+        "spotify" to "Spotify", "ytmusic" to "YouTube Music", "youtube" to "YouTube",
+        "apple" to "Apple Music", "soundcloud" to "SoundCloud", "niconico" to "ニコニコ動画",
+        "amazon" to "Amazon Music", "linemusic" to "LINE MUSIC", "awa" to "AWA"
+    )
+    val searchDestSelState = remember { mutableStateOf(repo.prefManager.getSearchDestinations().ifEmpty { searchDestLabels.map { it.first }.toSet() }) }
+    var searchDestSel by searchDestSelState
+    val showSearchDestDialogState = remember { mutableStateOf(false) }
+    var showSearchDestDialog by showSearchDestDialogState
     var deckStyle by remember { mutableStateOf(repo.prefManager.getDeckStyle()) }
     var notificationBadges by remember { mutableStateOf(repo.prefManager.isNotificationBadgesEnabled()) }
     var appSortMode by remember { mutableStateOf(repo.prefManager.getAppSortMode()) }
@@ -1408,6 +1417,13 @@ fun SettingsScreen(
                 onAction = { showRandomPoolDialog = true }
             )
         },
+        "searchDestinations" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "選択中 " + searchDestSel.size + "件",
+                onAction = { showSearchDestDialog = true }
+            )
+        },
         "wallpaperPick" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph,
@@ -1858,6 +1874,7 @@ fun SettingsScreen(
         currentItemOuter = currentItem,
         descText = descText,
         discPoolLabels = discPoolLabels,
+        searchDestLabels = searchDestLabels,
         flightAnim = flightAnim,
         settingsScope = settingsScope,
         excludedFolderPickerLauncher = excludedFolderPickerLauncher,
@@ -1880,6 +1897,7 @@ fun SettingsScreen(
                 navPathState = navPathState,
                 newPasscodeFieldState = newPasscodeFieldState,
                 randomPoolSelState = randomPoolSelState,
+                searchDestSelState = searchDestSelState,
                 rightDiscStateState = rightDiscStateState,
                 searchQueryState = searchQueryState,
                 showCacheDialogState = showCacheDialogState,
@@ -1887,6 +1905,7 @@ fun SettingsScreen(
                 showFavSortDialogState = showFavSortDialogState,
                 showPasscodeChangeDialogState = showPasscodeChangeDialogState,
                 showRandomPoolDialogState = showRandomPoolDialogState,
+                showSearchDestDialogState = showSearchDestDialogState,
     )
 }
 
@@ -1908,6 +1927,7 @@ private fun SettingsMainBody(
     navPathState: MutableState<List<String>>,
     newPasscodeFieldState: MutableState<String>,
     randomPoolSelState: MutableState<Set<String>>,
+    searchDestSelState: MutableState<Set<String>>,
     rightDiscStateState: MutableState<DiscCarouselState?>,
     searchQueryState: MutableState<String>,
     showCacheDialogState: MutableState<Boolean>,
@@ -1915,6 +1935,7 @@ private fun SettingsMainBody(
     showFavSortDialogState: MutableState<Boolean>,
     showPasscodeChangeDialogState: MutableState<Boolean>,
     showRandomPoolDialogState: MutableState<Boolean>,
+    showSearchDestDialogState: MutableState<Boolean>,
     repo: AppRepository,
     context: android.content.Context,
     onChanged: () -> Unit,
@@ -1939,6 +1960,7 @@ private fun SettingsMainBody(
     currentItemOuter: SettingItem?,
     descText: String,
     discPoolLabels: List<Pair<String, String>>,
+    searchDestLabels: List<Pair<String, String>>,
     flightAnim: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     settingsScope: kotlinx.coroutines.CoroutineScope,
     excludedFolderPickerLauncher: androidx.activity.compose.ManagedActivityResultLauncher<android.net.Uri?, android.net.Uri?>,
@@ -1969,6 +1991,8 @@ private fun SettingsMainBody(
     var showFavSortDialog by showFavSortDialogState
     var showPasscodeChangeDialog by showPasscodeChangeDialogState
     var showRandomPoolDialog by showRandomPoolDialogState
+    var searchDestSel by searchDestSelState
+    var showSearchDestDialog by showSearchDestDialogState
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2294,9 +2318,13 @@ key("disc-choices-${currentItem.id}") {
             showRandomPoolDialog = showRandomPoolDialog,
             setShowRandomPoolDialog = { showRandomPoolDialog = it },
             discPoolLabels = discPoolLabels,
+            searchDestLabels = searchDestLabels,
             randomPoolSel = randomPoolSel,
             setRandomPoolSel = { randomPoolSel = it },
-            showFavSortDialog = showFavSortDialog,
+            showSearchDestDialog = showSearchDestDialog,
+            setShowSearchDestDialog = { showSearchDestDialog = it },
+            searchDestSel = searchDestSel,
+            setSearchDestSel = { searchDestSel = it },            showFavSortDialog = showFavSortDialog,
             setShowFavSortDialog = { showFavSortDialog = it },
             favSortList = favSortList,
             setFavSortList = { favSortList = it },
@@ -2331,9 +2359,14 @@ private fun SettingsDialogsSection(
     showRandomPoolDialog: Boolean,
     setShowRandomPoolDialog: (Boolean) -> Unit,
     discPoolLabels: List<Pair<String, String>>,
+    searchDestLabels: List<Pair<String, String>>,
     randomPoolSel: Set<String>,
     setRandomPoolSel: (Set<String>) -> Unit,
-    showFavSortDialog: Boolean,
+    showSearchDestDialog: Boolean,
+    setShowSearchDestDialog: (Boolean) -> Unit,
+    searchDestLabels: List<Pair<String, String>>,
+    searchDestSel: Set<String>,
+    setSearchDestSel: (Set<String>) -> Unit,    showFavSortDialog: Boolean,
     setShowFavSortDialog: (Boolean) -> Unit,
     favSortList: List<String>,
     setFavSortList: (List<String>) -> Unit,
@@ -2394,6 +2427,39 @@ private fun SettingsDialogsSection(
             }
             Spacer(modifier = Modifier.height(12.dp))
             BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowRandomPoolDialog(false) }, confirmColor = currentAccentColor)
+        }
+    }
+
+    if (showSearchDestDialog) {
+        BlurDialog(onDismissRequest = { setShowSearchDestDialog(false) }) {
+            Text("検索に表示するサービス", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
+            Spacer(modifier = Modifier.height(8.dp))
+            Column {
+                searchDestLabels.forEach { (kind, label) ->
+                    val checked = kind in searchDestSel
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val next = if (checked) searchDestSel - kind else searchDestSel + kind
+                                if (next.isNotEmpty()) {
+                                    setSearchDestSel(next)
+                                    repo.prefManager.setSearchDestinations(next)
+                                }
+                            }
+                            .padding(vertical = 7.dp)
+                    ) {
+                        Text(if (checked) "☑" else "☐", color = if (checked) currentAccentColor else Color.LightGray, fontSize = 17.sp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(label, color = Color.White, fontSize = 14.sp)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowSearchDestDialog(false) }, confirmColor = currentAccentColor)
         }
     }
 
