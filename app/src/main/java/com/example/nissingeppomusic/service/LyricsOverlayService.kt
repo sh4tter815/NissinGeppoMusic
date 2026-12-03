@@ -728,51 +728,9 @@ class LyricsOverlayService : Service() {
     }
 
     private fun updateDiscOverlayVisibility() {
-        // 円盤の中身はウィジェット自身がセッションを見て描くので、ここでは表示の着脱と
-        // 窓の幾何・幾何状態の受け渡しだけを行う
-        OverlayDiscState.pvShowing.value = pvOverlayAttached
-        updateDiscGeometryStates()
-        val show = !launcherInForeground &&
-            trackTitle.isNotBlank() &&
-            discRectSize > 0 &&
-            (!discRackOpen || discOwnRackOpen) &&
-            discHomeVisible()
-        if (show && !discOverlayAttached) {
-            attachDiscOverlay()
-        } else if (!show && discOverlayAttached) {
-            detachDiscOverlay()
-        } else if (show && discOverlayAttached) {
-            // 位置・大きさ・タッチ可否が変わっていたら窓へ反映し、表示中信号の鮮度も保つ
-            val touch = AppPreferenceManager(this).isOverlayDiscTouchEnabled()
-            val rect = Triple(discRectLeft, discRectTop, discRectSize)
-            if (!discOwnRackOpen && (rect != discAppliedRect || touch != discAppliedTouch)) {
-                val params = discOverlayParams
-                val view = discOverlayView
-                if (params != null && view != null) {
-                    val winX = maxOf(0, discRectLeft)
-                    val winY = maxOf(0, discRectTop)
-                    val winW = discRectSize - (winX - discRectLeft)
-                    val winH = discRectSize - (winY - discRectTop)
-                    if (winW > 0 && winH > 0) {
-                    params.width = winW
-                    params.height = winH
-                    params.x = winX
-                    params.y = winY
-                    OverlayDiscState.canvasWPx.value = resources.displayMetrics.widthPixels
-                    OverlayDiscState.canvasHPx.value = resources.displayMetrics.heightPixels
-                    OverlayDiscState.canvasShiftXPx.value = -winX
-                    OverlayDiscState.canvasShiftYPx.value = -winY
-                    params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        (if (touch) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-                    try { windowManager?.updateViewLayout(view, params) } catch (e: Exception) { }
-                    discAppliedRect = rect
-                    discAppliedTouch = touch
-                    }
-                }
-            }
-            notifyLauncherDiscState(true)
-        }
+        // オーバーレイ円盤は廃止（2026-12-03、元のネイティブ円盤表示に戻した）。
+        // 表示中だった場合は外して、ランチャー側の円盤がそのまま出るようにする
+        if (discOverlayAttached) detachDiscOverlay()
     }
 
     private fun attachDiscOverlay() {
