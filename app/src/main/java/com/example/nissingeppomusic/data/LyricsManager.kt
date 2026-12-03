@@ -1296,14 +1296,17 @@ object LyricsManager {
                     .map { it.replace(Regex("^\\[[^\\]]*\\]"), "").trim() }
                     .filter { it.isNotEmpty() }
                     .joinToString("\n")
-                val body = JSONObject()
+                val bodyJson = JSONObject()
                     .put("trackName", title)
                     .put("artistName", artist)
                     .put("albumName", album)
                     .put("duration", durationSec)
                     .put("plainLyrics", plain)
                     .put("syncedLyrics", syncedLyrics)
-                    .toString()
+                // 単語タイミングがある場合は Lyricsfile（YAML）も併送する。
+                // lyricsfile があるとサーバ側ではそちらが優先され、単語同期つきのレコードになる
+                buildLyricsfile(title, artist, album, durationSec, syncedLyrics, plain)?.let { bodyJson.put("lyricsfile", it) }
+                val body = bodyJson.toString()
                 val conn = (URL("https://lrclib.net/api/publish").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     doOutput = true
@@ -1320,6 +1323,81 @@ object LyricsManager {
                 "投稿に失敗しました (${e.javaClass.simpleName})"
             }
         }
+    }
+
+    /** YAML のシングルクォート文字列にする（内部の ' は '' に重ねる） */
+    private fun yamlQuote(s: String): String = "'" + s.replace("'", "''") + "'"
+
+    /**
+     * 拡張LRC（単語タグつき）から Lyricsfile（YAML）を組み立てる。
+     * 単語タイミングを含む行が1つも無ければ null（従来どおり行LRCだけで投稿する）。
+     * 時刻はすべてミリ秒で、単語の end_ms は次の単語（無ければ行の終わり）で埋める
+     */
+    private fun buildLyricsfile(title: String, artist: String, album: String, durationSec: Int, syncedLyrics: String, plain: String): String? {
+        val lineTag = Regex("""^\[(\d+):(\d{2})\.(\d{1,3})\]\s?(.*)$""")
+        val wordTag = Regex("""<(\d+):(\d{2})\.(\d{1,3})>""")
+        data class Wd(val text: String, val start: Long)
+        data class Ln(val text: String, val start: Long, val words: List<Wd>)
+        val lines = mutableListOf<Ln>()
+        for (raw in syncedLyrics.lines()) {
+            val m = lineTag.find(raw.trim()) ?: continue
+            val start = m.groupValues[1].toLong() * 60_000L + m.groupValues[2].toLong() * 1_000L + fracToMs(m.groupValues[3])
+            val rest = m.groupValues[4]
+            val wms = wordTag.findAll(rest).toList()
+            if (wms.isEmpty()) {
+                val t = rest.trim()
+                if (t.isNotEmpty()) lines.add(Ln(t, start, emptyList()))
+            } else {
+                val words = mutableListOf<Wd>()
+                val sb = StringBuilder()
+                for (wi in wms.indices) {
+                    val wm = wms[wi]
+                    val segStart = wm.range.last + 1
+                    val segEnd = if (wi + 1 < wms.size) wms[wi + 1].range.first else rest.length
+                    if (segStart > segEnd) continue
+                    val seg = rest.substring(segStart, segEnd)
+                    if (seg.isEmpty()) continue
+                    val ws = wm.groupValues[1].toLong() * 60_000L + wm.groupValues[2].toLong() * 1_000L + fracToMs(wm.groupValues[3])
+                    words.add(Wd(seg, ws))
+                    sb.append(seg)
+                }
+                val t = sb.toString().trim()
+                if (t.isNotEmpty() && words.isNotEmpty()) lines.add(Ln(t, start, words))
+            }
+        }
+        if (lines.none { it.words.isNotEmpty() }) return null
+        val durationMs = durationSec * 1000L
+        val sb = StringBuilder()
+        sb.append("version: '1.0'\n")
+        sb.append("metadata:\n")
+        sb.append("  title: ").append(yamlQuote(title)).append('\n')
+        sb.append("  artist: ").append(yamlQuote(artist)).append('\n')
+        if (album.isNotBlank()) sb.append("  album: ").append(yamlQuote(album)).append('\n')
+        sb.append("  duration_ms: ").append(durationMs).append('\n')
+        sb.append("  instrumental: false\n")
+        sb.append("lines:\n")
+        for (li in lines.indices) {
+            val line = lines[li]
+            val lineEnd = lines.getOrNull(li + 1)?.start ?: durationMs
+            sb.append("  - text: ").append(yamlQuote(line.text)).append('\n')
+            sb.append("    start_ms: ").append(line.start).append('\n')
+            sb.append("    end_ms: ").append(lineEnd.coerceAtLeast(line.start)).append('\n')
+            if (line.words.isNotEmpty()) {
+                sb.append("    words:\n")
+                for (wi in line.words.indices) {
+                    val w = line.words[wi]
+                    val wEnd = line.words.getOrNull(wi + 1)?.start ?: lineEnd
+                    sb.append("      - text: ").append(yamlQuote(w.text)).append('\n')
+                    sb.append("        start_ms: ").append(w.start).append('\n')
+                    sb.append("        end_ms: ").append(wEnd.coerceAtLeast(w.start)).append('\n')
+                }
+            }
+        }
+        if (plain.isNotBlank()) {
+            sb.append("plain: |\n")
+            for (pl in plain.lines()) sb.append("  ").append(pl).append('\n')
+        }
+        return sb.toString()
     }
 
     private fun hexToBytes(hex: String): ByteArray? {
