@@ -136,6 +136,7 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
 @Composable
 fun LyricsTimingEditor(
     sourceLines: List<String>,
+    initialData: List<LyricLine>? = null,
     positionMs: Long,
     positionProvider: (() -> Long)? = null,
     durationMs: Long,
@@ -160,9 +161,27 @@ fun LyricsTimingEditor(
     var phase by remember { mutableStateOf(0) }
     var textDraft by remember { mutableStateOf(sourceLines.joinToString("\n")) }
     var texts by remember { mutableStateOf(sourceLines) }
-    var stamps by remember { mutableStateOf<List<Long?>>(List(sourceLines.size) { null }) }
+    // 既存の同期データが渡されていれば先読みする（行時刻は打刻済みに、単語は保存されていた
+    // 区切りをカスタム区切りとして復元する）。テキストが一致し、時刻が付いている場合だけ使う
+    val preload: List<LyricLine>? = remember {
+        if (initialData != null && initialData.size == sourceLines.size &&
+            initialData.map { it.text } == sourceLines &&
+            initialData.any { it.timeMs > 0L } && initialData.all { it.timeMs >= 0L }
+        ) initialData else null
+    }
+    val preloadWordStamps: Map<Int, List<Long?>> = remember {
+        val m = mutableMapOf<Int, List<Long?>>()
+        preload?.forEachIndexed { li, line -> if (line.words.isNotEmpty()) m[li] = line.words.map { w -> w.startMs } }
+        m
+    }
+    val preloadCustomSegs: Map<Int, List<String>> = remember {
+        val m = mutableMapOf<Int, List<String>>()
+        preload?.forEachIndexed { li, line -> if (line.words.isNotEmpty()) m[li] = line.words.map { w -> w.text } }
+        m
+    }
+    var stamps by remember { mutableStateOf<List<Long?>>(preload?.map { it.timeMs } ?: List(sourceLines.size) { null }) }
     var curLine by remember { mutableStateOf(0) }
-    var wordStamps by remember { mutableStateOf<Map<Int, List<Long?>>>(emptyMap()) }
+    var wordStamps by remember { mutableStateOf<Map<Int, List<Long?>>>(preloadWordStamps) }
     var charModes by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var wordLinePos by remember { mutableStateOf(0) }
     var curSeg by remember { mutableStateOf(0) }
@@ -172,7 +191,7 @@ fun LyricsTimingEditor(
     var destPublish by remember { mutableStateOf(false) }
     var saveStatus by remember { mutableStateOf("") }
     // 区切り編集: 行ごとのカスタム区切り（あれば自動/文字ごとより優先）と編集モードの状態
-    var customSegs by remember { mutableStateOf<Map<Int, List<String>>>(emptyMap()) }
+    var customSegs by remember { mutableStateOf<Map<Int, List<String>>>(preloadCustomSegs) }
     var segEditMode by remember { mutableStateOf(false) }
     var editSegSel by remember { mutableStateOf(0) }
     // ループ再生（エディタ内だけの簡易ループ）
