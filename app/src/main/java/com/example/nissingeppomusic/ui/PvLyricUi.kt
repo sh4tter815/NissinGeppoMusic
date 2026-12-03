@@ -4626,6 +4626,7 @@ fun LyricsBrowseOverlay(
             Box(modifier = Modifier.fillMaxSize().zIndex(400f)) {
                 LyricsTimingEditor(
                     sourceLines = lines.map { it.text },
+                    initialData = lines,
                     positionMs = positionMs,
                     positionProvider = positionProvider,
                     durationMs = durationMs,
