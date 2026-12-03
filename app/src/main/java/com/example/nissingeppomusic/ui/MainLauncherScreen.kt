@@ -451,14 +451,6 @@ fun MainLauncherScreen() {
     var lyricsPvFont by remember { mutableStateOf(repo.prefManager.getLyricsPvFont()) }
     val lyricsRefreshTickState = remember { mutableStateOf(0) }
     var lyricsRefreshTick by lyricsRefreshTickState
-    // 歌詞PVの色フラッシュ: 色名ヒットの行で一時的にアクセント色をその色へ寄せる
-    var pvFlashColor by remember { mutableStateOf<Color?>(null) }
-    LaunchedEffect(pvFlashColor) {
-        if (pvFlashColor != null) {
-            delay(2400)
-            pvFlashColor = null
-        }
-    }
     var artworkAccent by remember { mutableStateOf<Color?>(null) }
     var artworkSub by remember { mutableStateOf<Color?>(null) }
     var artworkThird by remember { mutableStateOf<Color?>(null) }
@@ -603,14 +595,13 @@ fun MainLauncherScreen() {
             val triB = rotateHueColor(accentColor, 240f)
             if (hueDistanceOf(triA, subColor) >= hueDistanceOf(triB, subColor)) triA else triB
         }
-    // 色フラッシュ中はフラッシュ色へなめらかに寄せたアクセント色を使う
     val effectiveAccent by animateColorAsState(
-        targetValue = pvFlashColor ?: accentColor,
+        targetValue = accentColor,
         animationSpec = tween(durationMillis = 800),
         label = "pvAccentFlash"
     )
     val effectiveSub by animateColorAsState(
-        targetValue = pvFlashColor?.let { rotateHueColor(it, 55f) } ?: subColor,
+        targetValue = subColor,
         animationSpec = tween(durationMillis = 800),
         label = "pvSubFlash"
     )
@@ -1379,7 +1370,6 @@ DisposableEffect(overlayLifecycleOwner) {
                             translationTopDp = 350.dp,
                             partsEntry = pvPartsEntry,
                             enFontFamily = lyricsEnFontFamily,
-                            onAccentFlash = { pvFlashColor = it },
                             pvTilt3d = disc3d,
                             tiltX = discTiltX,
                             tiltY = discTiltY,
