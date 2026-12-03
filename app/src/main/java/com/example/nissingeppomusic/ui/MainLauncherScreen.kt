@@ -3137,6 +3137,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
                 AudioQualityPanel(
                     accentColor = accentColor,
+                    externalPlayback = !isLocalPlayback,
                     normalizeEnabled = normalizeEnabled,
                     compressorEnabled = compressorEnabled,
                     compressorLevel = compressorLevel,
