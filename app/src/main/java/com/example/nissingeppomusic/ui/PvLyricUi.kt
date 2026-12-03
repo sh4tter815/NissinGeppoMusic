@@ -4240,6 +4240,7 @@ fun LyricsBrowseOverlay(
                         .background(Color(0xFF1B2430).copy(alpha = 0.92f))
                         .padding(vertical = 6.dp)
                 ) {
+                    Row(
                         modifier = Modifier.pressScale().clickable { onToggleTranslation() }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -4250,7 +4251,6 @@ fun LyricsBrowseOverlay(
                         Spacer(modifier = Modifier.width(28.dp))
                         MenuSwitch(checked = translationEnabled, accentColor = accentColor, onToggle = onToggleTranslation)
                     }
-                    Row(
                     Row(
                         modifier = Modifier.pressScale().clickable { showBrowseMenu = false
                             onOpenSearch() }
@@ -4282,7 +4282,6 @@ fun LyricsBrowseOverlay(
                         Text("歌詞データ作成/投稿", color = Color.White, fontSize = 14.sp)
                     }
                     Row(
-                    Row(
                         modifier = Modifier.pressScale().clickable { showDisplaySettings = true
                             showBrowseMenu = false }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -4292,6 +4291,7 @@ fun LyricsBrowseOverlay(
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("表示設定", color = Color.White, fontSize = 14.sp)
                     }
+                    Row(
                         modifier = Modifier.pressScale().clickable { showTextSettings = true
                             showBrowseMenu = false }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
