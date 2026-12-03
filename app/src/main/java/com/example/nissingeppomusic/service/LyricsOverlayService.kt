@@ -748,16 +748,25 @@ class LyricsOverlayService : Service() {
                 val params = discOverlayParams
                 val view = discOverlayView
                 if (params != null && view != null) {
-                    params.width = discRectSize
-                    params.height = discRectSize
-                    params.x = discRectLeft
-                    params.y = discRectTop
+                    val winX = maxOf(0, discRectLeft)
+                    val winY = maxOf(0, discRectTop)
+                    val winW = discRectSize - (winX - discRectLeft)
+                    val winH = discRectSize - (winY - discRectTop)
+                    if (winW > 0 && winH > 0) {
+                    params.width = winW
+                    params.height = winH
+                    params.x = winX
+                    params.y = winY
+                    OverlayDiscState.discSizePx.value = discRectSize
+                    OverlayDiscState.shiftXPx.value = discRectLeft - winX
+                    OverlayDiscState.shiftYPx.value = discRectTop - winY
                     params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         (if (touch) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
                     try { windowManager?.updateViewLayout(view, params) } catch (e: Exception) { }
                     discAppliedRect = rect
                     discAppliedTouch = touch
+                    }
                 }
             }
             notifyLauncherDiscState(true)
@@ -768,6 +777,16 @@ class LyricsOverlayService : Service() {
         val wm = windowManager ?: getSystemService(WindowManager::class.java)?.also { windowManager = it } ?: return
         if (!Settings.canDrawOverlays(this)) return
         if (discRectSize <= 0) return
+        // HyperOS では負の座標の窓が画面内へ押し戻されてしまうので、窓は見える範囲だけの
+        // 大きさにして、円盤そのものは窓の中でずらして描く（元の位置にぴったり重ねるため）
+        val winX = maxOf(0, discRectLeft)
+        val winY = maxOf(0, discRectTop)
+        val winW = discRectSize - (winX - discRectLeft)
+        val winH = discRectSize - (winY - discRectTop)
+        if (winW <= 0 || winH <= 0) return
+        OverlayDiscState.discSizePx.value = discRectSize
+        OverlayDiscState.shiftXPx.value = discRectLeft - winX
+        OverlayDiscState.shiftYPx.value = discRectTop - winY
         try {
             val owner = OverlayLifecycleOwner()
             owner.performCreate()
@@ -789,8 +808,8 @@ class LyricsOverlayService : Service() {
             }
             val touch = AppPreferenceManager(this).isOverlayDiscTouchEnabled()
             val params = WindowManager.LayoutParams(
-                discRectSize,
-                discRectSize,
+                winW,
+                winH,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -798,8 +817,8 @@ class LyricsOverlayService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = discRectLeft
-                y = discRectTop
+                x = winX
+                y = winY
             }
             wm.addView(view, params)
             discOverlayView = view
