@@ -517,6 +517,13 @@ class AppPreferenceManager(private val context: Context) {
         return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
     }
     fun setDiscRandomPool(pool: Set<String>) = prefs.edit().putString("disc_random_pool", pool.joinToString(",")).apply()
+    // 検索パネルに表示する外部サービス（CSV保存。未設定なら空＝全サービス表示）
+    fun getSearchDestinations(): Set<String> {
+        val raw = prefs.getString("search_destinations", null)
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+    }
+    fun setSearchDestinations(dests: Set<String>) = prefs.edit().putString("search_destinations", dests.joinToString(",")).apply()
     fun getDeckStyle(): String = prefs.getString("deck_style", "none") ?: "none"
     fun setDeckStyle(v: String) = prefs.edit().putString("deck_style", v).apply()
     fun isDiscDropOnPvEnabled(): Boolean = prefs.getBoolean("disc_drop_on_pv", true)
