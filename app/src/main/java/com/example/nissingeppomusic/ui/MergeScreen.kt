@@ -943,8 +943,20 @@ DisposableEffect(overlayLifecycleOwner) {
     // 検索の行き先: 外部サービスの検索へクエリを渡す
     fun openExternalSearchForQuery(kind: String, rawQuery: String) {
         val enc = Uri.encode(rawQuery.trim())
+        if (kind == "spotify") {
+            // spotify:search: スキームは現行の Spotify アプリが受け付けず無反応になるため、
+            // open.spotify.com のアプリリンクを Spotify 指名で開く（指名で開けなければ通常リンクで開く）
+            val url = "https://open.spotify.com/search/$enc"
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.spotify.music"))
+            } catch (e: Exception) {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (e2: Exception) { }
+            }
+            return
+        }
         val uri = when (kind) {
-            "spotify" -> "spotify:search:$enc"
             "ytmusic" -> "https://music.youtube.com/search?q=$enc"
             "youtube" -> "https://www.youtube.com/results?search_query=$enc"
             "apple" -> "https://music.apple.com/jp/search?term=$enc"
@@ -957,13 +969,7 @@ DisposableEffect(overlayLifecycleOwner) {
         } ?: return
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
-        } catch (e: Exception) {
-            if (kind == "spotify") {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://open.spotify.com/search/$enc")))
-                } catch (e2: Exception) { }
-            }
-        }
+        } catch (e: Exception) { }
     }
 
     fun openExternalSearch(kind: String) = openExternalSearchForQuery(kind, searchQuery)
@@ -2361,7 +2367,13 @@ DisposableEffect(overlayLifecycleOwner) {
                     "soundcloud" -> "com.soundcloud.android"
                     else -> ""
                 }
-                if (pkg.isBlank() || !music.playFromSearch(pkg, searchQuery.trim())) openExternalSearch(k)
+                // Spotify は MediaSession の検索再生を受け付けても実際には再生しないことがあり、
+                // 成功扱いになるとリンク方式へのフォールバックも走らず無反応になるため、最初からリンクで開く
+                if (k == "spotify") {
+                    openExternalSearch(k)
+                } else if (pkg.isBlank() || !music.playFromSearch(pkg, searchQuery.trim())) {
+                    openExternalSearch(k)
+                }
             },
             searchQueryState = searchQueryState,
             searchPanelOpenState = searchPanelOpenState,
