@@ -116,8 +116,10 @@ object CompressorConfig {
 
 /**
  * コンプレッサープロセッサ（音量の大小差を圧縮する）。
- * ピークエンベロープで検出し、強さ (level) で しきい値・圧縮比・メイクアップ を連動させる。
+ * ピークエンベロープで検出し、強さ (level) で しきい値・圧縮比を連動させる。
  * ゲインリダクション自体も平滑化し、効き始めは速く・戻りは遅くする。
+ * メイクアップは自動: 実際のゲインリダクションの平均をゆっくり測ってその分だけ持ち上げ、
+ * 全体の音量が圧縮前とほぼ同じに戻るようにする（ピークが天井を超えるフレームだけ抑える）。
  */
 class CompressorProcessor : BaseAudioProcessor() {
 
@@ -129,6 +131,8 @@ class CompressorProcessor : BaseAudioProcessor() {
     private var aRelease = 0f
     private var aGrAttack = 0f
     private var aGrRelease = 0f
+    private var grAvg = 0f
+    private var aGrAvg = 0f
     private var scratch = FloatArray(0)
 
     private fun alpha(tauSec: Double, fs: Int): Float =
@@ -144,6 +148,7 @@ class CompressorProcessor : BaseAudioProcessor() {
         aRelease = alpha(0.150, sampleRate)
         aGrAttack = alpha(0.003, sampleRate)
         aGrRelease = alpha(0.120, sampleRate)
+        aGrAvg = alpha(1.5, sampleRate)
         scratch = FloatArray(channelCount)
         return format
     }
@@ -151,11 +156,13 @@ class CompressorProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         env = 0f
         grSmooth = 0f
+        grAvg = 0f
     }
 
     override fun onReset() {
         env = 0f
         grSmooth = 0f
+        grAvg = 0f
         channelCount = 0
     }
 
@@ -182,7 +189,6 @@ class CompressorProcessor : BaseAudioProcessor() {
         val s = CompressorConfig.level.coerceIn(0f, 1f)
         val thrDb = -(8f + 16f * s)
         val ratio = 1f + 7f * s
-        val makeupDb = 6f * s
         for (f in 0 until frames) {
             var peak = 0f
             for (c in 0 until channelCount) {
@@ -198,7 +204,11 @@ class CompressorProcessor : BaseAudioProcessor() {
             if (envDb > thrDb) grDb = (envDb - thrDb) * (1f - 1f / ratio)
             val aGr = if (grDb > grSmooth) aGrAttack else aGrRelease
             grSmooth += (grDb - grSmooth) * aGr
-            val g = 10f.pow((makeupDb - grSmooth) / 20f)
+            // 自動メイクアップ: 音がある間だけ GR の平均をゆっくり追い、その分を持ち上げる
+            if (envDb > -50f) grAvg += (grSmooth - grAvg) * aGrAvg
+            val makeupDb = grAvg.coerceIn(0f, 12f)
+            var g = 10f.pow((makeupDb - grSmooth) / 20f)
+            if (peak > 0f && peak * g > 0.99f) g = 0.99f / peak
             for (c in 0 until channelCount) {
                 val y = (scratch[c] * g).coerceIn(-1f, 1f)
                 if (isFloat) out.putFloat(y) else out.putShort((y * 32767f).toInt().toShort())
