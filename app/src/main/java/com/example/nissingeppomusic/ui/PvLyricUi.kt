@@ -3345,6 +3345,7 @@ fun LyricsBrowseOverlay(
     artwork: Bitmap? = null,
     trackTitle: String = "",
     trackArtist: String = "",
+    trackAlbum: String = "",
     enFontFamily: FontFamily? = null,
     uiFontFamily: FontFamily? = null,
     pvEnabled: Boolean = true,
@@ -3374,6 +3375,43 @@ fun LyricsBrowseOverlay(
     var follow by remember { mutableStateOf(true) }
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
+    // Lyricsfile の書き出し/読み込み（M168）
+    val lyricsfileExportName = remember(trackTitle, trackArtist) {
+        val base = listOf(trackTitle, trackArtist).filter { it.isNotBlank() }.joinToString(" - ")
+        base.ifBlank { "lyrics" }.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".lyrics.yaml"
+    }
+    val lyricsfileExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument()) { uri ->
+        if (uri != null) {
+            val yaml = LyricsManager.buildLyricsfileExport(trackTitle, trackArtist, trackAlbum, (durationMs / 1000L).toInt(), LyricsManager.buildEnhancedLrc(lines))
+            if (yaml == null) {
+                Toast.makeText(toastCtx, "書き出せる歌詞がありません", Toast.LENGTH_SHORT).show()
+            } else {
+                val ok = try {
+                    toastCtx.contentResolver.openOutputStream(uri)?.use { it.write(yaml.toByteArray(Charsets.UTF_8)) }
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+                Toast.makeText(toastCtx, if (ok) "Lyricsfileに書き出しました" else "書き出しに失敗しました", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val lyricsfileImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = try {
+                toastCtx.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            } catch (e: Exception) {
+                null
+            }
+            val lrc = text?.let { LyricsManager.parseLyricsfileToLrc(it) }
+            if (lrc == null) {
+                Toast.makeText(toastCtx, "Lyricsfileを読み込めませんでした", Toast.LENGTH_SHORT).show()
+            } else {
+                onSaveEditedLyrics?.invoke(lrc)
+                Toast.makeText(toastCtx, "歌詞を適用しました", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     var showTextSettings by remember { mutableStateOf(false) }
     var showDisplaySettings by remember { mutableStateOf(false) }
     // PV側の☰から「標準へ切り替えてメニューを開く」ための外部信号
@@ -3977,6 +4015,26 @@ fun LyricsBrowseOverlay(
                         LucideIcon(LucideListMusic, size = 18.dp, color = Color.White)
                         Spacer(modifier = Modifier.width(10.dp))
                         Text("歌詞データ作成/投稿", color = Color.White, fontSize = 14.sp)
+                    }
+                    Row(
+                        modifier = Modifier.pressScale().clickable { showBrowseMenu = false
+                            lyricsfileExportLauncher.launch(lyricsfileExportName) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(LucideArrowUp, size = 18.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Lyricsfileに書き出し", color = Color.White, fontSize = 14.sp)
+                    }
+                    Row(
+                        modifier = Modifier.pressScale().clickable { showBrowseMenu = false
+                            lyricsfileImportLauncher.launch(arrayOf("*/*")) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(LucideArrowDown, size = 18.dp, color = Color.White)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Lyricsfileから読み込み", color = Color.White, fontSize = 14.sp)
                     }
                     Row(
                         modifier = Modifier.pressScale().clickable { showDisplaySettings = true
