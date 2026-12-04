@@ -29,6 +29,7 @@ class AudioQualityState(
     var compressorLevel by mutableFloatStateOf(prefs.getCompressorLevel())
     var enhancerEnabled by mutableStateOf(prefs.isEnhancerEnabled())
     var enhancerLevel by mutableFloatStateOf(prefs.getEnhancerLevel())
+    var enhancerAutoCompressed by mutableStateOf(prefs.isEnhancerAutoCompressed())
     var analogAmpEnabled by mutableStateOf(prefs.isAnalogAmpEnabled())
     var analogAmpLevel by mutableFloatStateOf(prefs.getAnalogAmpLevel())
     var playbackSpeed by mutableFloatStateOf(prefs.getPlaybackSpeed())
@@ -79,6 +80,13 @@ class AudioQualityState(
         enhancerEnabled = !enhancerEnabled
         prefs.setEnhancerEnabled(enhancerEnabled)
         if (enhancerEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
+        player.applyEnhancerAuto()
+    }
+
+    fun toggleEnhancerAuto() {
+        enhancerAutoCompressed = !enhancerAutoCompressed
+        prefs.setEnhancerAutoCompressed(enhancerAutoCompressed)
+        player.applyEnhancerAuto()
     }
 
     fun applyEnhancerLevel(v: Float) {

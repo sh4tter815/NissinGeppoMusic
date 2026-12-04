@@ -982,6 +982,13 @@ class AppPreferenceManager(private val context: Context) {
         EnhancerConfig.enabled = v
     }
 
+    // 圧縮音源（300kbps以下）でエンハンサーを自動で有効化するか（M211）
+    fun isEnhancerAutoCompressed(): Boolean = prefs.getBoolean("enhancer_auto_compressed", false)
+
+    fun setEnhancerAutoCompressed(v: Boolean) {
+        prefs.edit().putBoolean("enhancer_auto_compressed", v).apply()
+    }
+
     fun getEnhancerLevel(): Float = prefs.getFloat("enhancer_level", 0.5f)
 
     fun setEnhancerLevel(v: Float) {

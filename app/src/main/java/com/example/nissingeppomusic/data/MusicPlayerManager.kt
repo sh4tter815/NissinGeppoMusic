@@ -34,6 +34,8 @@ class MusicPlayerManager(context: Context) {
     var currentAlbumArt by mutableStateOf<Bitmap?>(null)
         private set
     var currentFileInfo by mutableStateOf("FLAC ・ 44.1kHz ・ 32bit")
+    // 現在の曲の実測ビットレート(kbps)。0は不明（M211: エンハンサー自動有効化の判定用）
+    var currentBitrateKbps by mutableStateOf(0)
         private set
 
     var currentPosition by mutableStateOf(0L)
@@ -210,7 +212,9 @@ class MusicPlayerManager(context: Context) {
         currentArtist = item.artist
         currentAlbum = item.album
         currentAlbumArt = item.albumArt
-        currentFileInfo = formatAudioFileInfo(item.filePath, item.uriString)
+        currentBitrateKbps = computeBitrateKbps(item.filePath)
+        currentFileInfo = formatAudioFileInfo(item.filePath, item.uriString, currentBitrateKbps)
+        applyEnhancerAuto()
         currentPosition = 0L
         duration = exoPlayer.duration.coerceAtLeast(1000L)
     }
@@ -322,6 +326,8 @@ class MusicPlayerManager(context: Context) {
         currentAlbum = ""
         currentAlbumArt = null
         currentFileInfo = "FLAC ・ 44.1kHz ・ 32bit"
+        currentBitrateKbps = 0
+        applyEnhancerAuto()
         currentPosition = 0L
         duration = 0L
         durationSongUri = null
@@ -414,7 +420,7 @@ class MusicPlayerManager(context: Context) {
         } catch (_: Exception) {}
     }
 
-    private fun formatAudioFileInfo(filePath: String, uriString: String): String {
+    private fun formatAudioFileInfo(filePath: String, uriString: String, kbps: Int = computeBitrateKbps(filePath)): String {
         val ext = filePath.substringAfterLast('.', "").uppercase()
         val format = when (ext) {
             "FLAC" -> "FLAC"
@@ -425,7 +431,6 @@ class MusicPlayerManager(context: Context) {
             else -> if (uriString.contains("flac", true)) "FLAC" else "FLAC"
         }
         val base = "$format ・ 44.1kHz ・ 32bit"
-        val kbps = computeBitrateKbps(filePath)
         return if (kbps > 0) "$base ・ ${kbps}kbps" else base
     }
 
@@ -455,6 +460,12 @@ class MusicPlayerManager(context: Context) {
         } catch (e: Exception) {
             0
         }
+    }
+
+    /** エンハンサーの実効状態を再計算する（M211）: 手動ON、または自動ON＆現曲が300kbps以下の圧縮音源なら有効 */
+    fun applyEnhancerAuto() {
+        EnhancerConfig.enabled = prefManager.isEnhancerEnabled() ||
+            (prefManager.isEnhancerAutoCompressed() && currentBitrateKbps in 1..300)
     }
 
     /** 再生速度とキーを現在の設定値でプレイヤーへ反映する（ビットパーフェクト時は等倍・±0に固定）。 */
