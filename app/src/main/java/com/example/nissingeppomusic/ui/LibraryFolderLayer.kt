@@ -157,6 +157,7 @@ fun LibraryFolderLayer(
     selectedFolderName: String,
     searchDestSel: Set<String>,
     refreshApps: () -> Unit,
+    onFolderEntryActivate: (String) -> Unit,
     changePageWithTransition: (Int) -> Unit,
     openExternalSearch: (String) -> Unit,
     searchQueryState: MutableState<String>,
@@ -211,7 +212,7 @@ fun LibraryFolderLayer(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(1f)
-                    .pointerInput(currentLauncherPage, isEditingFolder) {
+                    .pointerInput(currentLauncherPage, isEditingFolder, folderNavEntries) {
                         awaitPointerEventScope {
                             try {
                                 while (true) {
@@ -332,6 +333,17 @@ fun LibraryFolderLayer(
                                     if (currentLauncherPage == 3 && folderNavEntries.isNotEmpty()) {
                                         if (selectedFolderId == "NEW_FOLDER") {
                                             newFolderNameInput = ""
+                                        }
+                                    }
+
+                                    // フォルダ項目のタップ決定（M200）: 左円の clickable はこのドラッグ検出に
+                                    // タップを食われて発火しないため、タップ（移動なし・短時間）だったら
+                                    // フォーカス中の項目をここで決定する
+                                    if (currentLauncherPage == 3 && !isEditingFolder && folderNavEntries.isNotEmpty()) {
+                                        val heldMs = System.currentTimeMillis() - downTimeMs
+                                        if (maxDist < 14f && heldMs < 300L) {
+                                            val idx = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
+                                            folderNavEntries.getOrNull(idx)?.id?.let { onFolderEntryActivate(it) }
                                         }
                                     }
 

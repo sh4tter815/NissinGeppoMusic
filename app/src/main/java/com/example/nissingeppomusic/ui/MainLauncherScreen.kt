@@ -1080,6 +1080,23 @@ DisposableEffect(overlayLifecycleOwner) {
             folderPendingFocusId = null
         }
     }
+    // フォルダ項目の決定（M200）: 左円のタップはドラッグ検出レイヤーに食われて clickable が発火しないため、
+    // レイヤー側のタップ判定と DiscWheel の onEntryClick の両方からこの関数を呼ぶ。二重発火は短時間の同一IDで防ぐ。
+    var lastFolderActivateId by remember { mutableStateOf<String?>(null) }
+    var lastFolderActivateMs by remember { mutableLongStateOf(0L) }
+    fun activateFolderEntry(id: String?) {
+        if (id == null) return
+        val now = System.currentTimeMillis()
+        if (id == lastFolderActivateId && now - lastFolderActivateMs < 600L) return
+        lastFolderActivateId = id
+        lastFolderActivateMs = now
+        when (id) {
+            "__back" -> folderNavPath = folderNavPath.dropLast(1)
+            "cat::ranking" -> folderNavPath = listOf("ranking")
+            "cat::recommend" -> folderNavPath = listOf("recommend")
+            "cat::myplaylists" -> folderNavPath = listOf("myplaylists")
+        }
+    }
     val folderEntries = remember(folderNavEntries) {
         folderNavEntries.map { e ->
             when {
@@ -1846,14 +1863,8 @@ DisposableEffect(overlayLifecycleOwner) {
                             discCenterXDp = animatedDisc1CenterX,
                             discCenterYDp = disc1CenterY,
                             onFocusChange = { folderSelectedIndex = it },
-                            onEntryClick = { idx ->
-                                when (folderNavEntries.getOrNull(idx)?.id) {
-                                    "__back" -> folderNavPath = folderNavPath.dropLast(1)
-                                    "cat::ranking" -> folderNavPath = listOf("ranking")
-                                    "cat::recommend" -> folderNavPath = listOf("recommend")
-                                    "cat::myplaylists" -> folderNavPath = listOf("myplaylists")
-                                }
-                            }
+                            tapToApply = true,
+                            onEntryClick = { idx -> activateFolderEntry(folderNavEntries.getOrNull(idx)?.id) }
                         )
                     }
 
@@ -2014,6 +2025,10 @@ DisposableEffect(overlayLifecycleOwner) {
 
         // --- レイアウト編集モードのUI（ランチャーの LayoutParts を移植） ---
         BackHandler(enabled = layoutEditMode) { layoutEditMode = false }
+        // フォルダ階層の戻る（M200）: 端末の戻る操作でも階層を戻れるようにする
+        BackHandler(enabled = currentLauncherPage == 3 && (rankingArtist != null || folderNavPath.isNotEmpty())) {
+            if (rankingArtist != null) rankingArtist = null else folderNavPath = folderNavPath.dropLast(1)
+        }
         LayoutEditHandles(
             repo = repo, accentColor = accentColor, layoutEditMode = layoutEditMode, currentPage = currentLauncherPage,
             topPaddingDp = topPaddingDp, headerTopDp = headerTopDp, screenWidthDp = screenWidthDp,
@@ -2353,6 +2368,7 @@ DisposableEffect(overlayLifecycleOwner) {
             selectedFolderName = selectedFolderName,
             searchDestSel = searchDestSel,
             refreshApps = refreshApps,
+            onFolderEntryActivate = { id -> activateFolderEntry(id) },
             changePageWithTransition = { p -> changePageWithTransition(p) },
             openExternalSearch = { k -> openExternalSearch(k) },
             searchQueryState = searchQueryState,
