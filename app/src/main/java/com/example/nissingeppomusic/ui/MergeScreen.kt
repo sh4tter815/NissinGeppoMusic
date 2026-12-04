@@ -122,7 +122,7 @@ import kotlin.math.*
 /** 表示名（アーティスト名・アルバム名）から頭文字（日本語行／英字）を求める。MusicRepository.extractInitials と同じ規則 */
 
 @Composable
-fun MainLauncherScreen() {
+fun MergeScreen() {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val haptic = LocalHapticFeedback.current
