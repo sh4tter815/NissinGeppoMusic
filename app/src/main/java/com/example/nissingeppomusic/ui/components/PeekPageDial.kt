@@ -7,8 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitFirstDownOnPass
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -133,7 +133,13 @@ fun PeekPageDial(
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
-                            val down = awaitFirstDownOnPass(PointerEventPass.Initial, requireUnconsumed = false)
+                            // この Compose 版には awaitFirstDownOnPass が無いため、Initial パスのイベントから down を自前で拾う
+                            var downFound: PointerInputChange? = null
+                            while (downFound == null) {
+                                val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+                                downFound = downEvent.changes.firstOrNull { it.pressed && !it.previousPressed }
+                            }
+                            val down = downFound
                             isPressed = true
 
                             // フレームワーク標準の drag() は、他の円盤にイベントを消費されると
