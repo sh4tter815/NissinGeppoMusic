@@ -2272,35 +2272,6 @@ DisposableEffect(overlayLifecycleOwner) {
             onPageSelected = { stop -> changePageWithTransition(stop) }
         )
 
-        // --- ホーム画面のみ: ビットレート表示（リピート／シャッフルはラック内のバーへ移設、M226） ---
-        if (currentLauncherPage == 1 && !isRackShown && !pageSwitchState.isDialPressed && !isLyricsBrowsing) {
-            // ビットレート表示（下部中央、リピート/シャッフルと同じ高さ。M213。ローカル再生時のみ）
-            if (isLocalPlayback && musicPlayerManager.currentBitrateKbps > 0) {
-                Row(
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 14.dp).zIndex(260f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "${musicPlayerManager.currentBitrateKbps}kbps",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 11.sp,
-                        letterSpacing = 1.0.sp
-                    )
-                    if (musicPlayerManager.currentSampleRate > 48000 || musicPlayerManager.currentBitsPerSample >= 24) {
-                        Text(
-                            text = "Hi-Res",
-                            color = Color(0xFFFFD54F),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp,
-                            modifier = Modifier.border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-            }
-        }
-
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
         if (pvFullscreen && currentLauncherPage == 1) {
             LyricsFullscreenOverlay(
