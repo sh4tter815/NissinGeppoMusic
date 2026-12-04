@@ -6,7 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
-import com.example.nissingeppomusic.ui.MainLauncherScreen
+import com.example.nissingeppomusic.ui.MergeScreen
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
         handleViewIntent(intent)
 
         setContent {
-            MainLauncherScreen()
+            MergeScreen()
         }
     }
 
