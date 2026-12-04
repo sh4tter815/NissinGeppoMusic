@@ -213,15 +213,32 @@ fun computeDisplayedAppsBase(
     selectedArtistFilter: String?,
     playCounts: Map<String, Int>,
     lastPlayedMap: Map<String, Long>,
-    prefs: AppPreferenceManager
+    prefs: AppPreferenceManager,
+    albumSortByTitle: Boolean = false
 ): List<AppInfo> {
     return when {
     isHideMode -> allApps.filter { it.isHidden }
     selectedAlbumFilter != null -> {
-        allApps
-            .filter { it.album == selectedAlbumFilter && !it.isHidden }
-            .sortedWith(compareBy({ if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }, { it.label }))
-            .mapIndexed { index, track -> track.copy(label = "${index + 1}. ${track.label}") }
+        val albumTracks = allApps.filter { it.album == selectedAlbumFilter && !it.isHidden }
+        if (albumSortByTitle) {
+            // アルバム内を曲名の五十音順に並べ、頭文字も曲名基準に付け替える（索引で割り振れるように）
+            albumTracks
+                .map { track ->
+                    val (jp, en) = initialsOfLabel(if (track.customYomi.isNotBlank()) track.customYomi else track.label)
+                    if (track.initialJapanese == jp && track.initialEnglish == en) track
+                    else track.copy(initialJapanese = jp, initialEnglish = en)
+                }
+                .sortedWith(compareBy(
+                    { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+                    { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+                    { it.label.lowercase() }
+                ))
+        } else {
+            // 既定は「トラック順」（アルバム本来の曲順。番号ラベル付き）
+            albumTracks
+                .sortedWith(compareBy({ if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }, { it.label }))
+                .mapIndexed { index, track -> track.copy(label = "${index + 1}. ${track.label}") }
+        }
     }
     selectedArtistFilter != null -> {
         // アーティストの全曲をアルバムに関係なく五十音順に並べ、曲名の頭文字でインデックスする

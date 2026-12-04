@@ -979,6 +979,9 @@ DisposableEffect(overlayLifecycleOwner) {
         var librarySortDescending by librarySortDescendingState
         val selectedAlbumFilterState = remember { mutableStateOf<String?>(null) }
         var selectedAlbumFilter by selectedAlbumFilterState
+        // M242: アルバム内の並び（false=トラック順が既定 / true=曲名の五十音順＋索引）
+        val albumSortByTitleState = remember { mutableStateOf(false) }
+        var albumSortByTitle by albumSortByTitleState
         val selectedArtistFilterState = remember { mutableStateOf<String?>(null) }
         var selectedArtistFilter by selectedArtistFilterState
     val isSearchActiveState = remember { mutableStateOf(false) }
@@ -1096,6 +1099,8 @@ DisposableEffect(overlayLifecycleOwner) {
         trackDiscState.rawRotation = 0f
         coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
     }
+    // M242: アルバムを切り替えたら並びは既定のトラック順に戻す
+    LaunchedEffect(selectedAlbumFilter) { albumSortByTitle = false }
     LaunchedEffect(folderNavEntries, folderPendingFocusId) {
         val pid = folderPendingFocusId ?: return@LaunchedEffect
         val idx = folderNavEntries.indexOfFirst { it.id == pid }
@@ -1739,14 +1744,15 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     )
 
-                                        val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, yomiVersion, playCounts, lastPlayedMap) {
-                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager)
+                                        val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, albumSortByTitle, yomiVersion, playCounts, lastPlayedMap) {
+                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager, albumSortByTitle)
                                         }
 
-                    val displayedApps = remember(displayedAppsBase, librarySortDescending) {
-                        if (librarySortDescending) displayedAppsBase.reversed() else displayedAppsBase
+                    val displayedApps = remember(displayedAppsBase, librarySortDescending, selectedAlbumFilter, albumSortByTitle) {
+                        // M242: トラック順のときだけ反転しない（曲順そのまま）。曲名モードでは他の並びと同じく反転できる
+                        if (librarySortDescending && (selectedAlbumFilter == null || albumSortByTitle)) displayedAppsBase.reversed() else displayedAppsBase
                     }
-                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf) { buildDiscItems(displayedApps, true, groupOf = indexGroupOf) }
+                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf, selectedAlbumFilter, albumSortByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || albumSortByTitle, groupOf = indexGroupOf) }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
                     LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortMode) {
                         val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
@@ -1787,7 +1793,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     }
                     LaunchedEffect(selectedIndexChar) {
-                        if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty()) {
+                        if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty() && (selectedAlbumFilter == null || albumSortByTitle)) {
                             val targetIndex = trackDiscItems.indexOfFirst { item ->
                                 when (item) {
                                     is DiscItem.IndexEntry -> item.char.equals(selectedIndexChar, ignoreCase = true)
@@ -2380,6 +2386,7 @@ DisposableEffect(overlayLifecycleOwner) {
             librarySortModeState = librarySortModeState,
             librarySortDescendingState = librarySortDescendingState,
             selectedAlbumFilterState = selectedAlbumFilterState,
+            albumSortByTitleState = albumSortByTitleState,
             selectedArtistFilterState = selectedArtistFilterState,
             isSearchActiveState = isSearchActiveState,
             searchDestJumpKeyState = searchDestJumpKeyState,
