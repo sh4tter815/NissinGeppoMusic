@@ -168,11 +168,9 @@ fun LibraryFolderLayer(
     openExternalSearch: (String) -> Unit,
     searchQueryState: MutableState<String>,
     searchPanelOpenState: MutableState<Boolean>,
-    librarySortModeState: MutableState<String>,
-    librarySortDescendingState: MutableState<Boolean>,
+    librarySortState: LibrarySortState,
     selectedAlbumFilterState: MutableState<String?>,
     selectedArtistFilterState: MutableState<String?>,
-    albumSortByTitleState: MutableState<Boolean>,
     isSearchActiveState: MutableState<Boolean>,
     searchDestJumpKeyState: MutableState<Int>,
     showDeleteFolderDialogState: MutableState<Boolean>,
@@ -190,11 +188,8 @@ fun LibraryFolderLayer(
 ) {
     var searchQuery by searchQueryState
     var searchPanelOpen by searchPanelOpenState
-    var librarySortMode by librarySortModeState
-    var librarySortDescending by librarySortDescendingState
     var selectedAlbumFilter by selectedAlbumFilterState
     var selectedArtistFilter by selectedArtistFilterState
-    var albumSortByTitle by albumSortByTitleState
     var isSearchActive by isSearchActiveState
     var searchDestJumpKey by searchDestJumpKeyState
     var showDeleteFolderDialog by showDeleteFolderDialogState
@@ -547,12 +542,12 @@ fun LibraryFolderLayer(
                         .clickable {
                             if (selectedAlbumFilter != null) {
                                 // M242: アルバム内では「トラック順 ⇄ 曲名」だけを切り替える（絞り込みは維持）
-                                albumSortByTitle = !albumSortByTitle
+                                librarySortState.albumByTitle = !librarySortState.albumByTitle
                             } else {
                                 val modes = listOf("title", "artist", "album", "usage", "recent")
-                                val next = modes[(modes.indexOf(librarySortMode) + 1) % modes.size]
-                                if (next != librarySortMode) {
-                                    librarySortMode = next
+                                val next = modes[(modes.indexOf(librarySortState.mode) + 1) % modes.size]
+                                if (next != librarySortState.mode) {
+                                    librarySortState.mode = next
                                     selectedAlbumFilter = null
                                     selectedArtistFilter = null
                                     repo.prefManager.setLibrarySortMode(next)
@@ -565,23 +560,23 @@ fun LibraryFolderLayer(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         when {
-                            selectedAlbumFilter != null && !albumSortByTitle -> LucideIcon(LucideListOrdered, 16.dp, Color.White.copy(alpha = 0.85f))
+                            selectedAlbumFilter != null && !librarySortState.albumByTitle -> LucideIcon(LucideListOrdered, 16.dp, Color.White.copy(alpha = 0.85f))
                             selectedAlbumFilter != null -> LucideIcon(LucideListMusic, 16.dp, Color.White.copy(alpha = 0.85f))
-                            librarySortMode == "artist" -> LucideIcon(LucideMic, 16.dp, Color.White.copy(alpha = 0.85f))
-                            librarySortMode == "album" -> Box(modifier = Modifier.size(19.dp)) { DiscGlyph("disc", Color.White.copy(alpha = 0.85f)) }
-                            librarySortMode == "usage" -> LucideIcon(LucidePlay, 16.dp, Color.White.copy(alpha = 0.85f))
-                            librarySortMode == "recent" -> LucideIcon(LucideTimer, 16.dp, Color.White.copy(alpha = 0.85f))
+                            librarySortState.mode == "artist" -> LucideIcon(LucideMic, 16.dp, Color.White.copy(alpha = 0.85f))
+                            librarySortState.mode == "album" -> Box(modifier = Modifier.size(19.dp)) { DiscGlyph("disc", Color.White.copy(alpha = 0.85f)) }
+                            librarySortState.mode == "usage" -> LucideIcon(LucidePlay, 16.dp, Color.White.copy(alpha = 0.85f))
+                            librarySortState.mode == "recent" -> LucideIcon(LucideTimer, 16.dp, Color.White.copy(alpha = 0.85f))
                             else -> LucideIcon(LucideListMusic, 16.dp, Color.White.copy(alpha = 0.85f))
                         }
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
                             text = when {
-                                selectedAlbumFilter != null && !albumSortByTitle -> "トラック順"
+                                selectedAlbumFilter != null && !librarySortState.albumByTitle -> "トラック順"
                                 selectedAlbumFilter != null -> "曲名"
-                                librarySortMode == "artist" -> "アーティスト"
-                                librarySortMode == "album" -> "アルバム"
-                                librarySortMode == "usage" -> "再生数順"
-                                librarySortMode == "recent" -> "最近再生順"
+                                librarySortState.mode == "artist" -> "アーティスト"
+                                librarySortState.mode == "album" -> "アルバム"
+                                librarySortState.mode == "usage" -> "再生数順"
+                                librarySortState.mode == "recent" -> "最近再生順"
                                 else -> "曲名"
                             },
                             color = Color.White.copy(alpha = 0.85f),
@@ -604,16 +599,16 @@ fun LibraryFolderLayer(
                         .fillMaxHeight()
                         .pressScale(0.96f)
                         .clickable {
-                            librarySortDescending = !librarySortDescending
-                            repo.prefManager.setLibrarySortDescending(librarySortDescending)
+                            librarySortState.descending = !librarySortState.descending
+                            repo.prefManager.setLibrarySortDescending(librarySortState.descending)
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LucideIcon(if (librarySortDescending) LucideArrowDown else LucideArrowUp, 16.dp, accentColor)
+                        LucideIcon(if (librarySortState.descending) LucideArrowDown else LucideArrowUp, 16.dp, accentColor)
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
-                            text = if (librarySortDescending) "降順" else "昇順",
+                            text = if (librarySortState.descending) "降順" else "昇順",
                             color = accentColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
