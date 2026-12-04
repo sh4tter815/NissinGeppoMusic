@@ -212,7 +212,6 @@ fun MusicVinylWidget(
     val trackSwipeDrag = remember { mutableFloatStateOf(0f) }
     val trackSwipeSignState = remember { mutableIntStateOf(0) }
     var rackTargetOffset by remember { mutableIntStateOf(0) }
-    var rackStepAnimRunning by remember { mutableStateOf(false) }
     // ダブルタップ判定: シングルタップは少し保留し、その間に2回目のタップが来たらダブルタップとして扱う
     var pendingTapJob by remember { mutableStateOf<Job?>(null) }
     var lastTapReleaseMs by remember { mutableLongStateOf(0L) }
@@ -221,19 +220,6 @@ fun MusicVinylWidget(
     var grabRotY by remember { mutableStateOf(0f) }
     var userSpin by remember { mutableStateOf(0f) }
     var userSpinJob by remember { mutableStateOf<Job?>(null) }
-    fun runRackSteps() {
-        if (rackStepAnimRunning) return
-        rackStepAnimRunning = true
-        widgetScope.launch {
-            while (rackScrollAnim.value != rackTargetOffset.toFloat()) {
-                rackScrollAnim.animateTo(
-                    targetValue = rackTargetOffset.toFloat(),
-                    animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
-                )
-            }
-            rackStepAnimRunning = false
-        }
-    }
     LaunchedEffect(rackOpen) {
         onRackVisibilityChanged(rackOpen)
         if (rackOpen) {
@@ -754,7 +740,7 @@ fun MusicVinylWidget(
                             var swipeSign = 0
                             var moved = false
                             var maxDist = 0f
-                            var stepBaseY = down.position.y
+                            var rackDragValue = rackScrollAnim.value
                             val dirSign = if (prefManager.isRackReverseScroll()) -1 else 1
                             val downWall = System.currentTimeMillis()
                             var longPressFired = false
@@ -795,27 +781,25 @@ fun MusicVinylWidget(
                                     grabRotY = (grabRotY + dx * 0.45f).coerceIn(-70f, 70f)
                                     grabRotX = (grabRotX - dy * 0.45f).coerceIn(-70f, 70f)
                                 } else if (hasSession && !longPressFired && rackOpen) {
-                                    var dy = change.position.y - stepBaseY
-                                    while (dy <= -40f || dy >= 40f) {
-                                        val dir = (if (dy <= -40f) 1 else -1) * dirSign
-                                        val newTarget = rackTargetOffset + dir
-                                        if (startIdx + newTarget in latestRackMinIndex until latestRackSize) {
-                                            rackTargetOffset = newTarget
-                                            moved = true
-                                            if (pendingTapJob != null) {
-                                                pendingTapJob?.cancel()
-                                                pendingTapJob = null
-                                                lastTapReleaseMs = 0L
-                                                tapCount = 0
-                                            }
-                                            runRackSteps()
+                                    // M241: ステップ式をやめ、標準歌詞のような連続スクロールにする（指の移動にそのまま追随）
+                                    if (!moved && kotlin.math.abs(change.position.y - down.position.y) > 6f) {
+                                        moved = true
+                                        if (pendingTapJob != null) {
+                                            pendingTapJob?.cancel()
+                                            pendingTapJob = null
+                                            lastTapReleaseMs = 0L
+                                            tapCount = 0
                                         }
-                                        if (dy <= -40f) {
-                                            stepBaseY -= 40f
-                                            dy += 40f
-                                        } else {
-                                            stepBaseY += 40f
-                                            dy -= 40f
+                                    }
+                                    val rackDyPx = change.position.y - change.previousPosition.y
+                                    if (rackDyPx != 0f) {
+                                        val rackRowPx = 42.dp.toPx()
+                                        val rackMinValue = (latestRackMinIndex - startIdx).toFloat()
+                                        val rackMaxValue = ((latestRackSize - 1).coerceAtLeast(0) - startIdx).toFloat()
+                                        val rackNewValue = (rackDragValue - rackDyPx / rackRowPx * dirSign).coerceIn(rackMinValue, rackMaxValue)
+                                        if (rackNewValue != rackDragValue) {
+                                            rackDragValue = rackNewValue
+                                            widgetScope.launch { rackScrollAnim.snapTo(rackDragValue) }
                                         }
                                     }
                                 } else if (hasSession && !longPressFired && !rackOpen) {
@@ -909,6 +893,16 @@ fun MusicVinylWidget(
                                 }
                                 widgetScope.launch {
                                     Animatable(startRotY).animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 260f)) { grabRotY = value }
+                                }
+                            }
+                            if (rackOpen && moved && hasSession && !grabActive) {
+                                // M241: 離したら最寄りの曲へ滑らかに吸着させる（速く弾いたときは少し先まで進める）
+                                val rackVelocityY = velocityTracker.calculateVelocity().y
+                                val rackProjected = rackDragValue - (rackVelocityY / 42.dp.toPx()) * 0.12f * dirSign
+                                val rackTarget = rackProjected.roundToInt().coerceIn(latestRackMinIndex - startIdx, (latestRackSize - 1).coerceAtLeast(0) - startIdx)
+                                rackTargetOffset = rackTarget
+                                widgetScope.launch {
+                                    rackScrollAnim.animateTo(rackTarget.toFloat(), animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
                                 }
                             }
                             val heldMs = System.currentTimeMillis() - downWall
