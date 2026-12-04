@@ -93,11 +93,7 @@ fun MusicVinylWidget(
     artworkTilt3d: Boolean = false,
     onRackVisibilityChanged: (Boolean) -> Unit = {},
     rackOpenRequest: Int = 0,
-    isLocalPlayback: Boolean = true,
-    externalRepeatMode: Int = 0,
-    externalShuffleEnabled: Boolean = false,
-    onCycleExternalRepeat: () -> Unit = {},
-    onToggleExternalShuffle: () -> Unit = {},
+    rackCloseRequest: Int = 0,
     onThemeSettingsRequest: () -> Unit = {},
     tonearmScaleOverride: Float? = null,
     spinFrozen: Boolean = false,
@@ -203,6 +199,10 @@ fun MusicVinylWidget(
     LaunchedEffect(rackOpenRequest) {
         if (rackOpenRequest > 0) rackOpen = true
     }
+    // ホームの✕ボタンからのクローズ要求（M227）
+    LaunchedEffect(rackCloseRequest) {
+        if (rackCloseRequest > 0) rackOpen = false
+    }
     var rackShow by remember { mutableStateOf(false) }
     val widgetScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -241,6 +241,8 @@ fun MusicVinylWidget(
             if (rackOpen) rackShow = true
         } else {
             rackShow = false
+            rackTargetOffset = 0
+            rackScrollAnim.snapTo(0f)
         }
     }
 
@@ -911,40 +913,9 @@ fun MusicVinylWidget(
                             val finalIndex = (startIdx + rackTargetOffset).coerceIn(latestRackMinIndex, (latestRackSize - 1).coerceAtLeast(0))
                             val shouldJump = hasSession && moved && finalIndex != startIdx
                             if (shouldJump) {
-                                widgetScope.launch {
-                                    var guard = 0
-                                    while ((rackStepAnimRunning || rackScrollAnim.value != rackTargetOffset.toFloat()) && guard < 120) {
-                                        delay(30)
-                                        guard++
-                                    }
-                                    try {
-                                        val tc = sessionController?.transportControls
-                                        if (shouldJump) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            if (finalIndex < 0) {
-                                                // 仮想スロット分だけ「前の曲へ」を繰り返す
-                                                repeat(-finalIndex) {
-                                                    tc?.skipToPrevious()
-                                                    delay(350)
-                                                }
-                                            } else if (latestLocalQueueMode) {
-                                                localPlayerManager?.playAtQueuePosition(finalIndex)
-                                            } else if (latestQueueMode) {
-                                                latestSessionQueue.getOrNull(finalIndex)?.let { tc?.skipToQueueItem(it.queueId) }
-                                            } else if (finalIndex < startIdx) {
-                                                tc?.skipToPrevious()
-                                            } else {
-                                                tc?.skipToNext()
-                                            }
-                                        }
-                                        onPlaybackFeedback?.invoke(if (finalIndex < startIdx) "prev" else "next")
-                                    } catch (e: Exception) {
-                                        // 操作できないセッションでは何もしない
-                                    }
-                                    rackOpen = false
-                                    rackScrollAnim.snapTo(0f)
-                                    rackTargetOffset = 0
-                                }
+                                // M227: 指を離しても選曲しない（ハイライト移動のみ）。再生はタイトル横の▶ボタンから
+                            } else if (moved && rackOpen) {
+                                // ラックをスクロールして同じ位置に戻った場合も閉じない
                             } else {
                                 // 短いタップ（またはセッション無し）: ラックを閉じる。ドラッグだった場合は何もしない
                                 rackOpen = false
@@ -1228,63 +1199,32 @@ fun MusicVinylWidget(
             haptic = haptic,
             artAt = { rackArtAt(it) },
             titleAt = { rackTitleAt(it) },
-            caseCircleClip = prefManager.isCaseCircleClipEnabled()
-        )
-    }
-
-    // --- ラック表示中: リピート／シャッフルの2分割バー（M226でホームから移設） ---
-    if (rackShow) {
-        val barRepeatMode = if (isLocalPlayback) (localPlayerManager?.repeatMode ?: 0) else externalRepeatMode
-        val barShuffle = if (isLocalPlayback) (localPlayerManager?.shuffleEnabled ?: false) else externalShuffleEnabled
-        Box(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 148.dp)
-                    .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(999.dp)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.clickable {
+            caseCircleClip = prefManager.isCaseCircleClipEnabled(),
+            onPlayIndex = { idx ->
+                widgetScope.launch {
+                    try {
+                        val tc = sessionController?.transportControls
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (isLocalPlayback) localPlayerManager?.cycleRepeatMode() else onCycleExternalRepeat()
-                    }.padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    LucideIcon(
-                        icon = if (barRepeatMode == 2) LucideRepeatOne else LucideRepeat,
-                        size = 18.dp,
-                        color = if (barRepeatMode != 0) effAccent else Color.White.copy(alpha = 0.55f)
-                    )
-                    Text(
-                        text = "リピート",
-                        color = if (barRepeatMode != 0) effAccent else Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        letterSpacing = 1.0.sp
-                    )
-                }
-                Box(modifier = Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.20f)))
-                Row(
-                    modifier = Modifier.clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (isLocalPlayback) localPlayerManager?.toggleShuffle() else onToggleExternalShuffle()
-                    }.padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    LucideIcon(
-                        icon = LucideShuffle,
-                        size = 18.dp,
-                        color = if (barShuffle) effAccent else Color.White.copy(alpha = 0.55f)
-                    )
-                    Text(
-                        text = "シャッフル",
-                        color = if (barShuffle) effAccent else Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        letterSpacing = 1.0.sp
-                    )
+                        when {
+                            idx < 0 -> {
+                                repeat(-idx) {
+                                    tc?.skipToPrevious()
+                                    delay(350)
+                                }
+                            }
+                            localQueueMode -> localPlayerManager?.playAtQueuePosition(idx)
+                            queueMode -> sessionQueue.getOrNull(idx)?.let { tc?.skipToQueueItem(it.queueId) }
+                            idx < rackCurrentIndex -> tc?.skipToPrevious()
+                            idx > rackCurrentIndex -> tc?.skipToNext()
+                        }
+                        if (idx != rackCurrentIndex) onPlaybackFeedback?.invoke(if (idx < rackCurrentIndex) "prev" else "next")
+                    } catch (e: Exception) {
+                        // 操作できないセッションでは何もしない
+                    }
+                    rackOpen = false
                 }
             }
-        }
+        )
     }
 
     // --- 円の右側（画面内）の円周に沿って湾曲描画する曲情報 ---
@@ -1469,7 +1409,8 @@ private fun RackDiscLayer(
     haptic: HapticFeedback,
     artAt: (Int) -> Bitmap?,
     titleAt: (Int) -> String,
-    caseCircleClip: Boolean
+    caseCircleClip: Boolean,
+    onPlayIndex: (Int) -> Unit
 ) {
     val stillSpinState = remember { mutableFloatStateOf(0f) }
     val rackFocusedIndex = if (rackSize == 0) 0 else (rackCurrentIndex + rackScrollAnim.value.roundToInt()).coerceIn(rackMinIndex, rackSize - 1)
@@ -1691,6 +1632,63 @@ private fun RackDiscLayer(
                 }
                 .width(105.dp)
         )
+        // 再生中／次の曲のラベル（M227、モック準拠）
+        if (targetIdx == rackCurrentIndex || targetIdx == rackCurrentIndex + 1) {
+            Text(
+                text = if (targetIdx == rackCurrentIndex) "Now Playing" else "NEXT",
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 9.sp,
+                fontWeight = if (targetIdx == rackCurrentIndex) FontWeight.Normal else FontWeight.Bold,
+                letterSpacing = 1.0.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .offset {
+                        val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
+                        val gapOffset = sign(relPos) * 24f * min(1f, abs(relPos))
+                        val yPosDp = discCenterYDp + (relPos * 42f) + gapOffset
+                        val focusBump = (1f - min(1f, abs(relPos))) * 30f
+                        val xShiftDp = relPos * 7f + focusBump
+                        IntOffset(
+                            x = ((discCenterXDp + discRadiusDp + xShiftDp + 10f) * density).roundToInt(),
+                            y = ((yPosDp - 25f) * density).roundToInt()
+                        )
+                    }
+                    .graphicsLayer {
+                        val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
+                        alpha = (1f - (abs(relPos) - 4.2f) / 2f).coerceIn(0f, 1f)
+                    }
+                    .width(105.dp)
+            )
+        }
+        // ハイライト中の行の▶ボタン（M227）: 押したときだけ選曲する（歌詞ページの標準歌詞と同じ方式）
+        if (isFocused) {
+            val playAccent = artAt(targetIdx)?.let { synchronized(rackAccentCache) { rackAccentCache.getOrPut(it) { rackAccentOf(it) } } } ?: effAccent
+            Box(
+                modifier = Modifier
+                    .offset {
+                        val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
+                        val gapOffset = sign(relPos) * 24f * min(1f, abs(relPos))
+                        val yPosDp = discCenterYDp + (relPos * 42f) + gapOffset
+                        val focusBump = (1f - min(1f, abs(relPos))) * 30f
+                        val xShiftDp = relPos * 7f + focusBump
+                        IntOffset(
+                            x = ((discCenterXDp + discRadiusDp + xShiftDp + 122f) * density).roundToInt(),
+                            y = ((yPosDp - 18f) * density).roundToInt()
+                        )
+                    }
+                    .graphicsLayer {
+                        val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
+                        alpha = (1f - (abs(relPos) - 4.2f) / 2f).coerceIn(0f, 1f)
+                    }
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(playAccent)
+                    .clickable { onPlayIndex(targetIdx) },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(icon = LucidePlay, size = 18.dp, color = Color.White)
+            }
+        }
     }
 }
 
