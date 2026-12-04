@@ -768,6 +768,11 @@ fun PvLyricLine(
                 val noStart = "ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ・、。，．！!？?）)】」』"
                 while (bestI > 1 && bestI < s.length && s[bestI] in noStart) bestI--
                 while (bestI < s.length - 1 && bestI > 0 && s[bestI] in noStart) bestI++
+                // 数字＋単位の間では割らない（単位の直前が数字なら、数字の並びの前まで分割点を戻す）
+                if (bestI in 1 until s.length && s[bestI] in "年月日時分秒枚人個回本冊匹台円万億兆%％度番歳才階号曲週間" &&
+                    (s[bestI - 1] in '0'..'9' || s[bestI - 1] in '０'..'９')) {
+                    while (bestI > 1 && (s[bestI - 1] in '0'..'9' || s[bestI - 1] in '０'..'９')) bestI--
+                }
                 if (bestI in 1 until s.length) {
                     return listOf(listOf(s.substring(0, bestI)), listOf(s.substring(bestI)))
                 }
@@ -824,6 +829,17 @@ fun PvLyricLine(
                 } else if (prevChunk.length >= 2 && (prevChunk.endsWith("お") || prevChunk.endsWith("ご"))) {
                     // 塊の末尾のお・ごは、後ろの単語の塊を引き上げて同じ行にする（無理なら塊ごと次の行へ）
                     if (best < list.size - 1) best++ else if (best > 1) best--
+                }
+            }
+            // 数字＋単位（助数詞）は切り離さない: 直前の塊が数字で終わり、直後の塊が単位で始まる場合は数字ごと次の行へ送る
+            if (best in 1 until list.size) {
+                val prevChunk = list[best - 1]
+                val nextChunk = list[best]
+                val unitHeads = "年月日時分秒枚人個回本冊匹台円万億兆%％度番歳才階号曲週間"
+                if (prevChunk.isNotEmpty() && nextChunk.isNotEmpty() &&
+                    (prevChunk.last() in '0'..'9' || prevChunk.last() in '０'..'９') &&
+                    nextChunk[0] in unitHeads) {
+                    if (best > 1) best-- else if (best < list.size - 1) best++
                 }
             }
             return listOf(list.subList(0, best), list.subList(best, list.size))
