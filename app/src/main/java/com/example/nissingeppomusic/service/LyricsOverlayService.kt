@@ -222,6 +222,10 @@ class LyricsOverlayService : Service() {
             stopSelf()
             return
         }
+        if (AppPreferenceManager(this).getPvOverlayMode() == "off") {
+            stopSelf()
+            return
+        }
         try {
             startPvSettingsLoop()
             startSessionLoops()
@@ -314,6 +318,11 @@ class LyricsOverlayService : Service() {
             LyricEffectsData.init(this@LyricsOverlayService)
             while (true) {
                 val apm = AppPreferenceManager(this@LyricsOverlayService)
+                if (apm.getPvOverlayMode() == "off") {
+                    try { updatePvOverlayVisibility() } catch (e: Exception) { }
+                    stopSelf()
+                    return@launch
+                }
                 pvFontScaleState.value = apm.getPvFontScale()
                 pvRubyState.value = apm.isPvRubyEnabled()
                 pvInterludeArtState.value = apm.isPvInterludeArtEnabled()
@@ -344,7 +353,7 @@ class LyricsOverlayService : Service() {
                 }
                 // 前面アプリの変化に追随して表示判定をやり直す（ボタンの残留防止）
                 try { updatePvOverlayVisibility() } catch (e: Exception) { }
-                delay(if (apm.getPvOverlayMode() == "off") 60000 else 5000)
+                delay(5000)
             }
         }
     }
