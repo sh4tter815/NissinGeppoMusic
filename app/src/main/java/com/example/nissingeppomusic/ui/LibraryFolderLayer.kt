@@ -416,8 +416,8 @@ fun LibraryFolderLayer(
         }
     }
 
-    // --- 画面上部 検索ボックス / 非表示リストを閉じるボタン ---
-    if (currentLauncherPage == 2) {
+    // --- 非表示リストを閉じるボタン（検索欄は M218 でヘッダー側へ移設） ---
+    if (currentLauncherPage == 2 && isHideMode) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,7 +428,6 @@ fun LibraryFolderLayer(
                 modifier = Modifier.padding(top = headerTopDp + 10.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
-            if (isHideMode) {
                 Row(
                     modifier = Modifier
                         .width(320.dp)
@@ -447,59 +446,6 @@ fun LibraryFolderLayer(
                         textAlign = TextAlign.Center
                     )
                 }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .width(320.dp)
-                        .height(48.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    LucideIcon(
-                        LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.clickable { searchPanelOpen = !searchPanelOpen }.padding(4.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center
-                        ),
-                        cursorBrush = SolidColor(accentColor),
-                        modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) searchPanelOpen = true }
-                    ) { innerTextField ->
-                        Box(contentAlignment = Alignment.Center) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "曲を検索…",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-
-                    if (searchQuery.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "✕",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 15.sp,
-                            modifier = Modifier
-                                .pressScale()
-                                .clickable { searchQuery = "" }
-                                .padding(4.dp)
-                        )
-                    }
-                }
-            }
             }
         }
     }
@@ -590,6 +536,16 @@ fun LibraryFolderLayer(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // 検索ボタン（M218: ヘッダーの曲情報エリアが検索欄に切り替わる）
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .pressScale(0.96f)
+                        .clickable { searchPanelOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LucideIcon(LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(horizontal = 10.dp))
+                }
                 // 左半分: 並び順の巡回（曲名→アーティスト→アルバム→再生数→最近再生）
                 Box(
                     modifier = Modifier
@@ -1047,6 +1003,10 @@ fun LibraryFolderLayer(
     BackHandler(enabled = (currentLauncherPage != 1 || isSearchActive || isEditingFolder) && !(currentLauncherPage == 3 && folderBackEnabled && !isSearchActive && !isEditingFolder)) {
         if (isEditingFolder) {
             isEditingFolder = false
+        } else if (searchPanelOpen) {
+            searchPanelOpen = false
+            searchQuery = ""
+            keyboardController?.hide()
         } else if (isSearchActive) {
             isSearchActive = false
             searchQuery = ""
