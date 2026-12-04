@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1435,19 +1436,50 @@ DisposableEffect(overlayLifecycleOwner) {
             // 曲一覧・フォルダではハイライト中の曲の背景に切り替える（M218）
             val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.artwork != null
             val browsePalette = if (browseBgActive) browseFocus.palette else null
+            // 背景の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）
+            val bgArtNow = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null
+            val bgColorNow = browsePalette?.background ?: artworkBackground
+            val bgAccentNow = browsePalette?.primary ?: effectiveAccent
+            val bgSubNow = browsePalette?.secondary ?: effectiveSub
+            val bgThirdNow = browsePalette?.third ?: effectiveThird
+            BackgroundDissolveEffect(browseFocus.dissolve, bgArtNow, bgColorNow, bgAccentNow, bgSubNow, bgThirdNow)
+            val dissolve = browseFocus.dissolve
+            val bgStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork" -> "raw"; else -> "solid" }
+            val bgStatic = isLyricsBrowsing || pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying)
+            val bgPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath
+            if (dissolve.hasPrev && dissolve.fade.value < 1f) {
+                WallpaperBackground(
+                    customPath = bgPath,
+                    updateKey = backgroundUpdateKey,
+                    isHome = (currentLauncherPage == 1),
+                    currentAlbumArt = dissolve.prevArt,
+                    dynamicBackground = dissolve.prevBg,
+                    artworkBackgroundStyle = bgStyle,
+                    overlayMode = bgOverlay,
+                    liquidEnabled = liquidBackground,
+                    liquidAccent = dissolve.prevAccent,
+                    liquidSub = dissolve.prevSub,
+                    liquidThird = dissolve.prevThird,
+                    staticMode = bgStatic,
+                    liquidSpeed = liquidSpeed,
+                    liquidAlphaMul = liquidAlpha,
+                    wallpaperBlurDp = wallpaperBlur
+                )
+            }
             WallpaperBackground(
-                customPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath,
+                modifier = if (dissolve.hasPrev) Modifier.alpha(dissolve.fade.value) else Modifier,
+                customPath = bgPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
-                currentAlbumArt = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null,
-                dynamicBackground = browsePalette?.background ?: artworkBackground,
-                artworkBackgroundStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork" -> "raw"; else -> "solid" },
+                currentAlbumArt = if (dissolve.initialized) dissolve.displayedArt else bgArtNow,
+                dynamicBackground = if (dissolve.initialized) dissolve.displayedBg else bgColorNow,
+                artworkBackgroundStyle = bgStyle,
                 overlayMode = bgOverlay,
                 liquidEnabled = liquidBackground,
-                liquidAccent = browsePalette?.primary ?: effectiveAccent,
-                liquidSub = browsePalette?.secondary ?: effectiveSub,
-                liquidThird = browsePalette?.third ?: effectiveThird,
-                staticMode = isLyricsBrowsing || pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying),
+                liquidAccent = if (dissolve.initialized) dissolve.displayedAccent else bgAccentNow,
+                liquidSub = if (dissolve.initialized) dissolve.displayedSub else bgSubNow,
+                liquidThird = if (dissolve.initialized) dissolve.displayedThird else bgThirdNow,
+                staticMode = bgStatic,
                 liquidSpeed = liquidSpeed,
                 liquidAlphaMul = liquidAlpha,
                 wallpaperBlurDp = wallpaperBlur
@@ -1704,9 +1736,24 @@ DisposableEffect(overlayLifecycleOwner) {
                     LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortMode) {
                         val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
                         var revertJob: kotlinx.coroutines.Job? = null
-                        snapshotFlow { trackDiscState.rotationAnim.value }.collect { rot ->
+                        var lastRot = Float.NaN
+                        var lastSampleMs = 0L
+                        var fastScroll = false
+                        snapshotFlow { trackDiscState.rotationAnim.value to trackDiscState.isScrolling }.collect { (rot, scrolling) ->
+                            // 速いスクロール中はヘッダー・背景を更新しない（M224。遅い時は随時、止まったら必ず追従）
+                            val nowMs = System.currentTimeMillis()
+                            if (lastRot.isNaN()) {
+                                lastRot = rot
+                                lastSampleMs = nowMs
+                            } else if (nowMs - lastSampleMs >= 40L) {
+                                fastScroll = kotlin.math.abs(rot - lastRot) / (nowMs - lastSampleMs).toFloat() * 1000f > 300f
+                                lastRot = rot
+                                lastSampleMs = nowMs
+                            }
+                            if (!scrolling) fastScroll = false
+                            if (fastScroll) revertJob?.cancel()
                             val count = trackDiscItems.size
-                            if (count > 0) {
+                            if (count > 0 && !fastScroll) {
                                 val rawIdx = (-rot / trackDiscState.stepAngle).roundToInt()
                                 val idx = if (loopableNow) ((rawIdx % count) + count) % count else rawIdx.coerceIn(0, count - 1)
                                 val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
@@ -1908,9 +1955,24 @@ DisposableEffect(overlayLifecycleOwner) {
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。疑似エントリは filePath が空なので対象外）
                     LaunchedEffect(folderDiscItems) {
                         var revertJob: kotlinx.coroutines.Job? = null
-                        snapshotFlow { folderAppDiscState.rotationAnim.value }.collect { rot ->
+                        var lastRot = Float.NaN
+                        var lastSampleMs = 0L
+                        var fastScroll = false
+                        snapshotFlow { folderAppDiscState.rotationAnim.value to folderAppDiscState.isScrolling }.collect { (rot, scrolling) ->
+                            // 速いスクロール中はヘッダー・背景を更新しない（M224。遅い時は随時、止まったら必ず追従）
+                            val nowMs = System.currentTimeMillis()
+                            if (lastRot.isNaN()) {
+                                lastRot = rot
+                                lastSampleMs = nowMs
+                            } else if (nowMs - lastSampleMs >= 40L) {
+                                fastScroll = kotlin.math.abs(rot - lastRot) / (nowMs - lastSampleMs).toFloat() * 1000f > 300f
+                                lastRot = rot
+                                lastSampleMs = nowMs
+                            }
+                            if (!scrolling) fastScroll = false
+                            if (fastScroll) revertJob?.cancel()
                             val count = folderDiscItems.size
-                            if (count > 0) {
+                            if (count > 0 && !fastScroll) {
                                 val idx = (-rot / folderAppDiscState.stepAngle).roundToInt().coerceIn(0, count - 1)
                                 val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
                                 if (app != null && app.filePath.isNotBlank()) {
@@ -2463,24 +2525,41 @@ DisposableEffect(overlayLifecycleOwner) {
                     )
                 } else {
                     val bt = browseFocus.track
-                    if (bt != null) {
-                        SongInfoHeader(
+                    val headerInfo = if (bt != null) {
+                        SongHeaderInfo(
+                            key = "browse:" + bt.packageName,
                             artwork = bt.albumArt,
                             title = bt.label,
                             artist = bt.artist,
-                            album = bt.album,
-                            isFavorite = favoriteManager.isFavorite(bt.filePath),
-                            accentGlow = accentGlow,
-                            onFavoriteClick = {
+                            album = bt.album
+                        )
+                    } else {
+                        // ハイライトが曲でない時は再生中の曲情報を出す（M223/M224）
+                        SongHeaderInfo(
+                            key = "playing:" + (currentFavoriteKey ?: "none"),
+                            artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+                            title = if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle,
+                            artist = if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist,
+                            album = if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum
+                        )
+                    }
+                    SongInfoHeader(
+                        info = headerInfo,
+                        isFavorite = if (bt != null) favoriteManager.isFavorite(bt.filePath) else isCurrentFavorite,
+                        accentGlow = accentGlow,
+                        onFavoriteClick = {
+                            if (bt != null) {
                                 if (bt.filePath.isNotBlank()) {
                                     centerBursts.favorited = favoriteManager.toggle(bt.filePath)
                                     centerBursts.favTrigger++
                                 }
-                            },
-                            onSearchClick = { searchPanelOpen = true },
-                            modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 20.dp)
-                        )
-                    }
+                            } else {
+                                toggleFavorite()
+                            }
+                        },
+                        onSearchClick = { searchPanelOpen = true },
+                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 20.dp)
+                    )
                 }
                 }
             }
