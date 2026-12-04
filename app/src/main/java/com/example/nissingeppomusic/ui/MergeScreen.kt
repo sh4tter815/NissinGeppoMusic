@@ -1060,6 +1060,10 @@ DisposableEffect(overlayLifecycleOwner) {
                 delay(350)
                 browseFocus.artwork = t.albumArt
                 browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+            } else {
+                // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
+                browseFocus.artwork = null
+                browseFocus.palette = null
             }
         }
     }
@@ -1434,7 +1438,7 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         ) {
             // 曲一覧・フォルダではハイライト中の曲の背景に切り替える（M218）
-            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.artwork != null
+            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.track != null && browseFocus.artwork != null
             val browsePalette = if (browseBgActive) browseFocus.palette else null
             // 背景の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）
             val bgArtNow = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null
