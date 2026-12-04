@@ -528,8 +528,10 @@ fun KaraokeLyricText(
         }
     }
     // 歌唱済みテキスト: ベースとまったく同じ span 構成にしないと、英字まわりで字形の進み幅が
-    // レイヤー間で食い違ってワイプがずれて見えるため、ベースと同じ関数で作る
-    val sungAnnotated = lyricMixedFontText(effLine.text, enFontFamily)
+    // レイヤー間で食い違ってワイプがずれて見えるため、ベースと同じ関数で作る。
+    // wordColors のときは色スパンだけを足した版を使う（色スパンは字形の進み幅を変えないのでワイプはズレない）。
+    // 単語色は「アクセント色で塗られる場所＝歌唱済みレイヤー」でだけ出すのが仕様（2026-12-04 ユーザー指定）
+    val sungAnnotated = if (wordColors) coloredLyricText(effLine.text, enFontFamily) else lyricMixedFontText(effLine.text, enFontFamily)
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Box(modifier = modifier) {
         if (unsungOutline) {
@@ -596,9 +598,9 @@ fun KaraokeLyricText(
                 }
             }
         }
-        // ベース（未歌唱色）: wordColors のときは単語色付け版を使う（歌唱済みレイヤーと枠線は従来どおり）
+        // ベース（未歌唱色）: 単語色は付けない（色は歌唱済みレイヤー側でだけ出す）
         Text(
-            text = if (wordColors) coloredLyricText(effLine.text, enFontFamily) else lyricMixedFontText(effLine.text, enFontFamily),
+            text = lyricMixedFontText(effLine.text, enFontFamily),
             color = baseColor,
             fontSize = fontSize,
             fontWeight = fontWeight,
@@ -661,7 +663,7 @@ fun KaraokeLyricText(
                 )
                 for ((ox, oy) in haloOffsets) {
                     Text(
-                        text = sungAnnotated,
+                        text = lyricMixedFontText(effLine.text, enFontFamily),
                         color = Color.White.copy(alpha = 0.95f),
                         fontSize = fontSize,
                         fontWeight = fontWeight,
@@ -3665,7 +3667,7 @@ fun LyricsBrowseOverlay(
                     )
                 } else {
                     Text(
-                        text = coloredLyricText(lines[idx].text, enFontFamily),
+                        text = lyricMixedFontText(lines[idx].text, enFontFamily),
                         color = if (isFocusedLine) Color.White else Color.White.copy(alpha = 0.92f * fade),
                         fontSize = (if (isFocusedLine) 26f else 15f).sp,
                         fontWeight = if (isFocusedLine) lyricWeight else FontWeight.Normal,
