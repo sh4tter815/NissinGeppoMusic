@@ -15,4 +15,6 @@ class BrowseFocusState {
     var track by mutableStateOf<AppInfo?>(null)
     var artwork by mutableStateOf<Bitmap?>(null)
     var palette by mutableStateOf<ArtworkPalette?>(null)
+    // 背景ディゾルブ用（M224。再生中の曲の背景にも使う）
+    val dissolve = BackgroundDissolveState()
 }
