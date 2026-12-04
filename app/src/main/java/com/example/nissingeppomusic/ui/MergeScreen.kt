@@ -2438,7 +2438,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             searchQuery = ""
                             keyboardController?.hide()
                         },
-                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
+                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 20.dp)
                     )
                 } else {
                     val bt = browseFocus.track
@@ -2457,7 +2457,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 }
                             },
                             onSearchClick = { searchPanelOpen = true },
-                            modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
+                            modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 20.dp)
                         )
                     }
                 }

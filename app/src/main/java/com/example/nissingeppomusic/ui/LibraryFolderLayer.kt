@@ -455,7 +455,7 @@ fun LibraryFolderLayer(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = headerTopDp + 64.dp)
+                .padding(top = topPaddingDp + 112.dp)
                 .zIndex(240f),
             contentAlignment = Alignment.TopCenter
         ) {
