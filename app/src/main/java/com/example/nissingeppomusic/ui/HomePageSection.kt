@@ -167,7 +167,9 @@ fun HomePageSection(
     onEnterLayoutEdit: () -> Unit = {},
     onLyricsButtonTap: () -> Unit = {},
     onLyricsButtonLongPress: () -> Unit = {},
-    onAudioQualityClick: () -> Unit = {}
+    onAudioQualityClick: () -> Unit = {},
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {}
 ) {
     var artworkViewerOpen by artworkViewerOpenState
     var isRackShown by isRackShownState
@@ -309,6 +311,29 @@ fun HomePageSection(
                             icon = LucideSparkles,
                             size = 24.dp,
                             color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.size(44.dp).pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { onFavoriteClick() },
+                                onLongPress = {}
+                            )
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (accentGlow && isFavorite) {
+                            LucideIcon(
+                                icon = LucideHeart,
+                                size = 24.dp,
+                                color = Color(0xFFFF5C8A),
+                                modifier = Modifier.blur(6.dp)
+                            )
+                        }
+                        LucideIcon(
+                            icon = LucideHeart,
+                            size = 24.dp,
+                            color = if (isFavorite) Color(0xFFFF5C8A) else Color.White.copy(alpha = 0.55f)
                         )
                     }
                 }
