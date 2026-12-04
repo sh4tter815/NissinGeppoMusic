@@ -59,7 +59,7 @@ class AudioQualityState(
         if (compressorEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
     }
 
-    fun setCompressorLevel(v: Float) {
+    fun applyCompressorLevel(v: Float) {
         compressorLevel = v
         prefs.setCompressorLevel(v)
     }
@@ -81,7 +81,7 @@ class AudioQualityState(
         if (enhancerEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
     }
 
-    fun setEnhancerLevel(v: Float) {
+    fun applyEnhancerLevel(v: Float) {
         enhancerLevel = v
         prefs.setEnhancerLevel(v)
     }
@@ -92,7 +92,7 @@ class AudioQualityState(
         if (analogAmpEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
     }
 
-    fun setAnalogAmpLevel(v: Float) {
+    fun applyAnalogAmpLevel(v: Float) {
         analogAmpLevel = v
         prefs.setAnalogAmpLevel(v)
     }
@@ -104,7 +104,7 @@ class AudioQualityState(
         player.applyPlaybackTuning()
     }
 
-    fun setCassetteLevel(v: Float) {
+    fun applyCassetteLevel(v: Float) {
         cassetteLevel = v
         prefs.setCassetteLevel(v)
     }
@@ -122,7 +122,7 @@ class AudioQualityState(
         if (vocalCancelEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
     }
 
-    fun setVocalCancelLevel(v: Float) {
+    fun applyVocalCancelLevel(v: Float) {
         vocalCancelLevel = v
         prefs.setVocalCancelLevel(v)
     }
