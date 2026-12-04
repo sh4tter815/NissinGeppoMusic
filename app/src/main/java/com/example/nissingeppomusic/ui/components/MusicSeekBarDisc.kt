@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppPreferenceManager
+import com.example.nissingeppomusic.data.BitPerfectConfig
 import com.example.nissingeppomusic.data.MusicPlayerManager
+import com.example.nissingeppomusic.data.PlaybackTuningConfig
 import java.util.Locale
 import kotlin.math.*
 
@@ -60,6 +62,8 @@ fun MusicSeekBarDisc(
 
     val currentPositionMs = externalPositionMs ?: playerManager.currentPosition
     val isPlaying = externalIsPlaying ?: playerManager.isPlaying
+    // pointerInput 内では組成時の値が古いまま残ることがあるため、タップ判定用に最新値を保持する（M231）
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
     val durationMs = (externalDurationMs ?: playerManager.duration).coerceAtLeast(1000L)
     val totalSeconds = (durationMs / 1000f).coerceAtLeast(1f)
     val currentSeconds = (currentPositionMs / 1000f).coerceIn(0f, totalSeconds)
@@ -85,7 +89,8 @@ fun MusicSeekBarDisc(
     // 届いたサンプルをアンカーにしてフレームごとに外挿し、滑らかに回す。レートはサンプル間隔から実測するので速度変更にも追随する
     var anchorPosMs by remember { mutableLongStateOf(currentPositionMs) }
     var anchorTimeMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var sampleRate by remember { mutableFloatStateOf(1f) }
+    // M229: 外挿レートはサンプル間隔からの実測（揺れの原因）をやめ、プレイヤーの実際の再生速度を使う
+    val playbackRate = if (externalPositionMs != null || BitPerfectConfig.enabled) 1f else PlaybackTuningConfig.speed
     LaunchedEffect(currentPositionMs) {
         val nowMs = System.currentTimeMillis()
         if (seekTargetMs >= 0L) {
@@ -102,12 +107,14 @@ fun MusicSeekBarDisc(
             anchorTimeMs = nowMs
             return@LaunchedEffect
         }
-        val dPos = currentPositionMs - anchorPosMs
-        val dTime = nowMs - anchorTimeMs
-        if (dTime in 50L..2000L && dPos in 0L..(dTime * 2L)) {
-            sampleRate = (dPos.toFloat() / dTime.toFloat()).coerceIn(0.25f, 2f)
+        // M229: 表示位置を後退させない。サンプルが外挿値より進んでいればサンプルへ、
+        // 500ms以内の遅れなら外挿値を維持して時刻だけ付け替える（大きな後退はシークとみなして追従）
+        val estMs = anchorPosMs + ((nowMs - anchorTimeMs) * playbackRate).toLong()
+        if (currentPositionMs >= estMs || estMs - currentPositionMs > 500L) {
+            anchorPosMs = currentPositionMs
+        } else {
+            anchorPosMs = estMs
         }
-        anchorPosMs = currentPositionMs
         anchorTimeMs = nowMs
     }
     var smoothPosMs by remember { mutableLongStateOf(currentPositionMs) }
@@ -123,7 +130,7 @@ fun MusicSeekBarDisc(
                 // シークの追いつき待ち: 表示は移動先に固定する（外挿で先行しない）
                 smoothPosMs = seekTargetMs
             } else {
-                val est = anchorPosMs + ((System.currentTimeMillis() - anchorTimeMs) * sampleRate).toLong()
+                val est = anchorPosMs + ((System.currentTimeMillis() - anchorTimeMs) * playbackRate).toLong()
                 smoothPosMs = est.coerceIn(0L, durationMs)
             }
         }
@@ -191,9 +198,10 @@ fun MusicSeekBarDisc(
                             }
 
                             if (!moved) {
-                                // タップされた場合は再生/一時停止をトグル
+                                // タップされた場合は再生/一時停止をトグル（M231: 判定はトグル前の最新状態で。逆アイコン防止）
+                                val wasPlaying = latestIsPlaying
                                 if (onExternalToggle != null) onExternalToggle() else playerManager.togglePlayPause()
-                                onPlaybackFeedback?.invoke(if (isPlaying) "pause" else "play")
+                                onPlaybackFeedback?.invoke(if (wasPlaying) "pause" else "play")
                             } else {
                                 isDragging = false
                                 val seekTarget = (dragSeekSeconds * 1000L).toLong()
