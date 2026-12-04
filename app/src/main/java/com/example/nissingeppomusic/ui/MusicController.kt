@@ -384,7 +384,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                 music.durationMs = 0L
                 music.isPlaying = false
             }
-            delay(1500)
+            delay(if (music.isPlaying || music.trackTitle.isNotBlank()) 1500 else 5000)
         }
     }
 
