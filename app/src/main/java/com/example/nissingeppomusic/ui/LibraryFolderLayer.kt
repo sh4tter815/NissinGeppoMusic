@@ -160,6 +160,10 @@ fun LibraryFolderLayer(
     onFolderEntryActivate: (String) -> Unit,
     onFolderBack: () -> Unit,
     folderBackEnabled: Boolean,
+    folderDiscCenterXDp: Float,
+    folderDiscCenterYDp: Float,
+    folderChipLabel: String?,
+    folderDescText: String,
     changePageWithTransition: (Int) -> Unit,
     openExternalSearch: (String) -> Unit,
     searchQueryState: MutableState<String>,
@@ -246,7 +250,7 @@ fun LibraryFolderLayer(
                                     drag(down.id) { change ->
                                         change.consume()
                                         maxDist = maxOf(maxDist, (change.position - down.position).getDistance())
-                                        if (isIndexWheel) indexDiscState.isScrolling = true
+                                        if (isIndexWheel) indexDiscState.isScrolling = true else folderDiscState.isScrolling = true
 
                                         val rawDeltaY = change.position.y - lastY
                                         val deltaY = rawDeltaY * (if (repo.prefManager.isReverseScroll()) -1f else 1f)
@@ -343,14 +347,50 @@ fun LibraryFolderLayer(
                                         }
                                     }
 
-                                    // フォルダ項目のタップ決定（M200）: 左円の clickable はこのドラッグ検出に
-                                    // タップを食われて発火しないため、タップ（移動なし・短時間）だったら
-                                    // フォーカス中の項目をここで決定する
+                                    // フォルダ項目のタップ（M206）: 左円の clickable はこのドラッグ検出に
+                                    // タップを食われて発火しないため、タップ位置から項目を求める
+                                    // （DiscTouchHalf と同じ角度計算）。フォーカス中の項目なら決定し、
+                                    // それ以外はその項目へ移動するだけ（設定の円と同じ挙動）
                                     if (currentLauncherPage == 3 && !isEditingFolder && folderNavEntries.isNotEmpty()) {
                                         val heldMs = System.currentTimeMillis() - downTimeMs
                                         if (maxDist < 14f && heldMs < 300L) {
-                                            val idx = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
-                                            folderNavEntries.getOrNull(idx)?.id?.let { onFolderEntryActivate(it) }
+                                            val centerYDp = folderDiscCenterYDp - (topPaddingDp.value + 60f)
+                                            val dxDp = down.position.x / density - folderDiscCenterXDp
+                                            val dyDp = down.position.y / density - centerYDp
+                                            val distDp = sqrt(dxDp * dxDp + dyDp * dyDp)
+                                            var tappedIndex: Int? = null
+                                            if (distDp >= 165f * 0.55f && distDp <= 165f * 1.65f) {
+                                                val tapDeg = Math.toDegrees(atan2(dyDp.toDouble(), dxDp.toDouble())).toFloat()
+                                                val rot = folderDiscState.rotationAnim.value
+                                                var bestDiff = Float.MAX_VALUE
+                                                for (i in folderNavEntries.indices) {
+                                                    var diff = (tapDeg - (i * folderStepAngle + rot)) % 360f
+                                                    if (diff > 180f) diff -= 360f
+                                                    if (diff < -180f) diff += 360f
+                                                    val ad = abs(diff)
+                                                    if (ad <= folderStepAngle * 0.5f && ad < bestDiff) {
+                                                        bestDiff = ad
+                                                        tappedIndex = i
+                                                    }
+                                                }
+                                            }
+                                            val ti = tappedIndex
+                                            if (ti != null) {
+                                                folderDiscState.pulseTap(ti)
+                                                if (ti == currentStepCount.coerceIn(0, folderNavEntries.size - 1)) {
+                                                    folderNavEntries.getOrNull(ti)?.id?.let { onFolderEntryActivate(it) }
+                                                } else {
+                                                    val targetRotation = (-ti * folderStepAngle).coerceIn(-((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f), 0f)
+                                                    folderDiscState.rawRotation = targetRotation
+                                                    coroutineScope.launch {
+                                                        folderDiscState.rotationAnim.animateTo(
+                                                            targetValue = targetRotation,
+                                                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                                                        )
+                                                    }
+                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                }
+                                            }
                                         }
                                     }
 
@@ -703,7 +743,14 @@ fun LibraryFolderLayer(
                 modifier = Modifier.padding(top = headerTopDp + 10.dp),
                 contentAlignment = Alignment.TopCenter
             ) {
-            if (selectedFolderId == "NEW_FOLDER") {
+            if (folderChipLabel != null && selectedFolderId == null) {
+                // 現在の階層を示すチップ（M206、設定と同じ DiscInfoChip。タップで1つ戻る）
+                DiscInfoChip(
+                    label = "‹ $folderChipLabel",
+                    accentColor = accentColor,
+                    onClick = { onFolderBack() }
+                )
+            } else if (selectedFolderId == "NEW_FOLDER") {
                 Row(
                     modifier = Modifier
                         .width(320.dp)
@@ -927,6 +974,27 @@ fun LibraryFolderLayer(
         }
     }
 
+    // --- 説明エリア（M206、設定と同じ体裁）: フォーカス中の項目の説明を上部バー/チップの下に出す ---
+    if (currentLauncherPage == 3 && folderDescText.isNotBlank()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(150f)
+                .padding(top = headerTopDp + 66.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Text(
+                text = folderDescText,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(330.dp)
+            )
+        }
+    }
+
     // --- 画面上部 フォルダ名編集欄 (編集モード中) ---
     if (currentLauncherPage == 3 && isEditingFolder) {
         Box(
@@ -975,7 +1043,8 @@ fun LibraryFolderLayer(
     }
 
     // --- システムの戻るキー対応 ---
-    BackHandler(enabled = currentLauncherPage != 1 || isSearchActive || isEditingFolder) {
+    // フォルダ階層内（検索・編集中でないとき）は階層戻るの BackHandler を優先する（M206）
+    BackHandler(enabled = (currentLauncherPage != 1 || isSearchActive || isEditingFolder) && !(currentLauncherPage == 3 && folderBackEnabled && !isSearchActive && !isEditingFolder)) {
         if (isEditingFolder) {
             isEditingFolder = false
         } else if (isSearchActive) {
