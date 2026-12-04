@@ -1842,7 +1842,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             verticalRestLabel = true,
                             textSizeSp = appDiscTextSize,
                             letterSpacingSp = appDiscLetterSpacing,
-                            stepAngle = appDiscStepAngle,
+                            stepAngle = folderStepAngle,
                             discCenterXDp = animatedDisc1CenterX,
                             discCenterYDp = disc1CenterY,
                             onFocusChange = { folderSelectedIndex = it },
