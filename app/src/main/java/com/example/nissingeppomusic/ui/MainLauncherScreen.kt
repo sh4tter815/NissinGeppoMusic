@@ -1032,6 +1032,7 @@ DisposableEffect(overlayLifecycleOwner) {
     // --- フォルダ管理状態 (Page 2 用) ---
     var showFolderAppSelectDialog by remember { mutableStateOf(false) }
     var showDeleteFolderDialog by remember { mutableStateOf(false) }
+    var showPlaylistReorderDialog by remember { mutableStateOf(false) }
 
     var isEditingFolder by remember { mutableStateOf(false) }
     var editingFolderNameInput by remember { mutableStateOf("") }
@@ -1993,7 +1994,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                         selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths)
                         selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
-                        else -> allApps.filter { folderPackages.contains(it.packageName) }
+                        else -> folderPackages.mapNotNull { pkg -> allApps.firstOrNull { it.packageName == pkg } }
                     }
 
                     val folderDiscItems = remember(discApps, isEditingFolder, rankingRanks, selectedNavId) {
@@ -2979,7 +2980,11 @@ DisposableEffect(overlayLifecycleOwner) {
                                     .pressScale(0.96f)
                                     .clickable {
                                         val name = editingFolderNameInput.ifBlank { selectedFolderName }
-                                        repo.prefManager.saveFolder(selectedFolderId, name, editingSelectedPackages.toList())
+                                        // 並び順（M172）を壊さないよう、残す曲は保存順を維持し、追加分は末尾に足す
+                                        val curOrder = foldersMap[selectedFolderId]?.second ?: emptyList()
+                                        val keptOrder = curOrder.filter { editingSelectedPackages.contains(it) }
+                                        val addedOrder = editingSelectedPackages.filter { !curOrder.contains(it) }
+                                        repo.prefManager.saveFolder(selectedFolderId, name, keptOrder + addedOrder)
                                         refreshApps()
                                         isEditingFolder = false
                                     },
@@ -3054,6 +3059,39 @@ DisposableEffect(overlayLifecycleOwner) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "編集",
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            // 中央区切り線
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(20.dp)
+                                    .background(Color.White.copy(alpha = 0.2f))
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .pressScale(0.96f)
+                                    .clickable {
+                                        showPlaylistReorderDialog = true
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    WhiteHamburgerIcon(size = 18.dp, color = accentColor)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "並び替え",
                                         color = Color.White,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
@@ -3500,6 +3538,22 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                 }
             }
+        }
+
+        // プレイリストの並び替えダイアログ（M172）
+        if (showPlaylistReorderDialog && selectedFolderId != null && selectedFolderId != "NEW_FOLDER") {
+            val fid = selectedFolderId
+            val reorderTracks = (foldersMap[fid]?.second ?: emptyList()).mapNotNull { pkg -> allApps.firstOrNull { it.packageName == pkg } }
+            PlaylistReorderDialog(
+                folderName = selectedFolderName,
+                tracks = reorderTracks,
+                onDismiss = { showPlaylistReorderDialog = false },
+                onSave = { newOrder ->
+                    repo.prefManager.saveFolder(fid, selectedFolderName, newOrder)
+                    refreshApps()
+                    showPlaylistReorderDialog = false
+                }
+            )
         }
 
         // 3. フォルダ削除確認ダイアログ
