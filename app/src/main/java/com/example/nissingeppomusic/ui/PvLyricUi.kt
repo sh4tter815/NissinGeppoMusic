@@ -1017,6 +1017,20 @@ fun PvLyricLine(
     val row2Indent = ((baseSeed / 13) % 4 * 14).dp
     // 退場は1本の時計（exitProgress）で全文字を駆動する（位相だけ文字ごとにずらす）
     val exitProgress = remember { Animatable(0f) }
+    // 行共有クロック（M158b）: ユニット側のアニメーションは全てこの1本から閉形式で位相計算する。
+    // 退場インスタンスでは表示時間（lineDurationMs）で凍結し、退場開始時点の姿勢を再現する
+    val lineClock = remember { mutableStateOf(if (exiting) lineDurationMs else 0L) }
+    if (!exiting) {
+        LaunchedEffect(Unit) {
+            var t0 = -1L
+            while (true) {
+                withFrameMillis { fm ->
+                    if (t0 < 0L) t0 = fm
+                    lineClock.value = fm - t0
+                }
+            }
+        }
+    }
     // 「落」を含む行は、退場のときに文字をバラさず行ごと画面下へ落下させる
     val fallLine = FALL_WORDS.any { text.contains(it) }
     // 単語で発火する入場・退場エフェクトの対象判定
@@ -1771,6 +1785,7 @@ fun PvLyricLine(
                         uYOffset = if (unitCensored || rubyModeHere == 2) 0.dp else ((uSeed / 5) % 17 - 8).dp,
                         uXShiftDp = if (unitCensored) 0f else uXShiftTotal,
                         staggerIndex = effGi,
+                        lineClock = lineClock,
                         exiting = exiting,
                         exitProgressValue = if (sandLine && !fallLine) (exitProgress.value * 1.6f).coerceAtMost(1f) else exitProgress.value,
                         exitDelayMs = (uSeed % 5) * 35f + gi * 12f,
@@ -1887,13 +1902,19 @@ fun PvLyricUnit(
     rubyKana: Boolean = false,
     rubyBaseSizeSp: Float = 0f,
     parallaxState: State<Offset>? = null,
-    parallaxDepth: Float = 0f
+    parallaxDepth: Float = 0f,
+    lineClock: State<Long>
 ) {
     val pvEaseIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
     // 文字同期がある行では実時刻ディレイ、無い行では従来の等間隔ディレイで入場する
     val effDelayMs = if (entryDelayMs >= 0L) entryDelayMs else staggerIndex * 45L
     val uSeed = staggerIndex
-    val uAnim = remember(staggerIndex) { Animatable(0f) }
+    // M158b: ユニットごとの時計は廃止し、行共有クロック（lineClock）からの閉形式で各アニメーション値を計算する
+    val uAnimVal by remember(lineClock, effDelayMs, exiting) {
+        derivedStateOf {
+            if (exiting) 0f else FastOutSlowInEasing.transform((lineClock.value - effDelayMs).coerceIn(0L, 380L).toFloat() / 380f)
+        }
+    }
     // 跳ねる単語の文字は、少し上からスプリングで落ちてきて、着地で小さく跳ね返る
     val bounceLift = remember(staggerIndex) { Animatable(1f) }
     if (!exiting && bounce) {
@@ -1902,38 +1923,13 @@ fun PvLyricUnit(
             bounceLift.animateTo(0f, animationSpec = spring(dampingRatio = 0.32f, stiffness = 320f))
         }
     }
-    // 震える単語の文字だけ、速い周期の位相を共有する（対象ユニットが少ないのでコストは小さい）
-    val quakePhaseState = if (quake && !exiting) {
-        val quakeTransition = rememberInfiniteTransition(label = "quake")
-        quakeTransition.animateFloat(
-            initialValue = 0f, targetValue = 6.2832f,
-            animationSpec = infiniteRepeatable(tween(300, easing = LinearEasing), RepeatMode.Restart),
-            label = "quakePhase"
-        )
-    } else null
-    // 表示中ずっと、位置がごく小さくぐらぐら揺れる（角度は変えない）
-    // 退場用インスタンスでは揺れ時計を表示経過時間から逆算した位相で止める。
-    // 位相が0に戻ると液体ドリップなどが退場の瞬間にパッと縮んで「外れた」ように見えるため
-    val swayInit = if (exiting) {
-        val periodMs = 2400L + (uSeed % 5) * 380L
-        val elapsedMs = lineDurationMs - effDelayMs
-        if (lineDurationMs > 0L && elapsedMs > 0L) (elapsedMs % periodMs).toFloat() / periodMs.toFloat() else 0f
-    } else 0f
-    val sway = remember(staggerIndex) { Animatable(swayInit) }
-    if (!exiting) {
-        LaunchedEffect(staggerIndex) {
-            delay(effDelayMs)
-            uAnim.animateTo(1f, animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing))
-        }
-        LaunchedEffect(staggerIndex) {
-            sway.animateTo(
-                1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 2400 + (uSeed % 5) * 380, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                )
-            )
-        }
+    // 表示中ずっと、位置がごく小さくぐらぐら揺れる（角度は変えない）: 位相は行共有クロックから計算する。
+    // 退場用インスタンスではクロックが表示時間で凍結しているため位相も止まる
+    // （位相が0に戻ると液体ドリップなどが退場の瞬間にパッと縮んで「外れた」ように見えるため）
+    val swayPeriodMs = 2400L + (uSeed % 5) * 380L
+    fun swayPhase(): Float {
+        val el = lineClock.value - effDelayMs
+        return if (el > 0L) (el % swayPeriodMs).toFloat() / swayPeriodMs.toFloat() else 0f
     }
     val glowColor = accentColor
     val annotatedUnit = remember(unitText, uSize) {
@@ -1947,13 +1943,18 @@ fun PvLyricUnit(
             }
         }
     }
-    // ユニットごとの下線: 入場に合わせて左から伸びて、左から消える
-    val ulAnim = remember(staggerIndex) { Animatable(0f) }
-    if (!exiting) {
-        LaunchedEffect(staggerIndex) {
-            delay(effDelayMs)
-            ulAnim.animateTo(1f, animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing))
-            ulAnim.animateTo(2f, animationSpec = tween(durationMillis = 260, easing = pvEaseIn))
+    // ユニットごとの下線: 入場に合わせて左から伸びて、左から消える（行共有クロックの閉形式）
+    val ulAnimVal by remember(lineClock, effDelayMs, exiting) {
+        derivedStateOf {
+            if (exiting) 0f else {
+                val t = lineClock.value - effDelayMs
+                when {
+                    t <= 0L -> 0f
+                    t < 260L -> FastOutSlowInEasing.transform(t.toFloat() / 260f)
+                    t < 520L -> 1f + pvEaseIn.transform((t - 260L).toFloat() / 260f)
+                    else -> 2f
+                }
+            }
         }
     }
     // 粒子化して消える文字（消・砂・壊・砕=落下、風=右へ）は、描画済みの文字を画像として記録し、
@@ -2027,23 +2028,19 @@ fun PvLyricUnit(
             unitText.contains(word)
         }
     }
-    // 退場用に別インスタンスで作られた場合は、塗りが完了した状態から始める
-    val wipeT = remember { Animatable(if (exiting) 1f else 0f) }
-    if (colorHit != null) {
-        LaunchedEffect(staggerIndex) {
-            delay(effDelayMs + 200L)
-            wipeT.animateTo(1f, animationSpec = tween(durationMillis = 650, easing = LinearEasing))
+    // 退場用に別インスタンスで作られた場合は、塗りが完了した状態から始める（行共有クロックの閉形式）
+    val wipeTVal by remember(lineClock, effDelayMs, exiting) {
+        derivedStateOf {
+            if (exiting) 1f else (lineClock.value - effDelayMs - 200L).coerceIn(0L, 650L).toFloat() / 650f
         }
     }
     // 規制表現の白塗り: 行全体で共有する進行度（censorT）を使い、連なった伏せ字を一気に覆う。
     // 自分の担当区間（censorRunA〜censorRunB）に進行度が差しかかった分だけ塗る
     val censorLocal = if (censorRunB > censorRunA) ((censorT - censorRunA) / (censorRunB - censorRunA)).coerceIn(0f, 1f) else censorT
-    // 点滅(3)とグリッチ(4)用の進行度
-    val fxT = remember { Animatable(0f) }
-    if (!exiting && (effectKind == 3 || effectKind == 4)) {
-        LaunchedEffect(staggerIndex) {
-            delay(effDelayMs)
-            fxT.animateTo(1f, animationSpec = tween(durationMillis = 800, easing = LinearEasing))
+    // 点滅(3)とグリッチ(4)用の進行度（行共有クロックの閉形式）
+    val fxTVal by remember(lineClock, effDelayMs, exiting) {
+        derivedStateOf {
+            if (exiting) 0f else (lineClock.value - effDelayMs).coerceIn(0L, 800L).toFloat() / 800f
         }
     }
     // 同じ文字が3つ以上連続する場合、先頭ほど薄くする（横重ねエフェクト用）
@@ -2089,9 +2086,9 @@ fun PvLyricUnit(
                     rotationZ = uRot * (2f - a)
                     translationY = (1f - a) * 30f
                 } else {
-                    val a = if ((partsEntry || wordParts)) 1f else uAnim.value
-                    val blinkF = if (effectKind == 3 && fxT.value < 1f) {
-                        if (sin(fxT.value * 21.99f + uSeed * 1.3f) > -0.2f) 1f else 0.12f
+                    val a = if ((partsEntry || wordParts)) 1f else uAnimVal
+                    val blinkF = if (effectKind == 3 && fxTVal < 1f) {
+                        if (sin(fxTVal * 21.99f + uSeed * 1.3f) > -0.2f) 1f else 0.12f
                     } else 1f
                     alpha = a * blinkF * (if (ghost) 0.38f else 1f) * repeatAlphaF
                     val ns = 0.6f + 0.4f * a
@@ -2101,15 +2098,15 @@ fun PvLyricUnit(
                     // 入場は単位ごとにバラバラの方向（8方向）から飛んでくる
                     val dir = PV_ENTRY_DIRS[Math.floorMod(uSeed * 131 + 7, 8)]
                     // 波に乗るような揺れ: サイン波でなめらかに、位相は文字ごとにずらす
-                    val ph = sway.value * 6.2832f + (uSeed % 7) * 0.9f
+                    val ph = swayPhase() * 6.2832f + (uSeed % 7) * 0.9f
                     val swx = sin(ph) * 3.4f * swayScale * TUNE_SWAY_AMP
                     val swy = sin(ph + 1.3f) * 2.6f * swayScale * TUNE_SWAY_AMP
                     if (swayScale > 1f) rotationZ += sin(ph + 0.7f) * 2.4f * (swayScale - 1f)
-                    translationX = dir.first * 52f * (1f - a) + swx * a + if (effectKind == 4 && fxT.value < 1f) sin(fxT.value * 55f + uSeed * 2.7f) * 5f * (1f - fxT.value) else 0f
+                    translationX = dir.first * 52f * (1f - a) + swx * a + if (effectKind == 4 && fxTVal < 1f) sin(fxTVal * 55f + uSeed * 2.7f) * 5f * (1f - fxTVal) else 0f
                     translationY = dir.second * 52f * (1f - a) + swy * a + if (effectKind == 7) sin(a * 6.2832f + uSeed * 0.8f) * 15f * (1f - a) else 0f
                     if (bounce) translationY -= bounceLift.value * uSize.value * 1.15f
                     if (quake) {
-                        val qp = quakePhaseState?.value ?: 0f
+                        val qp = (lineClock.value % 300L).toFloat() / 300f * 6.2832f
                         translationX += sin(qp * 3f + uSeed * 2.2f) * 1.7f
                         translationY += cos(qp * 4f + uSeed * 1.7f) * 1.4f
                     }
@@ -2171,9 +2168,9 @@ fun PvLyricUnit(
                 }
             } else Modifier
         ) {
-            if (!exiting && effectKind == 4 && fxT.value < 1f) {
+            if (!exiting && effectKind == 4 && fxTVal < 1f) {
                 // 色ゴーストは入場（uAnim）と同時にだけ出す。入場前から薄く見えてしまわないように、濃さを入場の進み具合に連動させる
-                val flick = ((0.35f + 0.3f * sin(fxT.value * 47f + uSeed * 3.1f)) * uAnim.value).coerceIn(0f, 0.65f)
+                val flick = ((0.35f + 0.3f * sin(fxTVal * 47f + uSeed * 3.1f)) * uAnimVal).coerceIn(0f, 0.65f)
                 Text(
                     text = annotatedUnit,
                     color = accentColor.copy(alpha = flick),
@@ -2213,14 +2210,14 @@ fun PvLyricUnit(
             if ((partsEntry || wordParts) && !exiting) {
                 // パーツ分解: 文字を縦3スライスに分ける。
                 // 単語由来（バラバラ等）は合体させず分解したまま揺らし、設定由来は入場時だけ分解して合体させる
-                val pa = uAnim.value
+                val pa = uAnimVal
                 Box {
                     for (slice in 0 until 3) {
                         val sDir = PV_ENTRY_DIRS[Math.floorMod(uSeed * 131 + 7 + slice * 3, 8)]
                         // 単語由来は原型をとどめる程度の小さなズレで揺らし、設定由来（入場）は大きく散らして合体させる
                         val dist = if (wordParts) (9f + slice * 4.5f) * (1f - pa * 0.3f) else (44f + slice * 16f) * (1f - pa)
-                        val sliceSwayX = if (wordParts) sin(sway.value * 6.2832f + slice * 2.1f + uSeed) * 1.7f else 0f
-                        val sliceSwayY = if (wordParts) cos(sway.value * 6.2832f + slice * 1.7f + uSeed) * 1.3f else 0f
+                        val sliceSwayX = if (wordParts) sin(swayPhase() * 6.2832f + slice * 2.1f + uSeed) * 1.7f else 0f
+                        val sliceSwayY = if (wordParts) cos(swayPhase() * 6.2832f + slice * 1.7f + uSeed) * 1.3f else 0f
                         Text(
                             text = annotatedUnit,
                             color = baseColor.copy(alpha = if (dimmed) 0.40f else 0.92f),
@@ -2269,7 +2266,7 @@ fun PvLyricUnit(
                 // 液体エフェクト: 文字の下端から液が垂れ、周期的に伸びて滴が落ちる（位相は既存の揺れ時計を流用）
                 val dc = dripColor
                 Canvas(modifier = Modifier.matchParentSize()) {
-                    val t = sway.value
+                    val t = swayPhase()
                     for (k in 0 until 3) {
                         val fx = (0.22f + 0.28f * k + ((uSeed * (k + 3)) % 10) * 0.012f).coerceIn(0.08f, 0.92f)
                         val x = size.width * fx
@@ -2312,7 +2309,7 @@ fun PvLyricUnit(
             if (mosaic && !exiting) {
                 // 「隠」の文字は入場時もモザイクから現れる（入場が進むにつれてセルが解けていく）
                 Canvas(modifier = Modifier.matchParentSize()) {
-                    val fp = 1f - uAnim.value
+                    val fp = 1f - uAnimVal
                     if (fp > 0f) {
                         val cell = 6.dp.toPx()
                         val cols = (size.width / cell).toInt() + 1
@@ -2362,7 +2359,7 @@ fun PvLyricUnit(
             if (arrowUnder) {
                 // 「行く」の下に、右へ伸びる矢印
                 Canvas(modifier = Modifier.matchParentSize()) {
-                    val grow = ulAnim.value.coerceIn(0f, 1f)
+                    val grow = ulAnimVal.coerceIn(0f, 1f)
                     if (grow > 0f) {
                         val y = size.height * 0.97f
                         val x0 = size.width * 0.02f
@@ -2384,7 +2381,7 @@ fun PvLyricUnit(
                     blue = (base.blue * 0.55f + accentColor.blue * 0.45f) * 0.55f + 0.45f
                 )
                 val cStart = unitText.indexOf(cWord, ignoreCase = true)
-                val wp = wipeT.value.coerceIn(0f, 1f)
+                val wp = wipeTVal.coerceIn(0f, 1f)
                 val wipeBrush = Brush.linearGradient(
                     colorStops = arrayOf(
                         0f to cColor,
@@ -2423,7 +2420,7 @@ fun PvLyricUnit(
             if (!exiting && SPARKLE_WORDS.any { unitText.contains(it) }) {
                 // 「光」「輝」はコーティングが反射するみたいにキラキラさせる
                 Canvas(modifier = Modifier.matchParentSize()) {
-                    val phBase = sway.value * 6.2832f
+                    val phBase = swayPhase() * 6.2832f
                     val sparkleCol = Color(0xFFFFF2B0)
                     val positions = listOf(0.10f to 0.02f, 0.90f to 0.22f, 0.58f to -0.06f)
                     positions.forEachIndexed { i, (fx, fy) ->
@@ -2465,7 +2462,7 @@ fun PvLyricUnit(
         val enCaption = if (!exiting && unitText.length > 1 && unitText.all { it in 'ァ'..'ヶ' || it == 'ー' || it == '・' }) KATAKANA_EN[unitText] else null
         if (!exiting && effectKind == 0 && !rubyKana) {
             Spacer(modifier = Modifier.height(3.dp))
-            val ulv = ulAnim.value
+            val ulv = ulAnimVal
             Canvas(modifier = Modifier.fillMaxWidth().height(3.5.dp)) {
                 val startFrac = if (ulv <= 1f) 0f else ulv - 1f
                 val endFrac = if (ulv <= 1f) ulv else 1f
