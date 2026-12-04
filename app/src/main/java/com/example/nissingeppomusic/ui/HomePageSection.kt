@@ -374,6 +374,11 @@ fun HomePageSection(
             onPlaybackFeedback = onPlaybackFeedback,
             onRackVisibilityChanged = { isRackShown = it },
             rackOpenRequest = rackOpenRequest,
+            isLocalPlayback = isLocalPlayback,
+            externalRepeatMode = music.externalRepeatMode,
+            externalShuffleEnabled = music.externalShuffleEnabled,
+            onCycleExternalRepeat = { music.cycleExternalRepeatMode() },
+            onToggleExternalShuffle = { music.toggleExternalShuffle() },
             onThemeSettingsRequest = {
                 repo.prefManager.requestSettingsPath("lyrics,music_art,music_theme")
                 changePageWithTransition(0)
@@ -385,21 +390,21 @@ fun HomePageSection(
     if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
         Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
             Box(
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 104.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 132.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { rackOpenRequest++ }) },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
             }
             Box(
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp).offset(y = (-52).dp).size(44.dp)
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 228.dp, end = 16.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { onLyricsButtonTap() }, onLongPress = { onLyricsButtonLongPress() }) },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(icon = LucideCaptions, size = 24.dp, color = accentColor)
             }
             Box(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 104.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { onAudioQualityClick() }) },
                 contentAlignment = Alignment.Center
             ) {

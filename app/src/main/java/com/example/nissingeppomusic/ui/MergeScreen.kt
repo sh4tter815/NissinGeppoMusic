@@ -2263,81 +2263,8 @@ DisposableEffect(overlayLifecycleOwner) {
             onPageSelected = { stop -> changePageWithTransition(stop) }
         )
 
-        // --- ホーム画面のみ: リピート／シャッフルボタンを下ダイヤルの円周（右下）の外側に沿って配置 ---
-        // ダイヤルの円: 中心は帯の下端から99dp下、半径165dp。
-        // ボタンは輪郭の上に乗せず、少し離して外側（輪郭+ボタン半径+余白）に中心を置く
+        // --- ホーム画面のみ: ビットレート表示（リピート／シャッフルはラック内のバーへ移設、M226） ---
         if (currentLauncherPage == 1 && !isRackShown && !pageSwitchState.isDialPressed && !isLyricsBrowsing) {
-            val dialRadiusForButtons = 192f
-            val dialCenterBelowBand = 99f
-            // 主役が外部セッションのときは、表示と操作の向き先を外部へ切り替える
-            val shownRepeatMode = if (isLocalPlayback) musicPlayerManager.repeatMode else music.externalRepeatMode
-            val shownShuffle = if (isLocalPlayback) musicPlayerManager.shuffleEnabled else music.externalShuffleEnabled
-            // リピート（円周の -141° の位置。旧歌詞ボタンがあった左下）
-            run {
-                val rad = -141f * (PI.toFloat() / 180f)
-                val dx = dialRadiusForButtons * cos(rad)
-                val dy = dialCenterBelowBand + dialRadiusForButtons * sin(rad) + 20f
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = bottomPaddingDp + 4.dp)
-                        .offset(x = dx.dp, y = dy.dp)
-                        .size(40.dp)
-                        .zIndex(260f)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (isLocalPlayback) musicPlayerManager.cycleRepeatMode() else music.cycleExternalRepeatMode()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (accentGlow && shownRepeatMode != 0) {
-                        LucideIcon(
-                            icon = if (shownRepeatMode == 2) LucideRepeatOne else LucideRepeat,
-                            size = 20.dp,
-                            color = accentColor,
-                            modifier = Modifier.blur(6.dp)
-                        )
-                    }
-                    LucideIcon(
-                        icon = if (shownRepeatMode == 2) LucideRepeatOne else LucideRepeat,
-                        size = 20.dp,
-                        color = if (shownRepeatMode != 0) accentColor else Color.White.copy(alpha = 0.55f)
-                    )
-                }
-            }
-            // シャッフル（円周の -39° の位置）
-            run {
-                val rad = -39f * (PI.toFloat() / 180f)
-                val dx = dialRadiusForButtons * cos(rad)
-                val dy = dialCenterBelowBand + dialRadiusForButtons * sin(rad) + 20f
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = bottomPaddingDp + 4.dp)
-                        .offset(x = dx.dp, y = dy.dp)
-                        .size(40.dp)
-                        .zIndex(260f)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (isLocalPlayback) musicPlayerManager.toggleShuffle() else music.toggleExternalShuffle()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (accentGlow && shownShuffle) {
-                        LucideIcon(
-                            icon = LucideShuffle,
-                            size = 20.dp,
-                            color = accentColor,
-                            modifier = Modifier.blur(6.dp)
-                        )
-                    }
-                    LucideIcon(
-                        icon = LucideShuffle,
-                        size = 20.dp,
-                        color = if (shownShuffle) accentColor else Color.White.copy(alpha = 0.55f)
-                    )
-                }
-            }
             // ビットレート表示（下部中央、リピート/シャッフルと同じ高さ。M213。ローカル再生時のみ）
             if (isLocalPlayback && musicPlayerManager.currentBitrateKbps > 0) {
                 Row(
@@ -2588,7 +2515,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                         },
                         onSearchClick = { searchPanelOpen = true },
-                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 20.dp)
+                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
                 }
                 }
