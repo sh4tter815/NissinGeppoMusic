@@ -63,6 +63,15 @@ class MusicRepository(private val context: Context) {
 
     suspend fun getInstalledApps(): List<AppInfo> = getMusicTracks()
 
+    /**
+     * 保存済みレコードだけを即座に返す（差分スキャンなし、キャッシュには触らない）。
+     * 起動直後の即時表示用（M173）。保存が無ければ null。
+     */
+    fun loadSavedTracksFast(): List<AppInfo>? {
+        val disk = loadRecordsFromDisk() ?: return null
+        return buildAppInfoList(disk)
+    }
+
     suspend fun getMusicTracks(forceRefresh: Boolean = false): List<AppInfo> = withContext(Dispatchers.IO) {
         if (!forceRefresh && cachedTracks != null) {
             return@withContext cachedTracks!!
