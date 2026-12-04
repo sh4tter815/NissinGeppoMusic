@@ -2689,6 +2689,24 @@ DisposableEffect(overlayLifecycleOwner) {
                     val newId = System.currentTimeMillis().toString()
                     repo.prefManager.saveFolder(newId, name, listOf(targetApp.packageName))
                     refreshApps()
+                },
+                onNavigateToAlbum = { targetApp ->
+                    selectedAppForOption = null
+                    if (targetApp.album.isNotBlank()) {
+                        selectedAlbumFilter = targetApp.album
+                        selectedArtistFilter = null
+                        searchQuery = ""
+                        changePageWithTransition(2)
+                    }
+                },
+                onNavigateToArtist = { targetApp ->
+                    selectedAppForOption = null
+                    if (targetApp.artist.isNotBlank()) {
+                        selectedArtistFilter = targetApp.artist
+                        selectedAlbumFilter = null
+                        searchQuery = ""
+                        changePageWithTransition(2)
+                    }
                 }
             )
         }
