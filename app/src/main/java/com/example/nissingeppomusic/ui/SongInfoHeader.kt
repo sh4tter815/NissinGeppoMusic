@@ -63,6 +63,7 @@ fun SongInfoHeader(
     showButtons: Boolean = true,
     sourceApp: String? = null,
     onArtworkClick: (() -> Unit)? = null,
+    onInfoLongPress: (() -> Unit)? = null,
     sampleRateHz: Int = 0,
     bitsPerSample: Int = 0,
     bitrateKbps: Int = 0,
@@ -80,7 +81,7 @@ fun SongInfoHeader(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
-                            .then(if (onArtworkClick != null) Modifier.clickable { onArtworkClick() } else Modifier)
+                            .then(if (onArtworkClick != null) Modifier.pointerInput(onArtworkClick, onInfoLongPress) { detectTapGestures(onTap = { onArtworkClick() }, onLongPress = { onInfoLongPress?.invoke() }) } else Modifier)
                     )
                 } else {
                     Box(
@@ -91,7 +92,10 @@ fun SongInfoHeader(
                     }
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f)
+                        .then(if (onInfoLongPress != null) Modifier.pointerInput(onInfoLongPress) { detectTapGestures(onLongPress = { onInfoLongPress() }) } else Modifier)
+                ) {
                     Text(
                         text = cur.title.ifBlank { "楽曲未選択" },
                         color = Color.White,

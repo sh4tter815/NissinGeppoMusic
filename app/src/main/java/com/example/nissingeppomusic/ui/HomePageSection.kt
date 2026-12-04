@@ -168,6 +168,7 @@ fun HomePageSection(
     onLyricsButtonTap: () -> Unit = {},
     onLyricsButtonLongPress: () -> Unit = {},
     onAudioQualityClick: () -> Unit = {},
+    onHeaderInfoLongPress: () -> Unit = {},
     isFavorite: Boolean = false,
     onFavoriteClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
@@ -214,6 +215,7 @@ fun HomePageSection(
             bitrateKbps = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitrateKbps else 0,
             sourceApp = if (focusedTrackPreview == null && !isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
             onArtworkClick = { artworkViewerOpen = true },
+            onInfoLongPress = onHeaderInfoLongPress,
             modifier = Modifier.fillMaxWidth()
         )
         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
