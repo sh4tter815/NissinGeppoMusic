@@ -106,11 +106,7 @@ fun smartFolderTracks(
         val p = lyricsPresence[it.packageName]
         p != null && p.first && !p.second && p.third
     }
-    "smart::favorites" -> tracks.filter { it.filePath in favorites } +
-        favorites.filter { it.startsWith("ext|") }.sorted().mapNotNull { key ->
-            val parsed = parseExtFavoriteKey(key) ?: return@mapNotNull null
-            pseudoApp(key, parsed.second, parsed.third, null)
-        }
+    "smart::favorites" -> tracks.filter { it.filePath in favorites }
     else -> emptyList()
 }
 
@@ -131,8 +127,8 @@ fun folderCategoryChildren(
     manualFolders: Map<String, Pair<String, List<String>>>
 ): List<AppInfo> = when (catId) {
     "cat::ranking" -> listOf(
-        pseudoApp("rank::title", "曲名", "", tracks.firstOrNull()),
-        pseudoApp("rank::artist", "アーティスト", "", tracks.firstOrNull())
+        pseudoApp("rank::title", "曲名", "", null),
+        pseudoApp("rank::artist", "アーティスト", "", null)
     )
     "cat::recommend" -> listOf(
         "smart::unplayed" to "未再生",
@@ -140,10 +136,10 @@ fun folderCategoryChildren(
         "smart::stale" to "最近聴いてない",
         "smart::nolyrics" to "歌詞なし",
         "smart::noruby" to "読み仮名なし"
-    ).map { (id, label) -> pseudoApp(id, label, "", tracks.firstOrNull()) }
+    ).map { (id, label) -> pseudoApp(id, label, "", null) }
     "cat::myplaylists" -> manualFolders.map { (id, pair) ->
-        pseudoApp("folder::$id", pair.first, "", tracks.firstOrNull { pair.second.contains(it.packageName) })
-    } + pseudoApp("NEW_FOLDER", "新規作成", "", tracks.firstOrNull())
+        pseudoApp("folder::$id", pair.first, "", null)
+    } + pseudoApp("NEW_FOLDER", "新規作成", "", null)
     else -> emptyList()
 }
 
