@@ -1454,6 +1454,7 @@ DisposableEffect(overlayLifecycleOwner) {
             val bgPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath
             if (dissolve.hasPrev && dissolve.fade.value < 1f) {
                 WallpaperBackground(
+                    modifier = Modifier.zIndex(-2f),
                     customPath = bgPath,
                     updateKey = backgroundUpdateKey,
                     isHome = (currentLauncherPage == 1),
@@ -1472,7 +1473,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 )
             }
             WallpaperBackground(
-                modifier = if (dissolve.hasPrev) Modifier.alpha(dissolve.fade.value) else Modifier,
+                modifier = Modifier.zIndex(-2f).then(if (dissolve.hasPrev) Modifier.alpha(dissolve.fade.value) else Modifier),
                 customPath = bgPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
@@ -1553,6 +1554,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(bottom = 132.dp)
                             .pointerInput(Unit) {
                                 detectTapGestures(onDoubleTap = { favoriteFromDoubleTap() })
                             }

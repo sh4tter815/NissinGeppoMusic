@@ -79,7 +79,7 @@ fun BoxScope.PageSwitchLayer(
         val dialModifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bottomPaddingDp + 4.dp)
-            .zIndex(250f)
+            .zIndex(-1f)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
