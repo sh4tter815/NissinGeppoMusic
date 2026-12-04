@@ -142,8 +142,8 @@ fun MainLauncherScreen() {
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var allApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
-    // バックグラウンド処理中サイン用カウンタ（M173）
-    var backgroundBusyCount by remember { mutableIntStateOf(0) }
+    // 起動高速化まわり（M173 を M198 で LaunchBooster に集約）
+    val launchBooster = remember { LaunchBooster() }
     var favoriteApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var foldersMap by remember { mutableStateOf(repo.prefManager.getFoldersMap()) }
 
@@ -153,26 +153,6 @@ fun MainLauncherScreen() {
             allApps = installed
             favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
             foldersMap = repo.prefManager.getFoldersMap()
-        }
-    }
-
-    // 初回ロード（M173）: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える
-    val initialLoadApps: () -> Unit = {
-        coroutineScope.launch {
-            val fast = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
-            if (fast != null && allApps.isEmpty()) {
-                allApps = fast
-                favoriteApps = fast.filter { it.isFavorite && !it.isHidden }
-            }
-            backgroundBusyCount++
-            try {
-                val installed = repo.getInstalledApps()
-                allApps = installed
-                favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
-                foldersMap = repo.prefManager.getFoldersMap()
-            } finally {
-                backgroundBusyCount--
-            }
         }
     }
 
@@ -264,7 +244,20 @@ fun MainLauncherScreen() {
             android.Manifest.permission.READ_EXTERNAL_STORAGE
         }
         if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            initialLoadApps()
+            launchBooster.initialLoad(
+                scope = coroutineScope,
+                repo = repo,
+                isEmpty = { allApps.isEmpty() },
+                onFast = { fast ->
+                    allApps = fast
+                    favoriteApps = fast.filter { it.isFavorite && !it.isHidden }
+                },
+                onFull = { installed ->
+                    allApps = installed
+                    favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
+                    foldersMap = repo.prefManager.getFoldersMap()
+                }
+            )
         } else {
             permissionLauncher.launch(permission)
         }
@@ -1139,7 +1132,6 @@ DisposableEffect(overlayLifecycleOwner) {
     val lastPlayedMap: Map<String, Long> = remember(playHistoryVersion, allApps) { repo.prefManager.getLastPlayedMap() }
     // フォルダ画面用: 統合再生統計・お気に入り・歌詞の有無（M169b/M170）
     val trackPlayStats = remember(playCounts, lastPlayedMap, allApps) { aggregatedTrackStats(allApps, playCounts, lastPlayedMap) }
-    var favoritePaths by remember { mutableStateOf(repo.prefManager.getFavoritePaths()) }
     var lyricsPresence by remember { mutableStateOf<Map<String, Triple<Boolean, Boolean, Boolean>>>(emptyMap()) }
     LaunchedEffect(allApps) {
         if (allApps.isNotEmpty()) {
@@ -1152,52 +1144,30 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
     }
-    // お気に入り（M171）: 現在の曲のキーと登録状態、中央バーストの駆動
-    val currentFavoriteKey: String? = if (isLocalPlayback) {
-        musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath?.takeIf { it.isNotBlank() }
-    } else if (music.trackTitle.isNotBlank()) {
-        "ext|" + music.trackTitle + "|" + music.trackArtist
-    } else null
-    val isCurrentFavorite = currentFavoriteKey != null && favoritePaths.contains(currentFavoriteKey)
+    // お気に入り（M171 を M198 で FavoriteManager に集約）: 現在の曲のキーと登録状態、中央バーストの駆動
+    val favoriteManager = remember { FavoriteManager(repo.prefManager) }
+    val currentFavoriteKey: String? = favoriteManager.keyFor(
+        isLocalPlayback = isLocalPlayback,
+        localFilePath = musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath,
+        extTitle = music.trackTitle,
+        extArtist = music.trackArtist
+    )
+    val isCurrentFavorite = favoriteManager.isFavorite(currentFavoriteKey)
     var favBurstTrigger by remember { mutableIntStateOf(0) }
     var favBurstFavorited by remember { mutableStateOf(true) }
     fun toggleFavorite() {
         val key = currentFavoriteKey ?: return
-        val now = !favoritePaths.contains(key)
-        repo.prefManager.setFavoritePath(key, now)
-        favoritePaths = repo.prefManager.getFavoritePaths()
-        favBurstFavorited = now
+        favBurstFavorited = favoriteManager.toggle(key)
         favBurstTrigger++
     }
     fun favoriteFromDoubleTap() {
         val key = currentFavoriteKey ?: return
-        if (!favoritePaths.contains(key)) {
-            repo.prefManager.setFavoritePath(key, true)
-            favoritePaths = repo.prefManager.getFavoritePaths()
-        }
+        favoriteManager.addOnly(key)
         favBurstFavorited = true
         favBurstTrigger++
     }
-    // 歌詞キャッシュの事前取得（M173）: 未取得の曲を裏で順に取得する（初回は全曲、以降は差分のみ）
-    var lyricsPrecacheDone by remember { mutableStateOf(false) }
-    LaunchedEffect(allApps) {
-        if (allApps.isEmpty() || lyricsPrecacheDone) return@LaunchedEffect
-        lyricsPrecacheDone = true
-        val targets = allApps.distinctBy { it.label + "\u0001" + it.artist + "\u0001" + it.album }
-        backgroundBusyCount++
-        try {
-            for (t in targets) {
-                val fp = t.filePath.ifEmpty { t.packageName }
-                val hasLocal = fp.startsWith("/") && java.io.File(fp.substringBeforeLast('.') + ".lrc").exists()
-                if (hasLocal) continue
-                if (LyricsManager.hasLyricsCache(context, t.label, t.artist, t.album)) continue
-                LyricsManager.getSyncedLyrics(context, t.label, t.artist, t.album, 0L, fp)
-                delay(300)
-            }
-        } finally {
-            backgroundBusyCount--
-        }
-    }
+    // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
+    LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.packageName] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.packageName] ?: 0 }
@@ -1267,7 +1237,8 @@ DisposableEffect(overlayLifecycleOwner) {
     // --- 左側（索引ダイヤル）の状態管理 ---
     val indexDiscState = key(indexItems.size) { rememberDiscCarouselState(initialIndex = 0, stepAngle = 360f / indexItems.size) }
     val indexEntries = remember(indexItems) { indexItems.map { DiscEntry(id = it, label = it, icon = {}) } }
-    var indexSelected by remember { mutableIntStateOf(repo.prefManager.getAppListIndexChar()?.let { c -> indexItems.indexOf(c) }?.takeIf { it >= 0 } ?: 0) }
+    val indexSelectedState = rememberIndexSelected(repo.prefManager, indexItems)
+    var indexSelected by indexSelectedState
     val isHoldingLeftState = remember { mutableStateOf(false) }
     var isHoldingLeft by isHoldingLeftState
     var isHoldingRight by remember { mutableStateOf(false) }
@@ -1295,11 +1266,6 @@ DisposableEffect(overlayLifecycleOwner) {
     val selectedIndexChar = remember(selectedIndex, indexItems) {
         if (selectedIndex in indexItems.indices) indexItems[selectedIndex] else null
     }
-    // 索引の選択位置を保持する（M190。ランチャーと同じ方式）
-    LaunchedEffect(selectedIndexChar) {
-        selectedIndexChar?.let { repo.prefManager.saveAppListIndexChar(it) }
-    }
-
     var lastHapticIndex by remember { mutableIntStateOf(-1) }
     LaunchedEffect(selectedIndex) {
         if ((selectedIndex != -1) && (selectedIndex != lastHapticIndex) && (lastHapticIndex != -1)) {
@@ -1372,27 +1338,13 @@ DisposableEffect(overlayLifecycleOwner) {
     var customFontPath by remember { mutableStateOf(repo.prefManager.getCustomFontPath()) }
     var useCustomFont by remember { mutableStateOf(repo.prefManager.isUseCustomFont()) }
 
-    // フォントのダウンロード式化（M178）: 選択中のフォントが未ダウンロードなら裏で取得する
-    var fontDlTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        val keys = listOf(fontChoice, lyricsPvFont, repo.prefManager.getLyricsEnFont()).distinct()
-        var changed = false
-        for (k in keys) {
-            if (FontDownloadSpec.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
-                if (FontDownloader.download(context, k)) changed = true
-            }
-        }
-        if (changed) fontDlTick++
-    }
-
-    val currentFontFamily = remember(fontChoice, customFontPath, useCustomFont, fontDlTick) {
-        parseFontFamily(fontChoice, if (useCustomFont) customFontPath else null)
-    }
+    // フォントのダウンロードと解決（M178 の Main 側処理を M198 で FontDownload 側のホルダーに集約）
+    val fontFamilies = rememberAppFontFamilies(context, repo.prefManager, fontChoice, customFontPath, useCustomFont, lyricsPvFont)
+    val currentFontFamily = fontFamilies.ui
 
     // 歌詞フォント（ブラウズ表示をルートBoxの外へ出すため、本体レベルで用意する）
-    val lyricsFontFamily = parseFontFamily(lyricsPvFont, if (lyricsPvFont == "custom") customFontPath else null)
-    val lyricsEnFontChoice = repo.prefManager.getLyricsEnFont()
-    val lyricsEnFontFamily = if (lyricsEnFontChoice == "same") lyricsFontFamily else parseFontFamily(lyricsEnFontChoice, if (lyricsEnFontChoice == "custom") repo.prefManager.getLyricsEnCustomFontPath() else null)
+    val lyricsFontFamily = fontFamilies.lyrics
+    val lyricsEnFontFamily = fontFamilies.en
     val lyricsBold = repo.prefManager.isLyricsBold()
     val lyricWeight = if (lyricsBold) FontWeight.Bold else FontWeight.Normal
     // 太字の適用範囲（ランチャーと同一仕様）: PVとホーム表示はホーム側、ブラウズと全画面はページ側
@@ -1743,101 +1695,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     )
 
                                         val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, yomiVersion, playCounts, lastPlayedMap) {
-                        when {
-                            isHideMode -> allApps.filter { it.isHidden }
-                            selectedAlbumFilter != null -> {
-                                allApps
-                                    .filter { it.album == selectedAlbumFilter && !it.isHidden }
-                                    .sortedWith(compareBy({ if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }, { it.label }))
-                                    .mapIndexed { index, track -> track.copy(label = "${index + 1}. ${track.label}") }
-                            }
-                            selectedArtistFilter != null -> {
-                                // アーティストの全曲をアルバムに関係なく五十音順に並べ、曲名の頭文字でインデックスする
-                                allApps
-                                    .filter { it.artist == selectedArtistFilter && !it.isHidden }
-                                    .map { track ->
-                                        // 頭文字は曲名基準に付け替える（通常の頭文字はアーティスト名基準のため）
-                                        val (jp, en) = initialsOfLabel(if (track.customYomi.isNotBlank()) track.customYomi else track.label)
-                                        if (track.initialJapanese == jp && track.initialEnglish == en) track
-                                        else track.copy(initialJapanese = jp, initialEnglish = en)
-                                    }
-                                    .sortedWith(compareBy(
-                                        { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
-                                        { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
-                                        { it.label.lowercase() }
-                                    ))
-                            }
-                            searchQuery.isNotBlank() -> {
-                                allApps.filter {
-                                    (it.label.contains(searchQuery, ignoreCase = true) ||
-                                            it.artist.contains(searchQuery, ignoreCase = true) ||
-                                            it.album.contains(searchQuery, ignoreCase = true) ||
-                                            it.customYomi.contains(searchQuery, ignoreCase = true) ||
-                                            it.initialJapanese.contains(searchQuery, ignoreCase = true) ||
-                                            it.searchAliases.any { alias -> alias.contains(searchQuery, ignoreCase = true) }) && !it.isHidden
-                                }
-                            }
-                            librarySortMode == "album" -> {
-                                val yomiMap = repo.prefManager.getYomiMap()
-                                allApps.filter { !it.isHidden }
-                                    .groupBy { it.album }
-                                    .values
-                                    .map { albumTracks ->
-                                        val first = albumTracks.first()
-                                        // アルバム名の読み仮名が登録されていれば、頭文字と並びは読み優先
-                                        val albumYomi = yomiMap["album::" + first.album] ?: ""
-                                        val (jp, en) = initialsOfLabel(if (albumYomi.isNotBlank()) albumYomi else first.album)
-                                        first.copy(
-                                            label = first.album,
-                                            packageName = "album::" + first.album,
-                                            initialJapanese = jp,
-                                            initialEnglish = en,
-                                            customYomi = albumYomi
-                                        )
-                                    }
-                                    // 頭文字の行順（あ→ん→A→Z）で昇順に並べ、左ホイールのインデックスと一致させる
-                                    .sortedWith(compareBy(
-                                        { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
-                                        { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
-                                        { it.label.lowercase() }
-                                    ))
-                            }
-                            librarySortMode == "artist" -> {
-                                val yomiMap = repo.prefManager.getYomiMap()
-                                allApps.filter { !it.isHidden }
-                                    .groupBy { it.artist }
-                                    .values
-                                    .map { artistTracks ->
-                                        val first = artistTracks.first()
-                                        // アーティスト名の読み仮名が登録されていれば、頭文字と並びは読み優先
-                                        val artistYomi = yomiMap["artist::" + first.artist] ?: ""
-                                        val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else first.artist)
-                                        first.copy(
-                                            label = first.artist,
-                                            packageName = "artist::" + first.artist,
-                                            initialJapanese = jp,
-                                            initialEnglish = en,
-                                            customYomi = artistYomi
-                                        )
-                                    }
-                                    // 頭文字の行順（あ→ん→A→Z）で昇順に並べ、左ホイールのインデックスと一致させる
-                                    .sortedWith(compareBy(
-                                        { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
-                                        { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
-                                        { it.label.lowercase() }
-                                    ))
-                            }
-                            librarySortMode == "usage" -> {
-                                allApps.filter { !it.isHidden }
-                                    .sortedWith(compareByDescending<AppInfo> { playCounts[it.packageName] ?: 0 }.thenBy { it.label.lowercase() })
-                            }
-                            librarySortMode == "recent" -> {
-                                allApps.filter { !it.isHidden }
-                                    .sortedWith(compareByDescending<AppInfo> { lastPlayedMap[it.packageName] ?: 0L }.thenBy { it.label.lowercase() })
-                            }
-                            else -> allApps.filter { !it.isHidden }
-                        }
-                    }
+                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager)
+                                        }
 
                     val displayedApps = remember(displayedAppsBase, librarySortDescending) {
                         if (librarySortDescending) displayedAppsBase.reversed() else displayedAppsBase
@@ -2008,34 +1867,21 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
 
                     // 右円の中身（M169b/M170）: 選択中のナビ項目に応じて切り替える
-                    val rankingTracks = remember(selectedNavId, trackPlayStats, allApps) {
-                        if (selectedNavId == "rank::title") rankingTopTracks(allApps, trackPlayStats) else emptyList()
-                    }
-                    val rankingRanks = remember(rankingTracks) {
-                        rankingTracks.mapIndexed { i, t -> t.packageName to (i + 1) }.toMap()
-                    }
-                    val rankingArtists = remember(selectedNavId, trackPlayStats, allApps) {
-                        if (selectedNavId == "rank::artist") rankingTopArtists(allApps, trackPlayStats) else emptyList()
-                    }
-                    val discApps = when {
-                        isEditingFolder -> allApps
-                        selectedNavId == "rank::title" -> rankingTracks
-                        selectedNavId == "rank::artist" -> {
-                            val ra = rankingArtist
-                            if (ra != null) {
-                                allApps.filter { it.artist == ra }
-                                    .sortedByDescending { trackPlayStats[it.packageName]?.first ?: 0 }
-                            } else {
-                                rankingArtists.map { (artistName, _) ->
-                                    val rep = allApps.firstOrNull { it.artist == artistName }
-                                    AppInfo(label = artistName, packageName = "artist::$artistName", artist = artistName, albumArt = rep?.albumArt, iconBitmap = rep?.iconBitmap, icon = rep?.icon)
-                                }
-                            }
-                        }
-                        selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths)
-                        selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
-                        else -> folderPackages.mapNotNull { pkg -> allApps.firstOrNull { it.packageName == pkg } }
-                    }
+                    val autoFolderContent = rememberAutoFolderContent(
+                        selectedNavId = selectedNavId,
+                        isEditingFolder = isEditingFolder,
+                        allApps = allApps,
+                        trackPlayStats = trackPlayStats,
+                        lyricsPresence = lyricsPresence,
+                        favoritePaths = favoriteManager.paths,
+                        foldersMap = foldersMap,
+                        folderPackages = folderPackages,
+                        rankingArtist = rankingArtist
+                    )
+                    val rankingTracks = autoFolderContent.rankingTracks
+                    val rankingRanks = autoFolderContent.rankingRanks
+                    val rankingArtists = autoFolderContent.rankingArtists
+                    val discApps = autoFolderContent.discApps
 
                     val folderDiscItems = remember(discApps, isEditingFolder, rankingRanks, selectedNavId) {
                         buildDiscItems(
@@ -2149,7 +1995,7 @@ DisposableEffect(overlayLifecycleOwner) {
 
 
         // バックグラウンド処理中サイン（M173）: 全ページ共通で画面上部中央に小さく出す
-        if (backgroundBusyCount > 0) {
+        if (launchBooster.busyCount > 0) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

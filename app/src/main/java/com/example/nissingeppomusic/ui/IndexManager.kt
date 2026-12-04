@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.data.CurrentArtworkHolder
 import com.example.nissingeppomusic.data.LyricLine
@@ -196,4 +197,135 @@ fun NameYomiDialog(
             TextButton(onClick = onDismiss) { Text("キャンセル") }
         }
     )
+}
+
+/**
+ * ライブラリの並び替え・絞り込み（M198 で Main から集約）。
+ * 並び替えモード／アルバム・アーティスト絞り込み／検索／非表示モードに応じて表示対象を作る。
+ * 読み仮名マップは必要な分岐でのみ prefs から読む（Main にあった呼び出しをそのまま移した）。
+ */
+fun computeDisplayedAppsBase(
+    searchQuery: String,
+    allApps: List<AppInfo>,
+    isHideMode: Boolean,
+    librarySortMode: String,
+    selectedAlbumFilter: String?,
+    selectedArtistFilter: String?,
+    playCounts: Map<String, Int>,
+    lastPlayedMap: Map<String, Long>,
+    prefs: AppPreferenceManager
+): List<AppInfo> {
+    return when {
+    isHideMode -> allApps.filter { it.isHidden }
+    selectedAlbumFilter != null -> {
+        allApps
+            .filter { it.album == selectedAlbumFilter && !it.isHidden }
+            .sortedWith(compareBy({ if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }, { it.label }))
+            .mapIndexed { index, track -> track.copy(label = "${index + 1}. ${track.label}") }
+    }
+    selectedArtistFilter != null -> {
+        // アーティストの全曲をアルバムに関係なく五十音順に並べ、曲名の頭文字でインデックスする
+        allApps
+            .filter { it.artist == selectedArtistFilter && !it.isHidden }
+            .map { track ->
+                // 頭文字は曲名基準に付け替える（通常の頭文字はアーティスト名基準のため）
+                val (jp, en) = initialsOfLabel(if (track.customYomi.isNotBlank()) track.customYomi else track.label)
+                if (track.initialJapanese == jp && track.initialEnglish == en) track
+                else track.copy(initialJapanese = jp, initialEnglish = en)
+            }
+            .sortedWith(compareBy(
+                { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+                { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+                { it.label.lowercase() }
+            ))
+    }
+    searchQuery.isNotBlank() -> {
+        allApps.filter {
+            (it.label.contains(searchQuery, ignoreCase = true) ||
+                    it.artist.contains(searchQuery, ignoreCase = true) ||
+                    it.album.contains(searchQuery, ignoreCase = true) ||
+                    it.customYomi.contains(searchQuery, ignoreCase = true) ||
+                    it.initialJapanese.contains(searchQuery, ignoreCase = true) ||
+                    it.searchAliases.any { alias -> alias.contains(searchQuery, ignoreCase = true) }) && !it.isHidden
+        }
+    }
+    librarySortMode == "album" -> {
+        val yomiMap = prefs.getYomiMap()
+        allApps.filter { !it.isHidden }
+            .groupBy { it.album }
+            .values
+            .map { albumTracks ->
+                val first = albumTracks.first()
+                // アルバム名の読み仮名が登録されていれば、頭文字と並びは読み優先
+                val albumYomi = yomiMap["album::" + first.album] ?: ""
+                val (jp, en) = initialsOfLabel(if (albumYomi.isNotBlank()) albumYomi else first.album)
+                first.copy(
+                    label = first.album,
+                    packageName = "album::" + first.album,
+                    initialJapanese = jp,
+                    initialEnglish = en,
+                    customYomi = albumYomi
+                )
+            }
+            // 頭文字の行順（あ→ん→A→Z）で昇順に並べ、左ホイールのインデックスと一致させる
+            .sortedWith(compareBy(
+                { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+                { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+                { it.label.lowercase() }
+            ))
+    }
+    librarySortMode == "artist" -> {
+        val yomiMap = prefs.getYomiMap()
+        allApps.filter { !it.isHidden }
+            .groupBy { it.artist }
+            .values
+            .map { artistTracks ->
+                val first = artistTracks.first()
+                // アーティスト名の読み仮名が登録されていれば、頭文字と並びは読み優先
+                val artistYomi = yomiMap["artist::" + first.artist] ?: ""
+                val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else first.artist)
+                first.copy(
+                    label = first.artist,
+                    packageName = "artist::" + first.artist,
+                    initialJapanese = jp,
+                    initialEnglish = en,
+                    customYomi = artistYomi
+                )
+            }
+            // 頭文字の行順（あ→ん→A→Z）で昇順に並べ、左ホイールのインデックスと一致させる
+            .sortedWith(compareBy(
+                { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+                { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+                { it.label.lowercase() }
+            ))
+    }
+    librarySortMode == "usage" -> {
+        allApps.filter { !it.isHidden }
+            .sortedWith(compareByDescending<AppInfo> { playCounts[it.packageName] ?: 0 }.thenBy { it.label.lowercase() })
+    }
+    librarySortMode == "recent" -> {
+        allApps.filter { !it.isHidden }
+            .sortedWith(compareByDescending<AppInfo> { lastPlayedMap[it.packageName] ?: 0L }.thenBy { it.label.lowercase() })
+    }
+    else -> allApps.filter { !it.isHidden }
+}
+}
+
+/**
+ * 索引ダイヤルの選択位置の保持（M190 を M198 で集約）。
+ * 初期値は前回選択した文字から復元し、選択が変わるたびに保存する。
+ */
+@Composable
+fun rememberIndexSelected(
+    prefs: AppPreferenceManager,
+    indexItems: List<String>
+): MutableIntState {
+    val state = remember {
+        mutableIntStateOf(prefs.getAppListIndexChar()?.let { c -> indexItems.indexOf(c) }?.takeIf { it >= 0 } ?: 0)
+    }
+    val selectedChar = if (state.value in indexItems.indices) indexItems[state.value] else null
+    LaunchedEffect(selectedChar) {
+        selectedChar?.let { prefs.saveAppListIndexChar(it) }
+    }
+    return state
 }
