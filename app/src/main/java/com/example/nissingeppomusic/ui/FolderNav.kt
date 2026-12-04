@@ -140,7 +140,7 @@ fun folderCategoryChildren(
     ).map { (id, label) -> pseudoApp(id, label, "", tracks.firstOrNull()) }
     "cat::myplaylists" -> manualFolders.map { (id, pair) ->
         pseudoApp("folder::$id", pair.first, "", tracks.firstOrNull { pair.second.contains(it.packageName) })
-    }
+    } + pseudoApp("NEW_FOLDER", "新規作成", "", tracks.firstOrNull())
     else -> emptyList()
 }
 
@@ -151,4 +151,27 @@ fun folderNavTransition(current: List<String>, id: String): List<String> = when 
     "cat::recommend" -> listOf("recommend")
     "cat::myplaylists" -> listOf("myplaylists")
     else -> current
+}
+
+/** フォルダ画面上部の説明文（M206、設定の説明エリアと同じ体裁で出す） */
+fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, List<String>>>): String = when {
+    id == null -> ""
+    id == "cat::ranking" -> "再生回数の多い曲とアーティスト"
+    id == "cat::recommend" -> "再生履歴から自動で集めたフォルダ"
+    id == "cat::myplaylists" -> "手動で作ったプレイリスト"
+    id == "rank::title" -> "再生回数順のトップ5"
+    id == "rank::artist" -> "アーティスト別の再生回数トップ5"
+    id == "smart::unplayed" -> "まだ再生していない曲"
+    id == "smart::frequent" -> "再生回数の多い順"
+    id == "smart::stale" -> "最後に聴いてから時間が経った順"
+    id == "smart::nolyrics" -> "歌詞が見つからなかった曲"
+    id == "smart::noruby" -> "漢字があるのに読み仮名がない曲"
+    id == "smart::favorites" -> "お気に入りに登録した曲"
+    id == "NEW_FOLDER" -> "新しいフォルダを作成"
+    id == "__back" -> "前の階層に戻る"
+    id.startsWith("folder::") -> {
+        val count = foldersMap[id.removePrefix("folder::")]?.second?.size ?: 0
+        "${count}曲"
+    }
+    else -> ""
 }
