@@ -1,6 +1,14 @@
 package com.example.nissingeppomusic.ui.components
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontFamily
+import com.example.nissingeppomusic.data.AppPreferenceManager
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -79,4 +87,44 @@ object FontDownloader {
             false
         }
     }
+}
+
+/** 解決済みのフォント一式（UI／歌詞／歌詞英字） */
+class AppFontFamilies(
+    val ui: FontFamily,
+    val lyrics: FontFamily,
+    val lyricsEn: FontFamily
+)
+
+/**
+ * フォントの自動ダウンロードと解決（M178 の Main 側処理を M198 で集約）。
+ * 選択中のフォントがダウンロード式で未取得なら裏で取得し、取得できたら再解決する。
+ */
+@Composable
+fun rememberAppFontFamilies(
+    context: Context,
+    prefs: AppPreferenceManager,
+    fontChoice: String,
+    customFontPath: String?,
+    useCustomFont: Boolean,
+    lyricsPvFont: String
+): AppFontFamilies {
+    var dlTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont()).distinct()
+        var changed = false
+        for (k in keys) {
+            if (FontDownloadSpec.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
+                if (FontDownloader.download(context, k)) changed = true
+            }
+        }
+        if (changed) dlTick++
+    }
+    val ui = remember(fontChoice, customFontPath, useCustomFont, dlTick) {
+        parseFontFamily(fontChoice, if (useCustomFont) customFontPath else null)
+    }
+    val lyrics = parseFontFamily(lyricsPvFont, if (lyricsPvFont == "custom") customFontPath else null)
+    val enChoice = prefs.getLyricsEnFont()
+    val en = if (enChoice == "same") lyrics else parseFontFamily(enChoice, if (enChoice == "custom") prefs.getLyricsEnCustomFontPath() else null)
+    return AppFontFamilies(ui, lyrics, en)
 }
