@@ -1435,9 +1435,10 @@ DisposableEffect(overlayLifecycleOwner) {
                 wallpaperBlurDp = wallpaperBlur
             )
 
+            val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()
             // ホームの歌詞表示（PV／取得中／見つからない／複数行）: M217 で HomeLyricsLayer へ分離
             HomeLyricsLayer(
-                prefs = repo.prefManager,
+                partsEntry = pvPartsEntry,
                 lyricsPvMode = lyricsPvMode,
                 showLyrics = showLyrics,
                 lyricsMasterEnabled = lyricsMasterEnabled,
