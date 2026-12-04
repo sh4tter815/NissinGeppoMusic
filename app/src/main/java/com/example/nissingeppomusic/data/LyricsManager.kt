@@ -1446,6 +1446,34 @@ object LyricsManager {
         }
     }
 
+    /**
+     * スマートフォルダ用: 歌詞の有無・ルビ（括弧読み仮名）の有無・歌詞中の漢字の有無を、
+     * 端末内のデータ（同フォルダ .lrc とキャッシュ）だけで判定する。ネットワークには出ない。
+     * インスト指定の曲は null（どちらのフォルダにも入れない）。
+     * 戻り値: Triple(歌詞あり, ルビあり, 歌詞に漢字あり)
+     */
+    fun lyricsPresenceForFile(context: Context, filePath: String, title: String, artist: String, album: String): Triple<Boolean, Boolean, Boolean>? {
+        if (isInstrumentalOverride(context, title, artist, album)) return null
+        var text: String? = null
+        if (filePath.isNotEmpty() && !filePath.startsWith("content://")) {
+            try {
+                val f = File(filePath.substringBeforeLast('.') + ".lrc")
+                if (f.exists()) text = f.readText(Charsets.UTF_8)
+            } catch (e: Exception) { }
+        }
+        if (text == null) {
+            try {
+                val f = cacheFile(context, title, artist, album)
+                if (f.exists()) text = f.readText(Charsets.UTF_8)
+            } catch (e: Exception) { }
+        }
+        val t = text ?: return Triple(false, false, false)
+        val plain = t.replace(Regex("\\[[^\\]]*\\]"), "").replace(Regex("<[^>]*>"), "")
+        val hasRuby = Regex("[（(][ぁ-ゟァ-ヶー・]+[）)]").containsMatchIn(plain)
+        val hasKanji = plain.any { it in '\u4E00'..'\u9FFF' }
+        return Triple(true, hasRuby, hasKanji)
+    }
+
     /** この曲に歌詞の指定（手動適用した歌詞キャッシュ、または歌詞なし指定）があるか */
     fun hasLyricsOverride(context: Context, title: String, artist: String, album: String): Boolean =
         cacheFile(context, title, artist, album).exists() || isInstrumentalOverride(context, title, artist, album)

@@ -823,6 +823,17 @@ class AppPreferenceManager(private val context: Context) {
 
     fun getBandwidthExtensionLevel(): Float = prefs.getFloat("bandwidth_extension_level", 0.5f)
 
+    // お気に入り曲（ファイルパスの集合）
+    fun getFavoritePaths(): Set<String> {
+        return prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()
+    }
+
+    fun setFavoritePath(path: String, favorite: Boolean) {
+        val cur = getFavoritePaths().toMutableSet()
+        if (favorite) cur.add(path) else cur.remove(path)
+        prefs.edit().putStringSet("favorite_paths", cur).apply()
+    }
+
     fun getExcludedFolders(): Set<String> {
         return prefs.getStringSet("excluded_folders", emptySet()) ?: emptySet()
     }

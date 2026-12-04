@@ -1,0 +1,145 @@
+package com.example.nissingeppomusic.ui
+
+import com.example.nissingeppomusic.data.AppInfo
+
+/**
+ * フォルダ画面の階層ナビゲーションと、動的フォルダ（ランキング／おすすめ）の計算（M169b/M170）。
+ * 左円の項目リストは階層ごとに組み立て、右円の中身は選択中の項目から動的に計算する（メンバーは保存しない）。
+ */
+
+data class FolderNavEntry(val id: String, val label: String)
+
+/** 階層ごとの左円項目。ルート以外では末尾に「戻る」が付く */
+fun buildFolderNavEntries(path: List<String>, manualFolders: List<Pair<String, String>>): List<FolderNavEntry> {
+    val base = when {
+        path.isEmpty() -> listOf(
+            FolderNavEntry("cat::ranking", "ランキング"),
+            FolderNavEntry("cat::recommend", "おすすめ"),
+            FolderNavEntry("cat::myplaylists", "Myプレイリスト")
+        )
+        path == listOf("ranking") -> listOf(
+            FolderNavEntry("rank::title", "曲名"),
+            FolderNavEntry("rank::artist", "アーティスト")
+        )
+        path == listOf("recommend") -> listOf(
+            FolderNavEntry("smart::unplayed", "未再生"),
+            FolderNavEntry("smart::frequent", "よく聴く"),
+            FolderNavEntry("smart::stale", "最近聴いてない"),
+            FolderNavEntry("smart::nolyrics", "歌詞なし"),
+            FolderNavEntry("smart::noruby", "読み仮名なし"),
+            FolderNavEntry("smart::favorites", "お気に入り")
+        )
+        path == listOf("myplaylists") -> manualFolders.map { FolderNavEntry("folder::" + it.first, it.second) } +
+            FolderNavEntry("NEW_FOLDER", "新規作成")
+        else -> emptyList()
+    }
+    return if (path.isEmpty()) base else base + FolderNavEntry("__back", "戻る")
+}
+
+private fun normalizeSongKey(title: String, artist: String): String =
+    title.trim().lowercase() + "|" + artist.trim().lowercase()
+
+/**
+ * 曲ごとの統合再生統計（キー=ファイルパス、値=Pair(再生回数, 最終再生ms)）。
+ * 外部再生（"ext|パッケージ|タイトル|アーティスト"）はタイトル＋アーティストで名寄せして合算する。
+ */
+fun aggregatedTrackStats(
+    tracks: List<AppInfo>,
+    playCounts: Map<String, Int>,
+    lastPlayed: Map<String, Long>
+): Map<String, Pair<Int, Long>> {
+    val extByKey = mutableMapOf<String, Pair<Int, Long>>()
+    for ((k, c) in playCounts) {
+        if (!k.startsWith("ext|")) continue
+        val parts = k.split("|")
+        if (parts.size < 4) continue
+        val key = normalizeSongKey(parts[2], parts.drop(3).joinToString("|"))
+        val prev = extByKey[key]
+        extByKey[key] = Pair((prev?.first ?: 0) + c, maxOf(prev?.second ?: 0L, lastPlayed[k] ?: 0L))
+    }
+    val out = mutableMapOf<String, Pair<Int, Long>>()
+    for (t in tracks) {
+        val localCount = playCounts[t.packageName] ?: 0
+        val localLast = lastPlayed[t.packageName] ?: 0L
+        val ext = extByKey[normalizeSongKey(t.label, t.artist)]
+        out[t.packageName] = if (ext == null) Pair(localCount, localLast)
+            else Pair(localCount + ext.first, maxOf(localLast, ext.second))
+    }
+    return out
+}
+
+/** ランキング（曲名）: 統合再生回数の多い順にトップ5 */
+fun rankingTopTracks(tracks: List<AppInfo>, stats: Map<String, Pair<Int, Long>>, limit: Int = 5): List<AppInfo> =
+    tracks.filter { (stats[it.packageName]?.first ?: 0) > 0 }
+        .sortedWith(
+            compareByDescending<AppInfo> { stats[it.packageName]?.first ?: 0 }
+                .thenByDescending { stats[it.packageName]?.second ?: 0L }
+        )
+        .take(limit)
+
+/** ランキング（アーティスト）: 統合再生回数の合算が多い順にトップ5（アーティスト名と合算回数） */
+fun rankingTopArtists(tracks: List<AppInfo>, stats: Map<String, Pair<Int, Long>>, limit: Int = 5): List<Pair<String, Int>> {
+    val byArtist = mutableMapOf<String, Int>()
+    for (t in tracks) {
+        val c = stats[t.packageName]?.first ?: 0
+        if (c > 0 && t.artist.isNotBlank()) byArtist[t.artist] = (byArtist[t.artist] ?: 0) + c
+    }
+    return byArtist.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
+}
+
+/** おすすめ配下の動的フォルダの中身を計算する */
+fun smartFolderTracks(
+    kind: String,
+    tracks: List<AppInfo>,
+    stats: Map<String, Pair<Int, Long>>,
+    lyricsPresence: Map<String, Triple<Boolean, Boolean, Boolean>>,
+    favorites: Set<String>
+): List<AppInfo> = when (kind) {
+    "smart::unplayed" -> tracks.filter { (stats[it.packageName]?.first ?: 0) == 0 }
+    "smart::frequent" -> tracks.filter { (stats[it.packageName]?.first ?: 0) > 0 }
+        .sortedByDescending { stats[it.packageName]?.first ?: 0 }.take(50)
+    // 最近聴いてない: 再生済みの中で最終再生が古い順（未再生は含めない）
+    "smart::stale" -> tracks.filter { (stats[it.packageName]?.second ?: 0L) > 0L }
+        .sortedBy { stats[it.packageName]?.second ?: 0L }.take(50)
+    "smart::nolyrics" -> tracks.filter { lyricsPresence[it.packageName]?.first == false }
+    "smart::noruby" -> tracks.filter {
+        val p = lyricsPresence[it.packageName]
+        p != null && p.first && !p.second && p.third
+    }
+    "smart::favorites" -> tracks.filter { it.packageName in favorites }
+    else -> emptyList()
+}
+
+private fun pseudoApp(packageName: String, label: String, artist: String, artFrom: AppInfo?): AppInfo =
+    AppInfo(
+        label = label,
+        packageName = packageName,
+        artist = artist,
+        albumArt = artFrom?.albumArt,
+        iconBitmap = artFrom?.iconBitmap,
+        icon = artFrom?.icon
+    )
+
+/** ルート階層でカテゴリにフォーカス中、右円に出す子項目（疑似エントリ） */
+fun folderCategoryChildren(
+    catId: String,
+    tracks: List<AppInfo>,
+    manualFolders: Map<String, Pair<String, List<String>>>
+): List<AppInfo> = when (catId) {
+    "cat::ranking" -> listOf(
+        pseudoApp("rank::title", "曲名", "", tracks.firstOrNull()),
+        pseudoApp("rank::artist", "アーティスト", "", tracks.firstOrNull())
+    )
+    "cat::recommend" -> listOf(
+        "smart::unplayed" to "未再生",
+        "smart::frequent" to "よく聴く",
+        "smart::stale" to "最近聴いてない",
+        "smart::nolyrics" to "歌詞なし",
+        "smart::noruby" to "読み仮名なし",
+        "smart::favorites" to "お気に入り"
+    ).map { (id, label) -> pseudoApp(id, label, "", tracks.firstOrNull()) }
+    "cat::myplaylists" -> manualFolders.map { (id, pair) ->
+        pseudoApp("folder::$id", pair.first, "", tracks.firstOrNull { pair.second.contains(it.packageName) })
+    }
+    else -> emptyList()
+}
