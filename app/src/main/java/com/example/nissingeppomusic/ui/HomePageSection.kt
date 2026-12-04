@@ -209,6 +209,9 @@ fun HomePageSection(
             onFavoriteClick = onFavoriteClick,
             onSearchClick = onSearchClick,
             showButtons = !isRackShown,
+            sampleRateHz = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentSampleRate else 0,
+            bitsPerSample = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitsPerSample else 0,
+            bitrateKbps = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitrateKbps else 0,
             sourceApp = if (focusedTrackPreview == null && !isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
             onArtworkClick = { artworkViewerOpen = true },
             modifier = Modifier.fillMaxWidth()
