@@ -1,0 +1,97 @@
+package com.example.nissingeppomusic.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.example.nissingeppomusic.ui.components.BlurDialog
+import com.example.nissingeppomusic.ui.components.BlurDialogTitle
+import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideX
+import com.example.nissingeppomusic.ui.components.pressScale
+
+/**
+ * 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用（M194 で Main から切り出し）。
+ * 中身は AudioQualityPanel、状態と切り替え処理は AudioQualityState が持つ。動作は変えていない。
+ */
+@Composable
+fun AudioQualityDialog(
+    aq: AudioQualityState,
+    accentColor: Color,
+    externalPlayback: Boolean,
+    outputSampleRate: Int,
+    onDismiss: () -> Unit
+) {
+    BlurDialog(onDismissRequest = onDismiss, modifier = Modifier.fillMaxHeight()) {
+        // 画面上部に固定するヘッダー（タイトル＋✕）。下の内容だけがスクロールする
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                BlurDialogTitle(text = "音質エフェクト")
+            }
+            Box(
+                modifier = Modifier.size(40.dp).pressScale().clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
+            AudioQualityPanel(
+                accentColor = accentColor,
+                externalPlayback = externalPlayback,
+                normalizeEnabled = aq.normalizeEnabled,
+                compressorEnabled = aq.compressorEnabled,
+                compressorLevel = aq.compressorLevel,
+                bandwidthExtEnabled = aq.bandwidthExtEnabled,
+                bandwidthExtLevel = aq.bandwidthExtLevel,
+                enhancerEnabled = aq.enhancerEnabled,
+                enhancerLevel = aq.enhancerLevel,
+                analogAmpEnabled = aq.analogAmpEnabled,
+                analogAmpLevel = aq.analogAmpLevel,
+                cassetteEnabled = aq.cassetteEnabled,
+                cassetteLevel = aq.cassetteLevel,
+                pitch432Enabled = aq.pitch432Enabled,
+                vocalCancelEnabled = aq.vocalCancelEnabled,
+                vocalCancelLevel = aq.vocalCancelLevel,
+                keySemitones = aq.keySemitones,
+                playbackSpeed = aq.playbackSpeed,
+                bitPerfectEnabled = aq.bitPerfectEnabled,
+                outputSampleRate = outputSampleRate,
+                onToggleNormalize = { aq.toggleNormalize() },
+                onToggleCompressor = { aq.toggleCompressor() },
+                onCompressorLevelChange = { v -> aq.setCompressorLevel(v) },
+                onToggleBandwidthExt = { aq.toggleBandwidthExt() },
+                onBandwidthLevelChange = { v -> aq.setBandwidthLevel(v) },
+                onToggleEnhancer = { aq.toggleEnhancer() },
+                onEnhancerLevelChange = { v -> aq.setEnhancerLevel(v) },
+                onToggleAnalogAmp = { aq.toggleAnalogAmp() },
+                onAnalogAmpLevelChange = { v -> aq.setAnalogAmpLevel(v) },
+                onToggleCassette = { aq.toggleCassette() },
+                onCassetteLevelChange = { v -> aq.setCassetteLevel(v) },
+                onTogglePitch432 = { aq.togglePitch432() },
+                onToggleVocalCancel = { aq.toggleVocalCancel() },
+                onVocalCancelLevelChange = { v -> aq.setVocalCancelLevel(v) },
+                onKeyMinus = { aq.keyMinus() },
+                onKeyPlus = { aq.keyPlus() },
+                onSpeedMinus = { aq.speedMinus() },
+                onSpeedPlus = { aq.speedPlus() },
+                onToggleBitPerfect = { aq.toggleBitPerfect() },
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+    }
+}
