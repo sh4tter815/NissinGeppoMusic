@@ -388,13 +388,15 @@ fun HomePageSection(
 
     // 円の周囲の3ボタン（ホーム専用、M213）: ラック=左下／歌詞=右のPVの高さ／エフェクト（音質）=右下
     if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
-        // 3ボタンは左右の円の移動（PV時の下降・レイアウト調整・再生レイアウト切替）に連動させる（M227）
-        val btnDelta1X = animatedDisc1CenterX + 80f
+        // 3ボタンは左右の円の移動（PV時の下降・レイアウト調整）に連動させる（M227）。
+        // M235: ラックボタンは横のレイアウト切替（中央寄せ）には連動させない（右へ行き過ぎるため）。
+        // 下2ボタンの縦連動は上限を設け、PVで円が大きく下がっても画面外へ出ないようにする（円の近くに留める）
         val btnDelta2X = animatedDisc2CenterX - (screenWidthDp + 80f)
         val btnDeltaY = disc1CenterY - screenHeightDp * 0.5f
+        val btnDeltaYBottom = btnDeltaY.coerceIn(-24f, 44f)
         Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
             Box(
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 132.dp).offset(x = btnDelta1X.dp, y = btnDeltaY.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 132.dp).offset(y = btnDeltaYBottom.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { rackOpenRequest++ }) },
                 contentAlignment = Alignment.Center
             ) {
@@ -408,7 +410,7 @@ fun HomePageSection(
                 LucideIcon(icon = LucideListMusic, size = 24.dp, color = accentColor)
             }
             Box(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).offset(x = btnDelta2X.dp, y = btnDeltaY.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).offset(x = btnDelta2X.dp, y = btnDeltaYBottom.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { onAudioQualityClick() }) },
                 contentAlignment = Alignment.Center
             ) {
