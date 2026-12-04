@@ -180,6 +180,7 @@ fun HomePageSection(
     var focusedTrackPreview by remember { mutableStateOf<AppInfo?>(null) }
     // ホームのラックボタンから MusicVinylWidget のラックを開くための要求カウンタ（M213）
     var rackOpenRequest by remember { mutableIntStateOf(0) }
+    var rackCloseRequest by remember { mutableIntStateOf(0) }
     val displayTitle = focusedTrackPreview?.label ?: (if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle).ifBlank { "楽曲未選択" }
     val displayArtist = focusedTrackPreview?.artist ?: (if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist).ifBlank { "アーティスト名" }
     val displayAlbum = focusedTrackPreview?.album ?: (if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum).ifBlank { "アルバム名" }
@@ -374,11 +375,7 @@ fun HomePageSection(
             onPlaybackFeedback = onPlaybackFeedback,
             onRackVisibilityChanged = { isRackShown = it },
             rackOpenRequest = rackOpenRequest,
-            isLocalPlayback = isLocalPlayback,
-            externalRepeatMode = music.externalRepeatMode,
-            externalShuffleEnabled = music.externalShuffleEnabled,
-            onCycleExternalRepeat = { music.cycleExternalRepeatMode() },
-            onToggleExternalShuffle = { music.toggleExternalShuffle() },
+            rackCloseRequest = rackCloseRequest,
             onThemeSettingsRequest = {
                 repo.prefManager.requestSettingsPath("lyrics,music_art,music_theme")
                 changePageWithTransition(0)
@@ -388,23 +385,27 @@ fun HomePageSection(
 
     // 円の周囲の3ボタン（ホーム専用、M213）: ラック=左下／歌詞=右のPVの高さ／エフェクト（音質）=右下
     if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
+        // 3ボタンは左右の円の移動（PV時の下降・レイアウト調整・再生レイアウト切替）に連動させる（M227）
+        val btnDelta1X = animatedDisc1CenterX + 80f
+        val btnDelta2X = animatedDisc2CenterX - (screenWidthDp + 80f)
+        val btnDeltaY = disc1CenterY - screenHeightDp * 0.5f
         Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
             Box(
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 132.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 132.dp).offset(x = btnDelta1X.dp, y = btnDeltaY.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { rackOpenRequest++ }) },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
             }
             Box(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 228.dp, end = 16.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 228.dp, end = 16.dp).offset(x = btnDelta2X.dp, y = btnDeltaY.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { onLyricsButtonTap() }, onLongPress = { onLyricsButtonLongPress() }) },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(icon = LucideCaptions, size = 24.dp, color = accentColor)
             }
             Box(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).size(44.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).offset(x = btnDelta2X.dp, y = btnDeltaY.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { onAudioQualityClick() }) },
                 contentAlignment = Alignment.Center
             ) {
@@ -412,6 +413,67 @@ fun HomePageSection(
                     LucideIcon(icon = LucideSparkles, size = 24.dp, color = accentColor, modifier = Modifier.blur(6.dp))
                 }
                 LucideIcon(icon = LucideSparkles, size = 24.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
+            }
+        }
+    }
+
+    // ラック表示中の上部クローム（M227）: ✕とリピート｜シャッフルバー。傾く円盤側には置かず、曲一覧のソートバーの見た目（背景なし）に揃える
+    if (isRackShown) {
+        val barRepeatMode = if (isLocalPlayback) musicPlayerManager.repeatMode else music.externalRepeatMode
+        val barShuffle = if (isLocalPlayback) musicPlayerManager.shuffleEnabled else music.externalShuffleEnabled
+        Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
+            Box(
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = topPaddingDp + 48.dp, end = 20.dp).size(44.dp)
+                    .clickable { rackCloseRequest++ },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(icon = LucideX, size = 24.dp, color = Color.White.copy(alpha = 0.9f))
+            }
+            Row(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 148.dp).fillMaxWidth().padding(horizontal = 28.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).clickable {
+                        if (isLocalPlayback) musicPlayerManager.cycleRepeatMode() else music.cycleExternalRepeatMode()
+                    }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(
+                        icon = if (barRepeatMode == 2) LucideRepeatOne else LucideRepeat,
+                        size = 20.dp,
+                        color = if (barRepeatMode != 0) accentColor else Color.White.copy(alpha = 0.55f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "リピート",
+                        color = if (barRepeatMode != 0) accentColor else Color.White.copy(alpha = 0.85f),
+                        fontSize = 15.sp,
+                        letterSpacing = 1.0.sp
+                    )
+                }
+                Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                Row(
+                    modifier = Modifier.weight(1f).clickable {
+                        if (isLocalPlayback) musicPlayerManager.toggleShuffle() else music.toggleExternalShuffle()
+                    }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(
+                        icon = LucideShuffle,
+                        size = 20.dp,
+                        color = if (barShuffle) accentColor else Color.White.copy(alpha = 0.55f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "シャッフル",
+                        color = if (barShuffle) accentColor else Color.White.copy(alpha = 0.85f),
+                        fontSize = 15.sp,
+                        letterSpacing = 1.0.sp
+                    )
+                }
             }
         }
     }
