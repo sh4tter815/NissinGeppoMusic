@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +21,7 @@ import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideX
+import com.example.nissingeppomusic.ui.components.LucideSlidersHorizontal
 import com.example.nissingeppomusic.ui.components.pressScale
 
 /**
@@ -42,11 +45,13 @@ fun AudioQualityDialog(
             modifier = Modifier.fillMaxWidth().padding(top = 23.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.weight(1f).padding(start = 64.dp)) {
+            Row(modifier = Modifier.weight(1f).padding(start = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = Color.White)
+                Spacer(modifier = Modifier.width(10.dp))
                 BlurDialogTitle(text = "音質エフェクト")
             }
             Box(
-                modifier = Modifier.size(40.dp).offset(x = 10.dp, y = 12.dp).pressScale().clickable { onDismiss() },
+                modifier = Modifier.size(40.dp).offset(x = 10.dp).pressScale().clickable { onDismiss() },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
