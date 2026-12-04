@@ -14,13 +14,12 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalTextStyle
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.data.LyricLine
 
 /**
@@ -30,7 +29,7 @@ import com.example.nissingeppomusic.data.LyricLine
  */
 @Composable
 fun HomeLyricsLayer(
-    prefs: AppPreferenceManager,
+    partsEntry: Boolean,
     lyricsPvMode: Boolean,
     showLyrics: Boolean,
     lyricsMasterEnabled: Boolean,
@@ -74,7 +73,6 @@ fun HomeLyricsLayer(
     onNextTrack: () -> Unit
 ) {
     // 文字PV風レイヤー: 背景のすぐ上（他の要素の奥）に、行ごとに大きさ・傾き・位置を変えて大きく表示
-    val pvPartsEntry = prefs.isPvPartsEntryEnabled()
     if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && !isRackShown) {
         val pvLines = lines
         if (pvLines != null) {
@@ -92,7 +90,7 @@ fun HomeLyricsLayer(
                     pvTopDp = (195f + pvTopOffset).dp,
                     interludeTopDp = (175f + pvTopOffset).dp,
                     translationTopDp = 350.dp,
-                    partsEntry = pvPartsEntry,
+                    partsEntry = partsEntry,
                     enFontFamily = enFontFamily,
                     pvTilt3d = disc3d,
                     tiltX = discTiltX,
