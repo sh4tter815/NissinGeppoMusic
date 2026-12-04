@@ -921,6 +921,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var showHideTutorial by remember { mutableStateOf(false) }
 
     var searchDestSel by remember { mutableStateOf(repo.prefManager.getSearchDestinations()) }
+    var searchDestJumpKey by remember { mutableStateOf(0) }
     // ページが切り替わるたびにアクセントカラー等を自動再読込
     LaunchedEffect(currentLauncherPage) {
         accentHex = repo.prefManager.getAccentColorHex()
@@ -1462,6 +1463,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         // --- 0: 設定画面 ---
                         SettingsScreen(
                             repo = repo,
+                            searchDestJumpKey = searchDestJumpKey,
+                            onSearchDestJumpConsumed = { searchDestJumpKey = 0 },
                             onBack = {
                                 changePageWithTransition(1)
                             },
@@ -2554,6 +2557,25 @@ DisposableEffect(overlayLifecycleOwner) {
                         .background(Color(0xE6101728), RoundedCornerShape(16.dp))
                         .padding(vertical = 6.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "検索の行き先",
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 11.sp
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        LucideIcon(
+                            LucideSettings, 16.dp, Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.pressScale().clickable {
+                                searchPanelOpen = false
+                                searchDestJumpKey++
+                                changePageWithTransition(0)
+                            }.padding(4.dp)
+                        )
+                    }
                     val allDestinations = listOf(
                         "spotify" to "Spotifyで検索",
                         "ytmusic" to "YouTube Musicで検索",

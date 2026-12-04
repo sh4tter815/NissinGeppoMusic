@@ -708,6 +708,8 @@ fun SettingsScreen(
     onAppsUpdated: () -> Unit = {},
     // 画面側で算出された現在のアクセント色（アートワーク連動時はその抽出色）
     accentColor: Color = Color(0xFFE53935),
+    searchDestJumpKey: Int = 0,
+    onSearchDestJumpConsumed: () -> Unit = {},
     disc3d: Boolean = false,
     tiltX: State<Float>? = null,
     tiltY: State<Float>? = null
@@ -829,6 +831,12 @@ fun SettingsScreen(
     var searchDestSel by searchDestSelState
     val showSearchDestDialogState = remember { mutableStateOf(false) }
     var showSearchDestDialog by showSearchDestDialogState
+    LaunchedEffect(searchDestJumpKey) {
+        if (searchDestJumpKey > 0) {
+            showSearchDestDialog = true
+            onSearchDestJumpConsumed()
+        }
+    }
     var deckStyle by remember { mutableStateOf(repo.prefManager.getDeckStyle()) }
     var notificationBadges by remember { mutableStateOf(repo.prefManager.isNotificationBadgesEnabled()) }
     var appSortMode by remember { mutableStateOf(repo.prefManager.getAppSortMode()) }
