@@ -1103,7 +1103,7 @@ fun PvLyricLine(
         derivedStateOf {
             val flow = camFlowState.value
             val ex = camExitingState.value
-            val camP = if (ex) pvEaseIn.transform(exitProgress.value) else camAnim.value
+            val camP = if (ex) 0f else camAnim.value
             var tx = 0f
             var ty = 0f
             when (flow) {
@@ -1156,10 +1156,10 @@ fun PvLyricLine(
             .fillMaxWidth()
             .offset(x = lineOffsetX, y = lineOffsetY)
             .graphicsLayer {
-                // 退場の最後は行ごとフェードアウトして残像を残さない
-                alpha = if (exiting) 1f - ((exitProgress.value - 0.6f) / 0.4f).coerceIn(0f, 1f) else 1f
-                // カメラワーク（入場はイーズアウト済みの camAnim、退場は exitProgress をイーズイン変換し、同じ流れで動かす）
-                val camP = if (exiting) pvEaseIn.transform(exitProgress.value) else camAnim.value
+                // 退場は行全体のフェードのみ（M207）: 最初から最後まで薄くしていく
+                alpha = if (exiting) 1f - exitProgress.value else 1f
+                // カメラワーク（入場のみ。退場は姿勢を凍結して動かさない）
+                val camP = if (exiting) 0f else camAnim.value
                 when (camFlowEff) {
                     0 -> translationX = (if (exiting) camP else camP - 1f) * camSlideXPx
                     1 -> translationX = (if (exiting) -camP else 1f - camP) * camSlideXPx
@@ -1789,7 +1789,8 @@ fun PvLyricLine(
                         staggerIndex = effGi,
                         lineClock = lineClock,
                         exiting = exiting,
-                        exitProgressValue = if (sandLine && !fallLine) (exitProgress.value * 1.6f).coerceAtMost(1f) else exitProgress.value,
+                        // 退場は行全体フェードのみ（M207）: ユニット側の退場エフェクトは進めない
+                        exitProgressValue = 0f,
                         exitDelayMs = (uSeed % 5) * 35f + gi * 12f,
                         fontFamily = if (unitEnFlags.getOrElse(gi) { false }) enFontFamily else fontFamily,
                         accentColor = accentColor,
