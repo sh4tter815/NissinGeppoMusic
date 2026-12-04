@@ -1435,106 +1435,56 @@ DisposableEffect(overlayLifecycleOwner) {
                 wallpaperBlurDp = wallpaperBlur
             )
 
-            // 文字PV風レイヤー: 背景のすぐ上（他の要素の奥）に、行ごとに大きさ・傾き・位置を変えて大きく表示
-            val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()
-            if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && !isRackShown) {
-                val pvLines = activeLyricsLines
-                if (pvLines != null) {
-                    Box(modifier = Modifier.offset(x = pvOffsetX.dp)) {
-                        LyricsPvLayer(
-                            lines = pvLines,
-                            positionMs = activePositionMs,
-                            lyricOffsetMs = activeOffsetMs,
-                            bold = lyricsBold && boldScope != "pages",
-                            fontFamily = lyricsFontFamily,
-                            accentColor = effectiveAccent,
-                            screenWidthDp = pvEffWidth,
-                            translationEnabled = translationEnabled,
-                            translations = activeTranslations,
-                            pvTopDp = (195f + pvTopOffset).dp,
-                            interludeTopDp = (175f + pvTopOffset).dp,
-                            translationTopDp = 350.dp,
-                            partsEntry = pvPartsEntry,
-                            enFontFamily = lyricsEnFontFamily,
-                            pvTilt3d = disc3d,
-                            tiltX = discTiltX,
-                            tiltY = discTiltY,
-                            onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
-                            onNextTrack = {
-                                if (isLocalPlayback) {
-                                    val qi = musicPlayerManager.currentQueueIndex
-                                    if (qi >= 0) musicPlayerManager.playAtQueuePosition(qi + 1)
-                                }
-                            },
-                            pvFontScale = pvFontScale * (pvEffHeight / 200f),
-                            pvBaseColor = when (pvTextColorMode) {
-                                "accent" -> effectiveAccent
-                                "black" -> Color.Black
-                                else -> Color.White
-                            },
-                            pvRuby = pvRuby,
-                            pvInterludeArt = pvInterludeArt
-                        )
+            // ホームの歌詞表示（PV／取得中／見つからない／複数行）: M217 で HomeLyricsLayer へ分離
+            HomeLyricsLayer(
+                prefs = repo.prefManager,
+                lyricsPvMode = lyricsPvMode,
+                showLyrics = showLyrics,
+                lyricsMasterEnabled = lyricsMasterEnabled,
+                currentPage = currentLauncherPage,
+                isLyricsBrowsing = isLyricsBrowsing,
+                isRackShown = isRackShown,
+                lyricsDisplayMode = lyricsDisplayMode,
+                lines = activeLyricsLines,
+                positionMs = activePositionMs,
+                lyricOffsetMs = activeOffsetMs,
+                lyricsLoading = activeLyricsLoading,
+                translations = activeTranslations,
+                translationEnabled = translationEnabled,
+                notFoundMsgVisible = notFoundMsgVisible,
+                lyricsBold = lyricsBold,
+                boldScope = boldScope,
+                fontFamily = lyricsFontFamily,
+                enFontFamily = lyricsEnFontFamily,
+                lyricWeight = homeLyricWeight,
+                effectiveAccent = effectiveAccent,
+                accentColor = accentColor,
+                effectiveSub = effectiveSub,
+                effectiveThird = effectiveThird,
+                accentGlow = accentGlow,
+                pvOffsetX = pvOffsetX,
+                pvEffWidth = pvEffWidth,
+                pvEffHeight = pvEffHeight,
+                pvTopOffset = pvTopOffset,
+                pvFontScale = pvFontScale,
+                pvTextColorMode = pvTextColorMode,
+                pvRuby = pvRuby,
+                pvInterludeArt = pvInterludeArt,
+                disc3d = disc3d,
+                discTiltX = discTiltX,
+                discTiltY = discTiltY,
+                karaokeUnderlay = karaokeUnderlay,
+                karaokeHalo = karaokeHalo,
+                screenWidthDp = screenWidthDp,
+                topPaddingDp = topPaddingDp,
+                onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
+                onNextTrack = {
+                    if (isLocalPlayback) {
+                        val qi = musicPlayerManager.currentQueueIndex
+                        if (qi >= 0) musicPlayerManager.playAtQueuePosition(qi + 1)
                     }
                 }
-            }
-
-            // 歌詞の取得中は、PV／複数行モードでも前の曲の歌詞を残さず読み込み表示を出す
-            if (showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLoading && activeLyricsLines == null && lyricsDisplayMode != "line") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 215.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(color = accentColor, modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
-                        Text(
-                            text = "取得中…",
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 15.sp,
-                            style = LocalTextStyle.current.copy(fontFamily = lyricsFontFamily)
-                        )
-                    }
-                }
-            }
-
-            if (showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && notFoundMsgVisible && lyricsDisplayMode != "line") {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 215.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "歌詞が見つかりませんでした",
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 15.sp,
-                        style = LocalTextStyle.current.copy(fontFamily = lyricsFontFamily)
-                    )
-                }
-            }
-
-            // 複数行モード: 円を下げてできた上の空白に、前・今・次の3行を表示（今の行が大きめ）
-            if (lyricsDisplayMode == "multi" && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing) {
-                val multiLines = activeLyricsLines
-                if (multiLines != null) {
-                    LauncherMultiLineLyrics(
-                        lines = multiLines,
-                        positionMs = activePositionMs,
-                        lyricOffsetMs = activeOffsetMs,
-                        translationEnabled = translationEnabled,
-                        translations = activeTranslations,
-                        fontFamily = lyricsFontFamily,
-                        enFontFamily = lyricsEnFontFamily,
-                        lyricWeight = homeLyricWeight,
-                        accentColor = accentColor,
-                        subColor = effectiveSub,
-                        thirdColor = effectiveThird,
-                        accentGlow = accentGlow,
-                        karaokeUnderlay = karaokeUnderlay,
-                        underlayHaloDp = karaokeHalo,
-                        screenWidthDp = screenWidthDp,
-                        topPaddingDp = topPaddingDp,
-                    )
-                }
-            }
+            )
 
             // --- メインコンテンツ描画 (0: 設定, 1: ホーム, 2: アプリ一覧, 3: フォルダ) ---
             Box(
