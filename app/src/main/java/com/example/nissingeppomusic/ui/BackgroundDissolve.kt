@@ -50,7 +50,7 @@ fun BackgroundDissolveEffect(
             state.displayedThird = third
             state.initialized = true
             state.fade.snapTo(1f)
-        } else if (state.displayedArt != art || state.displayedBg != bg ||
+        } else if (artContentChanged(state.displayedArt, art) || state.displayedBg != bg ||
             state.displayedAccent != accent || state.displayedSub != sub || state.displayedThird != third
         ) {
             state.prevArt = state.displayedArt
@@ -68,4 +68,11 @@ fun BackgroundDissolveEffect(
             state.fade.animateTo(1f, tween(450))
         }
     }
+}
+
+/** アートワークの「内容」が変わったか（M233）。同じ画像の別インスタンスでは変わったことにしない */
+private fun artContentChanged(a: Bitmap?, b: Bitmap?): Boolean = when {
+    a == null && b == null -> false
+    a == null || b == null -> true
+    else -> !runCatching { a.sameAs(b) }.getOrDefault(a === b)
 }

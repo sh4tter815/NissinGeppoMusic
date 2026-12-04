@@ -397,7 +397,15 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                             (nTitle.isNullOrBlank() || curTitle.isBlank() || nTitle == curTitle)
                         ) bitmap = nArt
                     }
-                    if (bitmap !== music.art) music.art = bitmap
+                    // M233: 同じ画像が別インスタンスで再配布されても差し替えない（ポーリングは1.5秒間隔で、
+                    // そのたびに背景ディゾルブとパレット抽出が再起動して点滅するのを防ぐ）。
+                    // Spotify が仮アイコン→本ジャケットへ差し替える場合はピクセルが変わるので検出できる
+                    val artChanged = when {
+                        bitmap == null -> music.art != null
+                        music.art == null -> true
+                        else -> !runCatching { bitmap.sameAs(music.art) }.getOrDefault(false)
+                    }
+                    if (artChanged) music.art = bitmap
                     music.artKey = if (bitmap != null) artKey else ""
                 }
             } catch (e: Exception) {
