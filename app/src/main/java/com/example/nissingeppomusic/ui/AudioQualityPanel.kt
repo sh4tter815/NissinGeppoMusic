@@ -58,6 +58,7 @@ fun AudioQualityPanel(
     bandwidthExtLevel: Float,
     enhancerEnabled: Boolean,
     enhancerLevel: Float,
+    enhancerAutoCompressed: Boolean,
     analogAmpEnabled: Boolean,
     analogAmpLevel: Float,
     cassetteEnabled: Boolean,
@@ -76,6 +77,7 @@ fun AudioQualityPanel(
     onBandwidthLevelChange: (Float) -> Unit,
     onToggleEnhancer: () -> Unit,
     onEnhancerLevelChange: (Float) -> Unit,
+    onToggleEnhancerAuto: () -> Unit,
     onToggleAnalogAmp: () -> Unit,
     onAnalogAmpLevelChange: (Float) -> Unit,
     onToggleCassette: () -> Unit,
@@ -209,6 +211,7 @@ fun AudioQualityPanel(
                 1 -> {
                     EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer)
                     EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
+                    EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto)
                     EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt)
                     EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
                 }
