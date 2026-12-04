@@ -155,7 +155,7 @@ fun ExternalFileOpenDialog(
         }
         Spacer(Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { MainActivity.externalOpenUri.value = null }) {
+            TextButton(onClick = onDismiss) {
                 Text("キャンセル", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp, fontFamily = fontFamily)
             }
         }
