@@ -139,7 +139,10 @@ class MusicPlayerManager(context: Context) {
         progressJob = playerScope.launch {
             while (true) {
                 if (exoPlayer.isPlaying) {
-                    currentPosition = exoPlayer.currentPosition
+                    val rawPos = exoPlayer.currentPosition
+                    // M229: プレイヤーの位置報告が小さく後退する揺れを吸収する（円盤・歌詞ワイプの逆行防止）。
+                    // 300ms以内の後退は前回値を保持し、それ以上のジャンプ（シーク・曲の切り替わり等）はそのまま受け入れる
+                    currentPosition = if (rawPos >= currentPosition || currentPosition - rawPos > 300L) rawPos else currentPosition
                     val realDuration = exoPlayer.duration
                     if (realDuration > 0) {
                         duration = realDuration
