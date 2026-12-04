@@ -1057,11 +1057,9 @@ DisposableEffect(overlayLifecycleOwner) {
     val folderStepAngle = 24f
 
     // フォルダ画面の階層ナビ（M169b）: 左円の項目は階層（ルート=3カテゴリ／ランキング／おすすめ／Myプレイリスト）ごとに変わる
-    val folderNavPathState = remember { mutableStateOf<List<String>>(emptyList()) }
-    var folderNavPath by folderNavPathState
+    var folderNavPath by remember { mutableStateOf<List<String>>(emptyList()) }
     var folderPendingFocusId by remember { mutableStateOf<String?>(null) }
-    val rankingArtistState = remember { mutableStateOf<String?>(null) }
-    var rankingArtist by rankingArtistState
+    var rankingArtist by remember { mutableStateOf<String?>(null) }
     val folderNavEntries = remember(folderNavPath, folderList) { buildFolderNavEntries(folderNavPath, folderList) }
     LaunchedEffect(folderNavPath) {
         folderSelectedIndex = 0
@@ -2347,8 +2345,11 @@ DisposableEffect(overlayLifecycleOwner) {
             selectedFolderName = selectedFolderName,
             searchDestSel = searchDestSel,
             refreshApps = refreshApps,
-            folderNavPathState = folderNavPathState,
-            rankingArtistState = rankingArtistState,
+            onFolderEntryActivate = { id -> folderNavPath = folderNavTransition(folderNavPath, id) },
+            onFolderBack = {
+                if (rankingArtist != null) rankingArtist = null else folderNavPath = folderNavPath.dropLast(1)
+            },
+            folderBackEnabled = rankingArtist != null || folderNavPath.isNotEmpty(),
             changePageWithTransition = { p -> changePageWithTransition(p) },
             openExternalSearch = { k -> openExternalSearch(k) },
             searchQueryState = searchQueryState,
