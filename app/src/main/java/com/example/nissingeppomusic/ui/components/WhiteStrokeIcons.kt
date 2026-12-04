@@ -51,6 +51,24 @@ val LucideSparkles = LucideDraw(listOf("M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.
 val LucideMaximize = LucideDraw(listOf("M8 3H5a2 2 0 0 0-2 2v3", "M21 8V5a2 2 0 0 0-2-2h-3", "M3 16v3a2 2 0 0 0 2 2h3", "M16 21h3a2 2 0 0 0 2-2v-3"))
 val LucideMinimize = LucideDraw(listOf("M8 3v3a2 2 0 0 1-2 2H3", "M21 8h-3a2 2 0 0 1-2-2V3", "M3 16h3a2 2 0 0 1 2 2v3", "M16 21v-3a2 2 0 0 1 2-2h3"))
 val LucideListMusic = LucideDraw(listOf("M16 5H3", "M11 12H3", "M11 19H3", "M21 16V5"), listOf(Triple(18f, 16f, 3f)))
+val LucideTrendingUp = LucideDraw(listOf("M16 7h6v6", "m22 7-8.5 8.5-5-5L2 17"))
+val LucideTrendingDown = LucideDraw(listOf("M16 17h6v-6", "m22 17-8.5-8.5-5 5L2 7"))
+
+/** フォルダ階層の疑似エントリ用アイコン（M231）。対象外（実フォルダ等）は null を返し、呼び出し側の既定アイコンを使う */
+fun folderPseudoIcon(id: String): LucideDraw? = when (id) {
+    "NEW_FOLDER" -> LucidePlus
+    "smart::favorites" -> LucideHeart
+    "cat::ranking" -> LucideCrown
+    "cat::recommend" -> LucideSparkles
+    "rank::title" -> LucideMusic
+    "rank::artist" -> LucideUser
+    "smart::unplayed" -> LucideSparkles
+    "smart::frequent" -> LucideTrendingUp
+    "smart::stale" -> LucideTrendingDown
+    "smart::nolyrics" -> LucideListMusic
+    "smart::noruby" -> LucideLanguages
+    else -> null
+}
 val LucideListVideo = LucideDraw(listOf("M21 5H3", "M10 12H3", "M10 19H3", "M15 12.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997a1 1 0 0 1-1.517-.86z"))
 val LucideAudioWaveform = LucideDraw(listOf("M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"))
 val LucideClapperboard = LucideDraw(listOf("m12.296 3.464 3.02 3.956", "M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z", "M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "m6.18 5.276 3.1 3.899"))

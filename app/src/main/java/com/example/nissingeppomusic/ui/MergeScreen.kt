@@ -1101,10 +1101,11 @@ DisposableEffect(overlayLifecycleOwner) {
     }
     val folderEntries = remember(folderNavEntries) {
         folderNavEntries.map { e ->
+            val pseudoIcon = folderPseudoIcon(e.id)
             when {
                 e.id == "NEW_FOLDER" -> DiscEntry(id = e.id, label = e.label, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
                 e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { DiscGlyph("back", accentColor) })
-                e.id == "smart::favorites" -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(icon = LucideHeart, size = 36.dp, color = Color.White) })
+                pseudoIcon != null -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(icon = pseudoIcon, size = 36.dp, color = Color.White) })
                 else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
             }
         }
@@ -1943,7 +1944,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         favoritePaths = favoriteManager.paths,
                         foldersMap = foldersMap,
                         folderPackages = folderPackages,
-                        rankingArtist = rankingArtist
+                        rankingArtist = rankingArtist,
+                        yomiMap = repo.prefManager.getYomiMap()
                     )
                     val rankingTracks = autoFolderContent.rankingTracks
                     val rankingRanks = autoFolderContent.rankingRanks
@@ -2076,12 +2078,19 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 folderPendingFocusId = app.packageName
                                             }
                                             app.packageName.startsWith("artist::") -> {
-                                                if (selectedNavId == "rank::artist") {
+                                                if (selectedNavId == "smart::noruby") {
+                                                    // 読み仮名なしフォルダではタップで読み仮名登録を開く（M231）
+                                                    nameYomiTarget = app
+                                                } else if (selectedNavId == "rank::artist") {
                                                     val name = app.packageName.removePrefix("artist::")
                                                     rankingArtist = if (rankingArtist == name) null else name
                                                 }
                                             }
-                                            app.packageName.startsWith("album::") -> { }
+                                            app.packageName.startsWith("album::") -> {
+                                                if (selectedNavId == "smart::noruby") {
+                                                    nameYomiTarget = app
+                                                }
+                                            }
                                             else -> onAppClick(app.packageName, discApps)
                                         }
                                     } else {

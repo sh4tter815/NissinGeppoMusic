@@ -1222,7 +1222,7 @@ fun DiscAppItem(
             val hideIcons = AppPreferenceManager(LocalContext.current).isAppIconHidden()
             // 疑似エントリ（フォルダ階層の分岐項目）はアートワークを持たないので、グリフで出す（M219）
             val pseudoGlyph = when {
-                app.packageName == "NEW_FOLDER" -> "plus"
+                folderPseudoIcon(app.packageName) != null -> "specific"
                 app.packageName.startsWith("rank::") || app.packageName.startsWith("smart::") ||
                     app.packageName.startsWith("cat::") || app.packageName.startsWith("folder::") -> "folder"
                 else -> null
@@ -1240,8 +1240,8 @@ fun DiscAppItem(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (pseudoGlyph == "plus") {
-                        LucideIcon(LucidePlus, size = (iconSizeDp * 1.125f).coerceAtLeast(12f).dp, color = Color.White.copy(alpha = 0.9f))
+                    if (pseudoGlyph == "specific") {
+                        LucideIcon(folderPseudoIcon(app.packageName)!!, size = (iconSizeDp * 1.125f).coerceAtLeast(12f).dp, color = Color.White.copy(alpha = 0.9f))
                     } else {
                         LucideIcon(LucideFolder, size = (iconSizeDp * 1.125f).coerceAtLeast(12f).dp, color = Color.White.copy(alpha = 0.9f))
                     }
