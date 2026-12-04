@@ -973,15 +973,10 @@ DisposableEffect(overlayLifecycleOwner) {
     }
 
     fun openExternalSearch(kind: String) = openExternalSearchForQuery(kind, searchQuery)
-        val librarySortModeState = remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
-        var librarySortMode by librarySortModeState
-        val librarySortDescendingState = remember { mutableStateOf(repo.prefManager.getLibrarySortDescending()) }
-        var librarySortDescending by librarySortDescendingState
+        // M242fix: 並び替え関連の状態はホルダーに集約（MergeScreen の捕捉ワード数対策）
+        val librarySortState = remember { LibrarySortState(repo.prefManager.getLibrarySortMode(), repo.prefManager.getLibrarySortDescending()) }
         val selectedAlbumFilterState = remember { mutableStateOf<String?>(null) }
         var selectedAlbumFilter by selectedAlbumFilterState
-        // M242: アルバム内の並び（false=トラック順が既定 / true=曲名の五十音順＋索引）
-        val albumSortByTitleState = remember { mutableStateOf(false) }
-        var albumSortByTitle by albumSortByTitleState
         val selectedArtistFilterState = remember { mutableStateOf<String?>(null) }
         var selectedArtistFilter by selectedArtistFilterState
     val isSearchActiveState = remember { mutableStateOf(false) }
@@ -1095,12 +1090,12 @@ DisposableEffect(overlayLifecycleOwner) {
         rankingArtist = null
     }
     // ライブラリ: 並び替え/絞り込みが変わった時だけ先頭へ戻す（M190。ページ入場では戻さない）
-    LaunchedEffect(librarySortMode, selectedAlbumFilter, selectedArtistFilter) {
+    LaunchedEffect(librarySortState.mode, selectedAlbumFilter, selectedArtistFilter) {
         trackDiscState.rawRotation = 0f
         coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
     }
     // M242: アルバムを切り替えたら並びは既定のトラック順に戻す
-    LaunchedEffect(selectedAlbumFilter) { albumSortByTitle = false }
+    LaunchedEffect(selectedAlbumFilter) { librarySortState.albumByTitle = false }
     LaunchedEffect(folderNavEntries, folderPendingFocusId) {
         val pid = folderPendingFocusId ?: return@LaunchedEffect
         val idx = folderNavEntries.indexOfFirst { it.id == pid }
@@ -1243,8 +1238,8 @@ DisposableEffect(overlayLifecycleOwner) {
         map
     }
     val recentIndexOrder = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "未再生")
-    val usageIndexActive = librarySortMode == "usage" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
-    val recentIndexActive = librarySortMode == "recent" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
+    val usageIndexActive = librarySortState.mode == "usage" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
+    val recentIndexActive = librarySortState.mode == "recent" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
     val indexItems: List<String> = when {
         usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
         recentIndexActive -> recentIndexOrder.filter { label -> allApps.any { !it.isHidden && (recentLabelOf[it.packageName] ?: "未再生") == label } }
@@ -1744,18 +1739,18 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     )
 
-                                        val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, albumSortByTitle, yomiVersion, playCounts, lastPlayedMap) {
-                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager, albumSortByTitle)
+                                        val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, librarySortState.albumByTitle, yomiVersion, playCounts, lastPlayedMap) {
+                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager, librarySortState.albumByTitle)
                                         }
 
-                    val displayedApps = remember(displayedAppsBase, librarySortDescending, selectedAlbumFilter, albumSortByTitle) {
+                    val displayedApps = remember(displayedAppsBase, librarySortState.descending, selectedAlbumFilter, librarySortState.albumByTitle) {
                         // M242: トラック順のときだけ反転しない（曲順そのまま）。曲名モードでは他の並びと同じく反転できる
-                        if (librarySortDescending && (selectedAlbumFilter == null || albumSortByTitle)) displayedAppsBase.reversed() else displayedAppsBase
+                        if (librarySortState.descending && (selectedAlbumFilter == null || librarySortState.albumByTitle)) displayedAppsBase.reversed() else displayedAppsBase
                     }
-                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf, selectedAlbumFilter, albumSortByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || albumSortByTitle, groupOf = indexGroupOf) }
+                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf, selectedAlbumFilter, librarySortState.albumByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || librarySortState.albumByTitle, groupOf = indexGroupOf) }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
-                    LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortMode) {
-                        val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
+                    LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortState.mode) {
+                        val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent")
                         var revertJob: kotlinx.coroutines.Job? = null
                         var lastRot = Float.NaN
                         var lastSampleMs = 0L
@@ -1793,7 +1788,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     }
                     LaunchedEffect(selectedIndexChar) {
-                        if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty() && (selectedAlbumFilter == null || albumSortByTitle)) {
+                        if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty() && (selectedAlbumFilter == null || librarySortState.albumByTitle)) {
                             val targetIndex = trackDiscItems.indexOfFirst { item ->
                                 when (item) {
                                     is DiscItem.IndexEntry -> item.char.equals(selectedIndexChar, ignoreCase = true)
@@ -1802,7 +1797,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                             if (targetIndex != -1) {
                                 val rawTarget = -targetIndex * appDiscStepAngle
-                                val loopable = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
+                                val loopable = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent")
                                 val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
                                 snapDiscTo(trackDiscState, targetAngle)
                             }
@@ -1824,7 +1819,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         discRadiusDp = disc2RadiusDp,
                         stepAngle = appDiscStepAngle,
                         isRightDisc = true,
-                        isLoopable = (!isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")),
+                        isLoopable = (!isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent")),
                         fadeLabelsOnScroll = false,
                         state = trackDiscState,
                         onHoldingChanged = { isHoldingRight = it }
@@ -2383,10 +2378,8 @@ DisposableEffect(overlayLifecycleOwner) {
             },
             searchQueryState = searchQueryState,
             searchPanelOpenState = searchPanelOpenState,
-            librarySortModeState = librarySortModeState,
-            librarySortDescendingState = librarySortDescendingState,
+            librarySortState = librarySortState,
             selectedAlbumFilterState = selectedAlbumFilterState,
-            albumSortByTitleState = albumSortByTitleState,
             selectedArtistFilterState = selectedArtistFilterState,
             isSearchActiveState = isSearchActiveState,
             searchDestJumpKeyState = searchDestJumpKeyState,
