@@ -417,9 +417,9 @@ fun HomePageSection(
                 contentAlignment = Alignment.Center
             ) {
                 if (accentGlow && bandwidthExtEnabled) {
-                    LucideIcon(icon = LucideAudioWaveform, size = 24.dp, color = accentColor, modifier = Modifier.blur(6.dp))
+                    LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = accentColor, modifier = Modifier.blur(6.dp))
                 }
-                LucideIcon(icon = LucideAudioWaveform, size = 24.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
+                LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
             }
         }
     }
