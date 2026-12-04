@@ -339,8 +339,8 @@ fun MergeScreen() {
     val lyricsMasterEnabledState = remember { mutableStateOf(repo.prefManager.isLyricsEnabled()) }
     var lyricsMasterEnabled by lyricsMasterEnabledState
     var keepScreenOnPref by remember { mutableStateOf(repo.prefManager.isKeepScreenOn()) }
-    var dialVisibility by remember { mutableStateOf(repo.prefManager.getDialVisibility()) }
-    var dialLastTouchMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // ページ切り替えまわりの状態（M216 で PageSwitchState に集約）
+    val pageSwitchState = remember { PageSwitchState(repo.prefManager.getDialVisibility()) }
     var pageTransitionSpeed by remember { mutableFloatStateOf(repo.prefManager.getPageTransitionSpeed()) }
     var dateDisplayMode by remember { mutableStateOf(repo.prefManager.getDateDisplayMode()) }
     var clockSeconds by remember { mutableStateOf(repo.prefManager.isClockShowSeconds()) }
@@ -623,9 +623,6 @@ fun MergeScreen() {
     // ラック（左円のキュー表示）表示中は、右円と下ダイヤルを隠す
     val isRackShownState = remember { mutableStateOf(false) }
     var isRackShown by isRackShownState
-
-    // 下ダイヤルを押して拡大している間は、リピート/シャッフルボタンを隠す
-    var isDialPressed by remember { mutableStateOf(false) }
 
     // 歌詞ブラウズ（画面上部を長押し→歌詞全文をラック式にステップスクロール→離すとその行へジャンプ）
     val isLyricsBrowsingState = remember { mutableStateOf(false) }
@@ -1393,7 +1390,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.changes.any { it.pressed && !it.previousPressed }) {
-                            dialLastTouchMs = System.currentTimeMillis()
+                            pageSwitchState.dialLastTouchMs = System.currentTimeMillis()
                         }
                     }
                 }
@@ -1589,7 +1586,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled()
                                 lyricsMasterEnabled = repo.prefManager.isLyricsEnabled()
                                 keepScreenOnPref = repo.prefManager.isKeepScreenOn()
-                                dialVisibility = repo.prefManager.getDialVisibility()
+                                pageSwitchState.dialVisibility = repo.prefManager.getDialVisibility()
                                 pageTransitionSpeed = repo.prefManager.getPageTransitionSpeed()
                                 dateDisplayMode = repo.prefManager.getDateDisplayMode()
                                 clockSeconds = repo.prefManager.isClockShowSeconds()
@@ -2168,98 +2165,27 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
 
-                // --- 画面下部 ページ切り替え (ボタン式 / ダイヤル式を設定で切替、ラック表示中は隠す) ---
-        // 下ダイヤル「自動」: 4秒触らないと引っ込み、下部エリアへのタッチで呼び出す（ランチャーから移行）
-        var dialRetracted by remember { mutableStateOf(false) }
-        LaunchedEffect(currentLauncherPage) { dialLastTouchMs = System.currentTimeMillis() }
-        LaunchedEffect(isRackShown) { dialLastTouchMs = System.currentTimeMillis() }
-        LaunchedEffect(dialVisibility) {
-            while (true) {
-                if (dialVisibility == "auto" && !dialRetracted && System.currentTimeMillis() - dialLastTouchMs > 4000) {
-                    dialRetracted = true
-                }
-                delay(500)
-            }
-        }
-        val dialOut = dialVisibility == "always" || !dialRetracted
-        val dialAnim by animateFloatAsState(
-            targetValue = if (dialOut) 1f else 0f,
-            animationSpec = tween(durationMillis = 250),
-            label = "dialAnim"
+        // --- 画面下部 ページ切り替え（M216 で PageSwitchLayer へ分離） ---
+        PageSwitchLayer(
+            state = pageSwitchState,
+            currentPage = currentLauncherPage,
+            isRackShown = isRackShown,
+            isLyricsBrowsing = isLyricsBrowsing,
+            pvFullscreen = pvFullscreen,
+            pageSwitchStyle = repo.prefManager.getPageSwitchStyle(),
+            accentColor = accentColor,
+            accentGlow = accentGlow,
+            bottomPaddingDp = bottomPaddingDp,
+            disc3d = disc3d,
+            discTiltX = discTiltX,
+            discTiltY = discTiltY,
+            onPageSelected = { stop -> changePageWithTransition(stop) }
         )
-        if (!isRackShown && !isLyricsBrowsing && !pvFullscreen && dialVisibility != "hidden" && (dialVisibility == "auto" || dialOut || dialAnim > 0.01f)) {
-        if (repo.prefManager.getPageSwitchStyle() == "dial") {
-            // ダイヤルは6ストップ: 0=設定, 1=ホーム(再生中), 2=曲名, 3=アーティスト, 4=アルバム, 5=プレイリスト(フォルダ)
-            PeekPageDial(
-                currentStop = currentLauncherPage,
-                onStopSelected = { stop -> changePageWithTransition(stop) },
-                accentColor = accentColor,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomPaddingDp + 4.dp)
-                    .zIndex(250f)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.changes.any { it.pressed && !it.previousPressed }) {
-                                    dialRetracted = false
-                                    dialLastTouchMs = System.currentTimeMillis()
-                                }
-                            }
-                        }
-                    }
-                    .graphicsLayer {
-                        alpha = dialAnim
-                        if (disc3d) {
-                            transformOrigin = TransformOrigin(0.5f, 0.5f)
-                            rotationX = 27f + discTiltX.value
-                            rotationY = discTiltY.value
-                            cameraDistance = 6.5f * density
-                        }
-                    },
-                onPressedChanged = { isDialPressed = it },
-                accentGlow = accentGlow
-            )
-        } else {
-            BottomPageDial(
-                currentPage = currentLauncherPage,
-                onPageSelected = { targetPage ->
-                    changePageWithTransition(targetPage)
-                },
-                accentColor = accentColor,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomPaddingDp + 4.dp)
-                    .zIndex(250f)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.changes.any { it.pressed && !it.previousPressed }) {
-                                    dialRetracted = false
-                                    dialLastTouchMs = System.currentTimeMillis()
-                                }
-                            }
-                        }
-                    }
-                    .graphicsLayer {
-                        alpha = dialAnim
-                        if (disc3d) {
-                            transformOrigin = TransformOrigin(0.5f, 0.5f)
-                            rotationX = 27f + discTiltX.value
-                            rotationY = discTiltY.value
-                            cameraDistance = 6.5f * density
-                        }
-                    }
-            )
-        }
-        }
 
         // --- ホーム画面のみ: リピート／シャッフルボタンを下ダイヤルの円周（右下）の外側に沿って配置 ---
         // ダイヤルの円: 中心は帯の下端から99dp下、半径165dp。
         // ボタンは輪郭の上に乗せず、少し離して外側（輪郭+ボタン半径+余白）に中心を置く
-        if (currentLauncherPage == 1 && !isRackShown && !isDialPressed && !isLyricsBrowsing) {
+        if (currentLauncherPage == 1 && !isRackShown && !pageSwitchState.isDialPressed && !isLyricsBrowsing) {
             val dialRadiusForButtons = 192f
             val dialCenterBelowBand = 99f
             // 主役が外部セッションのときは、表示と操作の向き先を外部へ切り替える
