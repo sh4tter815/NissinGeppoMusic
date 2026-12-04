@@ -168,12 +168,18 @@ fun DiscCarousel(
     )
 
     // 項目数が減ったら範囲内に安全クランプ（アプリ円盤と同じ）
-    LaunchedEffect(itemCount) {
+    // M222: プラス側（0より手前への回し過ぎ）もクランプする。ループ中に反時計回りへ
+    // 大きく回した状態で検索が始まると、回転角が範囲外のまま項目が1つも描画されず
+    // 円が空に見える不具合があったため、isLoopable の変化でも再判定する
+    LaunchedEffect(itemCount, isLoopable) {
         if (itemCount > 0 && !isLoopable) {
             val minRot = -((itemCount - 1) * stepAngle).coerceAtLeast(0f)
             if (state.rawRotation < minRot) {
                 state.rawRotation = minRot
                 coroutineScope.launch { state.rotationAnim.snapTo(minRot) }
+            } else if (state.rawRotation > 0f) {
+                state.rawRotation = 0f
+                coroutineScope.launch { state.rotationAnim.snapTo(0f) }
             }
         }
     }
