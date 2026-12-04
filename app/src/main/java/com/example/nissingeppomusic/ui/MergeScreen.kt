@@ -1703,13 +1703,24 @@ DisposableEffect(overlayLifecycleOwner) {
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
                     LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortMode) {
                         val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
+                        var revertJob: kotlinx.coroutines.Job? = null
                         snapshotFlow { trackDiscState.rotationAnim.value }.collect { rot ->
                             val count = trackDiscItems.size
                             if (count > 0) {
                                 val rawIdx = (-rot / trackDiscState.stepAngle).roundToInt()
                                 val idx = if (loopableNow) ((rawIdx % count) + count) % count else rawIdx.coerceIn(0, count - 1)
                                 val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                                if (app != null) browseFocus.track = app
+                                val isTrack = app != null && !app.packageName.startsWith("album::") && !app.packageName.startsWith("artist::")
+                                if (isTrack) {
+                                    revertJob?.cancel()
+                                    if (browseFocus.track != app) browseFocus.track = app
+                                } else if (browseFocus.track != null && revertJob?.isActive != true) {
+                                    // 曲でない項目（アルバム/アーティスト/索引）に止まったら、少し待って再生中の曲へ戻す（M223）
+                                    revertJob = launch {
+                                        delay(300)
+                                        browseFocus.track = null
+                                    }
+                                }
                             }
                         }
                     }
@@ -1896,12 +1907,22 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。疑似エントリは filePath が空なので対象外）
                     LaunchedEffect(folderDiscItems) {
+                        var revertJob: kotlinx.coroutines.Job? = null
                         snapshotFlow { folderAppDiscState.rotationAnim.value }.collect { rot ->
                             val count = folderDiscItems.size
                             if (count > 0) {
                                 val idx = (-rot / folderAppDiscState.stepAngle).roundToInt().coerceIn(0, count - 1)
                                 val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                                if (app != null && app.filePath.isNotBlank()) browseFocus.track = app
+                                if (app != null && app.filePath.isNotBlank()) {
+                                    revertJob?.cancel()
+                                    if (browseFocus.track != app) browseFocus.track = app
+                                } else if (browseFocus.track != null && revertJob?.isActive != true) {
+                                    // フォルダ等の曲でない項目に止まったら、少し待って再生中の曲へ戻す（M223）
+                                    revertJob = launch {
+                                        delay(300)
+                                        browseFocus.track = null
+                                    }
+                                }
                             }
                         }
                     }
