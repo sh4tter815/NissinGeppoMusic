@@ -907,7 +907,8 @@ DisposableEffect(overlayLifecycleOwner) {
     var showHideTutorial by remember { mutableStateOf(false) }
 
     var searchDestSel by remember { mutableStateOf(repo.prefManager.getSearchDestinations()) }
-    var searchDestJumpKey by remember { mutableStateOf(0) }
+    val searchDestJumpKeyState = remember { mutableStateOf(0) }
+    var searchDestJumpKey by searchDestJumpKeyState
     // ページが切り替わるたびにアクセントカラー等を自動再読込
     LaunchedEffect(currentLauncherPage) {
         accentHex = repo.prefManager.getAccentColorHex()
@@ -940,8 +941,11 @@ DisposableEffect(overlayLifecycleOwner) {
         }
     }
 
-    var searchQuery by remember { mutableStateOf("") }
-    var searchPanelOpen by remember { mutableStateOf(false) }
+    val searchQueryState = remember { mutableStateOf("") }
+
+    var searchQuery by searchQueryState
+    val searchPanelOpenState = remember { mutableStateOf(false) }
+    var searchPanelOpen by searchPanelOpenState
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
     fun openExternalSearch(kind: String) {
@@ -968,11 +972,16 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
     }
-        var librarySortMode by remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
-        var librarySortDescending by remember { mutableStateOf(repo.prefManager.getLibrarySortDescending()) }
-        var selectedAlbumFilter by remember { mutableStateOf<String?>(null) }
-        var selectedArtistFilter by remember { mutableStateOf<String?>(null) }
-    var isSearchActive by remember { mutableStateOf(false) }
+        val librarySortModeState = remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
+        var librarySortMode by librarySortModeState
+        val librarySortDescendingState = remember { mutableStateOf(repo.prefManager.getLibrarySortDescending()) }
+        var librarySortDescending by librarySortDescendingState
+        val selectedAlbumFilterState = remember { mutableStateOf<String?>(null) }
+        var selectedAlbumFilter by selectedAlbumFilterState
+        val selectedArtistFilterState = remember { mutableStateOf<String?>(null) }
+        var selectedArtistFilter by selectedArtistFilterState
+    val isSearchActiveState = remember { mutableStateOf(false) }
+    var isSearchActive by isSearchActiveState
 
     // ページ切り替え時の一時的引っ込みアニメーション用状態
     var isTransitioning by remember { mutableStateOf(false) }
@@ -1010,19 +1019,32 @@ DisposableEffect(overlayLifecycleOwner) {
 
     // --- フォルダ管理状態 (Page 2 用) ---
     var showFolderAppSelectDialog by remember { mutableStateOf(false) }
-    var showDeleteFolderDialog by remember { mutableStateOf(false) }
-    var showPlaylistReorderDialog by remember { mutableStateOf(false) }
+    val showDeleteFolderDialogState = remember { mutableStateOf(false) }
+    var showDeleteFolderDialog by showDeleteFolderDialogState
+    val showPlaylistReorderDialogState = remember { mutableStateOf(false) }
+    var showPlaylistReorderDialog by showPlaylistReorderDialogState
 
-    var isEditingFolder by remember { mutableStateOf(false) }
-    var editingFolderNameInput by remember { mutableStateOf("") }
-    var editingSelectedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val isEditingFolderState = remember { mutableStateOf(false) }
 
-    var isHideMode by remember { mutableStateOf(false) }
-    var showPasscodeDialog by remember { mutableStateOf(false) }
-    var indexTapCount by remember { mutableIntStateOf(0) }
-    var lastIndexTapMs by remember { mutableLongStateOf(0L) }
+    var isEditingFolder by isEditingFolderState
+    val editingFolderNameInputState = remember { mutableStateOf("") }
+    var editingFolderNameInput by editingFolderNameInputState
+    val editingSelectedPackagesState = remember { mutableStateOf<Set<String>>(emptySet()) }
+    var editingSelectedPackages by editingSelectedPackagesState
 
-    var newFolderNameInput by remember { mutableStateOf("") }
+    val isHideModeState = remember { mutableStateOf(false) }
+
+    var isHideMode by isHideModeState
+    val showPasscodeDialogState = remember { mutableStateOf(false) }
+    var showPasscodeDialog by showPasscodeDialogState
+    val indexTapCountState = remember { mutableIntStateOf(0) }
+    var indexTapCount by indexTapCountState
+    val lastIndexTapMsState = remember { mutableLongStateOf(0L) }
+    var lastIndexTapMs by lastIndexTapMsState
+
+    val newFolderNameInputState = remember { mutableStateOf("") }
+
+    var newFolderNameInput by newFolderNameInputState
 
     val folderList = remember(foldersMap) {
         foldersMap.map { (id, pair) -> Pair(id, pair.first) }
@@ -1037,7 +1059,8 @@ DisposableEffect(overlayLifecycleOwner) {
         state.rawRotation = angle
         coroutineScope.launch { state.rotationAnim.snapTo(angle) }
     }
-    var isHoldingFolderWheel by remember { mutableStateOf(false) }
+    val isHoldingFolderWheelState = remember { mutableStateOf(false) }
+    var isHoldingFolderWheel by isHoldingFolderWheelState
     val folderStepAngle = 24f
 
     // フォルダ画面の階層ナビ（M169b）: 左円の項目は階層（ルート=3カテゴリ／ランキング／おすすめ／Myプレイリスト）ごとに変わる
@@ -1245,7 +1268,8 @@ DisposableEffect(overlayLifecycleOwner) {
     val indexDiscState = key(indexItems.size) { rememberDiscCarouselState(initialIndex = 0, stepAngle = 360f / indexItems.size) }
     val indexEntries = remember(indexItems) { indexItems.map { DiscEntry(id = it, label = it, icon = {}) } }
     var indexSelected by remember { mutableIntStateOf(repo.prefManager.getAppListIndexChar()?.let { c -> indexItems.indexOf(c) }?.takeIf { it >= 0 } ?: 0) }
-    var isHoldingLeft by remember { mutableStateOf(false) }
+    val isHoldingLeftState = remember { mutableStateOf(false) }
+    var isHoldingLeft by isHoldingLeftState
     var isHoldingRight by remember { mutableStateOf(false) }
     val stepAngle = 360f / indexItems.size
 
@@ -2460,772 +2484,52 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // --- タッチ操作パネル (左半分: アプリ一覧(2) & フォルダ(3)) ---
-        if (!isTransitioning && (currentLauncherPage == 2 || currentLauncherPage == 3)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPaddingDp + 60.dp, bottom = bottomPaddingDp + 60.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(1f)
-                        .pointerInput(currentLauncherPage, isEditingFolder) {
-                            awaitPointerEventScope {
-                                try {
-                                    while (true) {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        val isIndexWheel = (currentLauncherPage == 2 || (currentLauncherPage == 3 && isEditingFolder))
-                                        if (isIndexWheel) {
-                                            isHoldingLeft = true
-                                        } else {
-                                            isHoldingFolderWheel = true
-                                        }
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-
-                                        var lastY = down.position.y
-                                        var maxDist = 0f
-                                        val downTimeMs = System.currentTimeMillis()
-                                        var accumulatedDy = 0f
-                                        var currentStepCount = if (isIndexWheel) {
-                                            (-indexDiscState.rawRotation / stepAngle).roundToInt()
-                                        } else {
-                                            (-folderDiscState.rawRotation / folderStepAngle).roundToInt().coerceIn(0, folderNavEntries.size - 1)
-                                        }
-                                        val stepThreshold = 40f // スワイプの感度調整
-
-                                        drag(down.id) { change ->
-                                            change.consume()
-                                            maxDist = maxOf(maxDist, (change.position - down.position).getDistance())
-                                            if (isIndexWheel) indexDiscState.isScrolling = true
-
-                                            val rawDeltaY = change.position.y - lastY
-                                            val deltaY = rawDeltaY * (if (repo.prefManager.isReverseScroll()) -1f else 1f)
-                                            lastY = change.position.y
-                                            accumulatedDy += deltaY
-
-                                            while (accumulatedDy >= stepThreshold) {
-                                                accumulatedDy -= stepThreshold
-                                                currentStepCount++
-                                                if (isIndexWheel) {
-                                                    val targetRotation = -currentStepCount * stepAngle
-                                                    indexDiscState.rawRotation = targetRotation
-                                                    coroutineScope.launch {
-                                                        indexDiscState.rotationAnim.animateTo(
-                                                            targetValue = targetRotation,
-                                                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                                                        )
-                                                    }
-                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                } else {
-                                                    if (folderNavEntries.isNotEmpty()) {
-                                                        val minFolderRotation = -((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f)
-                                                        val maxFolderRotation = 0f
-                                                        val clampedStep = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
-                                                        currentStepCount = clampedStep
-                                                        val targetRotation = (-clampedStep * folderStepAngle).coerceIn(minFolderRotation, maxFolderRotation)
-                                                        folderDiscState.rawRotation = targetRotation
-                                                        coroutineScope.launch {
-                                                            folderDiscState.rotationAnim.animateTo(
-                                                                targetValue = targetRotation,
-                                                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                                                            )
-                                                        }
-                                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                    }
-                                                }
-                                            }
-
-                                            while (accumulatedDy <= -stepThreshold) {
-                                                accumulatedDy += stepThreshold
-                                                currentStepCount--
-                                                if (isIndexWheel) {
-                                                    val targetRotation = -currentStepCount * stepAngle
-                                                    indexDiscState.rawRotation = targetRotation
-                                                    coroutineScope.launch {
-                                                        indexDiscState.rotationAnim.animateTo(
-                                                            targetValue = targetRotation,
-                                                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                                                        )
-                                                    }
-                                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                } else {
-                                                    if (folderNavEntries.isNotEmpty()) {
-                                                        val minFolderRotation = -((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f)
-                                                        val maxFolderRotation = 0f
-                                                        val clampedStep = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
-                                                        currentStepCount = clampedStep
-                                                        val targetRotation = (-clampedStep * folderStepAngle).coerceIn(minFolderRotation, maxFolderRotation)
-                                                        folderDiscState.rawRotation = targetRotation
-                                                        coroutineScope.launch {
-                                                            folderDiscState.rotationAnim.animateTo(
-                                                                targetValue = targetRotation,
-                                                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
-                                                            )
-                                                        }
-                                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        // 指を離した瞬間: 索引ダイヤルのタップを数え、5回タップで非表示リストを開く
-                                        if (currentLauncherPage == 2 && !isEditingFolder) {
-                                            val heldMs = System.currentTimeMillis() - downTimeMs
-                                            if (maxDist < 14f && heldMs < 300L) {
-                                                val nowTap = System.currentTimeMillis()
-                                                indexTapCount = if (nowTap - lastIndexTapMs < 3000L) indexTapCount + 1 else 1
-                                                lastIndexTapMs = nowTap
-                                                if (indexTapCount >= 5) {
-                                                    indexTapCount = 0
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    if (repo.prefManager.isUsePasscodeForHidden()) {
-                                                        showPasscodeDialog = true
-                                                    } else {
-                                                        isHideMode = true
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        if (currentLauncherPage == 3 && folderNavEntries.isNotEmpty()) {
-                                            if (selectedFolderId == "NEW_FOLDER") {
-                                                newFolderNameInput = ""
-                                            }
-                                        }
-
-                                        isHoldingLeft = false
-                                        isHoldingFolderWheel = false
-                                        indexDiscState.isScrolling = false
-                                        folderDiscState.isScrolling = false
-                                    }
-                                } finally {
-                                    isHoldingLeft = false
-                                    isHoldingFolderWheel = false
-                                    indexDiscState.isScrolling = false
-                                    folderDiscState.isScrolling = false
-                                }
-                            }
-                        }
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .weight(1f)
-                )
-            }
-        }
-
-        // --- 画面上部 検索ボックス / 非表示リストを閉じるボタン ---
-        if (currentLauncherPage == 2) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .zIndex(150f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Box(
-                    modifier = Modifier.padding(top = headerTopDp + 10.dp),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                if (isHideMode) {
-                    Row(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .height(48.dp)
-                            .pressScale()
-                            .clickable { isHideMode = false }
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = "非表示リストを閉じる ✕",
-                            color = Color(0xFFFF5252),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .height(48.dp)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        LucideIcon(
-                            LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.clickable { searchPanelOpen = !searchPanelOpen }.padding(4.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                textAlign = TextAlign.Center
-                            ),
-                            cursorBrush = SolidColor(accentColor),
-                            modifier = Modifier.weight(1f).onFocusChanged { if (it.isFocused) searchPanelOpen = true }
-                        ) { innerTextField ->
-                            Box(contentAlignment = Alignment.Center) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "曲を検索…",
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        fontSize = 14.sp,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-
-                        if (searchQuery.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "✕",
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 15.sp,
-                                modifier = Modifier
-                                    .pressScale()
-                                    .clickable { searchQuery = "" }
-                                    .padding(4.dp)
-                            )
-                        }
-                    }
-                }
-                }
-            }
-        }
-
-        // --- 検索の行き先パネル（ローカル / 外部サービス） ---
-        if (currentLauncherPage == 2 && searchPanelOpen && searchQuery.isNotEmpty() && !isHideMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = headerTopDp + 64.dp)
-                    .zIndex(240f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Column(
-                    modifier = Modifier
-                        .width(320.dp)
-                        .background(Color(0xE6101728), RoundedCornerShape(16.dp))
-                        .padding(vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "検索の行き先",
-                            color = Color.White.copy(alpha = 0.6f),
-                            fontSize = 11.sp
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        LucideIcon(
-                            LucideSettings, 16.dp, Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.pressScale().clickable {
-                                searchPanelOpen = false
-                                searchDestJumpKey++
-                                changePageWithTransition(0)
-                            }.padding(4.dp)
-                        )
-                    }
-                    val allDestinations = listOf(
-                        "spotify" to "Spotifyで検索",
-                        "ytmusic" to "YouTube Musicで検索",
-                        "youtube" to "YouTubeで検索",
-                        "apple" to "Apple Musicで検索",
-                        "soundcloud" to "SoundCloudで検索",
-                        "niconico" to "ニコニコ動画で検索",
-                        "amazon" to "Amazon Musicで検索",
-                        "linemusic" to "LINE MUSICで検索",
-                        "awa" to "AWAで検索"
-                    )
-                    val destinations = listOf("local" to "このデバイス内で検索") +
-                        allDestinations.filter { searchDestSel.isEmpty() || it.first in searchDestSel }
-                    destinations.forEach { (kind, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (kind != "local") openExternalSearch(kind)
-                                    searchPanelOpen = false
-                                }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SearchDestinationIcon(kind)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = label,
-                                color = Color.White,
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // --- 一覧ページ: 並び替えバー（ランチャーと同じ形式: 左=基準の巡回、右=昇順/降順） ---
-        if (currentLauncherPage == 2 && !isHideMode) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .zIndex(150f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Row(
-                    modifier = Modifier
-                        .padding(top = headerTopDp + 66.dp)
-                        .width(320.dp)
-                        .height(48.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // 左半分: 並び順の巡回（曲名→アーティスト→アルバム→再生数→最近再生）
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressScale(0.96f)
-                            .clickable {
-                                val modes = listOf("title", "artist", "album", "usage", "recent")
-                                val next = modes[(modes.indexOf(librarySortMode) + 1) % modes.size]
-                                if (next != librarySortMode) {
-                                    librarySortMode = next
-                                    selectedAlbumFilter = null
-                                    selectedArtistFilter = null
-                                    repo.prefManager.setLibrarySortMode(next)
-                                    AppRepository.invalidateCache()
-                                    refreshApps()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            when (librarySortMode) {
-                                "artist" -> LucideIcon(LucideMic, 16.dp, Color.White.copy(alpha = 0.85f))
-                                "album" -> Box(modifier = Modifier.size(19.dp)) { DiscGlyph("disc", Color.White.copy(alpha = 0.85f)) }
-                                "usage" -> LucideIcon(LucidePlay, 16.dp, Color.White.copy(alpha = 0.85f))
-                                "recent" -> LucideIcon(LucideTimer, 16.dp, Color.White.copy(alpha = 0.85f))
-                                else -> LucideIcon(LucideListMusic, 16.dp, Color.White.copy(alpha = 0.85f))
-                            }
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                text = when (librarySortMode) {
-                                    "artist" -> "アーティスト"
-                                    "album" -> "アルバム"
-                                    "usage" -> "再生数順"
-                                    "recent" -> "最近再生順"
-                                    else -> "曲名"
-                                },
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    // 中央区切り線
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(20.dp)
-                            .background(Color.White.copy(alpha = 0.2f))
-                    )
-                    // 右半分: 昇順/降順の切替
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pressScale(0.96f)
-                            .clickable {
-                                librarySortDescending = !librarySortDescending
-                                repo.prefManager.setLibrarySortDescending(librarySortDescending)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LucideIcon(if (librarySortDescending) LucideArrowDown else LucideArrowUp, 16.dp, accentColor)
-                            Spacer(modifier = Modifier.width(7.dp))
-                            Text(
-                                text = if (librarySortDescending) "降順" else "昇順",
-                                color = accentColor,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // --- 一覧ページ: アルバム絞り込み中チップ ---
-        if (currentLauncherPage == 2 && selectedAlbumFilter != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = headerTopDp + 124.dp)
-                    .zIndex(150f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Row(
-                    modifier = Modifier
-                        .background(accentColor, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "アルバム: $selectedAlbumFilter",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    LucideIcon(
-                        icon = LucideX,
-                        size = 14.dp,
-                        color = Color.White,
-                        modifier = Modifier.clickable { selectedAlbumFilter = null }
-                    )
-                }
-            }
-        }
-
-                // --- 一覧ページ: アーティスト絞り込み中チップ ---
-        if (currentLauncherPage == 2 && selectedArtistFilter != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = headerTopDp + 124.dp)
-                    .zIndex(150f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Row(
-                    modifier = Modifier
-                        .background(accentColor, RoundedCornerShape(999.dp))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "アーティスト: $selectedArtistFilter",
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    LucideIcon(
-                        icon = LucideX,
-                        size = 14.dp,
-                        color = Color.White,
-                        modifier = Modifier.clickable { selectedArtistFilter = null }
-                    )
-                }
-            }
-        }
-
-        // --- 画面上部 フォルダ名＆編集バー / 新規作成バー (フォルダ画面(3)用、半透明ダークグラス) ---
-        if (currentLauncherPage == 3) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .zIndex(150f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Box(
-                    modifier = Modifier.padding(top = headerTopDp + 10.dp),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                if (selectedFolderId == "NEW_FOLDER") {
-                    Row(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .height(48.dp)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        BasicTextField(
-                            value = newFolderNameInput,
-                            onValueChange = { newFolderNameInput = it },
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                textAlign = TextAlign.Center
-                            ),
-                            cursorBrush = SolidColor(accentColor),
-                            modifier = Modifier.weight(1f)
-                        ) { innerTextField ->
-                            Box(contentAlignment = Alignment.Center) {
-                                if (newFolderNameInput.isEmpty()) {
-                                    Text(
-                                        text = "新規フォルダ名を入力...",
-                                        color = Color.White.copy(alpha = 0.85f),
-                                        fontSize = 14.sp,
-                                        textAlign = TextAlign.Center
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        val defaultNewFolderName = "新規フォルダ"
-                        TextButton(
-                            onClick = {
-                                val name = newFolderNameInput.ifBlank { defaultNewFolderName }
-                                val newId = System.currentTimeMillis().toString()
-                                repo.prefManager.saveFolder(newId, name, emptyList())
-                                refreshApps()
-                                newFolderNameInput = ""
-                            },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) {
-                            Text("作成", color = accentColor, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                } else if (selectedFolderId != null) {
-                    Row(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .height(48.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (isEditingFolder) {
-                            // 編集モード中: 左半分 = 適用、右半分 = キャンセル
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .pressScale(0.96f)
-                                    .clickable {
-                                        val name = editingFolderNameInput.ifBlank { selectedFolderName }
-                                        // 並び順（M172）を壊さないよう、残す曲は保存順を維持し、追加分は末尾に足す
-                                        val curOrder = foldersMap[selectedFolderId]?.second ?: emptyList()
-                                        val keptOrder = curOrder.filter { editingSelectedPackages.contains(it) }
-                                        val addedOrder = editingSelectedPackages.filter { !curOrder.contains(it) }
-                                        repo.prefManager.saveFolder(selectedFolderId, name, keptOrder + addedOrder)
-                                        refreshApps()
-                                        isEditingFolder = false
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    WhiteCheckIcon(size = 18.dp, color = Color(0xFF4CAF50))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "適用",
-                                        color = Color(0xFF4CAF50),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            // 中央区切り線
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(20.dp)
-                                    .background(Color.White.copy(alpha = 0.2f))
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .pressScale(0.96f)
-                                    .clickable {
-                                        isEditingFolder = false
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    WhiteCloseIcon(size = 18.dp, color = Color.Gray)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "キャンセル",
-                                        color = Color.LightGray,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        } else {
-                            // 通常時: 左半分 = 編集、右半分 = 削除
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .pressScale(0.96f)
-                                    .clickable {
-                                        editingFolderNameInput = selectedFolderName
-                                        editingSelectedPackages = (foldersMap[selectedFolderId]?.second ?: emptyList()).toSet()
-                                        isEditingFolder = true
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    WhiteEditIcon(size = 18.dp, color = accentColor)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "編集",
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            // 中央区切り線
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(20.dp)
-                                    .background(Color.White.copy(alpha = 0.2f))
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .pressScale(0.96f)
-                                    .clickable {
-                                        showPlaylistReorderDialog = true
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    WhiteHamburgerIcon(size = 18.dp, color = accentColor)
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "並び替え",
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            // 中央区切り線
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(20.dp)
-                                    .background(Color.White.copy(alpha = 0.2f))
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .pressScale(0.96f)
-                                    .clickable {
-                                        showDeleteFolderDialog = true
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    WhiteDeleteIcon(size = 18.dp, color = Color(0xFFFF5252))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "削除",
-                                        color = Color(0xFFFF5252),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                }
-            }
-        }
-
-        // --- 画面上部 フォルダ名編集欄 (編集モード中) ---
-        if (currentLauncherPage == 3 && isEditingFolder) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = headerTopDp + 102.dp)
-                    .zIndex(150f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Row(
-                    modifier = Modifier
-                        .width(320.dp)
-                        .height(44.dp)
-                        .background(Color(0x99101728), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BasicTextField(
-                        value = editingFolderNameInput,
-                        onValueChange = { editingFolderNameInput = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                            fontFamily = LocalLauncherFontFamily.current
-                        ),
-                        cursorBrush = SolidColor(accentColor),
-                        modifier = Modifier.weight(1f)
-                    ) { innerTextField ->
-                        Box(contentAlignment = Alignment.Center) {
-                            if (editingFolderNameInput.isEmpty()) {
-                                Text(
-                                    text = "フォルダ名を入力...",
-                                    color = Color.Gray.copy(alpha = 0.7f),
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-                }
-            }
-        }
-
-        // --- システムの戻るキー対応 ---
-        BackHandler(enabled = currentLauncherPage != 1 || isSearchActive || isEditingFolder) {
-            if (isEditingFolder) {
-                isEditingFolder = false
-            } else if (isSearchActive) {
-                isSearchActive = false
-                searchQuery = ""
-                keyboardController?.hide()
-            } else if (currentLauncherPage != 1) {
-                changePageWithTransition(1)
-            }
-        }
+        // ライブラリ（2）とフォルダ（3）のタッチ操作パネル〜上部レイヤー（M196 で LibraryFolderLayer へ切り出し）
+        LibraryFolderLayer(
+            accentColor = accentColor,
+            topPaddingDp = topPaddingDp,
+            bottomPaddingDp = bottomPaddingDp,
+            headerTopDp = headerTopDp,
+            currentLauncherPage = currentLauncherPage,
+            isTransitioning = isTransitioning,
+            repo = repo,
+            coroutineScope = coroutineScope,
+            haptic = haptic,
+            keyboardController = keyboardController,
+            view = view,
+            folderDiscState = folderDiscState,
+            indexDiscState = indexDiscState,
+            folderNavEntries = folderNavEntries,
+            folderStepAngle = folderStepAngle,
+            stepAngle = stepAngle,
+            foldersMap = foldersMap,
+            selectedFolderId = selectedFolderId,
+            selectedFolderName = selectedFolderName,
+            searchDestSel = searchDestSel,
+            refreshApps = refreshApps,
+            changePageWithTransition = { p -> changePageWithTransition(p) },
+            openExternalSearch = { k -> openExternalSearch(k) },
+            searchQueryState = searchQueryState,
+            searchPanelOpenState = searchPanelOpenState,
+            librarySortModeState = librarySortModeState,
+            librarySortDescendingState = librarySortDescendingState,
+            selectedAlbumFilterState = selectedAlbumFilterState,
+            selectedArtistFilterState = selectedArtistFilterState,
+            isSearchActiveState = isSearchActiveState,
+            searchDestJumpKeyState = searchDestJumpKeyState,
+            showDeleteFolderDialogState = showDeleteFolderDialogState,
+            showPlaylistReorderDialogState = showPlaylistReorderDialogState,
+            isEditingFolderState = isEditingFolderState,
+            editingFolderNameInputState = editingFolderNameInputState,
+            editingSelectedPackagesState = editingSelectedPackagesState,
+            isHideModeState = isHideModeState,
+            showPasscodeDialogState = showPasscodeDialogState,
+            indexTapCountState = indexTapCountState,
+            lastIndexTapMsState = lastIndexTapMsState,
+            newFolderNameInputState = newFolderNameInputState,
+            isHoldingFolderWheelState = isHoldingFolderWheelState,
+            isHoldingLeftState = isHoldingLeftState,
+        )
 
     }
 
