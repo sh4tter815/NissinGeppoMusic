@@ -941,8 +941,10 @@ DisposableEffect(overlayLifecycleOwner) {
     var searchPanelOpen by searchPanelOpenState
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
-    fun openExternalSearch(kind: String) {
-        val enc = Uri.encode(searchQuery.trim())
+    fun openExternalSearch(kind: String) = openExternalSearchForQuery(kind, searchQuery)
+
+    fun openExternalSearchForQuery(kind: String, rawQuery: String) {
+        val enc = Uri.encode(rawQuery.trim())
         val uri = when (kind) {
             "spotify" -> "spotify:search:$enc"
             "ytmusic" -> "https://music.youtube.com/search?q=$enc"
@@ -1151,7 +1153,8 @@ DisposableEffect(overlayLifecycleOwner) {
         isLocalPlayback = isLocalPlayback,
         localFilePath = musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath,
         extTitle = music.trackTitle,
-        extArtist = music.trackArtist
+        extArtist = music.trackArtist,
+        extPackage = music.sessionPackage
     )
     val isCurrentFavorite = favoriteManager.isFavorite(currentFavoriteKey)
     var favBurstTrigger by remember { mutableIntStateOf(0) }
@@ -1297,11 +1300,38 @@ DisposableEffect(overlayLifecycleOwner) {
     // 曲タップ: 表示中の一覧をそのまま再生キューにして、タップした曲から再生する
     val onAppClick: (String, List<AppInfo>) -> Unit = { songUri, contextList ->
         coroutineScope.launch {
+            if (songUri.startsWith("ext|")) {
+                // 外部お気に入り（M210）: 対象アプリへ検索再生を送り、ダメならそのアプリの検索を開く
+                val parsed = parseExtFavoriteKey(songUri)
+                if (parsed != null) {
+                    val query = (parsed.second + " " + parsed.third).trim()
+                    if (!music.playFromSearch(parsed.first, query)) {
+                        val kind = when (parsed.first) {
+                            "com.spotify.music" -> "spotify"
+                            "com.google.android.apps.youtube.music" -> "ytmusic"
+                            "com.google.android.youtube" -> "youtube"
+                            "com.apple.android.music" -> "apple"
+                            "com.soundcloud.android" -> "soundcloud"
+                            else -> null
+                        }
+                        if (kind != null) {
+                            openExternalSearchForQuery(kind, query)
+                        } else if (parsed.first.isNotBlank()) {
+                            try {
+                                val launch = context.packageManager.getLaunchIntentForPackage(parsed.first)
+                                if (launch != null) context.startActivity(launch)
+                            } catch (e: Exception) { }
+                        }
+                    }
+                }
+                return@launch
+            }
             val song = contextList.find { it.packageName == songUri }
                 ?: allApps.find { it.packageName == songUri }
             if (song != null) {
                 val queueApps = contextList.filter {
-                    !it.packageName.startsWith("album::") && !it.packageName.startsWith("artist::")
+                    !it.packageName.startsWith("album::") && !it.packageName.startsWith("artist::") &&
+                        !it.packageName.startsWith("ext|")
                 }
                 val startIndex = queueApps.indexOfFirst { it.packageName == songUri }
                 if (queueApps.size > 1 && startIndex >= 0) {
@@ -2382,7 +2412,17 @@ DisposableEffect(overlayLifecycleOwner) {
             },
             folderDescText = if (rankingArtist != null) "${rankingArtist} の曲" else folderEntryDescription(selectedNavId, foldersMap),
             changePageWithTransition = { p -> changePageWithTransition(p) },
-            openExternalSearch = { k -> openExternalSearch(k) },
+            openExternalSearch = { k ->
+                val pkg = when (k) {
+                    "spotify" -> "com.spotify.music"
+                    "ytmusic" -> "com.google.android.apps.youtube.music"
+                    "youtube" -> "com.google.android.youtube"
+                    "apple" -> "com.apple.android.music"
+                    "soundcloud" -> "com.soundcloud.android"
+                    else -> ""
+                }
+                if (pkg.isBlank() || !music.playFromSearch(pkg, searchQuery.trim())) openExternalSearch(k)
+            },
             searchQueryState = searchQueryState,
             searchPanelOpenState = searchPanelOpenState,
             librarySortModeState = librarySortModeState,
