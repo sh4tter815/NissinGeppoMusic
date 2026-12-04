@@ -26,7 +26,8 @@ fun rememberAutoFolderContent(
     favoritePaths: Set<String>,
     foldersMap: Map<String, Pair<String, List<String>>>,
     folderPackages: List<String>,
-    rankingArtist: String?
+    rankingArtist: String?,
+    yomiMap: Map<String, String> = emptyMap()
 ): AutoFolderContent {
 val rankingTracks = remember(selectedNavId, trackPlayStats, allApps) {
     if (selectedNavId == "rank::title") rankingTopTracks(allApps, trackPlayStats) else emptyList()
@@ -52,7 +53,7 @@ val discApps = when {
             }
         }
     }
-    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths)
+    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, yomiMap)
     selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
     else -> folderPackages.mapNotNull { pkg -> allApps.firstOrNull { it.packageName == pkg } }
 }
