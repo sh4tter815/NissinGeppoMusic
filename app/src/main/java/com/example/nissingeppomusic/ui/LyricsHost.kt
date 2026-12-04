@@ -711,6 +711,7 @@ fun LyricsBrowseOverlayHost(
         artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
         trackTitle = activeTitle,
         trackArtist = activeArtist,
+        trackAlbum = activeAlbum,
         isFullscreen = browseFullscreen,
         onToggleFullscreen = { browseFullscreen = !browseFullscreen },
         pvEnabled = pvEnabled,
