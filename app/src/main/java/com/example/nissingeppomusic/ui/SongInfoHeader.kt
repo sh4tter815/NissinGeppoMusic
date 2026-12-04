@@ -1,6 +1,8 @@
 package com.example.nissingeppomusic.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -33,17 +35,24 @@ import com.example.nissingeppomusic.ui.components.LucideHeart
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideSearch
 
+/** ヘッダーに出す曲情報（M224。key が変わると情報がディゾルブで切り替わる） */
+data class SongHeaderInfo(
+    val key: String,
+    val artwork: Bitmap?,
+    val title: String,
+    val artist: String,
+    val album: String
+)
+
 /**
  * アートワーク＋曲情報＋ハートの共通ヘッダー（Component、M218）。
  * ホームのヘッダーと同じデザインで、曲一覧・フォルダではハイライト中の曲を表示する。
  * ボタンはハート（その曲のお気に入り切替）だけを置く。
+ * 曲情報の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）。
  */
 @Composable
 fun SongInfoHeader(
-    artwork: Bitmap?,
-    title: String,
-    artist: String,
-    album: String,
+    info: SongHeaderInfo,
     isFavorite: Boolean,
     accentGlow: Boolean,
     onFavoriteClick: () -> Unit,
@@ -51,79 +60,81 @@ fun SongInfoHeader(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
-        Row(
-            verticalAlignment = Alignment.Top,
-            modifier = Modifier.padding(end = if (onSearchClick != null) 52.dp else 0.dp)
-        ) {
-            if (artwork != null) {
-                Image(
-                    bitmap = artwork.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
-                )
-            } else {
-                Box(
-                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+        Crossfade(targetState = info, animationSpec = tween(250), label = "songInfoDissolve") { cur ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.padding(end = if (onSearchClick != null) 52.dp else 0.dp)
+            ) {
+                if (cur.artwork != null) {
+                    Image(
+                        bitmap = cur.artwork.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                    }
                 }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title.ifBlank { "楽曲未選択" },
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.5.sp,
-                    textAlign = TextAlign.Start,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = artist.ifBlank { "アーティスト名" },
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 14.sp,
-                    letterSpacing = 1.5.sp,
-                    textAlign = TextAlign.Start,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (album.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = album,
-                        color = Color.White.copy(alpha = 0.5f),
-                        fontSize = 12.sp,
-                        letterSpacing = 1.0.sp,
+                        text = cur.title.ifBlank { "楽曲未選択" },
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.5.sp,
                         textAlign = TextAlign.Start,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = cur.artist.ifBlank { "アーティスト名" },
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        letterSpacing = 1.5.sp,
+                        textAlign = TextAlign.Start,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (cur.album.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = cur.album,
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 12.sp,
+                            letterSpacing = 1.0.sp,
+                            textAlign = TextAlign.Start,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-            Box(
-                modifier = Modifier.size(44.dp).pointerInput(Unit) {
-                    detectTapGestures(onTap = { onFavoriteClick() }, onLongPress = {})
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                if (accentGlow && isFavorite) {
+                Box(
+                    modifier = Modifier.size(44.dp).pointerInput(Unit) {
+                        detectTapGestures(onTap = { onFavoriteClick() }, onLongPress = {})
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (accentGlow && isFavorite) {
+                        LucideIcon(
+                            icon = LucideHeart,
+                            size = 24.dp,
+                            color = Color(0xFFFF5C8A),
+                            modifier = Modifier.blur(6.dp)
+                        )
+                    }
                     LucideIcon(
                         icon = LucideHeart,
                         size = 24.dp,
-                        color = Color(0xFFFF5C8A),
-                        modifier = Modifier.blur(6.dp)
+                        color = if (isFavorite) Color(0xFFFF5C8A) else Color.White.copy(alpha = 0.55f)
                     )
                 }
-                LucideIcon(
-                    icon = LucideHeart,
-                    size = 24.dp,
-                    color = if (isFavorite) Color(0xFFFF5C8A) else Color.White.copy(alpha = 0.55f)
-                )
             }
         }
         if (onSearchClick != null) {
