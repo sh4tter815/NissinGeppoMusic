@@ -1312,7 +1312,7 @@ DisposableEffect(overlayLifecycleOwner) {
         ) {
         // 歌詞ブラウズ中は背面全体をぼかす（ブラウズ本体はBoxの外に出して鮮明に保つ）
         val browseBlurRadius by animateFloatAsState(
-            targetValue = if (isLyricsBrowsing) 22f else 0f,
+            targetValue = if (isLyricsBrowsing && !browsePvMode) 22f else 0f,
             animationSpec = tween(durationMillis = 320),
             label = "browseBlur"
         )
@@ -1456,6 +1456,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     .fillMaxSize()
                     .graphicsLayer { alpha = transitionAlpha }
             ) {
+                if (!(isLyricsBrowsing && browsePvMode)) {
                 when (currentLauncherPage) {
                     0 -> {
                         // --- 0: 設定画面 ---
@@ -1970,6 +1971,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                 }
             }
+                }
         }
 
 
