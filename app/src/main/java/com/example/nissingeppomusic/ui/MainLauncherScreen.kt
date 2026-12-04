@@ -196,26 +196,6 @@ fun MainLauncherScreen() {
         }
     }
 
-    // 外部から開かれたファイルをコピーする（同名があれば連番を付ける。成功したら File、失敗は null）
-    suspend fun copyExternalFile(uri: Uri, destDir: File, fileName: String): File? = withContext(Dispatchers.IO) {
-        try {
-            destDir.mkdirs()
-            var target = File(destDir, fileName)
-            if (target.exists()) {
-                val base = fileName.substringBeforeLast('.', fileName)
-                val ext = fileName.substringAfterLast('.', "")
-                var n = 2
-                while (target.exists()) {
-                    target = File(destDir, if (ext.isEmpty()) "$base ($n)" else "$base ($n).$ext")
-                    n++
-                }
-            }
-            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
-            input.use { ins -> target.outputStream().use { out -> ins.copyTo(out) } }
-            target
-        } catch (_: Exception) { null }
-    }
-
     // 「指定してライブラリに追加」用: 追加先フォルダのピッカーと、選択待ちのファイル
     var pendingLibraryUri by remember { mutableStateOf<Uri?>(null) }
     var pendingLibraryName by remember { mutableStateOf("") }
@@ -3520,96 +3500,30 @@ DisposableEffect(overlayLifecycleOwner) {
             )
         }
 
-        // エクスプローラー等から開かれた音声ファイルの扱いを選ぶダイアログ
+        // エクスプローラー等から開かれた音声ファイルの扱いを選ぶダイアログ（M188 で MainDialogs.kt へ切り出し）
         if (externalOpenUri != null) {
-            val extUri = externalOpenUri!!
-            BlurDialog(onDismissRequest = { MainActivity.externalOpenUri.value = null }) {
-                BlurDialogTitle("ファイルを開く")
-                Spacer(Modifier.height(8.dp))
-                Text(externalFileName, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                Spacer(Modifier.height(16.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .border(1.dp, accentColor, RoundedCornerShape(12.dp))
-                        .pressScale()
-                        .clickable {
-                            MainActivity.externalOpenUri.value = null
-                            coroutineScope.launch {
-                                val copied = copyExternalFile(extUri, File(context.cacheDir, "external_open"), externalFileName.ifBlank { "audio" })
-                                if (copied != null) {
-                                    musicPlayerManager.playSong(Uri.fromFile(copied).toString(), copied.nameWithoutExtension, "", "", null, copied.absolutePath)
-                                } else {
-                                    android.widget.Toast.makeText(context, "ファイルを開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 13.dp)
-                ) {
-                    Text("一時的に再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .border(1.dp, accentColor, RoundedCornerShape(12.dp))
-                        .pressScale()
-                        .clickable {
-                            MainActivity.externalOpenUri.value = null
-                            coroutineScope.launch {
-                                val musicDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC)
-                                val copied = if (musicDir != null) copyExternalFile(extUri, musicDir, externalFileName.ifBlank { "audio" }) else null
-                                if (copied != null) {
-                                    // 元が実ファイルなら、移動として元を消す（消せなくてもよい）
-                                    if (extUri.scheme == "file") {
-                                        try {
-                                            extUri.path?.let { p ->
-                                                val srcFile = File(p)
-                                                if (srcFile.absolutePath != copied.absolutePath) srcFile.delete()
-                                            }
-                                        } catch (_: Exception) {}
-                                    }
-                                    android.media.MediaScannerConnection.scanFile(context, arrayOf(copied.absolutePath), null) { _, _ ->
-                                        coroutineScope.launch {
-                                            val installed = repo.getInstalledApps(forceRefresh = true)
-                                            allApps = installed
-                                            favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
-                                            foldersMap = repo.prefManager.getFoldersMap()
-                                        }
-                                    }
-                                    android.widget.Toast.makeText(context, "ライブラリに追加しました", android.widget.Toast.LENGTH_SHORT).show()
-                                } else {
-                                    android.widget.Toast.makeText(context, "ライブラリに追加できませんでした", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 13.dp)
-                ) {
-                    Text("Musicライブラリに追加（自動）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .border(1.dp, accentColor, RoundedCornerShape(12.dp))
-                        .pressScale()
-                        .clickable {
-                            pendingLibraryUri = extUri
-                            pendingLibraryName = externalFileName
-                            MainActivity.externalOpenUri.value = null
-                            libraryDirPicker.launch(null)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 13.dp)
-                ) {
-                    Text("指定してライブラリに追加", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { MainActivity.externalOpenUri.value = null }) {
-                        Text("キャンセル", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp, fontFamily = currentFontFamily)
+            ExternalFileOpenDialog(
+                uri = externalOpenUri!!,
+                fileName = externalFileName,
+                accentColor = accentColor,
+                fontFamily = currentFontFamily,
+                musicPlayerManager = musicPlayerManager,
+                onDismiss = { MainActivity.externalOpenUri.value = null },
+                onLibraryRefreshed = {
+                    coroutineScope.launch {
+                        val installed = repo.getInstalledApps(forceRefresh = true)
+                        allApps = installed
+                        favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
+                        foldersMap = repo.prefManager.getFoldersMap()
                     }
+                },
+                onPickLibraryDir = { pickedUri, pickedName ->
+                    pendingLibraryUri = pickedUri
+                    pendingLibraryName = pickedName
+                    MainActivity.externalOpenUri.value = null
+                    libraryDirPicker.launch(null)
                 }
-            }
+            )
         }
 
         // プレイリストの並び替えダイアログ（M172）
@@ -3628,36 +3542,16 @@ DisposableEffect(overlayLifecycleOwner) {
             )
         }
 
-        // 3. フォルダ削除確認ダイアログ
+        // 3. フォルダ削除確認ダイアログ（M188 で MainDialogs.kt へ切り出し）
         if (showDeleteFolderDialog && selectedFolderId != null) {
-            AlertDialog(
-                onDismissRequest = { showDeleteFolderDialog = false },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            repo.prefManager.deleteFolder(selectedFolderId)
-                            refreshApps()
-                            showDeleteFolderDialog = false
-                        }
-                    ) {
-                        Text("削除", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
-                    }
+            FolderDeleteDialog(
+                folderName = selectedFolderName,
+                onConfirm = {
+                    repo.prefManager.deleteFolder(selectedFolderId)
+                    refreshApps()
+                    showDeleteFolderDialog = false
                 },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteFolderDialog = false }) {
-                        Text("キャンセル", color = Color.Gray)
-                    }
-                },
-                title = { Text("フォルダの削除", fontSize = 18.sp) },
-                text = {
-                    Text(
-                        text = "「$selectedFolderName」を削除してもよろしいですか？（フォルダ内のアプリ自体はアンインストールされません）",
-                        color = Color.LightGray,
-                        fontSize = 14.sp
-                    )
-                },
-                containerColor = Color(0xFF141C2E),
-                titleContentColor = Color.White
+                onDismiss = { showDeleteFolderDialog = false }
             )
         }
 
@@ -3740,23 +3634,11 @@ DisposableEffect(overlayLifecycleOwner) {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = browseDimAlpha)))
             }
         }
-                    // アートワーク拡大表示: ホームのヘッダーにあるサムネイルをタップで開く
+                    // アートワーク拡大表示: ホームのヘッダーにあるサムネイルをタップで開く（M188 で MainDialogs.kt へ切り出し）
                     if (artworkViewerOpen) {
                         val viewerArt = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
                         if (viewerArt != null) {
-                            BlurDialog(onDismissRequest = { artworkViewerOpen = false }) {
-                                Image(
-                                    bitmap = viewerArt.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .align(Alignment.CenterHorizontally)
-                                        .clickable { artworkViewerOpen = false }
-                                )
-                            }
+                            ArtworkViewerDialog(artwork = viewerArt, onDismiss = { artworkViewerOpen = false })
                         }
                     }
                     // 歌詞ブラウズ中: 本体とクローム（別ファイルの層に切り出し）
