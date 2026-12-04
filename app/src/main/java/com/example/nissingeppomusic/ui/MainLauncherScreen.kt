@@ -1377,7 +1377,7 @@ DisposableEffect(overlayLifecycleOwner) {
         val keys = listOf(fontChoice, lyricsPvFont, repo.prefManager.getLyricsEnFont()).distinct()
         var changed = false
         for (k in keys) {
-            if (FontDownloader.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
+            if (FontDownloadSpec.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
                 if (FontDownloader.download(context, k)) changed = true
             }
         }
