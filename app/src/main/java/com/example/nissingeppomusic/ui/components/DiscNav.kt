@@ -1220,6 +1220,33 @@ fun DiscAppItem(
             val iconYDp = discCenterYDp + innerIconRadiusDp * sin(rad)
             val iconBitmap = app.iconBitmap
             val hideIcons = AppPreferenceManager(LocalContext.current).isAppIconHidden()
+            // 疑似エントリ（フォルダ階層の分岐項目）はアートワークを持たないので、グリフで出す（M219）
+            val pseudoGlyph = when {
+                app.packageName == "NEW_FOLDER" -> "plus"
+                app.packageName.startsWith("rank::") || app.packageName.startsWith("smart::") ||
+                    app.packageName.startsWith("cat::") || app.packageName.startsWith("folder::") -> "folder"
+                else -> null
+            }
+            if (iconBitmap == null && !hideIcons && pseudoGlyph != null) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = (iconXDp - ((iconSizeDp + 14f) / 2f)).dp, y = (iconYDp - ((iconSizeDp + 14f) / 2f)).dp)
+                        .size((iconSizeDp + 14f).dp)
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onAppClick(app) },
+                            onLongClick = { onLongClick(app) }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (pseudoGlyph == "plus") {
+                        LucideIcon(LucidePlus, size = (iconSizeDp * 1.125f).coerceAtLeast(12f).dp, color = Color.White.copy(alpha = 0.9f))
+                    } else {
+                        LucideIcon(LucideFolder, size = (iconSizeDp * 1.125f).coerceAtLeast(12f).dp, color = Color.White.copy(alpha = 0.9f))
+                    }
+                }
+            }
             if (iconBitmap != null && !hideIcons) {
                 Box(
                     modifier = Modifier
