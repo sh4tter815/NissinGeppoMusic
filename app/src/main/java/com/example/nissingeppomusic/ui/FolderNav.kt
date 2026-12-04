@@ -143,3 +143,12 @@ fun folderCategoryChildren(
     }
     else -> emptyList()
 }
+
+/** フォルダ項目の決定で階層をどう変えるか（M200/M201）: 対象外のIDでは現在位置のまま */
+fun folderNavTransition(current: List<String>, id: String): List<String> = when (id) {
+    "__back" -> current.dropLast(1)
+    "cat::ranking" -> listOf("ranking")
+    "cat::recommend" -> listOf("recommend")
+    "cat::myplaylists" -> listOf("myplaylists")
+    else -> current
+}
