@@ -93,7 +93,8 @@ fun smartFolderTracks(
     tracks: List<AppInfo>,
     stats: Map<String, Pair<Int, Long>>,
     lyricsPresence: Map<String, Triple<Boolean, Boolean, Boolean>>,
-    favorites: Set<String>
+    favorites: Set<String>,
+    yomiMap: Map<String, String> = emptyMap()
 ): List<AppInfo> = when (kind) {
     "smart::unplayed" -> tracks.filter { (stats[it.packageName]?.first ?: 0) == 0 }
     "smart::frequent" -> tracks.filter { (stats[it.packageName]?.first ?: 0) > 0 }
@@ -102,12 +103,34 @@ fun smartFolderTracks(
     "smart::stale" -> tracks.filter { (stats[it.packageName]?.second ?: 0L) > 0L }
         .sortedBy { stats[it.packageName]?.second ?: 0L }.take(50)
     "smart::nolyrics" -> tracks.filter { lyricsPresence[it.packageName]?.first == false }
-    "smart::noruby" -> tracks.filter {
-        val p = lyricsPresence[it.packageName]
-        p != null && p.first && !p.second && p.third
-    }
+    // 読み仮名なし（M231で定義変更）: 読み仮名が未登録で、冒頭が漢字・記号など
+    // 「そのままでは索引に振り分けられない」文字で始まる曲だけ。かな・英字始まりは登録なしでも振り分けられるので除く。
+    // あわせて未登録のアーティスト・アルバムの項目も混ぜる（タップで読み仮名登録ダイアログが開く）
+    "smart::noruby" -> tracks.filter { needsYomiRegistration(it.label, it.customYomi) } +
+        norubyNameEntries(tracks, yomiMap)
     "smart::favorites" -> tracks.filter { it.filePath in favorites }
     else -> emptyList()
+}
+
+/** 読み仮名の登録が必要か（M231）: 未登録で、冒頭が「かな・英字」以外（漢字・記号・数字など）の名前だけ対象 */
+fun needsYomiRegistration(name: String, registeredYomi: String): Boolean {
+    if (registeredYomi.isNotBlank()) return false
+    val c = name.trimStart().firstOrNull() ?: return false
+    return !(c in '\u3041'..'\u3096' || c in '\u30A1'..'\u30F6' || c == '\u30FC' ||
+        c in 'a'..'z' || c in 'A'..'Z' || c in '\uFF41'..'\uFF5A' || c in '\uFF21'..'\uFF3A')
+}
+
+/** 読み仮名なしフォルダに混ぜるアーティスト・アルバム項目（M231）: 未登録で登録が必要な名前だけを項目化する */
+fun norubyNameEntries(tracks: List<AppInfo>, yomiMap: Map<String, String>): List<AppInfo> {
+    val artists = tracks.map { it.artist }.filter { it.isNotBlank() }.distinct()
+        .filter { needsYomiRegistration(it, yomiMap["artist::" + it] ?: "") }
+        .sorted()
+        .map { name -> pseudoApp("artist::" + name, name, "アーティスト", tracks.firstOrNull { it.artist == name }) }
+    val albums = tracks.map { it.album }.filter { it.isNotBlank() }.distinct()
+        .filter { needsYomiRegistration(it, yomiMap["album::" + it] ?: "") }
+        .sorted()
+        .map { name -> pseudoApp("album::" + name, name, "アルバム", tracks.firstOrNull { it.album == name }) }
+    return artists + albums
 }
 
 private fun pseudoApp(packageName: String, label: String, artist: String, artFrom: AppInfo?): AppInfo =
@@ -164,7 +187,7 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
     id == "smart::frequent" -> "再生回数の多い順"
     id == "smart::stale" -> "最後に聴いてから時間が経った順"
     id == "smart::nolyrics" -> "歌詞が見つからなかった曲"
-    id == "smart::noruby" -> "漢字があるのに読み仮名がない曲"
+    id == "smart::noruby" -> "読み仮名が未登録の曲・アーティスト・アルバム"
     id == "smart::favorites" -> "お気に入りに登録した曲"
     id == "NEW_FOLDER" -> "新しいフォルダを作成"
     id == "__back" -> "前の階層に戻る"
