@@ -935,8 +935,12 @@ fun SettingsScreen(
     LaunchedEffect(navPath) {
         repo.prefManager.saveSettingsNavPath(navPath)
     }
-    val focusIdState = remember { mutableStateOf<String?>(null) }
+    val focusIdState = remember { mutableStateOf<String?>(repo.prefManager.getSettingsFocusId()) }
     var focusId by focusIdState
+    // フォーカス位置の保持（M190）
+    LaunchedEffect(focusId) {
+        repo.prefManager.saveSettingsFocusId(focusId)
+    }
     val searchQueryState = remember { mutableStateOf("") }
     var searchQuery by searchQueryState
     val leftDiscStateState = remember { mutableStateOf<DiscCarouselState?>(null) }
@@ -2137,7 +2141,12 @@ private fun SettingsMainBody(
                 val fNode = if (backFocused) null else focusedNode
                 if (fNode != null && fNode.item == null && fNode.children.isNotEmpty()) {
                     key("tree-right-${navPath.joinToString("/")}-${fNode.id}") {
-                        val rState = rememberDiscCarouselState(0, stepAngle)
+                        // 右円のフォーカス位置の保持（M190）: 前回このフォルダで見ていた子項目から始める
+                        val savedRightFocus = remember { repo.prefManager.getSettingsRightFocus() }
+                        val rInitIndex = if (savedRightFocus != null && savedRightFocus.substringBefore('\u0001') == fNode.id) {
+                            fNode.children.indexOfFirst { it.id == savedRightFocus.substringAfter('\u0001') }.coerceAtLeast(0)
+                        } else 0
+                        val rState = rememberDiscCarouselState(rInitIndex, stepAngle)
                         LaunchedEffect(rState) { rightDiscState = rState }
                         DiscWheel(
                             entries = fNode.children.map { nodeEntry(it) },
@@ -2149,8 +2158,10 @@ private fun SettingsMainBody(
                             accentSelectedLabel = true, fadeLabelsOnScroll = false, dimmed = leftDiscState?.isScrolling == true,
                             forceSlideOut = discExiting,
                             contentKey = "r-${navPath.joinToString("/")}-${fNode.id}",
-                            initialFocus = 0,
-                            onFocusChange = { },
+                            initialFocus = rInitIndex,
+                            onFocusChange = { idx ->
+                                fNode.children.getOrNull(idx)?.let { repo.prefManager.saveSettingsRightFocus(fNode.id, it.id) }
+                            },
                             onEntryClick = { idx ->
                                 val child = fNode.children[idx]
                                 val act = child.item?.onAction

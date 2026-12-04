@@ -540,6 +540,11 @@ class AppPreferenceManager(private val context: Context) {
     fun setWidgetDoubleTapHoldAction(v: String) = prefs.edit().putString("widget_double_tap_hold_action", v).apply()
     fun requestSettingsPath(csv: String) = prefs.edit().putString("settings_deep_link", csv).apply()
     fun getSettingsNavPath(): List<String> = prefs.getString("settings_nav_path", null)?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    // 設定ページのフォーカス位置の保持（M190）
+    fun getSettingsFocusId(): String? = prefs.getString("settings_focus_id", null)
+    fun saveSettingsFocusId(v: String?) = prefs.edit().putString("settings_focus_id", v).apply()
+    fun getSettingsRightFocus(): String? = prefs.getString("settings_right_focus", null)
+    fun saveSettingsRightFocus(parentId: String, childId: String) = prefs.edit().putString("settings_right_focus", parentId + "\u0001" + childId).apply()
     fun saveSettingsNavPath(path: List<String>) = prefs.edit().putString("settings_nav_path", path.joinToString(",")).apply()
     fun getAppListIndexChar(): String? = prefs.getString("app_list_index_char", null)
     fun getIconPackPackage(): String? = prefs.getString("icon_pack_package", null)
