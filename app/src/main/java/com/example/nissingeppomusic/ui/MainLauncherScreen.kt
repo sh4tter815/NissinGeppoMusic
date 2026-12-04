@@ -1060,28 +1060,46 @@ DisposableEffect(overlayLifecycleOwner) {
     var isHoldingFolderWheel by remember { mutableStateOf(false) }
     val folderStepAngle = 24f
 
-    val createNewFolderStr = "新規作成"
-    val folderItemsWithNew = remember(folderList, createNewFolderStr) {
-        folderList + Pair("NEW_FOLDER", createNewFolderStr)
+    // フォルダ画面の階層ナビ（M169b）: 左円の項目は階層（ルート=3カテゴリ／ランキング／おすすめ／Myプレイリスト）ごとに変わる
+    var folderNavPath by remember { mutableStateOf<List<String>>(emptyList()) }
+    var folderPendingFocusId by remember { mutableStateOf<String?>(null) }
+    var rankingArtist by remember { mutableStateOf<String?>(null) }
+    val folderNavEntries = remember(folderNavPath, folderList) { buildFolderNavEntries(folderNavPath, folderList) }
+    LaunchedEffect(folderNavPath) {
+        folderSelectedIndex = 0
+        snapDiscTo(folderDiscState, 0f)
+        rankingArtist = null
     }
-    val folderEntries = remember(folderItemsWithNew) {
-        folderItemsWithNew.map { (fid, fname) ->
-            when (fid) {
-                "NEW_FOLDER" -> DiscEntry(id = fid, label = fname, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
-                else -> DiscEntry(id = fid, label = fname, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
+    LaunchedEffect(folderNavEntries, folderPendingFocusId) {
+        val pid = folderPendingFocusId ?: return@LaunchedEffect
+        val idx = folderNavEntries.indexOfFirst { it.id == pid }
+        if (idx >= 0) {
+            folderSelectedIndex = idx
+            snapDiscTo(folderDiscState, (-idx * folderStepAngle).coerceIn(-((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f), 0f))
+            folderPendingFocusId = null
+        }
+    }
+    val folderEntries = remember(folderNavEntries) {
+        folderNavEntries.map { e ->
+            when {
+                e.id == "NEW_FOLDER" -> DiscEntry(id = e.id, label = e.label, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
+                e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(LucideRotateCcw, size = 30.dp, color = Color.White) })
+                else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
             }
         }
     }
 
-    val selectedFolderItemIndex = folderSelectedIndex
-
-    val selectedFolderPair = remember(selectedFolderItemIndex, folderItemsWithNew) {
-        if (selectedFolderItemIndex in folderItemsWithNew.indices) folderItemsWithNew[selectedFolderItemIndex] else null
-    }
+    val selectedNavEntry = folderNavEntries.getOrNull(folderSelectedIndex)
+    val selectedNavId = selectedNavEntry?.id
 
     val defaultFolderName = "フォルダ"
-    val selectedFolderId = selectedFolderPair?.first
-    val selectedFolderName = selectedFolderPair?.second ?: defaultFolderName
+    // 手動フォルダが選択されているときだけ従来どおりフォルダIDを返す（上部バーや削除ダイアログはこの前提で動く）
+    val selectedFolderId = when {
+        selectedNavId == "NEW_FOLDER" -> "NEW_FOLDER"
+        selectedNavId?.startsWith("folder::") == true -> selectedNavId.removePrefix("folder::")
+        else -> null
+    }
+    val selectedFolderName = selectedNavEntry?.label ?: defaultFolderName
 
     // --- 左右の円の固定絶対座標配置 ---
     val disc1RadiusDp = 165f
@@ -1111,6 +1129,21 @@ DisposableEffect(overlayLifecycleOwner) {
     // 再生履歴にもとづく並び替え（再生数順・最近再生順）用の索引
     val playCounts: Map<String, Int> = remember(playHistoryVersion, allApps) { repo.prefManager.getPlayCounts() }
     val lastPlayedMap: Map<String, Long> = remember(playHistoryVersion, allApps) { repo.prefManager.getLastPlayedMap() }
+    // フォルダ画面用: 統合再生統計・お気に入り・歌詞の有無（M169b/M170）
+    val trackPlayStats = remember(playCounts, lastPlayedMap, allApps) { aggregatedTrackStats(allApps, playCounts, lastPlayedMap) }
+    var favoritePaths by remember { mutableStateOf(repo.prefManager.getFavoritePaths()) }
+    var lyricsPresence by remember { mutableStateOf<Map<String, Triple<Boolean, Boolean, Boolean>>>(emptyMap()) }
+    LaunchedEffect(allApps) {
+        if (allApps.isNotEmpty()) {
+            val tracksSnapshot = allApps
+            lyricsPresence = withContext(Dispatchers.IO) {
+                tracksSnapshot.mapNotNull { t ->
+                    LyricsManager.lyricsPresenceForFile(context, t.filePath.ifEmpty { t.packageName }, t.label, t.artist, t.album)
+                        ?.let { p -> t.packageName to p }
+                }.toMap()
+            }
+        }
+    }
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.packageName] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.packageName] ?: 0 }
@@ -1874,7 +1907,15 @@ DisposableEffect(overlayLifecycleOwner) {
                             stepAngle = appDiscStepAngle,
                             discCenterXDp = animatedDisc1CenterX,
                             discCenterYDp = disc1CenterY,
-                            onFocusChange = { folderSelectedIndex = it }
+                            onFocusChange = { folderSelectedIndex = it },
+                            onEntryClick = { idx ->
+                                when (folderNavEntries.getOrNull(idx)?.id) {
+                                    "__back" -> folderNavPath = folderNavPath.dropLast(1)
+                                    "cat::ranking" -> folderNavPath = listOf("ranking")
+                                    "cat::recommend" -> folderNavPath = listOf("recommend")
+                                    "cat::myplaylists" -> folderNavPath = listOf("myplaylists")
+                                }
+                            }
                         )
                     }
 
@@ -1887,13 +1928,43 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     }
 
-                    val discApps = if (isEditingFolder) {
-                        allApps
-                    } else {
-                        allApps.filter { folderPackages.contains(it.packageName) }
+                    // 右円の中身（M169b/M170）: 選択中のナビ項目に応じて切り替える
+                    val rankingTracks = remember(selectedNavId, trackPlayStats, allApps) {
+                        if (selectedNavId == "rank::title") rankingTopTracks(allApps, trackPlayStats) else emptyList()
+                    }
+                    val rankingRanks = remember(rankingTracks) {
+                        rankingTracks.mapIndexed { i, t -> t.packageName to (i + 1) }.toMap()
+                    }
+                    val rankingArtists = remember(selectedNavId, trackPlayStats, allApps) {
+                        if (selectedNavId == "rank::artist") rankingTopArtists(allApps, trackPlayStats) else emptyList()
+                    }
+                    val discApps = when {
+                        isEditingFolder -> allApps
+                        selectedNavId == "rank::title" -> rankingTracks
+                        selectedNavId == "rank::artist" -> {
+                            val ra = rankingArtist
+                            if (ra != null) {
+                                allApps.filter { it.artist == ra }
+                                    .sortedByDescending { trackPlayStats[it.packageName]?.first ?: 0 }
+                            } else {
+                                rankingArtists.map { (artistName, _) ->
+                                    val rep = allApps.firstOrNull { it.artist == artistName }
+                                    AppInfo(label = artistName, packageName = "artist::$artistName", artist = artistName, albumArt = rep?.albumArt, iconBitmap = rep?.iconBitmap, icon = rep?.icon)
+                                }
+                            }
+                        }
+                        selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths)
+                        selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
+                        else -> allApps.filter { folderPackages.contains(it.packageName) }
                     }
 
-                    val folderDiscItems = remember(discApps, isEditingFolder) { buildDiscItems(discApps, isEditingFolder, groupOf = { it.initialJapanese.ifBlank { "＃" } }) }
+                    val folderDiscItems = remember(discApps, isEditingFolder, rankingRanks, selectedNavId) {
+                        buildDiscItems(
+                            discApps, isEditingFolder,
+                            ranks = if (selectedNavId == "rank::title") rankingRanks else emptyMap(),
+                            groupOf = { it.initialJapanese.ifBlank { "＃" } }
+                        )
+                    }
                     LaunchedEffect(selectedIndexChar, isEditingFolder) {
                         val char = if (isEditingFolder) selectedIndexChar else null
                         if (!char.isNullOrEmpty() && folderDiscItems.isNotEmpty()) {
@@ -1957,8 +2028,28 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 updated.add(app.packageName)
                                             }
                                             editingSelectedPackages = updated
-                                        } else {
-                                            onAppClick(app.packageName, discApps)
+                                        } else when {
+                                            // 右円の疑似エントリは階層移動に使う（M169b）
+                                            app.packageName == "rank::title" || app.packageName == "rank::artist" -> {
+                                                folderNavPath = listOf("ranking")
+                                                folderPendingFocusId = app.packageName
+                                            }
+                                            app.packageName.startsWith("smart::") -> {
+                                                folderNavPath = listOf("recommend")
+                                                folderPendingFocusId = app.packageName
+                                            }
+                                            app.packageName.startsWith("folder::") -> {
+                                                folderNavPath = listOf("myplaylists")
+                                                folderPendingFocusId = app.packageName
+                                            }
+                                            app.packageName.startsWith("artist::") -> {
+                                                if (selectedNavId == "rank::artist") {
+                                                    val name = app.packageName.removePrefix("artist::")
+                                                    rankingArtist = if (rankingArtist == name) null else name
+                                                }
+                                            }
+                                            app.packageName.startsWith("album::") -> { }
+                                            else -> onAppClick(app.packageName, discApps)
                                         }
                                     } else {
                                         folderAppDiscState.animateToIndex(index)
@@ -2328,7 +2419,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                         var currentStepCount = if (isIndexWheel) {
                                             (-indexDiscState.rawRotation / stepAngle).roundToInt()
                                         } else {
-                                            (-folderDiscState.rawRotation / folderStepAngle).roundToInt().coerceIn(0, folderItemsWithNew.size - 1)
+                                            (-folderDiscState.rawRotation / folderStepAngle).roundToInt().coerceIn(0, folderNavEntries.size - 1)
                                         }
                                         val stepThreshold = 40f // スワイプの感度調整
 
@@ -2356,10 +2447,10 @@ DisposableEffect(overlayLifecycleOwner) {
                                                     }
                                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 } else {
-                                                    if (folderItemsWithNew.isNotEmpty()) {
-                                                        val minFolderRotation = -((folderItemsWithNew.size - 1) * folderStepAngle).coerceAtLeast(0f)
+                                                    if (folderNavEntries.isNotEmpty()) {
+                                                        val minFolderRotation = -((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f)
                                                         val maxFolderRotation = 0f
-                                                        val clampedStep = currentStepCount.coerceIn(0, folderItemsWithNew.size - 1)
+                                                        val clampedStep = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
                                                         currentStepCount = clampedStep
                                                         val targetRotation = (-clampedStep * folderStepAngle).coerceIn(minFolderRotation, maxFolderRotation)
                                                         folderDiscState.rawRotation = targetRotation
@@ -2388,10 +2479,10 @@ DisposableEffect(overlayLifecycleOwner) {
                                                     }
                                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 } else {
-                                                    if (folderItemsWithNew.isNotEmpty()) {
-                                                        val minFolderRotation = -((folderItemsWithNew.size - 1) * folderStepAngle).coerceAtLeast(0f)
+                                                    if (folderNavEntries.isNotEmpty()) {
+                                                        val minFolderRotation = -((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f)
                                                         val maxFolderRotation = 0f
-                                                        val clampedStep = currentStepCount.coerceIn(0, folderItemsWithNew.size - 1)
+                                                        val clampedStep = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
                                                         currentStepCount = clampedStep
                                                         val targetRotation = (-clampedStep * folderStepAngle).coerceIn(minFolderRotation, maxFolderRotation)
                                                         folderDiscState.rawRotation = targetRotation
@@ -2426,7 +2517,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                             }
                                         }
 
-                                        if (currentLauncherPage == 3 && folderItemsWithNew.isNotEmpty()) {
+                                        if (currentLauncherPage == 3 && folderNavEntries.isNotEmpty()) {
                                             if (selectedFolderId == "NEW_FOLDER") {
                                                 newFolderNameInput = ""
                                             }
