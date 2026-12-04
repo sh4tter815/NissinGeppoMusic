@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,6 +23,19 @@ import com.example.nissingeppomusic.ui.components.LucideDraw
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * 中央バーストの状態ホルダー（M215）。
+ * お気に入りと再生操作のバースト状態を1オブジェクトに集約する。
+ * MergeScreen の最大ラムダが捕捉する状態の数を減らすためのもので、
+ * 状態を個別に持つと起動時 VerifyError の上限に当たる。
+ */
+class CenterBurstState {
+    var favTrigger by mutableIntStateOf(0)
+    var favorited by mutableStateOf(true)
+    /** 再生操作フィードバック: (種類, 回数) */
+    var playback by mutableStateOf<Pair<String, Int>>("" to 0)
+}
 
 /**
  * 画面中央にアイコンを弾ませて出す共通オーバーレイ（M208）。
