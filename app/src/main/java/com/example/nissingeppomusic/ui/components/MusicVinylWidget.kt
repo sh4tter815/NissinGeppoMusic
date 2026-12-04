@@ -93,6 +93,11 @@ fun MusicVinylWidget(
     artworkTilt3d: Boolean = false,
     onRackVisibilityChanged: (Boolean) -> Unit = {},
     rackOpenRequest: Int = 0,
+    isLocalPlayback: Boolean = true,
+    externalRepeatMode: Int = 0,
+    externalShuffleEnabled: Boolean = false,
+    onCycleExternalRepeat: () -> Unit = {},
+    onToggleExternalShuffle: () -> Unit = {},
     onThemeSettingsRequest: () -> Unit = {},
     tonearmScaleOverride: Float? = null,
     spinFrozen: Boolean = false,
@@ -1225,6 +1230,61 @@ fun MusicVinylWidget(
             titleAt = { rackTitleAt(it) },
             caseCircleClip = prefManager.isCaseCircleClipEnabled()
         )
+    }
+
+    // --- ラック表示中: リピート／シャッフルの2分割バー（M226でホームから移設） ---
+    if (rackShow) {
+        val barRepeatMode = if (isLocalPlayback) (localPlayerManager?.repeatMode ?: 0) else externalRepeatMode
+        val barShuffle = if (isLocalPlayback) (localPlayerManager?.shuffleEnabled ?: false) else externalShuffleEnabled
+        Box(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 148.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(999.dp)),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (isLocalPlayback) localPlayerManager?.cycleRepeatMode() else onCycleExternalRepeat()
+                    }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LucideIcon(
+                        icon = if (barRepeatMode == 2) LucideRepeatOne else LucideRepeat,
+                        size = 18.dp,
+                        color = if (barRepeatMode != 0) effAccent else Color.White.copy(alpha = 0.55f)
+                    )
+                    Text(
+                        text = "リピート",
+                        color = if (barRepeatMode != 0) effAccent else Color.White.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        letterSpacing = 1.0.sp
+                    )
+                }
+                Box(modifier = Modifier.width(1.dp).height(20.dp).background(Color.White.copy(alpha = 0.20f)))
+                Row(
+                    modifier = Modifier.clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (isLocalPlayback) localPlayerManager?.toggleShuffle() else onToggleExternalShuffle()
+                    }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    LucideIcon(
+                        icon = LucideShuffle,
+                        size = 18.dp,
+                        color = if (barShuffle) effAccent else Color.White.copy(alpha = 0.55f)
+                    )
+                    Text(
+                        text = "シャッフル",
+                        color = if (barShuffle) effAccent else Color.White.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        letterSpacing = 1.0.sp
+                    )
+                }
+            }
+        }
     }
 
     // --- 円の右側（画面内）の円周に沿って湾曲描画する曲情報 ---
