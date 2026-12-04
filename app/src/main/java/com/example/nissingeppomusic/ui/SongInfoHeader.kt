@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -62,6 +63,9 @@ fun SongInfoHeader(
     showButtons: Boolean = true,
     sourceApp: String? = null,
     onArtworkClick: (() -> Unit)? = null,
+    sampleRateHz: Int = 0,
+    bitsPerSample: Int = 0,
+    bitrateKbps: Int = 0,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.padding(end = 20.dp)) {
@@ -121,6 +125,34 @@ fun SongInfoHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (bitrateKbps > 0) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val specParts = buildList {
+                                if (sampleRateHz > 0) add(formatSampleRate(sampleRateHz))
+                                if (bitsPerSample > 0) add("${bitsPerSample}bit")
+                                add("${bitrateKbps}kbps")
+                            }
+                            Text(
+                                text = specParts.joinToString(" / "),
+                                color = Color.White.copy(alpha = 0.5f),
+                                fontSize = 10.sp,
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1
+                            )
+                            if (sampleRateHz > 48000 || bitsPerSample >= 24) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Hi-Res",
+                                    color = Color(0xFFFFD54F),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                    modifier = Modifier.border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                     if (sourceApp != null) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -171,4 +203,12 @@ fun SongInfoHeader(
             }
         }
     }
+}
+
+/** サンプリングレート表示（M232）: 44100→"44.1kHz"、48000→"48kHz" */
+private fun formatSampleRate(hz: Int): String = when {
+    hz <= 0 -> ""
+    hz % 1000 == 0 -> "${hz / 1000}kHz"
+    hz % 100 == 0 -> "${hz / 1000}.${(hz % 1000) / 100}kHz"
+    else -> "${hz}Hz"
 }
