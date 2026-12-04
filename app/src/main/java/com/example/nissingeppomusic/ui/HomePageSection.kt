@@ -169,7 +169,9 @@ fun HomePageSection(
     onLyricsButtonLongPress: () -> Unit = {},
     onAudioQualityClick: () -> Unit = {},
     isFavorite: Boolean = false,
-    onFavoriteClick: () -> Unit = {}
+    onFavoriteClick: () -> Unit = {},
+    // 再生操作のフィードバック通知（M208）: 円盤側の再生/一時停止/次曲/前曲をホストへ伝える
+    onPlaybackFeedback: ((String) -> Unit)? = null
 ) {
     var artworkViewerOpen by artworkViewerOpenState
     var isRackShown by isRackShownState
@@ -498,6 +500,7 @@ fun HomePageSection(
             artworkTilt3d = disc3d,
             spinFrozen = isLyricsBrowsing || pvFullscreen,
             localPlayerManager = musicPlayerManager,
+            onPlaybackFeedback = onPlaybackFeedback,
             onRackVisibilityChanged = { isRackShown = it },
             onThemeSettingsRequest = {
                 repo.prefManager.requestSettingsPath("lyrics,music_art,music_theme")
