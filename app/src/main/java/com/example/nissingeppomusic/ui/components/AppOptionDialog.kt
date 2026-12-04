@@ -44,7 +44,9 @@ fun AppOptionDialog(
     playlists: List<Pair<String, String>> = emptyList(),
     containingPlaylistIds: Set<String> = emptySet(),
     onTogglePlaylist: (AppInfo, String) -> Unit = { _, _ -> },
-    onCreatePlaylist: (AppInfo, String) -> Unit = { _, _ -> }
+    onCreatePlaylist: (AppInfo, String) -> Unit = { _, _ -> },
+    onNavigateToAlbum: (AppInfo) -> Unit = {},
+    onNavigateToArtist: (AppInfo) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -317,7 +319,7 @@ fun AppOptionDialog(
         }
     } else {
         val trackPath = app.filePath.ifBlank { app.packageName }
-        val categories = listOf(
+        val categoriesAll = listOf(
             OptionEntry(
                 kind = "favorite",
                 label = "お気に入り",
@@ -391,6 +393,19 @@ fun AppOptionDialog(
                 )
             ),
             OptionEntry(
+                kind = "move",
+                label = "移動",
+                valueText = null,
+                actions = buildList {
+                    if (app.album.isNotBlank()) {
+                        add(OptionAction("album", "アルバムへ移動", valueText = app.album) { onNavigateToAlbum(app) })
+                    }
+                    if (app.artist.isNotBlank()) {
+                        add(OptionAction("artist", "アーティストへ移動", valueText = app.artist) { onNavigateToArtist(app) })
+                    }
+                }
+            ),
+            OptionEntry(
                 kind = "close",
                 label = "閉じる",
                 valueText = null,
@@ -399,6 +414,7 @@ fun AppOptionDialog(
                 )
             )
         )
+        val categories = categoriesAll.filter { it.kind != "move" || it.actions.isNotEmpty() }
         var focusIdx by remember { mutableIntStateOf(0) }
         val categoryDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
         val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
@@ -456,24 +472,28 @@ fun AppOptionDialog(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        tagInfo.forEach { (label, value) ->
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = label,
-                                    color = Color.White.copy(alpha = 0.45f),
-                                    fontSize = 10.sp,
-                                    fontFamily = fontFamily,
-                                    fontWeight = fontWeight,
-                                    modifier = Modifier.width(104.dp)
-                                )
-                                Text(
-                                    text = value,
-                                    color = Color.White.copy(alpha = 0.92f),
-                                    fontSize = 11.5.sp,
-                                    fontFamily = fontFamily,
-                                    fontWeight = fontWeight,
-                                    modifier = Modifier.weight(1f)
-                                )
+                        // M236: タグ情報は2列グリッド（ラベル上・値下）で表示する
+                        tagInfo.chunked(2).forEach { rowItems ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                rowItems.forEach { (label, value) ->
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = label,
+                                            color = Color.White.copy(alpha = 0.45f),
+                                            fontSize = 10.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = fontWeight
+                                        )
+                                        Text(
+                                            text = value,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 11.5.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = fontWeight
+                                        )
+                                    }
+                                }
+                                if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -679,6 +699,9 @@ private fun OptionKindIcon(kind: String, danger: Boolean) {
 
 /** ポップアップの項目種別 → Lucideグリフ名 */
 private fun optionGlyph(kind: String): String = when (kind) {
+    "move" -> "external-link"
+    "album" -> "disc"
+    "artist" -> "music"
     "favorite" -> "star"
     "playlist" -> "music"
     "yomi" -> "languages"
