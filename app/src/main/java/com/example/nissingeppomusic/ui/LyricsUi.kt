@@ -82,7 +82,7 @@ fun LauncherMultiLineLyrics(
             val curText = multiLines.getOrNull(rawIdx)?.text
             val nextText = multiLines.getOrNull(rawIdx + 1)?.text
             if (prevText != null) {
-                Text(coloredLyricText(prevText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 0.dp))
+                Text(lyricMixedFontText(prevText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 0.dp))
                 if (translationEnabled) {
                     val trP = translations?.getOrNull(rawIdx - 1)
                     if (!trP.isNullOrBlank()) {
@@ -174,7 +174,7 @@ fun LauncherMultiLineLyrics(
             }
             Spacer(Modifier.height(16.dp))
             if (nextText != null) {
-                Text(coloredLyricText(nextText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 10.dp))
+                Text(lyricMixedFontText(nextText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 10.dp))
                 if (translationEnabled) {
                     val trN = translations?.getOrNull(rawIdx + 1)
                     if (!trN.isNullOrBlank()) {
