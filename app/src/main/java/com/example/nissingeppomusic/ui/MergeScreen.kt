@@ -941,8 +941,6 @@ DisposableEffect(overlayLifecycleOwner) {
     var searchPanelOpen by searchPanelOpenState
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
-    fun openExternalSearch(kind: String) = openExternalSearchForQuery(kind, searchQuery)
-
     fun openExternalSearchForQuery(kind: String, rawQuery: String) {
         val enc = Uri.encode(rawQuery.trim())
         val uri = when (kind) {
@@ -967,6 +965,8 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
     }
+
+    fun openExternalSearch(kind: String) = openExternalSearchForQuery(kind, searchQuery)
         val librarySortModeState = remember { mutableStateOf(repo.prefManager.getLibrarySortMode()) }
         var librarySortMode by librarySortModeState
         val librarySortDescendingState = remember { mutableStateOf(repo.prefManager.getLibrarySortDescending()) }
