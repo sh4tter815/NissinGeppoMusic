@@ -1683,6 +1683,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         showLyrics = true
                     },
                     onAudioQualityClick = { showAudioQualityDialog = true },
+                    onHeaderInfoLongPress = { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } },
                     isFavorite = isCurrentFavorite,
                     onFavoriteClick = { toggleFavorite() },
                     onSearchClick = { changePageWithTransition(2); searchPanelOpen = true },
@@ -2497,6 +2498,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                         },
                         onSearchClick = { searchPanelOpen = true },
+                        onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
                         modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
                 }
