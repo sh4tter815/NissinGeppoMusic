@@ -1343,7 +1343,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 liquidAccent = effectiveAccent,
                 liquidSub = effectiveSub,
                 liquidThird = effectiveThird,
-                staticMode = isLyricsBrowsing || pvFullscreen,
+                staticMode = isLyricsBrowsing || pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying),
                 liquidSpeed = liquidSpeed,
                 liquidAlphaMul = liquidAlpha,
                 wallpaperBlurDp = wallpaperBlur
