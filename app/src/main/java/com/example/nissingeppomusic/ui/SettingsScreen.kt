@@ -1365,7 +1365,7 @@ fun SettingsScreen(
 
     // フォントのダウンロード式化（M178）: 未ダウンロードのフォントが選ばれたら取得する
     fun ensureFontDownload(key: String) {
-        if (!com.example.nissingeppomusic.ui.components.FontDownloader.isDownloadable(key)) return
+        if (!com.example.nissingeppomusic.ui.components.FontDownloadSpec.isDownloadable(key)) return
         if (com.example.nissingeppomusic.ui.components.FontDownloader.isDownloaded(context, key)) return
         settingsScope.launch {
             Toast.makeText(context, "フォントをダウンロードしています…", Toast.LENGTH_SHORT).show()
