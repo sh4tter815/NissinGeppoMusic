@@ -1363,6 +1363,18 @@ fun SettingsScreen(
         "rackReverse" to Pair({ rackReverse }, { v: Boolean -> rackReverse = v; repo.prefManager.setRackReverseScroll(v); onChanged() })
     )
 
+    // フォントのダウンロード式化（M178）: 未ダウンロードのフォントが選ばれたら取得する
+    fun ensureFontDownload(key: String) {
+        if (!com.example.nissingeppomusic.ui.components.FontDownloader.isDownloadable(key)) return
+        if (com.example.nissingeppomusic.ui.components.FontDownloader.isDownloaded(context, key)) return
+        settingsScope.launch {
+            Toast.makeText(context, "フォントをダウンロードしています…", Toast.LENGTH_SHORT).show()
+            val ok = com.example.nissingeppomusic.ui.components.FontDownloader.download(context, key)
+            Toast.makeText(context, if (ok) "フォントをダウンロードしました" else "フォントのダウンロードに失敗しました", Toast.LENGTH_SHORT).show()
+            if (ok) onChanged()
+        }
+    }
+
     val stringBinds: Map<String, Pair<() -> String, (String) -> Unit>> = mapOf(
         "pageSwitchStyle" to Pair({ pageSwitchStyle }, { v: String -> pageSwitchStyle = v; repo.prefManager.setPageSwitchStyle(v); onChanged() }),
         "boldScope" to Pair({ lyricsBoldScope }, { v: String -> lyricsBoldScope = v; repo.prefManager.setLyricsBoldScope(v); onChanged() }),
@@ -1388,10 +1400,10 @@ fun SettingsScreen(
         }),
         "monoBgMode" to Pair({ monoBgMode }, { v: String -> monoBgMode = v; repo.prefManager.setMonoBgMode(v); onChanged() }),
         "monoFgMode" to Pair({ monoFgMode }, { v: String -> monoFgMode = v; repo.prefManager.setMonoFgMode(v); onChanged() }),
-        "fontChoice" to Pair({ currentFontChoice }, { v: String -> currentFontChoice = v; repo.prefManager.setFontChoice(v); useCustomFont = v == "custom"; repo.prefManager.setUseCustomFont(v == "custom"); onChanged() }),
+        "fontChoice" to Pair({ currentFontChoice }, { v: String -> currentFontChoice = v; repo.prefManager.setFontChoice(v); useCustomFont = v == "custom"; repo.prefManager.setUseCustomFont(v == "custom"); onChanged(); ensureFontDownload(v) }),
         "lyricsDisplayMode" to Pair({ lyricsDisplayMode }, { v: String -> lyricsDisplayMode = v; repo.prefManager.setLyricsDisplayMode(v); onChanged() }),
-        "lyricsPvFont" to Pair({ lyricsPvFont }, { v: String -> lyricsPvFont = v; repo.prefManager.setLyricsPvFont(v); onChanged() }),
-        "lyricsEnFont" to Pair({ lyricsEnFont }, { v: String -> lyricsEnFont = v; repo.prefManager.setLyricsEnFont(v); onChanged() }),
+        "lyricsPvFont" to Pair({ lyricsPvFont }, { v: String -> lyricsPvFont = v; repo.prefManager.setLyricsPvFont(v); onChanged(); ensureFontDownload(v) }),
+        "lyricsEnFont" to Pair({ lyricsEnFont }, { v: String -> lyricsEnFont = v; repo.prefManager.setLyricsEnFont(v); onChanged(); ensureFontDownload(v) }),
         "pvTextColor" to Pair({ pvTextColor }, { v: String -> pvTextColor = v; repo.prefManager.setPvTextColor(v); onChanged() }),
         "pvOverlay" to Pair({ pvOverlayMode }, { v: String -> pvOverlayMode = v; repo.prefManager.setPvOverlayMode(v); if (v != "off" && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
         "startupPage" to Pair({ startupPage }, { v: String -> startupPage = v; repo.prefManager.setStartupPage(v); onChanged() }),
