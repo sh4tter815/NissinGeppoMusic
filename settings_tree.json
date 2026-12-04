@@ -1,5 +1,5 @@
 {
- "version": 88,
+ "version": 89,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1581,6 +1581,20 @@
    "steps": 39,
    "format": "mb"
   },
+  "backupExport": {
+   "label": "バックアップを書き出し",
+   "desc": "設定・歌詞データ・再生統計を1つのファイルにまとめます",
+   "glyph": "download",
+   "type": "action",
+   "action": "backupExport"
+  },
+  "backupRestore": {
+   "label": "バックアップから復元",
+   "desc": "書き出したファイルから設定と歌詞データを戻します（現在の内容は上書きされます）",
+   "glyph": "update",
+   "type": "action",
+   "action": "backupRestore"
+  },
   "caseCircleClip": {
    "label": "ケースを円形に切り抜く",
    "desc": "オンにするとカセットやMDなどのケースも円形に切り抜いて表示します",
@@ -2342,6 +2356,12 @@
     },
     {
      "item": "cacheLimit"
+    },
+    {
+     "item": "backupExport"
+    },
+    {
+     "item": "backupRestore"
     },
     {
      "id": "tools_power",
