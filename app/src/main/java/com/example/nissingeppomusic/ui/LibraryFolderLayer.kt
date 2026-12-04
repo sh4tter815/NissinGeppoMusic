@@ -157,8 +157,9 @@ fun LibraryFolderLayer(
     selectedFolderName: String,
     searchDestSel: Set<String>,
     refreshApps: () -> Unit,
-    folderNavPathState: MutableState<List<String>>,
-    rankingArtistState: MutableState<String?>,
+    onFolderEntryActivate: (String) -> Unit,
+    onFolderBack: () -> Unit,
+    folderBackEnabled: Boolean,
     changePageWithTransition: (Int) -> Unit,
     openExternalSearch: (String) -> Unit,
     searchQueryState: MutableState<String>,
@@ -202,12 +203,10 @@ fun LibraryFolderLayer(
     var newFolderNameInput by newFolderNameInputState
     var isHoldingFolderWheel by isHoldingFolderWheelState
     var isHoldingLeft by isHoldingLeftState
-    var folderNavPath by folderNavPathState
-    var rankingArtist by rankingArtistState
 
     // フォルダ階層の戻る（M200/M201）: 端末の戻る操作でも階層を戻れるようにする
-    BackHandler(enabled = currentLauncherPage == 3 && (rankingArtist != null || folderNavPath.isNotEmpty())) {
-        if (rankingArtist != null) rankingArtist = null else folderNavPath = folderNavPath.dropLast(1)
+    BackHandler(enabled = currentLauncherPage == 3 && folderBackEnabled) {
+        onFolderBack()
     }
 
     if (!isTransitioning && (currentLauncherPage == 2 || currentLauncherPage == 3)) {
@@ -351,7 +350,7 @@ fun LibraryFolderLayer(
                                         val heldMs = System.currentTimeMillis() - downTimeMs
                                         if (maxDist < 14f && heldMs < 300L) {
                                             val idx = currentStepCount.coerceIn(0, folderNavEntries.size - 1)
-                                            folderNavEntries.getOrNull(idx)?.id?.let { folderNavPath = folderNavTransition(folderNavPath, it) }
+                                            folderNavEntries.getOrNull(idx)?.id?.let { onFolderEntryActivate(it) }
                                         }
                                     }
 
