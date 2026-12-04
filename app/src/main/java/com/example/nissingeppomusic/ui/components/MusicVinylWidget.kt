@@ -99,7 +99,9 @@ fun MusicVinylWidget(
     // ローカル再生時のラック表示用（実再生順）。音楽アプリだけが渡し、ランチャー側は null のまま
     localPlayerManager: MusicPlayerManager? = null,
     // 「アプリを開く」アクションの委譲先（オーバーレイ表示時だけホストが渡す。通常表示では null で従来どおり再生中のアプリを開く）
-    onOpenAppRequest: (() -> Unit)? = null
+    onOpenAppRequest: (() -> Unit)? = null,
+    // 再生操作のフィードバック通知（M208）: "play" / "pause" / "next" / "prev"。中央バースト表示に使う
+    onPlaybackFeedback: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val effAccent = accentColor
@@ -665,9 +667,18 @@ fun MusicVinylWidget(
         try {
             val tc = sessionController?.transportControls
             when (action) {
-                "toggle" -> if (isPlaying) tc?.pause() else tc?.play()
-                "next" -> tc?.skipToNext()
-                "prev" -> tc?.skipToPrevious()
+                "toggle" -> {
+                    if (isPlaying) tc?.pause() else tc?.play()
+                    onPlaybackFeedback?.invoke(if (isPlaying) "pause" else "play")
+                }
+                "next" -> {
+                    tc?.skipToNext()
+                    onPlaybackFeedback?.invoke("next")
+                }
+                "prev" -> {
+                    tc?.skipToPrevious()
+                    onPlaybackFeedback?.invoke("prev")
+                }
                 "app" -> if (onOpenAppRequest != null) onOpenAppRequest() else openPlayerApp()
                 "theme" -> onThemeSettingsRequest()
             }
@@ -843,6 +854,7 @@ fun MusicVinylWidget(
                                         } catch (e: Exception) {
                                             // 操作できないセッションでは何もしない
                                         }
+                                        onPlaybackFeedback?.invoke(if (signUp > 0) "next" else "prev")
                                         trackSwipeDrag.value = 0f
                                         trackSwipeSignState.value = 0
                                     }
@@ -915,6 +927,7 @@ fun MusicVinylWidget(
                                                 tc?.skipToNext()
                                             }
                                         }
+                                        onPlaybackFeedback?.invoke(if (finalIndex < startIdx) "prev" else "next")
                                     } catch (e: Exception) {
                                         // 操作できないセッションでは何もしない
                                     }
