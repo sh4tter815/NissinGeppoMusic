@@ -113,6 +113,7 @@ import com.example.nissingeppomusic.data.UpdateChecker
 import com.example.nissingeppomusic.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.snapshotFlow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1439,7 +1440,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
                 currentAlbumArt = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null,
-                dynamicBackground = artworkBackground || browseBgActive,
+                dynamicBackground = browsePalette?.background ?: artworkBackground,
                 artworkBackgroundStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork" -> "raw"; else -> "solid" },
                 overlayMode = bgOverlay,
                 liquidEnabled = liquidBackground,
@@ -1699,13 +1700,6 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (librarySortDescending) displayedAppsBase.reversed() else displayedAppsBase
                     }
                     val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf) { buildDiscItems(displayedApps, true, groupOf = indexGroupOf) }
-                    // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218）
-                    LaunchedEffect(trackDiscItems) {
-                        snapshotFlow { trackDiscState.selectedIndex }.collect { idx ->
-                            val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                            if (app != null) browseFocus.track = app
-                        }
-                    }
                     LaunchedEffect(selectedIndexChar) {
                         if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty()) {
                             val targetIndex = trackDiscItems.indexOfFirst { item ->
@@ -1717,6 +1711,18 @@ DisposableEffect(overlayLifecycleOwner) {
                             if (targetIndex != -1) {
                                 val rawTarget = -targetIndex * appDiscStepAngle
                                 val loopable = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
+                                // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
+                                LaunchedEffect(trackDiscItems, loopable) {
+                                    snapshotFlow { trackDiscState.rotationAnim.value }.collect { rot ->
+                                        val count = trackDiscItems.size
+                                        if (count > 0) {
+                                            val rawIdx = (-rot / trackDiscState.stepAngle).roundToInt()
+                                            val idx = if (loopable) ((rawIdx % count) + count) % count else rawIdx.coerceIn(0, count - 1)
+                                            val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
+                                            if (app != null) browseFocus.track = app
+                                        }
+                                    }
+                                }
                                 val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
                                 snapDiscTo(trackDiscState, targetAngle)
                             }
@@ -1889,9 +1895,13 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。疑似エントリは filePath が空なので対象外）
                     LaunchedEffect(folderDiscItems) {
-                        snapshotFlow { folderAppDiscState.selectedIndex }.collect { idx ->
-                            val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                            if (app != null && app.filePath.isNotBlank()) browseFocus.track = app
+                        snapshotFlow { folderAppDiscState.rotationAnim.value }.collect { rot ->
+                            val count = folderDiscItems.size
+                            if (count > 0) {
+                                val idx = (-rot / folderAppDiscState.stepAngle).roundToInt().coerceIn(0, count - 1)
+                                val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
+                                if (app != null && app.filePath.isNotBlank()) browseFocus.track = app
+                            }
                         }
                     }
                     LaunchedEffect(selectedIndexChar, isEditingFolder) {
@@ -2415,7 +2425,9 @@ DisposableEffect(overlayLifecycleOwner) {
         // 検索が開いている間は、同じ場所が検索欄に切り替わる
         if ((currentLauncherPage == 2 || currentLauncherPage == 3) && !isTransitioning && !isHideMode) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (searchPanelOpen) {
+                // 曲情報と検索欄はフェードで切り替わる（M218b）
+                Crossfade(targetState = searchPanelOpen, label = "browseHeaderSearch") { searchOpen ->
+                if (searchOpen) {
                     SearchFieldHeader(
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -2425,7 +2437,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             searchQuery = ""
                             keyboardController?.hide()
                         },
-                        modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
+                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
                     )
                 } else {
                     val bt = browseFocus.track
@@ -2443,10 +2455,11 @@ DisposableEffect(overlayLifecycleOwner) {
                                     centerBursts.favTrigger++
                                 }
                             },
-                            onSearchClick = if (currentLauncherPage == 3) ({ searchPanelOpen = true }) else null,
-                            modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
+                            onSearchClick = { searchPanelOpen = true },
+                            modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
                         )
                     }
+                }
                 }
             }
         }
