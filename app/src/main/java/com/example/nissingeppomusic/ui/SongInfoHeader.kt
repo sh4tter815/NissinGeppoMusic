@@ -64,7 +64,7 @@ fun SongInfoHeader(
     onArtworkClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier) {
+    Box(modifier = modifier.padding(end = 20.dp)) {
         Crossfade(targetState = info, animationSpec = tween(250), label = "songInfoDissolve") { cur ->
             Row(
                 verticalAlignment = Alignment.Top,
