@@ -680,8 +680,10 @@ fun MusicVinylWidget(
             val tc = sessionController?.transportControls
             when (action) {
                 "toggle" -> {
-                    if (isPlaying) tc?.pause() else tc?.play()
-                    onPlaybackFeedback?.invoke(if (isPlaying) "pause" else "play")
+                    // M231: 判定はトグル前の状態で（右円と同じ逆アイコン防止）
+                    val wasPlaying = isPlaying
+                    if (wasPlaying) tc?.pause() else tc?.play()
+                    onPlaybackFeedback?.invoke(if (wasPlaying) "pause" else "play")
                 }
                 "next" -> {
                     tc?.skipToNext()

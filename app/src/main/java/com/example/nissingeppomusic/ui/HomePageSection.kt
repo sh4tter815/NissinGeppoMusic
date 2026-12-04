@@ -395,14 +395,14 @@ fun HomePageSection(
                     .pointerInput(Unit) { detectTapGestures(onTap = { rackOpenRequest++ }) },
                 contentAlignment = Alignment.Center
             ) {
-                LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
+                LucideIcon(icon = LucideListVideo, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
             }
             Box(
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 228.dp, end = 16.dp).offset(x = btnDelta2X.dp, y = btnDeltaY.dp).size(44.dp)
                     .pointerInput(Unit) { detectTapGestures(onTap = { onLyricsButtonTap() }, onLongPress = { onLyricsButtonLongPress() }) },
                 contentAlignment = Alignment.Center
             ) {
-                LucideIcon(icon = LucideCaptions, size = 24.dp, color = accentColor)
+                LucideIcon(icon = LucideListMusic, size = 24.dp, color = accentColor)
             }
             Box(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).offset(x = btnDelta2X.dp, y = btnDeltaY.dp).size(44.dp)
@@ -410,9 +410,9 @@ fun HomePageSection(
                 contentAlignment = Alignment.Center
             ) {
                 if (accentGlow && bandwidthExtEnabled) {
-                    LucideIcon(icon = LucideSparkles, size = 24.dp, color = accentColor, modifier = Modifier.blur(6.dp))
+                    LucideIcon(icon = LucideAudioWaveform, size = 24.dp, color = accentColor, modifier = Modifier.blur(6.dp))
                 }
-                LucideIcon(icon = LucideSparkles, size = 24.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
+                LucideIcon(icon = LucideAudioWaveform, size = 24.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
             }
         }
     }
