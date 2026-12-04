@@ -1085,6 +1085,7 @@ DisposableEffect(overlayLifecycleOwner) {
             when {
                 e.id == "NEW_FOLDER" -> DiscEntry(id = e.id, label = e.label, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
                 e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { DiscGlyph("back", accentColor) })
+                e.id == "smart::favorites" -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(icon = LucideHeart, size = 36.dp, color = Color.White) })
                 else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
             }
         }
@@ -1171,8 +1172,8 @@ DisposableEffect(overlayLifecycleOwner) {
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
-        val used = allApps.filter { (playCounts[it.packageName] ?: 0) > 0 }
-            .sortedByDescending { playCounts[it.packageName] ?: 0 }
+        val used = allApps.filter { (playCounts[it.filePath] ?: 0) > 0 }
+            .sortedByDescending { playCounts[it.filePath] ?: 0 }
         val n = used.size
         val map = HashMap<String, Int>()
         if (n > 0) {
@@ -1195,7 +1196,7 @@ DisposableEffect(overlayLifecycleOwner) {
         val todayStart = dayStart(System.currentTimeMillis())
         val map = HashMap<String, String>()
         for (app in allApps) {
-            val ts = lastPlayedMap[app.packageName] ?: 0L
+            val ts = lastPlayedMap[app.filePath] ?: 0L
             map[app.packageName] = if (ts <= 0L) {
                 "未再生"
             } else {

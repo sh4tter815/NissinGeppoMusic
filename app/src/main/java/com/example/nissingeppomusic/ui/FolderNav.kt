@@ -13,6 +13,7 @@ data class FolderNavEntry(val id: String, val label: String)
 fun buildFolderNavEntries(path: List<String>, manualFolders: List<Pair<String, String>>): List<FolderNavEntry> {
     val base = when {
         path.isEmpty() -> listOf(
+            FolderNavEntry("smart::favorites", "お気に入り"),
             FolderNavEntry("cat::ranking", "ランキング"),
             FolderNavEntry("cat::recommend", "おすすめ"),
             FolderNavEntry("cat::myplaylists", "Myプレイリスト")
@@ -26,8 +27,7 @@ fun buildFolderNavEntries(path: List<String>, manualFolders: List<Pair<String, S
             FolderNavEntry("smart::frequent", "よく聴く"),
             FolderNavEntry("smart::stale", "最近聴いてない"),
             FolderNavEntry("smart::nolyrics", "歌詞なし"),
-            FolderNavEntry("smart::noruby", "読み仮名なし"),
-            FolderNavEntry("smart::favorites", "お気に入り")
+            FolderNavEntry("smart::noruby", "読み仮名なし")
         )
         path == listOf("myplaylists") -> manualFolders.map { FolderNavEntry("folder::" + it.first, it.second) } +
             FolderNavEntry("NEW_FOLDER", "新規作成")
@@ -59,8 +59,8 @@ fun aggregatedTrackStats(
     }
     val out = mutableMapOf<String, Pair<Int, Long>>()
     for (t in tracks) {
-        val localCount = playCounts[t.packageName] ?: 0
-        val localLast = lastPlayed[t.packageName] ?: 0L
+        val localCount = playCounts[t.filePath] ?: 0
+        val localLast = lastPlayed[t.filePath] ?: 0L
         val ext = extByKey[normalizeSongKey(t.label, t.artist)]
         out[t.packageName] = if (ext == null) Pair(localCount, localLast)
             else Pair(localCount + ext.first, maxOf(localLast, ext.second))
@@ -106,7 +106,7 @@ fun smartFolderTracks(
         val p = lyricsPresence[it.packageName]
         p != null && p.first && !p.second && p.third
     }
-    "smart::favorites" -> tracks.filter { it.packageName in favorites }
+    "smart::favorites" -> tracks.filter { it.filePath in favorites }
     else -> emptyList()
 }
 
@@ -135,8 +135,7 @@ fun folderCategoryChildren(
         "smart::frequent" to "よく聴く",
         "smart::stale" to "最近聴いてない",
         "smart::nolyrics" to "歌詞なし",
-        "smart::noruby" to "読み仮名なし",
-        "smart::favorites" to "お気に入り"
+        "smart::noruby" to "読み仮名なし"
     ).map { (id, label) -> pseudoApp(id, label, "", tracks.firstOrNull()) }
     "cat::myplaylists" -> manualFolders.map { (id, pair) ->
         pseudoApp("folder::$id", pair.first, "", tracks.firstOrNull { pair.second.contains(it.packageName) })

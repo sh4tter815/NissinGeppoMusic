@@ -301,11 +301,11 @@ fun computeDisplayedAppsBase(
     }
     librarySortMode == "usage" -> {
         allApps.filter { !it.isHidden }
-            .sortedWith(compareByDescending<AppInfo> { playCounts[it.packageName] ?: 0 }.thenBy { it.label.lowercase() })
+            .sortedWith(compareByDescending<AppInfo> { playCounts[it.filePath] ?: 0 }.thenBy { it.label.lowercase() })
     }
     librarySortMode == "recent" -> {
         allApps.filter { !it.isHidden }
-            .sortedWith(compareByDescending<AppInfo> { lastPlayedMap[it.packageName] ?: 0L }.thenBy { it.label.lowercase() })
+            .sortedWith(compareByDescending<AppInfo> { lastPlayedMap[it.filePath] ?: 0L }.thenBy { it.label.lowercase() })
     }
     else -> allApps.filter { !it.isHidden }
 }
