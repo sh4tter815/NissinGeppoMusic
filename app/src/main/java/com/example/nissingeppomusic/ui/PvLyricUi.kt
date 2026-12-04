@@ -3476,13 +3476,28 @@ fun LyricsBrowseOverlay(
                 }
             }
         }
-    if (source.isNotBlank() && !isFullscreen) {
-        Text(
-            text = "歌詞ソース: $source",
-            color = Color.White.copy(alpha = 0.65f),
-            fontSize = 10.sp,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp).zIndex(91f)
-        )
+    // M234: 取得した歌詞の同期種別（単語同期／行同期）とソースをチップで表示（旧: 「歌詞ソース: ○○」の地の文）
+    if (lines.isNotEmpty() && !isFullscreen) {
+        val syncLabel = if (lines.any { it.words.isNotEmpty() }) "単語同期" else "行同期"
+        val chipText = if (source.isNotBlank()) "$syncLabel ・ $source" else syncLabel
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 64.dp)
+                .zIndex(91f)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = chipText,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 11.sp,
+                fontFamily = fontFamily
+            )
+        }
     }
         val virtualPos = scrollAnim.value
         val focusedIdx = virtualPos.roundToInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
