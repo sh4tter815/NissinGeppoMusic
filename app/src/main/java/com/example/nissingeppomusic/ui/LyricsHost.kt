@@ -828,6 +828,8 @@ fun LyricsBrowseLayer(
             // PVモード: 標準リスト（オーバーレイ本体）は出さず、PVレイヤーだけを描く。
             // メニューやエディタの実体は標準側にあるため、クロームの☰で標準へ戻して開く設計
             val browsePvLines = activeLyricsLines
+            // 横画面＋没入のときだけ PV を画面いっぱいに広げる（文字の上限サイズを引き上げる）
+            val browsePvBigText = browseFullscreen && androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
             // PVの歌詞は画面の縦中央に置く（従来は上から195dp固定で、上寄りになっていた）
             val browsePvTopDp = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f - 75f).dp.coerceAtLeast(0.dp)
             if (browsePvLines != null) {
@@ -842,6 +844,7 @@ fun LyricsBrowseLayer(
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
                     pvTopDp = browsePvTopDp,
+                    bigText = browsePvBigText,
                     interludeTopDp = (browsePvTopDp - 20.dp).coerceAtLeast(0.dp),
                     translationTopDp = browsePvTopDp + 155.dp,
                     partsEntry = repo.prefManager.isPvPartsEntryEnabled(),

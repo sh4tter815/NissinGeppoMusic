@@ -360,6 +360,41 @@ fun lyricMixedFontText(text: String, enFontFamily: FontFamily?): androidx.compos
     }
 }
 
+/**
+ * 標準歌詞用の色付け: PV と同じ単語リスト（色名→連想ワード）で色スパンを付ける。
+ * 長い単語を優先し、重なった範囲は付け直さない。英字の単語は単語境界でのみ一致させる。
+ */
+fun coloredLyricText(text: String, enFontFamily: FontFamily?): androidx.compose.ui.text.AnnotatedString {
+    val base = lyricMixedFontText(text, enFontFamily)
+    if (text.isEmpty()) return base
+    val words = (COLOR_WORDS + ASSOC_COLOR_WORDS).sortedByDescending { it.first.length }
+    val taken = BooleanArray(text.length)
+    val spans = mutableListOf<Triple<Int, Int, Color>>()
+    for ((w, color) in words) {
+        if (w.isEmpty()) continue
+        val asciiWord = w.all { it.code < 128 }
+        var from = 0
+        while (true) {
+            val idx = text.indexOf(w, from)
+            if (idx < 0) break
+            val end = idx + w.length
+            val boundaryOk = !asciiWord ||
+                ((idx == 0 || !(text[idx - 1] in 'a'..'z' || text[idx - 1] in 'A'..'Z')) &&
+                    (end >= text.length || !(text[end] in 'a'..'z' || text[end] in 'A'..'Z')))
+            if (boundaryOk && (idx until end).all { !taken[it] }) {
+                for (i in idx until end) taken[i] = true
+                spans.add(Triple(idx, end, color))
+            }
+            from = idx + 1
+        }
+    }
+    if (spans.isEmpty()) return base
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(base)
+        for ((s, e, c) in spans) addStyle(androidx.compose.ui.text.SpanStyle(color = c), s, e)
+    }
+}
+
 // 歌唱色が白に近いときは、第2/第3カラーのうち白とのコントラストが強い方に差し替える
 fun sungColorWithFallback(accent: Color, sub: Color, third: Color): Color {
     fun lum(c: Color): Float = 0.299f * c.red + 0.587f * c.green + 0.114f * c.blue
@@ -383,6 +418,7 @@ fun KaraokeLyricText(
     shadow: Shadow? = null,
     sungUnderlay: Boolean = false,
     unsungOutline: Boolean = false,
+    wordColors: Boolean = false,
     underlayHaloDp: Float = 0.75f,
     lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     lineEndMs: Long = -1L,
@@ -560,9 +596,9 @@ fun KaraokeLyricText(
                 }
             }
         }
-        // ベース（未歌唱色）
+        // ベース（未歌唱色）: wordColors のときは単語色付け版を使う（歌唱済みレイヤーと枠線は従来どおり）
         Text(
-            text = lyricMixedFontText(effLine.text, enFontFamily),
+            text = if (wordColors) coloredLyricText(effLine.text, enFontFamily) else lyricMixedFontText(effLine.text, enFontFamily),
             color = baseColor,
             fontSize = fontSize,
             fontWeight = fontWeight,
@@ -3043,7 +3079,8 @@ fun LyricsPvLayer(
     pvFontScale: Float = 1f,
     pvBaseColor: Color = Color.White,
     pvRuby: Boolean = true,
-    pvInterludeArt: Boolean = true
+    pvInterludeArt: Boolean = true,
+    bigText: Boolean = false
 ) {
     val pvPos = positionMs + lyricOffsetMs
     val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
@@ -3177,6 +3214,7 @@ fun LyricsPvLayer(
                         fontFamily = fontFamily,
                         accentColor = accentColor,
                         screenWidthDp = screenWidthDp,
+                        bigText = bigText,
                         exiting = true,
                         effectKind = pvKindFor(exIdx, exText),
                         lineDurationMs = lines.getOrNull(exIdx + 1)?.let { it.timeMs - lines[exIdx].timeMs } ?: Long.MAX_VALUE,
@@ -3200,6 +3238,7 @@ fun LyricsPvLayer(
                                 fontFamily = fontFamily,
                                 accentColor = accentColor,
                                 screenWidthDp = screenWidthDp,
+                                bigText = bigText,
                                 exiting = false,
                                 words = lines[curIdx].words,
                                 lineStartMs = lines[curIdx].timeMs,
@@ -3585,12 +3624,13 @@ fun LyricsBrowseOverlay(
                         shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
                         sungUnderlay = karaokeUnderlay,
                         underlayHaloDp = underlayHaloDp,
+                        wordColors = true,
                         lineHeight = if (isFocusedLine) 48.sp else 34.sp,
                         maxLines = Int.MAX_VALUE
                     )
                 } else {
                     Text(
-                        text = lyricMixedFontText(lines[idx].text, enFontFamily),
+                        text = coloredLyricText(lines[idx].text, enFontFamily),
                         color = if (isFocusedLine) Color.White else Color.White.copy(alpha = 0.92f * fade),
                         fontSize = (if (isFocusedLine) 26f else 15f).sp,
                         fontWeight = if (isFocusedLine) lyricWeight else FontWeight.Normal,

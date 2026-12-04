@@ -82,7 +82,7 @@ fun LauncherMultiLineLyrics(
             val curText = multiLines.getOrNull(rawIdx)?.text
             val nextText = multiLines.getOrNull(rawIdx + 1)?.text
             if (prevText != null) {
-                Text(lyricMixedFontText(prevText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 0.dp))
+                Text(coloredLyricText(prevText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 0.dp))
                 if (translationEnabled) {
                     val trP = translations?.getOrNull(rawIdx - 1)
                     if (!trP.isNullOrBlank()) {
@@ -109,11 +109,12 @@ fun LauncherMultiLineLyrics(
                     shadow = curShadow,
                     sungUnderlay = karaokeUnderlay,
                     underlayHaloDp = underlayHaloDp,
+                    wordColors = true,
                     modifier = Modifier.padding(start = 5.dp)
                 )
             } else {
                 Text(
-                    text = lyricMixedFontText(if (mInterlude) "♪" else (curText ?: ""), enFontFamily),
+                    text = coloredLyricText(if (mInterlude) "♪" else (curText ?: ""), enFontFamily),
                     color = Color.White,
                     fontSize = curBase.sp,
                     fontWeight = lyricWeight,
@@ -173,7 +174,7 @@ fun LauncherMultiLineLyrics(
             }
             Spacer(Modifier.height(16.dp))
             if (nextText != null) {
-                Text(lyricMixedFontText(nextText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 10.dp))
+                Text(coloredLyricText(nextText, enFontFamily), color = Color.White.copy(alpha = 0.92f), fontSize = sideBase.sp, letterSpacing = 1.0.sp, style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = sideShadow), modifier = Modifier.padding(start = 10.dp))
                 if (translationEnabled) {
                     val trN = translations?.getOrNull(rawIdx + 1)
                     if (!trN.isNullOrBlank()) {
