@@ -790,25 +790,18 @@ fun LyricsTimingEditor(
                             modifier = if (prev != null) Modifier.clickable { onSeek(prev.timeMs) } else Modifier
                         )
                         Spacer(Modifier.height(8.dp))
-                        val wipe = buildAnnotatedString {
-                            if (cur.words.isEmpty()) {
-                                withStyle(SpanStyle(color = if (pos >= cur.timeMs) accentColor else Color.White.copy(alpha = 0.92f))) { append(cur.text) }
-                            } else {
-                                for (w in cur.words) {
-                                    when {
-                                        pos >= w.endMs -> withStyle(SpanStyle(color = accentColor)) { append(w.text) }
-                                        pos <= w.startMs -> withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) { append(w.text) }
-                                        else -> {
-                                            val span = maxOf(1L, w.endMs - w.startMs)
-                                            val n = (w.text.length * (pos - w.startMs) / span).toInt().coerceIn(0, w.text.length)
-                                            if (n > 0) withStyle(SpanStyle(color = accentColor)) { append(w.text.substring(0, n)) }
-                                            if (n < w.text.length) withStyle(SpanStyle(color = Color.White.copy(alpha = 0.92f))) { append(w.text.substring(n)) }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Text(wipe, fontSize = 20.sp, fontFamily = fontFamily, fontWeight = lyricWeight, lineHeight = 30.sp)
+                        // 本番のカラオケ表示と同じ部品でワイプ表示する（M192）。文字同期・単語同期とも文字単位でなめらかに塗る
+                        KaraokeLyricText(
+                            line = cur,
+                            positionMs = pos,
+                            sungColor = accentColor,
+                            baseColor = Color.White.copy(alpha = 0.92f),
+                            fontSize = 20.sp,
+                            fontWeight = lyricWeight,
+                            fontFamily = fontFamily,
+                            lineHeight = 30.sp,
+                            lineEndMs = next?.timeMs ?: -1L
+                        )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             next?.text ?: " ",
