@@ -1700,6 +1700,19 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (librarySortDescending) displayedAppsBase.reversed() else displayedAppsBase
                     }
                     val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf) { buildDiscItems(displayedApps, true, groupOf = indexGroupOf) }
+                    // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
+                    LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortMode) {
+                        val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
+                        snapshotFlow { trackDiscState.rotationAnim.value }.collect { rot ->
+                            val count = trackDiscItems.size
+                            if (count > 0) {
+                                val rawIdx = (-rot / trackDiscState.stepAngle).roundToInt()
+                                val idx = if (loopableNow) ((rawIdx % count) + count) % count else rawIdx.coerceIn(0, count - 1)
+                                val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
+                                if (app != null) browseFocus.track = app
+                            }
+                        }
+                    }
                     LaunchedEffect(selectedIndexChar) {
                         if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty()) {
                             val targetIndex = trackDiscItems.indexOfFirst { item ->
@@ -1711,18 +1724,6 @@ DisposableEffect(overlayLifecycleOwner) {
                             if (targetIndex != -1) {
                                 val rawTarget = -targetIndex * appDiscStepAngle
                                 val loopable = !isHideMode && searchQuery.isBlank() && (librarySortMode == "title" || librarySortMode == "usage" || librarySortMode == "recent")
-                                // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
-                                LaunchedEffect(trackDiscItems, loopable) {
-                                    snapshotFlow { trackDiscState.rotationAnim.value }.collect { rot ->
-                                        val count = trackDiscItems.size
-                                        if (count > 0) {
-                                            val rawIdx = (-rot / trackDiscState.stepAngle).roundToInt()
-                                            val idx = if (loopable) ((rawIdx % count) + count) % count else rawIdx.coerceIn(0, count - 1)
-                                            val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                                            if (app != null) browseFocus.track = app
-                                        }
-                                    }
-                                }
                                 val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
                                 snapDiscTo(trackDiscState, targetAngle)
                             }
