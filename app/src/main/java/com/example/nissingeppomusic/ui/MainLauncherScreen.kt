@@ -142,6 +142,8 @@ fun MainLauncherScreen() {
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var allApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    // バックグラウンド処理中サイン用カウンタ（M173）
+    var backgroundBusyCount by remember { mutableIntStateOf(0) }
     var favoriteApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var foldersMap by remember { mutableStateOf(repo.prefManager.getFoldersMap()) }
 
@@ -151,6 +153,26 @@ fun MainLauncherScreen() {
             allApps = installed
             favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
             foldersMap = repo.prefManager.getFoldersMap()
+        }
+    }
+
+    // 初回ロード（M173）: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える
+    val initialLoadApps: () -> Unit = {
+        coroutineScope.launch {
+            val fast = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
+            if (fast != null && allApps.isEmpty()) {
+                allApps = fast
+                favoriteApps = fast.filter { it.isFavorite && !it.isHidden }
+            }
+            backgroundBusyCount++
+            try {
+                val installed = repo.getInstalledApps()
+                allApps = installed
+                favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
+                foldersMap = repo.prefManager.getFoldersMap()
+            } finally {
+                backgroundBusyCount--
+            }
         }
     }
 
@@ -262,7 +284,7 @@ fun MainLauncherScreen() {
             android.Manifest.permission.READ_EXTERNAL_STORAGE
         }
         if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            refreshApps()
+            initialLoadApps()
         } else {
             permissionLauncher.launch(permission)
         }
@@ -1071,6 +1093,11 @@ DisposableEffect(overlayLifecycleOwner) {
         snapDiscTo(folderDiscState, 0f)
         rankingArtist = null
     }
+    // ライブラリ: 並び替え/絞り込みが変わった時だけ先頭へ戻す（M190。ページ入場では戻さない）
+    LaunchedEffect(librarySortMode, selectedAlbumFilter, selectedArtistFilter) {
+        trackDiscState.rawRotation = 0f
+        coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
+    }
     LaunchedEffect(folderNavEntries, folderPendingFocusId) {
         val pid = folderPendingFocusId ?: return@LaunchedEffect
         val idx = folderNavEntries.indexOfFirst { it.id == pid }
@@ -1171,6 +1198,26 @@ DisposableEffect(overlayLifecycleOwner) {
         favBurstFavorited = true
         favBurstTrigger++
     }
+    // 歌詞キャッシュの事前取得（M173）: 未取得の曲を裏で順に取得する（初回は全曲、以降は差分のみ）
+    var lyricsPrecacheDone by remember { mutableStateOf(false) }
+    LaunchedEffect(allApps) {
+        if (allApps.isEmpty() || lyricsPrecacheDone) return@LaunchedEffect
+        lyricsPrecacheDone = true
+        val targets = allApps.distinctBy { it.label + "\u0001" + it.artist + "\u0001" + it.album }
+        backgroundBusyCount++
+        try {
+            for (t in targets) {
+                val fp = t.filePath.ifEmpty { t.packageName }
+                val hasLocal = fp.startsWith("/") && java.io.File(fp.substringBeforeLast('.') + ".lrc").exists()
+                if (hasLocal) continue
+                if (LyricsManager.hasLyricsCache(context, t.label, t.artist, t.album)) continue
+                LyricsManager.getSyncedLyrics(context, t.label, t.artist, t.album, 0L, fp)
+                delay(300)
+            }
+        } finally {
+            backgroundBusyCount--
+        }
+    }
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.packageName] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.packageName] ?: 0 }
@@ -1240,7 +1287,7 @@ DisposableEffect(overlayLifecycleOwner) {
     // --- 左側（索引ダイヤル）の状態管理 ---
     val indexDiscState = key(indexItems.size) { rememberDiscCarouselState(initialIndex = 0, stepAngle = 360f / indexItems.size) }
     val indexEntries = remember(indexItems) { indexItems.map { DiscEntry(id = it, label = it, icon = {}) } }
-    var indexSelected by remember { mutableIntStateOf(0) }
+    var indexSelected by remember { mutableIntStateOf(repo.prefManager.getAppListIndexChar()?.let { c -> indexItems.indexOf(c) }?.takeIf { it >= 0 } ?: 0) }
     var isHoldingLeft by remember { mutableStateOf(false) }
     var isHoldingRight by remember { mutableStateOf(false) }
     val stepAngle = 360f / indexItems.size
@@ -1266,6 +1313,10 @@ DisposableEffect(overlayLifecycleOwner) {
     val selectedIndex = indexSelected
     val selectedIndexChar = remember(selectedIndex, indexItems) {
         if (selectedIndex in indexItems.indices) indexItems[selectedIndex] else null
+    }
+    // 索引の選択位置を保持する（M190。ランチャーと同じ方式）
+    LaunchedEffect(selectedIndexChar) {
+        selectedIndexChar?.let { repo.prefManager.saveAppListIndexChar(it) }
     }
 
     var lastHapticIndex by remember { mutableIntStateOf(-1) }
@@ -1814,11 +1865,6 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                         }
                     }
-                    LaunchedEffect(librarySortMode, selectedAlbumFilter, selectedArtistFilter) {
-                        trackDiscState.rawRotation = 0f
-                        coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
-                    }
-
                     DiscCarousel(
                         itemCount = trackDiscItems.size,
                         modifier = Modifier.fillMaxSize()
@@ -2107,6 +2153,19 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
         }
 
+
+        // バックグラウンド処理中サイン（M173）: 全ページ共通で画面上部中央に小さく出す
+        if (backgroundBusyCount > 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = insets.calculateTopPadding() + 6.dp)
+                    .zIndex(300f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                CircularProgressIndicator(color = accentColor, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+        }
 
         // お気に入りのバーストアニメーション（M171、タッチは透過）
         FavoriteBurstOverlay(trigger = favBurstTrigger, favorited = favBurstFavorited)
