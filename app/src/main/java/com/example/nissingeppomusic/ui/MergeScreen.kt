@@ -1157,20 +1157,18 @@ DisposableEffect(overlayLifecycleOwner) {
         extPackage = music.sessionPackage
     )
     val isCurrentFavorite = favoriteManager.isFavorite(currentFavoriteKey)
-    var favBurstTrigger by remember { mutableIntStateOf(0) }
-    // 再生操作フィードバックの中央バースト（M208）: (種類, 回数)
-    var playbackBurst by remember { mutableStateOf<Pair<String, Int>>("" to 0) }
-    var favBurstFavorited by remember { mutableStateOf(true) }
+    // 中央バーストの状態（M215: 最大ラムダの捕捉を減らすため CenterBurstState に集約）
+    val centerBursts = remember { CenterBurstState() }
     fun toggleFavorite() {
         val key = currentFavoriteKey ?: return
-        favBurstFavorited = favoriteManager.toggle(key)
-        favBurstTrigger++
+        centerBursts.favorited = favoriteManager.toggle(key)
+        centerBursts.favTrigger++
     }
     fun favoriteFromDoubleTap() {
         val key = currentFavoriteKey ?: return
         favoriteManager.addOnly(key)
-        favBurstFavorited = true
-        favBurstTrigger++
+        centerBursts.favorited = true
+        centerBursts.favTrigger++
     }
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
@@ -1682,7 +1680,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     onAudioQualityClick = { showAudioQualityDialog = true },
                     isFavorite = isCurrentFavorite,
                     onFavoriteClick = { toggleFavorite() },
-                    onPlaybackFeedback = { kind -> playbackBurst = kind to (playbackBurst.second + 1) },
+                    onPlaybackFeedback = { kind -> centerBursts.playback = kind to (centerBursts.playback.second + 1) },
                     onEnterLayoutEdit = {
                         if (!layoutEditMode && !isLyricsBrowsing) {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2040,11 +2038,11 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // お気に入りのバーストアニメーション（M171、タッチは透過）
-        FavoriteBurstOverlay(trigger = favBurstTrigger, favorited = favBurstFavorited)
+        FavoriteBurstOverlay(trigger = centerBursts.favTrigger, favorited = centerBursts.favorited)
         // 再生操作のフィードバック（M208、共通部品 CenterBurstOverlay）: 白アイコンを中央に出す
         CenterBurstOverlay(
-            trigger = playbackBurst.second,
-            icon = when (playbackBurst.first) {
+            trigger = centerBursts.playback.second,
+            icon = when (centerBursts.playback.first) {
                 "pause" -> LucidePause
                 "next" -> LucideSkipForward
                 "prev" -> LucideSkipBack
