@@ -48,6 +48,8 @@ fun MusicSeekBarDisc(
     externalIsPlaying: Boolean? = null,
     onExternalSeek: ((Long) -> Unit)? = null,
     onExternalToggle: (() -> Unit)? = null,
+    // 再生/一時停止のたびに中央バースト用へ通知する（M220。左円と同じ "play"/"pause"）
+    onPlaybackFeedback: ((String) -> Unit)? = null,
     // 何も再生されていない（一時停止は除く）ときの空状態: 数字を消し、操作不可にして案内文を出す
     emptyState: Boolean = false
 ) {
@@ -191,6 +193,7 @@ fun MusicSeekBarDisc(
                             if (!moved) {
                                 // タップされた場合は再生/一時停止をトグル
                                 if (onExternalToggle != null) onExternalToggle() else playerManager.togglePlayPause()
+                                onPlaybackFeedback?.invoke(if (isPlaying) "pause" else "play")
                             } else {
                                 isDragging = false
                                 val seekTarget = (dragSeekSeconds * 1000L).toLong()

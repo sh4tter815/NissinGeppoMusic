@@ -466,6 +466,7 @@ fun HomePageSection(
             externalIsPlaying = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music.isPlaying else null,
             onExternalSeek = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music::seekTo else null,
             onExternalToggle = if (!isLocalPlayback && music.trackTitle.isNotBlank()) music::togglePlayback else null,
+            onPlaybackFeedback = onPlaybackFeedback,
             focusedTrack = focusedTrackPreview,
             discCenterXDp = animatedDisc2CenterX,
             discCenterYDp = disc2CenterY,
