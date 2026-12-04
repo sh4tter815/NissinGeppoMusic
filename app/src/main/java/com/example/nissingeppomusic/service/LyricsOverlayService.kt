@@ -344,7 +344,7 @@ class LyricsOverlayService : Service() {
                 }
                 // 前面アプリの変化に追随して表示判定をやり直す（ボタンの残留防止）
                 try { updatePvOverlayVisibility() } catch (e: Exception) { }
-                delay(5000)
+                delay(if (apm.getPvOverlayMode() == "off") 60000 else 5000)
             }
         }
     }
