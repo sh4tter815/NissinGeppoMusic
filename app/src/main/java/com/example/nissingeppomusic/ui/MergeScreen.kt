@@ -1154,6 +1154,8 @@ DisposableEffect(overlayLifecycleOwner) {
     )
     val isCurrentFavorite = favoriteManager.isFavorite(currentFavoriteKey)
     var favBurstTrigger by remember { mutableIntStateOf(0) }
+    // 再生操作フィードバックの中央バースト（M208）: (種類, 回数)
+    var playbackBurst by remember { mutableStateOf<Pair<String, Int>>("" to 0) }
     var favBurstFavorited by remember { mutableStateOf(true) }
     fun toggleFavorite() {
         val key = currentFavoriteKey ?: return
@@ -1649,6 +1651,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     onAudioQualityClick = { showAudioQualityDialog = true },
                     isFavorite = isCurrentFavorite,
                     onFavoriteClick = { toggleFavorite() },
+                    onPlaybackFeedback = { kind -> playbackBurst = kind to (playbackBurst.second + 1) },
                     onEnterLayoutEdit = {
                         if (!layoutEditMode && !isLyricsBrowsing) {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2007,6 +2010,17 @@ DisposableEffect(overlayLifecycleOwner) {
 
         // お気に入りのバーストアニメーション（M171、タッチは透過）
         FavoriteBurstOverlay(trigger = favBurstTrigger, favorited = favBurstFavorited)
+        // 再生操作のフィードバック（M208、共通部品 CenterBurstOverlay）: 白アイコンを中央に出す
+        CenterBurstOverlay(
+            trigger = playbackBurst.second,
+            icon = when (playbackBurst.first) {
+                "pause" -> LucidePause
+                "next" -> LucideSkipForward
+                "prev" -> LucideSkipBack
+                else -> LucidePlay
+            },
+            color = Color.White
+        )
 
         // 音楽アプリのホームに時計は置かない（2026-12-01 削除決定。時計はランチャー側の役割）
 
