@@ -1400,6 +1400,131 @@ object LyricsManager {
         return sb.toString()
     }
 
+    /** 歌詞を Lyricsfile 形式（YAML）へ書き出す（M168）。行同期のみの歌詞でも書き出せる */
+    fun buildLyricsfileExport(title: String, artist: String, album: String, durationSec: Int, lrcText: String): String? {
+        val lines = parseLrc(lrcText)
+        if (lines.isEmpty()) return null
+        val durationMs = durationSec * 1000L
+        val sb = StringBuilder()
+        sb.append("version: '1.0'\n")
+        sb.append("metadata:\n")
+        sb.append("  title: ").append(yamlQuote(title)).append('\n')
+        sb.append("  artist: ").append(yamlQuote(artist)).append('\n')
+        if (album.isNotBlank()) sb.append("  album: ").append(yamlQuote(album)).append('\n')
+        if (durationMs > 0L) sb.append("  duration_ms: ").append(durationMs).append('\n')
+        sb.append("  instrumental: false\n")
+        sb.append("lines:\n")
+        for (li in lines.indices) {
+            val line = lines[li]
+            val lineEnd = lines.getOrNull(li + 1)?.timeMs ?: if (durationMs > line.timeMs) durationMs else line.timeMs
+            sb.append("  - text: ").append(yamlQuote(line.text)).append('\n')
+            sb.append("    start_ms: ").append(line.timeMs).append('\n')
+            sb.append("    end_ms: ").append(lineEnd.coerceAtLeast(line.timeMs)).append('\n')
+            if (line.words.isNotEmpty()) {
+                sb.append("    words:\n")
+                for (wi in line.words.indices) {
+                    val w = line.words[wi]
+                    val wEnd = line.words.getOrNull(wi + 1)?.startMs ?: lineEnd
+                    sb.append("      - text: ").append(yamlQuote(w.text)).append('\n')
+                    sb.append("        start_ms: ").append(w.startMs).append('\n')
+                    sb.append("        end_ms: ").append(wEnd.coerceAtLeast(w.startMs)).append('\n')
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun yamlUnquote(raw: String): String {
+        val v = raw.trim()
+        if (v.length >= 2 && v.first() == '\'' && v.last() == '\'') {
+            return v.substring(1, v.length - 1).replace("''", "'")
+        }
+        if (v.length >= 2 && v.first() == '"' && v.last() == '"') {
+            val inner = v.substring(1, v.length - 1)
+            val sb = StringBuilder()
+            var i = 0
+            while (i < inner.length) {
+                val c = inner[i]
+                if (c == '\\' && i + 1 < inner.length) {
+                    when (inner[i + 1]) {
+                        'n' -> sb.append('\n')
+                        't' -> sb.append('\t')
+                        '"' -> sb.append('"')
+                        '\\' -> sb.append('\\')
+                        else -> sb.append(inner[i + 1])
+                    }
+                    i += 2
+                } else {
+                    sb.append(c)
+                    i++
+                }
+            }
+            return sb.toString()
+        }
+        return v
+    }
+
+    /** Lyricsfile 形式（YAML）を読み、拡張LRC文字列へ変換する（M168）。読めなければ null */
+    fun parseLyricsfileToLrc(yamlText: String): String? {
+        data class YWord(var text: String = "", var start: Long = -1L, var end: Long = -1L)
+        data class YLine(var text: String = "", var start: Long = -1L, var end: Long = -1L, val words: MutableList<YWord> = mutableListOf())
+        val out = mutableListOf<YLine>()
+        var inLines = false
+        var cur: YLine? = null
+        var curWord: YWord? = null
+        for (rawLine in yamlText.lines()) {
+            val line = rawLine.trimEnd()
+            val trimmed = line.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val indent = line.length - line.trimStart().length
+            if (indent == 0) {
+                inLines = trimmed.startsWith("lines:")
+                if (!inLines) {
+                    cur = null
+                    curWord = null
+                }
+                continue
+            }
+            if (!inLines) continue
+            when {
+                trimmed.startsWith("- text:") -> {
+                    val value = yamlUnquote(trimmed.removePrefix("- text:"))
+                    if (indent >= 6) {
+                        val w = YWord(text = value)
+                        cur?.words?.add(w)
+                        curWord = w
+                    } else {
+                        val l = YLine(text = value)
+                        out.add(l)
+                        cur = l
+                        curWord = null
+                    }
+                }
+                trimmed.startsWith("start_ms:") -> {
+                    val v = trimmed.removePrefix("start_ms:").trim().toLongOrNull() ?: -1L
+                    if (indent >= 8) curWord?.start = v else cur?.start = v
+                }
+                trimmed.startsWith("end_ms:") -> {
+                    val v = trimmed.removePrefix("end_ms:").trim().toLongOrNull() ?: -1L
+                    if (indent >= 8) curWord?.end = v else cur?.end = v
+                }
+            }
+        }
+        val valid = out.filter { it.text.isNotBlank() && it.start >= 0L }
+        if (valid.isEmpty()) return null
+        val lyricLines = valid.map { yl ->
+            val ws = yl.words.filter { it.text.isNotEmpty() && it.start >= 0L }
+            // 単語の連結が行テキストと一致しない場合は単語同期を捨てる（仕様の必須条件）
+            val useWords = ws.isNotEmpty() && ws.joinToString("") { it.text } == yl.text
+            LyricLine(
+                timeMs = yl.start,
+                text = yl.text,
+                words = if (useWords) ws.map { LyricWord(it.text, it.start, if (it.end >= it.start) it.end else it.start) } else emptyList()
+            )
+        }.sortedBy { it.timeMs }
+        return buildEnhancedLrc(lyricLines)
+    }
+
     private fun hexToBytes(hex: String): ByteArray? {
         if (hex.length % 2 != 0) return null
         val out = ByteArray(hex.length / 2)
