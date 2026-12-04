@@ -128,6 +128,8 @@ class MusicController(
     val prefManager: com.example.nissingeppomusic.data.AppPreferenceManager
 ) {
     var sourceAppName by mutableStateOf("")
+    // 現在の外部セッションのパッケージ名（M210: お気に入りキーと検索再生の対象特定用）
+    var sessionPackage by mutableStateOf("")
     var trackTitle by mutableStateOf("")
     var trackArtist by mutableStateOf("")
     var trackAlbum by mutableStateOf("")
@@ -153,6 +155,27 @@ class MusicController(
         private set
 
     fun refreshLyrics() { refreshTick++ }
+
+// 指定パッケージのセッションへ「検索再生」を送る（M210）。送れたら true、対象セッションが無ければ false
+    fun playFromSearch(targetPackage: String, query: String): Boolean {
+        if (query.isBlank()) return false
+        return try {
+            val msm = context.getSystemService(android.content.Context.MEDIA_SESSION_SERVICE) as? android.media.session.MediaSessionManager
+            val comp = android.content.ComponentName(context, com.example.nissingeppomusic.service.LauncherMediaListenerService::class.java)
+            val controllers = msm?.getActiveSessions(comp)?.filter { it.packageName != context.packageName } ?: return false
+            val target = if (targetPackage.isNotBlank()) {
+                controllers.firstOrNull { it.packageName == targetPackage }
+            } else {
+                controllers.firstOrNull {
+                    it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+                } ?: controllers.firstOrNull()
+            } ?: return false
+            target.transportControls?.playFromSearch(query, null) ?: return false
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 
 // 再生中セッションへシークする（対応していないプレイヤーでは何も起きない）
     fun seekTo(posMs: Long) {
@@ -292,6 +315,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                     it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
                 } ?: controllers?.firstOrNull()
                 val metadata = activeController?.metadata
+                music.sessionPackage = activeController?.packageName ?: ""
                 music.sourceAppName = try {
                     val pkg = activeController?.packageName
                     if (pkg.isNullOrBlank()) "" else context.packageManager.getApplicationLabel(
@@ -377,6 +401,7 @@ fun MusicSessionEffects(music: MusicController, translationEnabled: Boolean) {
                     music.artKey = if (bitmap != null) artKey else ""
                 }
             } catch (e: Exception) {
+                music.sessionPackage = ""
                 music.sourceAppName = ""
                 music.trackTitle = ""
                 music.trackArtist = ""

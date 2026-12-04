@@ -106,7 +106,11 @@ fun smartFolderTracks(
         val p = lyricsPresence[it.packageName]
         p != null && p.first && !p.second && p.third
     }
-    "smart::favorites" -> tracks.filter { it.filePath in favorites }
+    "smart::favorites" -> tracks.filter { it.filePath in favorites } +
+        favorites.filter { it.startsWith("ext|") }.sorted().mapNotNull { key ->
+            val parsed = parseExtFavoriteKey(key) ?: return@mapNotNull null
+            pseudoApp(key, parsed.second, parsed.third, null)
+        }
     else -> emptyList()
 }
 
