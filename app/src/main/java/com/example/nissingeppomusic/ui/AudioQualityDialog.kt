@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,15 +35,18 @@ fun AudioQualityDialog(
 ) {
     BlurDialog(onDismissRequest = onDismiss, modifier = Modifier.fillMaxHeight()) {
         // 画面上部に固定するヘッダー（タイトル＋✕）。下の内容だけがスクロールする
+        // M228: タイトルはホームのヘッダーの曲名（左端=アートワーク右隣、上端=ヘッダー上端）、
+        // ✕の中心は検索ボタン（44dp・右端20dp・ヘッダー上端）の中心にぴったり合わせる。
+        // BlurDialog の内側余白（左右20dp・幅94%）と実機の表示位置から逆算した補正値を使う
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 23.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.weight(1f)) {
+            Box(modifier = Modifier.weight(1f).padding(start = 64.dp)) {
                 BlurDialogTitle(text = "音質エフェクト")
             }
             Box(
-                modifier = Modifier.size(40.dp).pressScale().clickable { onDismiss() },
+                modifier = Modifier.size(40.dp).offset(x = 10.dp, y = 12.dp).pressScale().clickable { onDismiss() },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
