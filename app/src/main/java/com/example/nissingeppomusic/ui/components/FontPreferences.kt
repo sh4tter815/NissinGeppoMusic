@@ -29,15 +29,12 @@ fun loadCustomFontFamily(path: String?): FontFamily? {
     }
 }
 
-val ReceiptFontFamily = FontFamily(Font(R.font.receipt_font))
-
 val DenkiChipFontFamily = FontFamily(Font(R.font.denkichip_font))
 
 val TsukuhouFontFamily = FontFamily(Font(R.font.tsukuhou_font))
 
-val FreeLicenseFontFamily = FontFamily(Font(R.font.free_license))
-
-val MontserratBoldItalicFontFamily = FontFamily(Font(R.font.montserrat_bold_italic))
+// レシート／Free License／Montserrat はダウンロード式化（M178）で res/font から外した。
+// 選択時は FontDownloader が filesDir/downloaded_fonts へ取得し、ここではそのファイルを引く
 
 // ドパガキ用フォント（音楽側にはまだ dopagaki_font.ttf が無いため暫定で Default。
 // 本物のフォントファイルを res/font に追加したら Font(R.font.dopagaki_font) に差し替える）
@@ -45,14 +42,10 @@ val DopagakiFontFamily: FontFamily = FontFamily.Default
 
 fun parseFontFamily(fontChoice: String, customPath: String?): FontFamily {
     return when (fontChoice) {
-        "receipt" -> ReceiptFontFamily
         "denkichip" -> DenkiChipFontFamily
         "tsukuhou" -> TsukuhouFontFamily
-
-        "freelicense" -> FreeLicenseFontFamily
-
-        "montserratbi" -> MontserratBoldItalicFontFamily
-
+        "receipt", "freelicense", "montserratbi" ->
+            DownloadedFontStore.pathFor(fontChoice)?.let { loadCustomFontFamily(it) } ?: FontFamily.Default
         "custom" -> loadCustomFontFamily(customPath) ?: FontFamily.Default
         else -> {
             if (!customPath.isNullOrBlank()) {
@@ -66,12 +59,16 @@ fun parseFontFamily(fontChoice: String, customPath: String?): FontFamily {
 
 fun parseNativeTypeface(context: Context, fontChoice: String, customPath: String?): Typeface {
     return when (fontChoice) {
-        "receipt" -> {
-            try {
-                ResourcesCompat.getFont(context, R.font.receipt_font) ?: Typeface.DEFAULT
-            } catch (_: Exception) {
-                Typeface.DEFAULT
-            }
+        "receipt", "freelicense", "montserratbi" -> {
+            val name = FontDownloadSpec.fileNameFor(fontChoice)
+            val f = if (name != null) File(context.filesDir, "downloaded_fonts/$name") else null
+            if (f != null && f.exists()) {
+                try {
+                    Typeface.createFromFile(f)
+                } catch (_: Exception) {
+                    Typeface.DEFAULT
+                }
+            } else Typeface.DEFAULT
         }
         "denkichip" -> {
             try {
@@ -83,20 +80,6 @@ fun parseNativeTypeface(context: Context, fontChoice: String, customPath: String
         "tsukuhou" -> {
             try {
                 ResourcesCompat.getFont(context, R.font.tsukuhou_font) ?: Typeface.DEFAULT
-            } catch (_: Exception) {
-                Typeface.DEFAULT
-            }
-        }
-        "freelicense" -> {
-            try {
-                ResourcesCompat.getFont(context, R.font.free_license) ?: Typeface.DEFAULT
-            } catch (_: Exception) {
-                Typeface.DEFAULT
-            }
-        }
-        "montserratbi" -> {
-            try {
-                ResourcesCompat.getFont(context, R.font.montserrat_bold_italic) ?: Typeface.DEFAULT
             } catch (_: Exception) {
                 Typeface.DEFAULT
             }
