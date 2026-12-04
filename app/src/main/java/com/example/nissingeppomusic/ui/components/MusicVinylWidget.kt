@@ -92,6 +92,7 @@ fun MusicVinylWidget(
     textStartAngle: Float = -90f,
     artworkTilt3d: Boolean = false,
     onRackVisibilityChanged: (Boolean) -> Unit = {},
+    rackOpenRequest: Int = 0,
     onThemeSettingsRequest: () -> Unit = {},
     tonearmScaleOverride: Float? = null,
     spinFrozen: Boolean = false,
@@ -193,6 +194,10 @@ fun MusicVinylWidget(
         }
     }
     var rackOpen by remember { mutableStateOf(false) }
+    // ホームのラックボタンからのオープン要求（M213）
+    LaunchedEffect(rackOpenRequest) {
+        if (rackOpenRequest > 0) rackOpen = true
+    }
     var rackShow by remember { mutableStateOf(false) }
     val widgetScope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current

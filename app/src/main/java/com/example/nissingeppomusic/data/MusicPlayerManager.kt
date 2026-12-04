@@ -37,6 +37,11 @@ class MusicPlayerManager(context: Context) {
     // 現在の曲の実測ビットレート(kbps)。0は不明（M211: エンハンサー自動有効化の判定用）
     var currentBitrateKbps by mutableStateOf(0)
         private set
+    // 現在の曲のサンプルレート(Hz)とビット深度。0は不明（M213: ハイレゾ判定用）
+    var currentSampleRate by mutableStateOf(0)
+        private set
+    var currentBitsPerSample by mutableStateOf(0)
+        private set
 
     var currentPosition by mutableStateOf(0L)
         private set
@@ -213,6 +218,9 @@ class MusicPlayerManager(context: Context) {
         currentAlbum = item.album
         currentAlbumArt = item.albumArt
         currentBitrateKbps = computeBitrateKbps(item.filePath)
+        val srBits = computeSampleRateAndBits(item.filePath)
+        currentSampleRate = srBits.first
+        currentBitsPerSample = srBits.second
         currentFileInfo = formatAudioFileInfo(item.filePath, item.uriString, currentBitrateKbps)
         applyEnhancerAuto()
         currentPosition = 0L
@@ -327,6 +335,8 @@ class MusicPlayerManager(context: Context) {
         currentAlbumArt = null
         currentFileInfo = "FLAC ・ 44.1kHz ・ 32bit"
         currentBitrateKbps = 0
+        currentSampleRate = 0
+        currentBitsPerSample = 0
         applyEnhancerAuto()
         currentPosition = 0L
         duration = 0L
@@ -459,6 +469,33 @@ class MusicPlayerManager(context: Context) {
             }
         } catch (e: Exception) {
             0
+        }
+    }
+
+    /** サンプルレートとビット深度を実測する（M213: ハイレゾ判定用）。取れなければ 0 */
+    private fun computeSampleRateAndBits(filePath: String): Pair<Int, Int> {
+        if (filePath.isBlank()) return 0 to 0
+        return try {
+            val ex = android.media.MediaExtractor()
+            try {
+                ex.setDataSource(filePath)
+                var sr = 0
+                var bits = 0
+                for (i in 0 until ex.trackCount) {
+                    val f = ex.getTrackFormat(i)
+                    val mime = f.getString(android.media.MediaFormat.KEY_MIME) ?: continue
+                    if (mime.startsWith("audio/")) {
+                        if (f.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) sr = f.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                        if (f.containsKey("bits-per-sample")) bits = f.getInteger("bits-per-sample")
+                        break
+                    }
+                }
+                sr to bits
+            } finally {
+                ex.release()
+            }
+        } catch (e: Exception) {
+            0 to 0
         }
     }
 

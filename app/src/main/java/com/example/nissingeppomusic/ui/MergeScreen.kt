@@ -1682,6 +1682,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     onAudioQualityClick = { showAudioQualityDialog = true },
                     isFavorite = isCurrentFavorite,
                     onFavoriteClick = { toggleFavorite() },
+                    onSearchClick = { changePageWithTransition(2); searchPanelOpen = true },
                     onPlaybackFeedback = { kind -> centerBursts.playback = kind to (centerBursts.playback.second + 1) },
                     onEnterLayoutEdit = {
                         if (!layoutEditMode && !isLyricsBrowsing) {
@@ -2335,6 +2336,31 @@ DisposableEffect(overlayLifecycleOwner) {
                         size = 20.dp,
                         color = if (shownShuffle) accentColor else Color.White.copy(alpha = 0.55f)
                     )
+                }
+            }
+            // ビットレート表示（下部中央、リピート/シャッフルと同じ高さ。M213。ローカル再生時のみ）
+            if (isLocalPlayback && musicPlayerManager.currentBitrateKbps > 0) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 14.dp).zIndex(260f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "${musicPlayerManager.currentBitrateKbps}kbps",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                        letterSpacing = 1.0.sp
+                    )
+                    if (musicPlayerManager.currentSampleRate > 48000 || musicPlayerManager.currentBitsPerSample >= 24) {
+                        Text(
+                            text = "Hi-Res",
+                            color = Color(0xFFFFD54F),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            modifier = Modifier.border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
                 }
             }
         }

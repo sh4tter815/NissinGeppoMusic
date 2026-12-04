@@ -5,6 +5,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,13 +59,16 @@ fun SongInfoHeader(
     accentGlow: Boolean,
     onFavoriteClick: () -> Unit,
     onSearchClick: (() -> Unit)? = null,
+    showButtons: Boolean = true,
+    sourceApp: String? = null,
+    onArtworkClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
         Crossfade(targetState = info, animationSpec = tween(250), label = "songInfoDissolve") { cur ->
             Row(
                 verticalAlignment = Alignment.Top,
-                modifier = Modifier.padding(end = if (onSearchClick != null) 52.dp else 0.dp)
+                modifier = Modifier.padding(end = if (onSearchClick != null && showButtons) 52.dp else 0.dp)
             ) {
                 if (cur.artwork != null) {
                     Image(
@@ -71,6 +76,7 @@ fun SongInfoHeader(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                            .then(if (onArtworkClick != null) Modifier.clickable { onArtworkClick() } else Modifier)
                     )
                 } else {
                     Box(
@@ -85,12 +91,13 @@ fun SongInfoHeader(
                     Text(
                         text = cur.title.ifBlank { "楽曲未選択" },
                         color = Color.White,
-                        fontSize = 22.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.5.sp,
+                        letterSpacing = 2.0.sp,
                         textAlign = TextAlign.Start,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee()
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -114,8 +121,20 @@ fun SongInfoHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (sourceApp != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "From $sourceApp",
+                            color = Color.White.copy(alpha = 0.45f),
+                            fontSize = 11.sp,
+                            letterSpacing = 1.0.sp,
+                            textAlign = TextAlign.Start,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Box(
+                if (showButtons) Box(
                     modifier = Modifier.size(44.dp).pointerInput(Unit) {
                         detectTapGestures(onTap = { onFavoriteClick() }, onLongPress = {})
                     },
@@ -137,7 +156,7 @@ fun SongInfoHeader(
                 }
             }
         }
-        if (onSearchClick != null) {
+        if (onSearchClick != null && showButtons) {
             Box(
                 modifier = Modifier.align(Alignment.TopEnd).size(44.dp).pointerInput(Unit) {
                     detectTapGestures(onTap = { onSearchClick() }, onLongPress = {})
