@@ -112,6 +112,7 @@ import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.data.UpdateChecker
 import com.example.nissingeppomusic.ui.components.*
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1047,6 +1048,19 @@ DisposableEffect(overlayLifecycleOwner) {
     var folderSelectedIndex by remember { mutableIntStateOf(0) }
     val folderAppDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 20f)
     val trackDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 20f)
+    // 曲一覧・フォルダのハイライト連動（背景・ヘッダー）用の状態ホルダー（M218）
+    val browseFocus = remember { BrowseFocusState() }
+    // ハイライトが落ち着いてから、背景用のアートワークとパレットを差し替える（M218）
+    LaunchedEffect(browseFocus.track, currentLauncherPage) {
+        if (currentLauncherPage == 2 || currentLauncherPage == 3) {
+            val t = browseFocus.track
+            if (t != null) {
+                delay(350)
+                browseFocus.artwork = t.albumArt
+                browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+            }
+        }
+    }
     fun snapDiscTo(state: DiscCarouselState, angle: Float) {
         state.rawRotation = angle
         coroutineScope.launch { state.rotationAnim.snapTo(angle) }
@@ -1417,18 +1431,21 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
             }
         ) {
+            // 曲一覧・フォルダではハイライト中の曲の背景に切り替える（M218）
+            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.artwork != null
+            val browsePalette = if (browseBgActive) browseFocus.palette else null
             WallpaperBackground(
                 customPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
-                currentAlbumArt = if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null,
-                dynamicBackground = artworkBackground,
+                currentAlbumArt = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null,
+                dynamicBackground = artworkBackground || browseBgActive,
                 artworkBackgroundStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork" -> "raw"; else -> "solid" },
                 overlayMode = bgOverlay,
                 liquidEnabled = liquidBackground,
-                liquidAccent = effectiveAccent,
-                liquidSub = effectiveSub,
-                liquidThird = effectiveThird,
+                liquidAccent = browsePalette?.primary ?: effectiveAccent,
+                liquidSub = browsePalette?.secondary ?: effectiveSub,
+                liquidThird = browsePalette?.third ?: effectiveThird,
                 staticMode = isLyricsBrowsing || pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying),
                 liquidSpeed = liquidSpeed,
                 liquidAlphaMul = liquidAlpha,
@@ -1682,6 +1699,13 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (librarySortDescending) displayedAppsBase.reversed() else displayedAppsBase
                     }
                     val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf) { buildDiscItems(displayedApps, true, groupOf = indexGroupOf) }
+                    // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218）
+                    LaunchedEffect(trackDiscItems) {
+                        snapshotFlow { trackDiscState.selectedIndex }.collect { idx ->
+                            val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
+                            if (app != null) browseFocus.track = app
+                        }
+                    }
                     LaunchedEffect(selectedIndexChar) {
                         if (!selectedIndexChar.isNullOrEmpty() && trackDiscItems.isNotEmpty()) {
                             val targetIndex = trackDiscItems.indexOfFirst { item ->
@@ -1862,6 +1886,13 @@ DisposableEffect(overlayLifecycleOwner) {
                             ranks = if (selectedNavId == "rank::title") rankingRanks else emptyMap(),
                             groupOf = { it.initialJapanese.ifBlank { "＃" } }
                         )
+                    }
+                    // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。疑似エントリは filePath が空なので対象外）
+                    LaunchedEffect(folderDiscItems) {
+                        snapshotFlow { folderAppDiscState.selectedIndex }.collect { idx ->
+                            val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
+                            if (app != null && app.filePath.isNotBlank()) browseFocus.track = app
+                        }
                     }
                     LaunchedEffect(selectedIndexChar, isEditingFolder) {
                         val char = if (isEditingFolder) selectedIndexChar else null
@@ -2379,6 +2410,46 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
 
+
+        // 曲一覧・フォルダ: ハイライト中の曲のヘッダー（M218、ホームと共通部品・同じデザイン）
+        // 検索が開いている間は、同じ場所が検索欄に切り替わる
+        if ((currentLauncherPage == 2 || currentLauncherPage == 3) && !isTransitioning && !isHideMode) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (searchPanelOpen) {
+                    SearchFieldHeader(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        accentColor = accentColor,
+                        onClose = {
+                            searchPanelOpen = false
+                            searchQuery = ""
+                            keyboardController?.hide()
+                        },
+                        modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
+                    )
+                } else {
+                    val bt = browseFocus.track
+                    if (bt != null) {
+                        SongInfoHeader(
+                            artwork = bt.albumArt,
+                            title = bt.label,
+                            artist = bt.artist,
+                            album = bt.album,
+                            isFavorite = favoriteManager.isFavorite(bt.filePath),
+                            accentGlow = accentGlow,
+                            onFavoriteClick = {
+                                if (bt.filePath.isNotBlank()) {
+                                    centerBursts.favorited = favoriteManager.toggle(bt.filePath)
+                                    centerBursts.favTrigger++
+                                }
+                            },
+                            onSearchClick = if (currentLauncherPage == 3) ({ searchPanelOpen = true }) else null,
+                            modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = topPaddingDp + 8.dp, end = 20.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用
         // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用（M194 で AudioQualityDialog へ切り出し）
