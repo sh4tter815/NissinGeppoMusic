@@ -1144,6 +1144,32 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
     }
+    // お気に入り（M171）: 現在の曲のキーと登録状態、中央バーストの駆動
+    val currentFavoriteKey: String? = if (isLocalPlayback) {
+        musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath?.takeIf { it.isNotBlank() }
+    } else if (music.trackTitle.isNotBlank()) {
+        "ext|" + music.trackTitle + "|" + music.trackArtist
+    } else null
+    val isCurrentFavorite = currentFavoriteKey != null && favoritePaths.contains(currentFavoriteKey)
+    var favBurstTrigger by remember { mutableIntStateOf(0) }
+    var favBurstFavorited by remember { mutableStateOf(true) }
+    fun toggleFavorite() {
+        val key = currentFavoriteKey ?: return
+        val now = !favoritePaths.contains(key)
+        repo.prefManager.setFavoritePath(key, now)
+        favoritePaths = repo.prefManager.getFavoritePaths()
+        favBurstFavorited = now
+        favBurstTrigger++
+    }
+    fun favoriteFromDoubleTap() {
+        val key = currentFavoriteKey ?: return
+        if (!favoritePaths.contains(key)) {
+            repo.prefManager.setFavoritePath(key, true)
+            favoritePaths = repo.prefManager.getFavoritePaths()
+        }
+        favBurstFavorited = true
+        favBurstTrigger++
+    }
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.packageName] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.packageName] ?: 0 }
@@ -1490,6 +1516,16 @@ DisposableEffect(overlayLifecycleOwner) {
                     .fillMaxSize()
                     .graphicsLayer { alpha = transitionAlpha }
             ) {
+                // お気に入り登録用のダブルタップ検知（M171）: ホーム画面で、上のレイヤーが消費しなかったダブルタップだけを受ける
+                if (currentLauncherPage == 1 && !isLyricsBrowsing) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTapGestures(onDoubleTap = { favoriteFromDoubleTap() })
+                            }
+                    )
+                }
                 if (!(isLyricsBrowsing && browsePvMode)) {
                 when (currentLauncherPage) {
                     0 -> {
@@ -1613,6 +1649,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         showLyrics = true
                     },
                     onAudioQualityClick = { showAudioQualityDialog = true },
+                    isFavorite = isCurrentFavorite,
+                    onFavoriteClick = { toggleFavorite() },
                     onEnterLayoutEdit = {
                         if (!layoutEditMode && !isLyricsBrowsing) {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -2068,6 +2106,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
         }
 
+
+        // お気に入りのバーストアニメーション（M171、タッチは透過）
+        FavoriteBurstOverlay(trigger = favBurstTrigger, favorited = favBurstFavorited)
 
         // 音楽アプリのホームに時計は置かない（2026-12-01 削除決定。時計はランチャー側の役割）
 
