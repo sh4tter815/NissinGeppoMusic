@@ -1148,7 +1148,7 @@ fun DiscGlyph(kind: String, accentColor: Color) {
 // ===== アプリ円盤・フォルダ円盤・索引円盤（DiscCarousel のラッパー。旧 RotatableAppDisc / RotatableFolderWheel / RotatableIndexWheel の見た目と操作感を共通部品で再現） =====
 
 /** RotatableAppDisc と同じ DiscItem 列を作る（showIndices の時は頭文字の IndexEntry を差し込む） */
-fun buildDiscItems(apps: List<AppInfo>, showIndices: Boolean, badges: Map<String, Int> = emptyMap(), groupOf: (AppInfo) -> String = { it.discGroup }): List<DiscItem> {
+fun buildDiscItems(apps: List<AppInfo>, showIndices: Boolean, badges: Map<String, Int> = emptyMap(), ranks: Map<String, Int> = emptyMap(), groupOf: (AppInfo) -> String = { it.discGroup }): List<DiscItem> {
     val items = mutableListOf<DiscItem>()
     if (showIndices) {
         var lastInitial: String? = null
@@ -1158,10 +1158,10 @@ fun buildDiscItems(apps: List<AppInfo>, showIndices: Boolean, badges: Map<String
                 items.add(DiscItem.IndexEntry(initial))
                 lastInitial = initial
             }
-            items.add(DiscItem.AppEntry(app, badges[app.packageName] ?: 0))
+            items.add(DiscItem.AppEntry(app, badges[app.packageName] ?: 0, ranks[app.packageName] ?: 0))
         }
     } else {
-        for (app in apps) items.add(DiscItem.AppEntry(app, badges[app.packageName] ?: 0))
+        for (app in apps) items.add(DiscItem.AppEntry(app, badges[app.packageName] ?: 0, ranks[app.packageName] ?: 0))
     }
     return items
 }
@@ -1249,6 +1249,39 @@ fun DiscAppItem(
                         contentDescription = null,
                         modifier = Modifier.size((iconSizeDp * 1.125f).coerceAtLeast(12f).dp).clip(RoundedCornerShape(iconCornerPercent))
                     )
+                    // 順位バッジ（アイコン左上）: 1〜3位は王冠＋番号、4位以降は四角で囲った番号だけ（M169b）
+                    if (item.rank > 0) {
+                        Row(
+                            modifier = Modifier.align(Alignment.TopStart),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (item.rank <= 3) {
+                                LucideIcon(LucideCrown, size = 11.dp, color = Color(0xFFFFC107))
+                                Text(
+                                    text = item.rank.toString(),
+                                    color = Color(0xFFFFC107),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(2.dp))
+                                        .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = item.rank.toString(),
+                                        color = Color.White,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                     // 通知バッジ（アイコン右上）
                     if (item.badge > 0) {
                         Box(
