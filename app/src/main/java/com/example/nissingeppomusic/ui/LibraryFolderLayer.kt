@@ -536,16 +536,6 @@ fun LibraryFolderLayer(
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 検索ボタン（M218: ヘッダーの曲情報エリアが検索欄に切り替わる）
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .pressScale(0.96f)
-                        .clickable { searchPanelOpen = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    LucideIcon(LucideSearch, 18.dp, Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(horizontal = 10.dp))
-                }
                 // 左半分: 並び順の巡回（曲名→アーティスト→アルバム→再生数→最近再生）
                 Box(
                     modifier = Modifier

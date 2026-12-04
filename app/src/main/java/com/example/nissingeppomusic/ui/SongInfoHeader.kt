@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,80 +50,85 @@ fun SongInfoHeader(
     onSearchClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Row(verticalAlignment = Alignment.Top, modifier = modifier) {
-        if (artwork != null) {
-            Image(
-                bitmap = artwork.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
-            )
-        } else {
-            Box(
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center
-            ) {
-                DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+    Box(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.padding(end = if (onSearchClick != null) 52.dp else 0.dp)
+        ) {
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                }
             }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title.ifBlank { "楽曲未選択" },
-                color = Color.White,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.5.sp,
-                textAlign = TextAlign.Start,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = artist.ifBlank { "アーティスト名" },
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 14.sp,
-                letterSpacing = 1.5.sp,
-                textAlign = TextAlign.Start,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (album.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = album,
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 12.sp,
-                    letterSpacing = 1.0.sp,
+                    text = title.ifBlank { "楽曲未選択" },
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.5.sp,
                     textAlign = TextAlign.Start,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = artist.ifBlank { "アーティスト名" },
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 14.sp,
+                    letterSpacing = 1.5.sp,
+                    textAlign = TextAlign.Start,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (album.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = album,
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 12.sp,
+                        letterSpacing = 1.0.sp,
+                        textAlign = TextAlign.Start,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        Box(
-            modifier = Modifier.size(44.dp).pointerInput(Unit) {
-                detectTapGestures(onTap = { onFavoriteClick() }, onLongPress = {})
-            },
-            contentAlignment = Alignment.Center
-        ) {
-            if (accentGlow && isFavorite) {
+            Box(
+                modifier = Modifier.size(44.dp).pointerInput(Unit) {
+                    detectTapGestures(onTap = { onFavoriteClick() }, onLongPress = {})
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                if (accentGlow && isFavorite) {
+                    LucideIcon(
+                        icon = LucideHeart,
+                        size = 24.dp,
+                        color = Color(0xFFFF5C8A),
+                        modifier = Modifier.blur(6.dp)
+                    )
+                }
                 LucideIcon(
                     icon = LucideHeart,
                     size = 24.dp,
-                    color = Color(0xFFFF5C8A),
-                    modifier = Modifier.blur(6.dp)
+                    color = if (isFavorite) Color(0xFFFF5C8A) else Color.White.copy(alpha = 0.55f)
                 )
             }
-            LucideIcon(
-                icon = LucideHeart,
-                size = 24.dp,
-                color = if (isFavorite) Color(0xFFFF5C8A) else Color.White.copy(alpha = 0.55f)
-            )
         }
         if (onSearchClick != null) {
             Box(
-                modifier = Modifier.size(44.dp).pointerInput(Unit) {
+                modifier = Modifier.align(Alignment.TopEnd).size(44.dp).pointerInput(Unit) {
                     detectTapGestures(onTap = { onSearchClick() }, onLongPress = {})
                 },
                 contentAlignment = Alignment.Center
