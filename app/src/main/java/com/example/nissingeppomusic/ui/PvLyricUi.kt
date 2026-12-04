@@ -172,7 +172,7 @@ fun PvAmbientEffect(kind: Int, modifier: Modifier = Modifier) {
             0 -> {
                 // 雨: 細い線がたくさん斜めに落ちてくる
                 val col = Color.White.copy(alpha = 0.30f)
-                for (i in 0 until 46) {
+                for (i in 0 until 28) {
                     val speed = 0.85f + frac(i * 0.371f) * 0.8f
                     val x = frac(i * 0.618034f) * w + frac(i * 0.113f) * 30f
                     val y = frac(frac(i * 0.529f) + t * speed) * (h + 160f) - 80f
@@ -183,7 +183,7 @@ fun PvAmbientEffect(kind: Int, modifier: Modifier = Modifier) {
             1 -> {
                 // 雪: 白い点がゆっくり舞い落ちる
                 val col = Color.White.copy(alpha = 0.55f)
-                for (i in 0 until 30) {
+                for (i in 0 until 18) {
                     val speed = 0.55f + frac(i * 0.371f) * 0.6f
                     val x = frac(i * 0.618034f) * w + sin(t * 6.2832f + i * 1.7f) * 16f
                     val y = frac(frac(i * 0.529f) + t * speed) * (h + 80f) - 40f
@@ -193,7 +193,7 @@ fun PvAmbientEffect(kind: Int, modifier: Modifier = Modifier) {
             else -> {
                 // 桜: 花びらがひらひら回りながら落ちてくる
                 val col = Color(0xFFF7B7C8)
-                for (i in 0 until 14) {
+                for (i in 0 until 10) {
                     val speed = 0.5f + frac(i * 0.371f) * 0.55f
                     val x = frac(i * 0.618034f) * w + sin(t * 6.2832f + i * 2.3f) * 34f
                     val y = frac(frac(i * 0.529f) + t * speed) * (h + 120f) - 60f
@@ -281,7 +281,7 @@ fun PvInterludeArt(accentColor: Color, modifier: Modifier = Modifier) {
             drawPath(path, colr, style = Stroke(width = 2.2f + (i % 3) * 0.9f, cap = StrokeCap.Round))
         }
         // 漂う粒子: ゆっくり上昇しながら漂い、明滅する小さな点
-        for (i in 0 until 22) {
+        for (i in 0 until 14) {
             val s1 = ((i * 37) % 100) / 100f
             val s2 = ((i * 53 + 17) % 100) / 100f
             val driftX = sin(ph * 0.35f + i * 1.7f) * w * 0.03f
