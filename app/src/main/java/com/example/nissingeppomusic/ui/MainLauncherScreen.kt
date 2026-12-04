@@ -822,25 +822,9 @@ fun MainLauncherScreen() {
     var lyricsBoldUi by lyricsBoldUiState
     val boldScopeUiState = remember { mutableStateOf(repo.prefManager.getLyricsBoldScope()) }
     var boldScopeUi by boldScopeUiState
-    // 音質（DSP帯域拡張）: ホームの音質ボタン用
-    var bandwidthExtEnabled by remember { mutableStateOf(repo.prefManager.isBandwidthExtensionEnabled()) }
-    var bandwidthExtLevel by remember { mutableFloatStateOf(repo.prefManager.getBandwidthExtensionLevel()) }
+    // 音質（DSP帯域拡張）: 状態と切り替え処理はホルダーに集約（M194）
+    val aq = remember { AudioQualityState(repo.prefManager, musicPlayerManager) }
     var discDropOnPv by remember { mutableStateOf(repo.prefManager.isDiscDropOnPvEnabled()) }
-    var vocalCancelEnabled by remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
-    var vocalCancelLevel by remember { mutableFloatStateOf(repo.prefManager.getVocalCancelLevel()) }
-    var cassetteEnabled by remember { mutableStateOf(repo.prefManager.isCassetteModeEnabled()) }
-    var cassetteLevel by remember { mutableFloatStateOf(repo.prefManager.getCassetteLevel()) }
-    var pitch432Enabled by remember { mutableStateOf(repo.prefManager.isPitch432Enabled()) }
-    var normalizeEnabled by remember { mutableStateOf(repo.prefManager.isNormalizeEnabled()) }
-    var compressorEnabled by remember { mutableStateOf(repo.prefManager.isCompressorEnabled()) }
-    var compressorLevel by remember { mutableFloatStateOf(repo.prefManager.getCompressorLevel()) }
-    var enhancerEnabled by remember { mutableStateOf(repo.prefManager.isEnhancerEnabled()) }
-    var enhancerLevel by remember { mutableFloatStateOf(repo.prefManager.getEnhancerLevel()) }
-    var analogAmpEnabled by remember { mutableStateOf(repo.prefManager.isAnalogAmpEnabled()) }
-    var analogAmpLevel by remember { mutableFloatStateOf(repo.prefManager.getAnalogAmpLevel()) }
-    var playbackSpeed by remember { mutableFloatStateOf(repo.prefManager.getPlaybackSpeed()) }
-    var keySemitones by remember { mutableIntStateOf(repo.prefManager.getKeySemitones()) }
-    var bitPerfectEnabled by remember { mutableStateOf(repo.prefManager.isBitPerfectEnabled()) }
     var showAudioQualityDialog by remember { mutableStateOf(false) }
 
     // ステータスバー歌詞オーバーレイ: 設定がONで権限があればサービスを起動しておく
@@ -941,14 +925,7 @@ DisposableEffect(overlayLifecycleOwner) {
         lyricsDisplayMode = repo.prefManager.getLyricsDisplayMode()
         lyricsPvFont = repo.prefManager.getLyricsPvFont()
         discDropOnPv = repo.prefManager.isDiscDropOnPvEnabled()
-        vocalCancelEnabled = repo.prefManager.isVocalCancelEnabled()
-        vocalCancelLevel = repo.prefManager.getVocalCancelLevel()
-        cassetteEnabled = repo.prefManager.isCassetteModeEnabled()
-        cassetteLevel = repo.prefManager.getCassetteLevel()
-        pitch432Enabled = repo.prefManager.isPitch432Enabled()
-        playbackSpeed = repo.prefManager.getPlaybackSpeed()
-        keySemitones = repo.prefManager.getKeySemitones()
-        bitPerfectEnabled = repo.prefManager.isBitPerfectEnabled()
+        aq.reloadFromPrefs()
         musicPlayerManager.applyPlaybackTuning()
         if (currentLauncherPage == 1) {
             if (!repo.prefManager.isFirstWelcomeTutorialShown()) {
@@ -1664,7 +1641,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     topPaddingDp = topPaddingDp,
                     translationEnabled = translationEnabled,
                     changePageWithTransition = ::changePageWithTransition,
-                    bandwidthExtEnabled = bandwidthExtEnabled,
+                    bandwidthExtEnabled = aq.bandwidthExtEnabled,
                     onLyricsButtonTap = {
                         val lines = activeLyricsLines
                         if (lines == null) {
@@ -3311,143 +3288,15 @@ DisposableEffect(overlayLifecycleOwner) {
 
 
         // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用
+        // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用（M194 で AudioQualityDialog へ切り出し）
         if (showAudioQualityDialog) {
-            BlurDialog(onDismissRequest = { showAudioQualityDialog = false }, modifier = Modifier.fillMaxHeight()) {
-                // 画面上部に固定するヘッダー（タイトル＋✕）。下の内容だけがスクロールする
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        BlurDialogTitle(text = "音質エフェクト")
-                    }
-                    Box(
-                        modifier = Modifier.size(40.dp).pressScale().clickable { showAudioQualityDialog = false },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
-                AudioQualityPanel(
-                    accentColor = accentColor,
-                    externalPlayback = !isLocalPlayback,
-                    normalizeEnabled = normalizeEnabled,
-                    compressorEnabled = compressorEnabled,
-                    compressorLevel = compressorLevel,
-                    bandwidthExtEnabled = bandwidthExtEnabled,
-                    bandwidthExtLevel = bandwidthExtLevel,
-                    enhancerEnabled = enhancerEnabled,
-                    enhancerLevel = enhancerLevel,
-                    analogAmpEnabled = analogAmpEnabled,
-                    analogAmpLevel = analogAmpLevel,
-                    cassetteEnabled = cassetteEnabled,
-                    cassetteLevel = cassetteLevel,
-                    pitch432Enabled = pitch432Enabled,
-                    vocalCancelEnabled = vocalCancelEnabled,
-                    vocalCancelLevel = vocalCancelLevel,
-                    keySemitones = keySemitones,
-                    playbackSpeed = playbackSpeed,
-                    bitPerfectEnabled = bitPerfectEnabled,
-                    outputSampleRate = musicPlayerManager.exoPlayer.audioFormat?.sampleRate ?: 0,
-                    onToggleNormalize = {
-                        normalizeEnabled = !normalizeEnabled
-                        repo.prefManager.setNormalizeEnabled(normalizeEnabled)
-                        if (normalizeEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    },
-                    onToggleCompressor = {
-                        compressorEnabled = !compressorEnabled
-                        repo.prefManager.setCompressorEnabled(compressorEnabled)
-                        if (compressorEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    },
-                    onCompressorLevelChange = { v ->
-                        compressorLevel = v
-                        repo.prefManager.setCompressorLevel(v)
-                    },
-                    onToggleBandwidthExt = {
-                        bandwidthExtEnabled = !bandwidthExtEnabled
-                        repo.prefManager.setBandwidthExtensionEnabled(bandwidthExtEnabled)
-                        if (bandwidthExtEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    },
-                    onBandwidthLevelChange = { v ->
-                        bandwidthExtLevel = v
-                        repo.prefManager.setBandwidthExtensionLevel(v)
-                    },
-                    onToggleEnhancer = {
-                        enhancerEnabled = !enhancerEnabled
-                        repo.prefManager.setEnhancerEnabled(enhancerEnabled)
-                        if (enhancerEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    },
-                    onEnhancerLevelChange = { v ->
-                        enhancerLevel = v
-                        repo.prefManager.setEnhancerLevel(v)
-                    },
-                    onToggleAnalogAmp = {
-                        analogAmpEnabled = !analogAmpEnabled
-                        repo.prefManager.setAnalogAmpEnabled(analogAmpEnabled)
-                        if (analogAmpEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    },
-                    onAnalogAmpLevelChange = { v ->
-                        analogAmpLevel = v
-                        repo.prefManager.setAnalogAmpLevel(v)
-                    },
-                    onToggleCassette = {
-                        cassetteEnabled = !cassetteEnabled
-                        repo.prefManager.setCassetteModeEnabled(cassetteEnabled)
-                        if (cassetteEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    onCassetteLevelChange = { v ->
-                        cassetteLevel = v
-                        repo.prefManager.setCassetteLevel(v)
-                    },
-                    onTogglePitch432 = {
-                        pitch432Enabled = !pitch432Enabled
-                        repo.prefManager.setPitch432Enabled(pitch432Enabled)
-                        if (pitch432Enabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    onToggleVocalCancel = {
-                        vocalCancelEnabled = !vocalCancelEnabled
-                        repo.prefManager.setVocalCancelEnabled(vocalCancelEnabled)
-                        if (vocalCancelEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; repo.prefManager.setBitPerfectEnabled(false) }
-                    },
-                    onVocalCancelLevelChange = { v ->
-                        vocalCancelLevel = v
-                        repo.prefManager.setVocalCancelLevel(v)
-                    },
-                    onKeyMinus = {
-                        keySemitones -= 1
-                        repo.prefManager.setKeySemitones(keySemitones)
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    onKeyPlus = {
-                        keySemitones += 1
-                        repo.prefManager.setKeySemitones(keySemitones)
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    onSpeedMinus = {
-                        playbackSpeed = (Math.round((playbackSpeed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
-                        repo.prefManager.setPlaybackSpeed(playbackSpeed)
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    onSpeedPlus = {
-                        playbackSpeed = (Math.round((playbackSpeed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)
-                        repo.prefManager.setPlaybackSpeed(playbackSpeed)
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    onToggleBitPerfect = {
-                        // ビットパーフェクトは「バイパス」専用。他エフェクトの設定は保持したまま、
-                        // 効かなくするだけ（DAWのソロ機能のように、解除すれば元の設定がそのまま戻る）
-                        bitPerfectEnabled = !bitPerfectEnabled
-                        repo.prefManager.setBitPerfectEnabled(bitPerfectEnabled)
-                        musicPlayerManager.applyPlaybackTuning()
-                    },
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                }
-            }
+            AudioQualityDialog(
+                aq = aq,
+                accentColor = accentColor,
+                externalPlayback = !isLocalPlayback,
+                outputSampleRate = musicPlayerManager.exoPlayer.audioFormat?.sampleRate ?: 0,
+                onDismiss = { showAudioQualityDialog = false }
+            )
         }
 
         // タグ指定で歌詞を検索するダイアログ
