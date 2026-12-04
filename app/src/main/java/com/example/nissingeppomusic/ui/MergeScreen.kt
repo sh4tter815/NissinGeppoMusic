@@ -1084,7 +1084,7 @@ DisposableEffect(overlayLifecycleOwner) {
         folderNavEntries.map { e ->
             when {
                 e.id == "NEW_FOLDER" -> DiscEntry(id = e.id, label = e.label, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
-                e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(LucideRotateCcw, size = 30.dp, color = Color.White) })
+                e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { DiscGlyph("back", accentColor) })
                 else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
             }
         }
@@ -1845,6 +1845,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             stepAngle = folderStepAngle,
                             discCenterXDp = animatedDisc1CenterX,
                             discCenterYDp = disc1CenterY,
+                            contentKey = folderNavPath.joinToString("/") + "|" + (rankingArtist ?: ""),
                             onFocusChange = { folderSelectedIndex = it },
                         )
                     }
@@ -1917,6 +1918,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         isLoopable = false,
                         fadeLabelsOnScroll = false,
                         state = folderAppDiscState,
+                        contentKey = "f|" + folderNavPath.joinToString("/") + "|" + (selectedNavId ?: "") + "|" + (rankingArtist ?: ""),
                         onHoldingChanged = { isHoldingRight = it }
                     ) { index, rad, labelAlpha, isSelected ->
                         val di = folderDiscItems.getOrNull(index)
@@ -1954,6 +1956,10 @@ DisposableEffect(overlayLifecycleOwner) {
                                             app.packageName.startsWith("smart::") -> {
                                                 folderNavPath = listOf("recommend")
                                                 folderPendingFocusId = app.packageName
+                                            }
+                                            app.packageName == "NEW_FOLDER" -> {
+                                                folderNavPath = listOf("myplaylists")
+                                                folderPendingFocusId = "NEW_FOLDER"
                                             }
                                             app.packageName.startsWith("folder::") -> {
                                                 folderNavPath = listOf("myplaylists")
@@ -2350,6 +2356,16 @@ DisposableEffect(overlayLifecycleOwner) {
                 if (rankingArtist != null) rankingArtist = null else folderNavPath = folderNavPath.dropLast(1)
             },
             folderBackEnabled = rankingArtist != null || folderNavPath.isNotEmpty(),
+            folderDiscCenterXDp = animatedDisc1CenterX,
+            folderDiscCenterYDp = disc1CenterY,
+            folderChipLabel = when {
+                rankingArtist != null -> rankingArtist
+                folderNavPath.lastOrNull() == "ranking" -> "ランキング"
+                folderNavPath.lastOrNull() == "recommend" -> "おすすめ"
+                folderNavPath.lastOrNull() == "myplaylists" -> "Myプレイリスト"
+                else -> null
+            },
+            folderDescText = if (rankingArtist != null) "${rankingArtist} の曲" else folderEntryDescription(selectedNavId, foldersMap),
             changePageWithTransition = { p -> changePageWithTransition(p) },
             openExternalSearch = { k -> openExternalSearch(k) },
             searchQueryState = searchQueryState,
