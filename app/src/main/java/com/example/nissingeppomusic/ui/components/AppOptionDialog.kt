@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -333,6 +334,19 @@ fun AppOptionDialog(
                 )
             ),
             OptionEntry(
+                kind = "move",
+                label = "移動",
+                valueText = null,
+                actions = buildList {
+                    if (app.album.isNotBlank()) {
+                        add(OptionAction("album", "アルバムへ移動", valueText = app.album) { onNavigateToAlbum(app) })
+                    }
+                    if (app.artist.isNotBlank()) {
+                        add(OptionAction("artist", "アーティストへ移動", valueText = app.artist) { onNavigateToArtist(app) })
+                    }
+                }
+            ),
+            OptionEntry(
                 kind = "playlist",
                 label = "プレイリスト",
                 valueText = if (containingPlaylistIds.isEmpty()) null else "${containingPlaylistIds.size}件に追加中",
@@ -391,19 +405,6 @@ fun AppOptionDialog(
                         onDismiss()
                     }
                 )
-            ),
-            OptionEntry(
-                kind = "move",
-                label = "移動",
-                valueText = null,
-                actions = buildList {
-                    if (app.album.isNotBlank()) {
-                        add(OptionAction("album", "アルバムへ移動", valueText = app.album) { onNavigateToAlbum(app) })
-                    }
-                    if (app.artist.isNotBlank()) {
-                        add(OptionAction("artist", "アーティストへ移動", valueText = app.artist) { onNavigateToArtist(app) })
-                    }
-                }
             ),
             OptionEntry(
                 kind = "close",
@@ -620,20 +621,12 @@ private fun OptionKindIcon(kind: String, danger: Boolean) {
         val sw = w * 0.055f
         when (kind) {
             "favorite" -> {
-                val cx = w * 0.5f
-                val cy = h * 0.52f
-                val rO = w * 0.40f
-                val rI = w * 0.17f
-                val path = Path()
-                for (i in 0 until 10) {
-                    val r = if (i % 2 == 0) rO else rI
-                    val a = Math.toRadians(-90.0 + i * 36.0)
-                    val x = cx + (r * kotlin.math.cos(a)).toFloat()
-                    val y = cy + (r * kotlin.math.sin(a)).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
-                drawPath(path, color = accent, style = Stroke(width = sw, cap = StrokeCap.Round))
+                // Lucide "heart"
+                drawPath(
+                    lucidePath("M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5", w / 24f),
+                    color = accent,
+                    style = Stroke(width = sw * 1.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
             }
             "yomi" -> {
                 // 鉛筆: 斜めの軸と三角の芯先、下線
@@ -702,7 +695,7 @@ private fun optionGlyph(kind: String): String = when (kind) {
     "move" -> "external-link"
     "album" -> "disc"
     "artist" -> "music"
-    "favorite" -> "star"
+    "favorite" -> "heart"
     "playlist" -> "music"
     "yomi" -> "languages"
     "alias" -> "tag"
