@@ -1344,7 +1344,7 @@ DisposableEffect(overlayLifecycleOwner) {
 
     // 歌詞フォント（ブラウズ表示をルートBoxの外へ出すため、本体レベルで用意する）
     val lyricsFontFamily = fontFamilies.lyrics
-    val lyricsEnFontFamily = fontFamilies.en
+    val lyricsEnFontFamily = fontFamilies.lyricsEn
     val lyricsBold = repo.prefManager.isLyricsBold()
     val lyricWeight = if (lyricsBold) FontWeight.Bold else FontWeight.Normal
     // 太字の適用範囲（ランチャーと同一仕様）: PVとホーム表示はホーム側、ブラウズと全画面はページ側
