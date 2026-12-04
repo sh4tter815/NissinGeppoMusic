@@ -1225,6 +1225,70 @@ fun SettingsScreen(
         }
     }
 
+    // 一括バックアップ（M187）: 書き出し/復元のピッカーと復元確認
+    var pendingBackupRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var showBackupRestoreConfirm by remember { mutableStateOf(false) }
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            settingsScope.launch {
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            com.example.nissingeppomusic.data.BackupManager.exportBackup(context, repo.prefManager, out)
+                        } ?: false
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                Toast.makeText(context, if (ok) "バックアップを書き出しました" else "書き出しに失敗しました", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val backupRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            pendingBackupRestoreUri = uri
+            showBackupRestoreConfirm = true
+        }
+    }
+    if (showBackupRestoreConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showBackupRestoreConfirm = false; pendingBackupRestoreUri = null },
+            title = { Text("バックアップから復元") },
+            text = { Text("現在の設定・歌詞データは、バックアップの内容で上書きされます。復元したあとはアプリを再起動してください。よろしいですか？") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    val uri = pendingBackupRestoreUri
+                    showBackupRestoreConfirm = false
+                    pendingBackupRestoreUri = null
+                    if (uri != null) {
+                        settingsScope.launch {
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                try {
+                                    context.contentResolver.openInputStream(uri)?.use { input ->
+                                        com.example.nissingeppomusic.data.BackupManager.importBackup(context, repo.prefManager, input)
+                                    } ?: false
+                                } catch (_: Exception) {
+                                    false
+                                }
+                            }
+                            Toast.makeText(context, if (ok) "復元しました。アプリを再起動してください" else "復元に失敗しました", Toast.LENGTH_LONG).show()
+                            if (ok) onChanged()
+                        }
+                    }
+                }) { Text("復元する", color = Color(0xFFEF5350)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showBackupRestoreConfirm = false; pendingBackupRestoreUri = null }) {
+                    Text("キャンセル")
+                }
+            }
+        )
+    }
+
     // ===== 円盤ナビの項目モデル（状態と保存処理は従来のものをそのまま使う） =====
     fun toggleChoices(current: Boolean, set: (Boolean) -> Unit): List<SettingChoice> = listOf(
         SettingChoice("on", "オン", current) { set(true) },
@@ -1569,6 +1633,18 @@ fun SettingsScreen(
                 def.id, def.label, def.desc, def.glyph,
                 valueText = cacheSizes?.let { formatBytes(it.first + it.second) } ?: "…",
                 onAction = { refreshCacheSizes(); showCacheDialog = true }
+            )
+        },
+        "backupExport" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph, valueText = "",
+                onAction = { backupExportLauncher.launch("nissingeppo-backup.zip") }
+            )
+        },
+        "backupRestore" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph, valueText = "",
+                onAction = { backupRestoreLauncher.launch(arrayOf("*/*")) }
             )
         },
         "layoutEdit" to { def: SettingItemDef ->
