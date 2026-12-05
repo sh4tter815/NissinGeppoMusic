@@ -3721,7 +3721,7 @@ fun LyricsBrowseOverlay(
                         enFontFamily = enFontFamily,
                         letterSpacing = 1.0.sp,
                         textAlign = TextAlign.Start,
-                        shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
+                        shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null,
                         sungUnderlay = karaokeUnderlay,
                         underlayHaloDp = underlayHaloDp,
                         wordColors = true,
@@ -3739,7 +3739,7 @@ fun LyricsBrowseOverlay(
                         style = LocalTextStyle.current.copy(
                             fontFamily = fontFamily,
                             lineHeight = if (isFocusedLine) 48.sp else 34.sp,
-                            shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
+                            shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null
                         )
                     )
                 }
@@ -4569,7 +4569,7 @@ private fun KaraokeTelopSlot(
                     enFontFamily = enFontFamily,
                     letterSpacing = 1.0.sp,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
-                    shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f),
+                    shadow = null,
                     sungUnderlay = true,
                     unsungOutline = true,
                     underlayHaloDp = underlayHaloDp
@@ -4586,7 +4586,7 @@ private fun KaraokeTelopSlot(
                     style = LocalTextStyle.current.copy(
                         fontFamily = fontFamily,
                         fontWeight = FontWeight.Bold,
-                        shadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 10f)
+                        shadow = null
                     )
                 )
             }
