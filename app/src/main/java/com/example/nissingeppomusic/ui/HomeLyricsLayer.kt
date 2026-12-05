@@ -73,7 +73,9 @@ fun HomeLyricsLayer(
     screenWidthDp: Float,
     topPaddingDp: Dp,
     onSeek: (Long) -> Unit,
-    onNextTrack: () -> Unit
+    onNextTrack: () -> Unit,
+    // 「暗」の暗転を画面全体ベールへ回すための受け渡し状態（M292）
+    darkVeil: PvDarkVeilState? = null
 ) {
     // 文字PV風レイヤー: 背景のすぐ上（他の要素の奥）に、行ごとに大きさ・傾き・位置を変えて大きく表示
     if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && !isRackShown) {
@@ -130,7 +132,8 @@ fun HomeLyricsLayer(
                         else -> Color.White
                     },
                     pvRuby = pvRuby,
-                    pvInterludeArt = pvInterludeArt && !pvInterludeNow
+                    pvInterludeArt = pvInterludeArt && !pvInterludeNow,
+                    darkVeil = darkVeil
                 )
             }
             // 間奏アート（枠外・画面幅いっぱい）。縦位置は枠内アートと同じ（枠の上端＋枠高さの20%）
