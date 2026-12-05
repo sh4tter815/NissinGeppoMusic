@@ -705,55 +705,7 @@ fun LibraryFolderLayer(
                     onClick = { onFolderBack() }
                 )
             } else if (selectedFolderId == "NEW_FOLDER") {
-                Row(
-                    modifier = Modifier
-                        .width(320.dp)
-                        .height(48.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    BasicTextField(
-                        value = newFolderNameInput,
-                        onValueChange = { newFolderNameInput = it },
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            color = Color.White,
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center
-                        ),
-                        cursorBrush = SolidColor(accentColor),
-                        modifier = Modifier.weight(1f)
-                    ) { innerTextField ->
-                        Box(contentAlignment = Alignment.Center) {
-                            if (newFolderNameInput.isEmpty()) {
-                                Text(
-                                    text = "新規フォルダ名を入力...",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            innerTextField()
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    val defaultNewFolderName = "新規フォルダ"
-                    TextButton(
-                        onClick = {
-                            val name = newFolderNameInput.ifBlank { defaultNewFolderName }
-                            val newId = System.currentTimeMillis().toString()
-                            repo.prefManager.saveFolder(newId, name, emptyList())
-                            refreshApps()
-                            newFolderNameInput = ""
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                    ) {
-                        Text("作成", color = accentColor, fontWeight = FontWeight.Bold)
-                    }
-                }
+                // 新規作成はポップアップ（M274）で行うため、ヘッダーの入力欄は廃止。ここは空けておく
             } else if (selectedFolderId != null) {
                 Row(
                     modifier = Modifier
