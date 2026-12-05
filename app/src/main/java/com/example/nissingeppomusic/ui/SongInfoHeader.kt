@@ -37,6 +37,7 @@ import com.example.nissingeppomusic.ui.components.DiscGlyph
 import com.example.nissingeppomusic.ui.components.LucideHeart
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideSearch
+import com.example.nissingeppomusic.ui.components.LucideX
 
 /** ヘッダーに出す曲情報（M224。key が変わると情報がディゾルブで切り替わる） */
 data class SongHeaderInfo(
@@ -67,6 +68,8 @@ fun SongInfoHeader(
     sampleRateHz: Int = 0,
     bitsPerSample: Int = 0,
     bitrateKbps: Int = 0,
+    // 曲オプションダイアログ用: 右上ボタンを検索ではなく✕（閉じる）にする（M281）
+    onCloseClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.padding(end = 20.dp)) {
@@ -74,7 +77,7 @@ fun SongInfoHeader(
             Row(
                 verticalAlignment = Alignment.Top,
                 // M246: ラック表示中（showButtons=false）は右上に✕が出るため、ボタンが無くても同じ余白を確保する
-                modifier = Modifier.padding(end = if (onSearchClick != null) 52.dp else 0.dp)
+                modifier = Modifier.padding(end = if (onSearchClick != null || onCloseClick != null) 52.dp else 0.dp)
             ) {
                 if (cur.artwork != null) {
                     Image(
@@ -193,15 +196,15 @@ fun SongInfoHeader(
                 }
             }
         }
-        if (onSearchClick != null && showButtons) {
+        if ((onSearchClick != null || onCloseClick != null) && showButtons) {
             Box(
                 modifier = Modifier.align(Alignment.TopEnd).size(44.dp).pointerInput(Unit) {
-                    detectTapGestures(onTap = { onSearchClick() }, onLongPress = {})
+                    detectTapGestures(onTap = { (onCloseClick ?: onSearchClick)?.invoke() }, onLongPress = {})
                 },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(
-                    icon = LucideSearch,
+                    icon = if (onCloseClick != null) LucideX else LucideSearch,
                     size = 24.dp,
                     color = Color.White.copy(alpha = 0.85f)
                 )
