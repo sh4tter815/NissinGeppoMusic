@@ -73,7 +73,8 @@ fun SongInfoHeader(
         Crossfade(targetState = info, animationSpec = tween(250), label = "songInfoDissolve") { cur ->
             Row(
                 verticalAlignment = Alignment.Top,
-                modifier = Modifier.padding(end = if (onSearchClick != null && showButtons) 52.dp else 0.dp)
+                // M246: ラック表示中（showButtons=false）は右上に✕が出るため、ボタンが無くても同じ余白を確保する
+                modifier = Modifier.padding(end = if (onSearchClick != null) 52.dp else 0.dp)
             ) {
                 if (cur.artwork != null) {
                     Image(
