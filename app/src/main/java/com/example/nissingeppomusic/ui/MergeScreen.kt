@@ -1575,6 +1575,13 @@ DisposableEffect(overlayLifecycleOwner) {
                             repo = repo,
                             searchDestJumpKey = searchDestJumpKey,
                             onSearchDestJumpConsumed = { searchDestJumpKey = 0 },
+                            pendingSettingsSearch = browseFocus.pendingSettingsSearch,
+                            onPendingSettingsSearchConsumed = { browseFocus.pendingSettingsSearch = null },
+                            onSearchInLibrary = { q ->
+                                searchQuery = q
+                                changePageWithTransition(2)
+                            },
+                            onExternalSearchForQuery = { k, q -> openExternalSearchForQuery(k, q) },
                             onBack = {
                                 changePageWithTransition(1)
                             },
@@ -2417,6 +2424,10 @@ DisposableEffect(overlayLifecycleOwner) {
             selectedArtistFilterState = selectedArtistFilterState,
             isSearchActiveState = isSearchActiveState,
             searchDestJumpKeyState = searchDestJumpKeyState,
+            onSearchInSettings = { q ->
+                browseFocus.pendingSettingsSearch = q
+                changePageWithTransition(0)
+            },
             showDeleteFolderDialogState = showDeleteFolderDialogState,
             showPlaylistReorderDialogState = showPlaylistReorderDialogState,
             isEditingFolderState = isEditingFolderState,
