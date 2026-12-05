@@ -43,7 +43,10 @@ object FontDownloadSpec {
     private val FILES = mapOf(
         "receipt" to "receipt_font.ttf",
         "freelicense" to "free_license.ttf",
-        "montserratbi" to "montserrat_bold_italic.ttf"
+        "montserratbi" to "montserrat_bold_italic.ttf",
+        "f56" to "f56.otf",
+        "f18" to "f18.otf",
+        "lubrifont" to "lubrifont.ttf"
     )
 
     fun fileNameFor(key: String): String? = FILES[key]
@@ -111,7 +114,7 @@ fun rememberAppFontFamilies(
 ): AppFontFamilies {
     var dlTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont()).distinct()
+        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont(), prefs.getUiEnFont()).distinct()
         var changed = false
         for (k in keys) {
             if (FontDownloadSpec.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
@@ -120,8 +123,20 @@ fun rememberAppFontFamilies(
         }
         if (changed) dlTick++
     }
-    val ui = remember(fontChoice, customFontPath, useCustomFont, dlTick) {
+    val uiJp = remember(fontChoice, customFontPath, useCustomFont, dlTick) {
         parseFontFamily(fontChoice, if (useCustomFont) customFontPath else null)
+    }
+    // UIフォントは日本語と英語・数字で分ける（M259）: 英語・数字用フォントを先に置いた
+    // 合成 FontFamily にし、文字のカバー範囲で自動的に切り替わるようにする
+    val uiEnChoice = prefs.getUiEnFont()
+    val ui = remember(uiJp, uiEnChoice, dlTick) {
+        combinedFontFamily(
+            jpChoice = fontChoice,
+            jpCustomPath = if (useCustomFont) customFontPath else null,
+            enChoice = uiEnChoice,
+            enCustomPath = prefs.getUiEnCustomFontPath(),
+            jpFallback = uiJp
+        )
     }
     val lyrics = parseFontFamily(lyricsPvFont, if (lyricsPvFont == "custom") customFontPath else null)
     val enChoice = prefs.getLyricsEnFont()
