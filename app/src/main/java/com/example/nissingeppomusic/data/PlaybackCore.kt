@@ -55,6 +55,8 @@ object PlaybackCore {
         VocalCancelConfig.level = apm.getVocalCancelLevel()
         WideCenterConfig.width = apm.getVocalCancelWidth()
         VocalCancelConfig.midBoost = apm.getVocalCancelMidBoost()
+        VocalCancelConfig.bandLowHz = apm.getVocalBandLowHz()
+        VocalCancelConfig.bandHighHz = apm.getVocalBandHighHz()
         EnhancerConfig.enabled = apm.isEnhancerEnabled()
         EnhancerConfig.level = apm.getEnhancerLevel()
         SurroundConfig.enabled = apm.isSurroundEnabled()
