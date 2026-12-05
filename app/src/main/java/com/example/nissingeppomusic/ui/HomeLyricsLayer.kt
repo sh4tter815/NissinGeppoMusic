@@ -139,8 +139,7 @@ fun HomeLyricsLayer(
                 Text(
                     text = "取得中…",
                     color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 15.sp,
-                    style = LocalTextStyle.current.copy(fontFamily = fontFamily)
+                    fontSize = 15.sp
                 )
             }
         }
@@ -154,8 +153,7 @@ fun HomeLyricsLayer(
             Text(
                 text = "歌詞が見つかりませんでした",
                 color = Color.White.copy(alpha = 0.55f),
-                fontSize = 15.sp,
-                style = LocalTextStyle.current.copy(fontFamily = fontFamily)
+                fontSize = 15.sp
             )
         }
     }

@@ -3445,7 +3445,7 @@ fun LyricsBrowseOverlay(
                     text = emptyMessage,
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 14.sp,
-                    fontFamily = fontFamily
+                    fontFamily = LocalLauncherFontFamily.current
                 )
                 if (onResearch != null) {
                     Spacer(modifier = Modifier.height(18.dp))
@@ -3461,7 +3461,7 @@ fun LyricsBrowseOverlay(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             LucideIcon(LucideSearch, size = 16.dp, color = Color.White)
                             Spacer(modifier = Modifier.width(7.dp))
-                            Text("歌詞を再検索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
+                            Text("歌詞を再検索", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = LocalLauncherFontFamily.current)
                         }
                     }
                 }
@@ -3479,7 +3479,7 @@ fun LyricsBrowseOverlay(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LucideIcon(LucidePencil, size = 16.dp, color = Color.White)
                         Spacer(modifier = Modifier.width(7.dp))
-                        Text("歌詞を作成", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily)
+                        Text("歌詞を作成", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = LocalLauncherFontFamily.current)
                     }
                 }
             }
@@ -3503,7 +3503,7 @@ fun LyricsBrowseOverlay(
                 text = chipText,
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 11.sp,
-                fontFamily = fontFamily
+                fontFamily = LocalLauncherFontFamily.current
             )
         }
     }
