@@ -3382,6 +3382,8 @@ fun LyricsBrowseOverlay(
     val isLandscape = browseConfig.screenWidthDp > browseConfig.screenHeightDp
     val haptic = LocalHapticFeedback.current
     var follow by remember { mutableStateOf(true) }
+    // M261: 手動スクロール後に自動で同期を再開するための最終操作時刻
+    var browseLastTouchMs by remember { mutableStateOf(0L) }
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
     // Lyricsfile の書き出し/読み込み（M168）
@@ -3517,6 +3519,19 @@ fun LyricsBrowseOverlay(
             )
         }
     }
+    // M261: 手動で歌詞を動かしても、3秒触らずスクロールの勢いも止まれば、自動で同期（追従）を再開する
+    LaunchedEffect(follow) {
+        if (!follow) {
+            while (true) {
+                delay(400)
+                val idle = System.currentTimeMillis() - browseLastTouchMs > 3000L
+                if (idle && !scrollAnim.isRunning) {
+                    follow = true
+                    break
+                }
+            }
+        }
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -3537,6 +3552,7 @@ fun LyricsBrowseOverlay(
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        browseLastTouchMs = System.currentTimeMillis()
                         val dirSign = if (reverseScroll) -1f else 1f
                         var lastY = down.position.y
                         var lastT = down.uptimeMillis
@@ -3548,6 +3564,7 @@ fun LyricsBrowseOverlay(
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (change.changedToUp()) {
+                                browseLastTouchMs = System.currentTimeMillis()
                                 done = true
                                 if (moved && abs(velocityPx) > 60f) {
                                     val linePx = 48f * density
@@ -3555,6 +3572,7 @@ fun LyricsBrowseOverlay(
                                     scope.launch { scrollAnim.animateDecay(vLines, exponentialDecay()) }
                                 }
                             } else {
+                                browseLastTouchMs = System.currentTimeMillis()
                                 val dy = change.position.y - lastY
                                 val dt = (change.uptimeMillis - lastT).coerceAtLeast(1L)
                                 velocityPx = velocityPx * 0.7f + (dy / dt * 1000f) * 0.3f
@@ -3756,7 +3774,9 @@ fun LyricsBrowseOverlay(
                 // 翻訳ONのときは、各行の下に小さく対訳を添える
                 if (translationEnabled) {
                     val tr = translations?.getOrNull(idx)
-                    if (!tr.isNullOrBlank()) {
+                    // M260: 文単位の訳はまとまりの全行に同じ訳が入っているため、表示は末尾の行だけにする
+                    val trNext = translations?.getOrNull(idx + 1)
+                    if (!tr.isNullOrBlank() && tr != trNext) {
                         Text(
                             text = tr,
                             color = Color.White.copy(alpha = if (isFocusedLine) 0.75f else 0.30f + 0.35f * fade),
