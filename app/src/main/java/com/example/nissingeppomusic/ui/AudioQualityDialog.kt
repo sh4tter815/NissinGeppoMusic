@@ -104,7 +104,7 @@ fun AudioQualityDialog(
                 onSpeedMinus = { aq.speedMinus() },
                 onSpeedPlus = { aq.speedPlus() },
                 onToggleBitPerfect = { aq.toggleBitPerfect() },
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier.padding(top = 26.dp, bottom = 8.dp)
             )
         }
     }
