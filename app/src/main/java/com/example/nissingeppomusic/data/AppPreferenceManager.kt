@@ -799,10 +799,6 @@ class AppPreferenceManager(private val context: Context) {
     fun setFontChoice(choice: String) = prefs.edit().putString("font_choice", choice).apply()
 
     // UIの英語・数字用フォント（M259）
-    fun getUiEnFont(): String = prefs.getString("ui_font_en", "f56") ?: "f56"
-    fun setUiEnFont(value: String) { prefs.edit().putString("ui_font_en", value).apply() }
-    fun getUiEnCustomFontPath(): String? = prefs.getString("ui_font_en_custom_path", null)
-    fun setUiEnCustomFontPath(path: String?) { prefs.edit().putString("ui_font_en_custom_path", path).apply() }
     // --- 音楽アプリ固有（ライブラリ・再生数・DSP帯域拡張） ---
     fun addExcludedFolder(path: String) {
         val current = getExcludedFolders().toMutableSet()

@@ -114,7 +114,7 @@ fun rememberAppFontFamilies(
 ): AppFontFamilies {
     var dlTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont(), prefs.getUiEnFont()).distinct()
+        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont()).distinct()
         var changed = false
         for (k in keys) {
             if (FontDownloadSpec.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
@@ -126,18 +126,8 @@ fun rememberAppFontFamilies(
     val uiJp = remember(fontChoice, customFontPath, useCustomFont, dlTick) {
         parseFontFamily(fontChoice, if (useCustomFont) customFontPath else null)
     }
-    // UIフォントは日本語と英語・数字で分ける（M259）: 英語・数字用フォントを先に置いた
-    // 合成 FontFamily にし、文字のカバー範囲で自動的に切り替わるようにする
-    val uiEnChoice = prefs.getUiEnFont()
-    val ui = remember(uiJp, uiEnChoice, dlTick) {
-        combinedFontFamily(
-            jpChoice = fontChoice,
-            jpCustomPath = if (useCustomFont) customFontPath else null,
-            enChoice = uiEnChoice,
-            enCustomPath = prefs.getUiEnCustomFontPath(),
-            jpFallback = uiJp
-        )
-    }
+    // UIフォントは単一フォント（M268: UIの英語・数字フォント分離は廃止し、選択中のフォントを全体に使う）
+    val ui = uiJp
     val lyrics = parseFontFamily(lyricsPvFont, if (lyricsPvFont == "custom") customFontPath else null)
     val enChoice = prefs.getLyricsEnFont()
     val en = if (enChoice == "same") lyrics else parseFontFamily(enChoice, if (enChoice == "custom") prefs.getLyricsEnCustomFontPath() else null)
