@@ -59,6 +59,10 @@ class PageSwitchState(initialDialVisibility: String) {
     var dialReverseScroll by mutableStateOf(false)
     /** ダイヤルが自動で引っ込んでいるか（M249: 呼び出しもルート観測側で行うためホルダーへ移設） */
     var dialRetracted by mutableStateOf(false)
+    /** ページ遷移の実行中に来た次の遷移リクエスト（最新のものだけ保持、M282）。
+     *  高速でページを切り替えると遷移側がリクエストを取りこぼし、ダイヤルの表示と
+     *  実際のページがずれる問題への対策。changePageWithTransition が読み書きする */
+    var pendingPage by mutableIntStateOf(-1)
 
     // 追跡中の指の状態（再コンポーズ不要なので通常の var で持つ）
     private var dialActivePointerId: PointerId? = null
