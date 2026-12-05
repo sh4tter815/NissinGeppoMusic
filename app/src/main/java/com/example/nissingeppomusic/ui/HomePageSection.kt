@@ -170,12 +170,20 @@ fun HomePageSection(
     onAudioQualityClick: () -> Unit = {},
     effectsActive: Boolean = false,
     onHeaderInfoLongPress: () -> Unit = {},
+    // ヘッダーの文字部分タップ（M294: 表示中アーティストの情報ポップアップ用）
+    onHeaderInfoClick: ((String) -> Unit)? = null,
     isFavorite: Boolean = false,
     onFavoriteClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     // 再生操作のフィードバック通知（M208）: 円盤側の再生/一時停止/次曲/前曲をホストへ伝える
     onPlaybackFeedback: ((String) -> Unit)? = null
 ) {
+    // ラック表示で隠れる要素（アイコンバー・シーク円盤）は、ぱっと消さずフェードで消す（M295）
+    val rackChromeFade by animateFloatAsState(
+        targetValue = if (isRackShown) 0f else 1f,
+        animationSpec = tween(durationMillis = 250),
+        label = "rackChromeFade"
+    )
     var artworkViewerOpen by artworkViewerOpenState
     var isRackShown by isRackShownState
     // --- 1: ホーム画面 ---
@@ -216,15 +224,16 @@ fun HomePageSection(
             bitrateKbps = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitrateKbps else 0,
             sourceApp = if (focusedTrackPreview == null && !isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
             onArtworkClick = { artworkViewerOpen = true },
+            onInfoClick = onHeaderInfoClick?.let { cb -> { cb(displayArtist) } },
             onInfoLongPress = onHeaderInfoLongPress,
             modifier = Modifier.fillMaxWidth()
         )
         // M248: 3ボタン（ラック／歌詞／エフェクト）をヘッダー内のバーに移設。見た目はラックのリピート｜シャッフルバーに統一（背景なし・区切り線）
         // M252: 文字ラベルを無くしてアイコンだけにし、色も白に統一してシンプルな見た目にした
-        if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
+        if (rackChromeFade > 0.001f && !isLyricsBrowsing && !pvFullscreen) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(end = 20.dp).graphicsLayer { alpha = rackChromeFade },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -369,9 +378,10 @@ fun HomePageSection(
         label = "rackTiltFactor"
     )
 
-    if (!isRackShown && !pvFullscreen) {
+    if (rackChromeFade > 0.001f && !pvFullscreen) {
         MusicSeekBarDisc(
             modifier = Modifier.fillMaxSize().graphicsLayer {
+                                                alpha = rackChromeFade
                                                 if (disc3d) {
                                                 transformOrigin = TransformOrigin((animatedDisc2CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc2CenterY / screenHeightDp).coerceIn(-2f, 3f))
                                                 rotationX = 27f + discTiltX.value * rackTiltFactor
