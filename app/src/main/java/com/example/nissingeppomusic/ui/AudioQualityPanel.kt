@@ -442,10 +442,14 @@ private fun EffectLevelSlider(
         value = value,
         onValueChange = onValueChange,
         valueRange = 0f..1f,
+        enabled = enabled,
         colors = SliderDefaults.colors(
             thumbColor = accentColor,
             activeTrackColor = accentColor,
-            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+            disabledThumbColor = Color.White.copy(alpha = 0.35f),
+            disabledActiveTrackColor = Color.White.copy(alpha = 0.35f),
+            disabledInactiveTrackColor = Color.White.copy(alpha = 0.12f)
         )
     )
 }
@@ -483,7 +487,10 @@ private fun BandRangeRow(
         colors = SliderDefaults.colors(
             thumbColor = accentColor,
             activeTrackColor = accentColor,
-            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+            disabledThumbColor = Color.White.copy(alpha = 0.35f),
+            disabledActiveTrackColor = Color.White.copy(alpha = 0.35f),
+            disabledInactiveTrackColor = Color.White.copy(alpha = 0.12f)
         )
     )
 }
