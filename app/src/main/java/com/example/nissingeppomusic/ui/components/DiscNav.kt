@@ -1011,6 +1011,16 @@ fun DiscGlyph(kind: String, accentColor: Color) {
                 drawPath(lucidePath("m17 8-5-5-5 5", sc), color = ink, style = ls)
                 drawPath(lucidePath("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", sc), color = ink, style = ls)
             }
+            "file" -> {
+                // Lucide "file-text"
+                val ls = Stroke(width = w * (2f / 24f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val sc = w / 24f
+                drawPath(lucidePath("M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", sc), color = ink, style = ls)
+                drawPath(lucidePath("M14 2v4a2 2 0 0 0 2 2h4", sc), color = ink, style = ls)
+                drawPath(lucidePath("M10 9H8", sc), color = ink, style = ls)
+                drawPath(lucidePath("M16 13H8", sc), color = ink, style = ls)
+                drawPath(lucidePath("M16 17H8", sc), color = ink, style = ls)
+            }
             "fingerprint" -> {
                 // Lucide "fingerprint-pattern"
                 val ls = Stroke(width = w * (2f / 24f), cap = StrokeCap.Round, join = StrokeJoin.Round)

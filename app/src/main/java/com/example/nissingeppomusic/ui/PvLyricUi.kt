@@ -108,6 +108,7 @@ import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.data.LyricWord
 import com.example.nissingeppomusic.data.LyricsManager
 import com.example.nissingeppomusic.data.GuideMelodyManager
+import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -736,11 +737,13 @@ fun PvLyricLine(
     fontScale: Float = 1f,
     baseColor: Color = Color.White,
     rubyEnabled: Boolean = true,
+    // 曲名が歌詞に出てきたら、途中で改行しないよう1つの塊として守る（M299）
+    songTitle: String = "",
     modifier: Modifier = Modifier
 ) {
     val pvEaseIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
     // 改行位置は塊（文節・英単語）の境界で決める。描画とアニメーションは文字ごと（英単語だけ単語ごと）
-    val chunks = remember(text) { splitLyricUnits(text) }
+    val chunks = remember(text, songTitle) { splitLyricUnits(text, songTitle) }
     if (chunks.isEmpty()) return
     // 行頭の1・2文字目が両方ひらがなの行は、先頭文字だけを大きくして行の入りを読みやすくする
     val leadHiraganaBoost = remember(text) {
@@ -1786,7 +1789,11 @@ fun PvLyricLine(
                         bold = bold,
                         unitText = if (rubyModeHere == 1) "" else ru,
                         uSize = if (rubyModeHere == 2) ((fitSize * sizeFactor).coerceIn(fitSize * 0.55f, fitSize * 1.35f) * 0.52f).sp else ((fitSize * (0.92f + (uSeed % 22) / 100f) * sizeFactor).coerceIn(fitSize * 0.55f, fitSize * 1.35f)).sp,
-                        uRot = if (unitCensored || rubyModeHere == 2) 0f else ((uSeed / 3) % 29 - 14).toFloat(),
+                        uRot = if (unitCensored || rubyModeHere == 2) 0f else {
+                            val baseRot = ((uSeed / 3) % 29 - 14).toFloat()
+                            // 英単語は横に長いので、傾けると上下の行に被りやすい。傾きを1/4に抑える（M293）
+                            if (isLatinWord(ru) && ru.length >= 2) baseRot * 0.25f else baseRot
+                        },
                         uYOffset = if (unitCensored || rubyModeHere == 2) 0.dp else ((uSeed / 5) % 17 - 8).dp,
                         uXShiftDp = if (unitCensored) 0f else uXShiftTotal,
                         staggerIndex = effGi,
@@ -2498,7 +2505,8 @@ fun PvLyricUnit(
     }
 }
 
-/** 塊を描画単位に分ける。カタカナの連続とラテン文字の連続はひとまとめ、それ以外は1文字ずつ */
+/** 塊を描画単位に分ける。カタカナの連続とラテン文字の連続はひとまとめ、それ以外は1文字ずつ。
+ *  三点リーダー（・・・／…）はバラバラにならないよう、連続をひとまとめにする（M299） */
 fun renderUnitsOf(chunk: String): List<String> {
     val out = mutableListOf<String>()
     val sb = StringBuilder()
@@ -2509,7 +2517,7 @@ fun renderUnitsOf(chunk: String): List<String> {
         }
     }
     for (ch in chunk) {
-        if (ch.code < 0x300) {
+        if (ch.code < 0x300 || ch == '・' || ch == '…' || ch == '‥') {
             sb.append(ch)
         } else {
             flush()
@@ -2521,7 +2529,24 @@ fun renderUnitsOf(chunk: String): List<String> {
 }
 
 /** 歌詞を行の表示ユニットに割る。ラテン文字の連続は単語としてまとめ、日本語は文節っぽい塊に切る */
-fun splitLyricUnits(text: String): List<String> {
+fun splitLyricUnits(text: String, protectTitle: String = ""): List<String> {
+    val title = protectTitle.trim()
+    if (title.length < 2) return splitLyricUnitsRaw(text)
+    val out = mutableListOf<String>()
+    var idx = 0
+    while (true) {
+        val hit = text.indexOf(title, idx)
+        if (hit < 0) break
+        if (hit > idx) out.addAll(splitLyricUnitsRaw(text.substring(idx, hit)))
+        out.add(title)
+        idx = hit + title.length
+    }
+    if (idx < text.length) out.addAll(splitLyricUnitsRaw(text.substring(idx)))
+    if (idx == 0) out.addAll(splitLyricUnitsRaw(text))
+    return out
+}
+
+fun splitLyricUnitsRaw(text: String): List<String> {
     val units = mutableListOf<String>()
     val latin = StringBuilder()
     val jp = StringBuilder()
@@ -3113,7 +3138,9 @@ fun LyricsPvLayer(
     // ホームの枠フィット用: エフェクト帯や間奏アートの固定寸法を枠の高さに比例させる倍率（歌詞ページでは1）
     stageScale: Float = 1f,
     // 指定時は「暗」の暗転を枠内に描かず、この状態へ流して画面全体のベールに委ねる（M292）
-    darkVeil: PvDarkVeilState? = null
+    darkVeil: PvDarkVeilState? = null,
+    // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
+    songTitle: String = ""
 ) {
     val pvPos = positionMs + lyricOffsetMs
     val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
@@ -3264,7 +3291,7 @@ fun LyricsPvLayer(
                         partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                         camFlow = pvCurrent?.let { pvCamFlowFor(it.first, it.second) } ?: pvCamFlowFor(exIdx + 1, lines.getOrNull(exIdx + 1)?.text ?: ""),
-                        tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                        tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = songTitle,
                         modifier = Modifier.padding(top = pvTopDp)
                     )
                 }
@@ -3287,7 +3314,7 @@ fun LyricsPvLayer(
                                 partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                                 camFlow = pvCamFlowFor(curIdx, curText),
-                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = songTitle,
                                 effectKind = pvKindFor(curIdx, curText),
                                 lineDurationMs = lines.getOrNull(curIdx + 1)?.let { it.timeMs - lines[curIdx].timeMs } ?: Long.MAX_VALUE,
                                 startsInParen = pvStartsInParen(lines, curIdx),
@@ -3335,13 +3362,21 @@ fun LyricsPvLayer(
 }
 
 /** 歌詞ページメニュー（円盤ダイアログ）の項目（M286） */
+private class LyricsMenuAction(
+    val label: String,
+    val glyph: String,
+    val desc: String,
+    val valueText: String? = null,
+    val keepOpen: Boolean = false,
+    val run: () -> Unit
+)
+
 private class LyricsMenuEntry(
     val id: String,
     val label: String,
     val glyph: String,
     val desc: String,
-    val keepOpen: Boolean = false,
-    val run: () -> Unit
+    val actions: List<LyricsMenuAction>
 )
 
 /** 歌詞の全文ブラウズ: ドラッグで前後の行へ移動し、下部ボタンでシークやタイミング調整ができる */
@@ -3443,6 +3478,11 @@ fun LyricsBrowseOverlay(
     var showBrowseMenu by remember { mutableStateOf(false) }
     var menuFocusIdx by remember { mutableIntStateOf(0) }
     val menuDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
+    // 右円（アクション側）の状態（M300: 楽曲ポップアップと同じ2円盤形式）
+    var menuActionFocusIdx by remember { mutableIntStateOf(0) }
+    val menuActionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
+    var menuDescFromAction by remember { mutableStateOf(false) }
+    var menuLeftHeld by remember { mutableStateOf(false) }
     // Lyricsfile の書き出し/読み込み（M168）
     val lyricsfileExportName = remember(trackTitle, trackArtist) {
         val base = listOf(trackTitle, trackArtist).filter { it.isNotBlank() }.joinToString(" - ")
@@ -3987,69 +4027,135 @@ fun LyricsBrowseOverlay(
             Spacer(modifier = Modifier.height(10.dp))
         }
         if (showBrowseMenu && !isFullscreen) {
-            // ハンバーガーメニュー（M286: 楽曲ポップアップと同じ円盤ダイアログ形式）
+            // ハンバーガーメニュー（M286で円盤ダイアログ化、M300で楽曲ポップアップと同じ2円盤形式に:
+            // 左円=カテゴリ選択、右円=アクション実行。Lyricsfileは1カテゴリにまとめ、右円に書き出し/読み込みを出す）
             val baseMenuEntries = listOf(
                 LyricsMenuEntry(
                     id = "translation",
                     label = if (translationEnabled) "翻訳（ON）" else "翻訳（OFF）",
                     glyph = "languages",
                     desc = "歌詞を日本語に翻訳します",
-                    keepOpen = true
-                ) { onToggleTranslation() },
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "オン",
+                            glyph = "toggle",
+                            desc = "翻訳をオンにします",
+                            valueText = if (translationEnabled) "適用中" else null,
+                            keepOpen = true
+                        ) { if (!translationEnabled) onToggleTranslation() },
+                        LyricsMenuAction(
+                            label = "オフ",
+                            glyph = "toggle",
+                            desc = "翻訳をオフにします",
+                            valueText = if (!translationEnabled) "適用中" else null,
+                            keepOpen = true
+                        ) { if (translationEnabled) onToggleTranslation() }
+                    )
+                ),
                 LyricsMenuEntry(
                     id = "search",
                     label = "再検索",
                     glyph = "tag",
-                    desc = "タグを指定して歌詞を探し直します"
-                ) { onOpenSearch() },
+                    desc = "タグを指定して歌詞を探し直します",
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "開く",
+                            glyph = "tag",
+                            desc = "タグを指定して歌詞を探し直します"
+                        ) { onOpenSearch() }
+                    )
+                ),
                 LyricsMenuEntry(
                     id = "offset",
                     label = "タイミング調整",
                     glyph = "timer",
-                    desc = "歌詞の表示タイミングを前後させます"
-                ) { showOffsetPanel = !showOffsetPanel },
+                    desc = "歌詞の表示タイミングを前後させます",
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "開く",
+                            glyph = "timer",
+                            desc = "歌詞の表示タイミングを前後させます"
+                        ) { showOffsetPanel = !showOffsetPanel }
+                    )
+                ),
                 LyricsMenuEntry(
                     id = "editor",
                     label = "歌詞データ作成/投稿",
                     glyph = "music",
-                    desc = "行・単語のタイミングを作って投稿できます"
-                ) { showTimingEditor = true },
+                    desc = "行・単語のタイミングを作って投稿できます",
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "開く",
+                            glyph = "music",
+                            desc = "行・単語のタイミングを作って投稿できます"
+                        ) { showTimingEditor = true }
+                    )
+                ),
                 LyricsMenuEntry(
-                    id = "export",
-                    label = "Lyricsfileに書き出し",
-                    glyph = "upload",
-                    desc = "歌詞データをファイルに保存します"
-                ) { lyricsfileExportLauncher.launch(lyricsfileExportName) },
-                LyricsMenuEntry(
-                    id = "import",
-                    label = "Lyricsfileから読み込み",
-                    glyph = "download",
-                    desc = "保存した歌詞データを読み込みます"
-                ) { lyricsfileImportLauncher.launch(arrayOf("*/*")) },
+                    id = "lyricsfile",
+                    label = "Lyricsfile",
+                    glyph = "file",
+                    desc = "歌詞データをファイルに書き出したり読み込んだりします",
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "書き出し",
+                            glyph = "upload",
+                            desc = "歌詞データをファイルに保存します"
+                        ) { lyricsfileExportLauncher.launch(lyricsfileExportName) },
+                        LyricsMenuAction(
+                            label = "読み込み",
+                            glyph = "download",
+                            desc = "保存した歌詞データを読み込みます"
+                        ) { lyricsfileImportLauncher.launch(arrayOf("*/*")) }
+                    )
+                ),
                 LyricsMenuEntry(
                     id = "display",
                     label = "表示設定",
                     glyph = "eye",
-                    desc = "オーバーレイや再生中ページの表示を切り替えます"
-                ) { showDisplaySettings = true },
+                    desc = "オーバーレイや再生中ページの表示を切り替えます",
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "開く",
+                            glyph = "eye",
+                            desc = "オーバーレイや再生中ページの表示を切り替えます"
+                        ) { showDisplaySettings = true }
+                    )
+                ),
                 LyricsMenuEntry(
                     id = "text",
                     label = "文字設定",
                     glyph = "bold",
-                    desc = "白枠線や太字などの見た目を変えます"
-                ) { showTextSettings = true }
+                    desc = "白枠線や太字などの見た目を変えます",
+                    actions = listOf(
+                        LyricsMenuAction(
+                            label = "開く",
+                            glyph = "bold",
+                            desc = "白枠線や太字などの見た目を変えます"
+                        ) { showTextSettings = true }
+                    )
+                )
             )
+            // ローカル歌詞ファイルがある曲だけ、割り当て解除の項目を差し込む（M327）
             val menuEntries = if (localLrcPath != null) {
                 baseMenuEntries.toMutableList().apply {
                     add(
                         2,
                         LyricsMenuEntry(
                             id = "localfile",
-                            label = if (localLrcIgnored) "ローカルファイルを使う" else "ローカルファイルを無視",
+                            label = "ローカルファイル",
                             glyph = "eye-off",
                             desc = localLrcPath,
-                            keepOpen = true
-                        ) { onToggleLocalLrcIgnore() }
+                            actions = listOf(
+                                LyricsMenuAction(
+                                    label = if (localLrcIgnored) "ローカルファイルを使う" else "ローカルファイルを無視",
+                                    glyph = "eye-off",
+                                    desc = localLrcPath,
+                                    valueText = if (localLrcIgnored) "無視中" else "使用中",
+                                    keepOpen = true
+                                ) { onToggleLocalLrcIgnore() }
+                            )
+                        )
                     )
                 }
             } else {
@@ -4098,18 +4204,40 @@ fun LyricsBrowseOverlay(
                             accentColor = accentColor,
                             modifier = Modifier.fillMaxSize(),
                             state = menuDiscState,
+                            gesturesEnabled = false,
                             stepAngle = 30f,
                             discCenterXDp = -80f,
                             focusedLabelOnly = true,
                             verticalRestLabel = true,
                             fadeLabelsOnScroll = false,
+                            holdExpand = true,
+                            holdActive = menuLeftHeld,
+                            onFocusChange = { menuFocusIdx = it; menuActionFocusIdx = 0; menuDescFromAction = false }
+                        )
+                        val focusedActions = menuEntries.getOrNull(menuFocusIdx)?.actions ?: emptyList()
+                        DiscWheel(
+                            entries = focusedActions.map { a ->
+                                DiscEntry(
+                                    id = a.label,
+                                    label = a.label,
+                                    valueText = a.valueText,
+                                    icon = { DiscGlyph(a.glyph, accentColor) }
+                                )
+                            },
+                            side = DiscSide.RIGHT,
+                            accentColor = accentColor,
+                            modifier = Modifier.fillMaxSize(),
+                            state = menuActionDiscState,
+                            stepAngle = 30f,
+                            contentKey = menuFocusIdx,
                             tapToApply = true,
                             accentSelectedLabel = true,
-                            onFocusChange = { menuFocusIdx = it },
+                            fadeLabelsOnScroll = false,
+                            onFocusChange = { menuActionFocusIdx = it; menuDescFromAction = true },
                             onEntryClick = { idx ->
-                                menuEntries.getOrNull(idx)?.let { e ->
-                                    e.run()
-                                    if (!e.keepOpen) showBrowseMenu = false
+                                focusedActions.getOrNull(idx)?.let { a ->
+                                    a.run()
+                                    if (!a.keepOpen) showBrowseMenu = false
                                 }
                             }
                         )
@@ -4118,19 +4246,40 @@ fun LyricsBrowseOverlay(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             val focusedEntry = menuEntries.getOrNull(menuFocusIdx)
+                            val focusedAction = focusedEntry?.actions?.getOrNull(menuActionFocusIdx)
+                            val showActionDesc = menuDescFromAction && focusedAction != null
                             DiscInfoChip(
-                                label = focusedEntry?.label ?: "",
+                                label = if (showActionDesc) focusedAction!!.label else (focusedEntry?.label ?: ""),
                                 accentColor = accentColor
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = focusedEntry?.desc ?: "",
+                                text = if (showActionDesc) focusedAction!!.desc else (focusedEntry?.desc ?: ""),
                                 color = Color.White.copy(alpha = 0.75f),
                                 fontSize = 12.sp,
                                 fontFamily = LocalLauncherFontFamily.current,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 90.dp)
                             )
+                        }
+                        // 左円のタッチ操作（楽曲ポップアップと同じ DiscTouchHalf 方式: 回転方向は設定の反転スイッチに従う）
+                        val menuDensity = LocalDensity.current.density
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                DiscTouchHalf(
+                                    state = menuDiscState,
+                                    isRight = false,
+                                    radiusPx = 165f * menuDensity,
+                                    // 左円のドラッグ方向はフォルダ円盤と揃える（M300追加仕様: 現行メニューと逆向き）
+                                    isReverseScroll = { !AppPreferenceManager(toastCtx).isReverseScroll() },
+                                    modifier = Modifier.fillMaxSize(),
+                                    onHoldingChanged = { menuLeftHeld = it },
+                                    discCenterXPx = -80f * menuDensity,
+                                    discCenterYPx = 177f * menuDensity,
+                                    onItemTap = { idx -> menuDiscState.animateToIndex(idx); menuFocusIdx = idx; menuActionFocusIdx = 0; menuDescFromAction = false }
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight())
                         }
                     }
                 }
@@ -4426,7 +4575,7 @@ fun LyricsFullscreenOverlay(
                                 partsEntry = partsEntry,
                                 enFontFamily = enFontFamily,
                                 camFlow = fsCurrent?.let { fsCamFlowFor(it.first, it.second) } ?: fsCamFlowFor(exIdx + 1, fsLines.getOrNull(exIdx + 1)?.text ?: ""),
-                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = title,
                                 exiting = true,
                                 effectKind = Math.floorMod(Math.floorMod(exIdx * 31 + exText.hashCode(), 997), 8),
                                 modifier = Modifier
@@ -4448,7 +4597,7 @@ fun LyricsFullscreenOverlay(
                                 partsEntry = partsEntry,
                                 enFontFamily = enFontFamily,
                                 camFlow = fsCamFlowFor(curIdx, curText),
-                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = title,
                                 exiting = false,
                                 words = fsLines[curIdx].words,
                                 lineStartMs = fsLines[curIdx].timeMs,
