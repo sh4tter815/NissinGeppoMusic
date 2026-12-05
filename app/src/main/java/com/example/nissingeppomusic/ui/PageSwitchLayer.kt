@@ -57,6 +57,8 @@ class PageSwitchState(initialDialVisibility: String) {
     /** ストップ総数とスクロール反転（PeekPageDial が登録する） */
     var dialTotalStops by mutableIntStateOf(4)
     var dialReverseScroll by mutableStateOf(false)
+    /** ダイヤルが自動で引っ込んでいるか（M249: 呼び出しもルート観測側で行うためホルダーへ移設） */
+    var dialRetracted by mutableStateOf(false)
 
     // 追跡中の指の状態（再コンポーズ不要なので通常の var で持つ）
     private var dialActivePointerId: PointerId? = null
@@ -73,6 +75,7 @@ class PageSwitchState(initialDialVisibility: String) {
         val downChange = event.changes.firstOrNull { it.pressed && !it.previousPressed }
         if (downChange != null) {
             if (dialTrackingActive && dialActivePointerId == null && downChange.position.y >= dialStripTopPx) {
+                dialRetracted = false
                 dialActivePointerId = downChange.id
                 dialLastX = downChange.position.x
                 dialAccumulatedDx = 0f
@@ -140,18 +143,17 @@ fun BoxScope.PageSwitchLayer(
     discTiltY: MutableFloatState,
     onPageSelected: (Int) -> Unit
 ) {
-    var dialRetracted by remember { mutableStateOf(false) }
     LaunchedEffect(currentPage) { state.dialLastTouchMs = System.currentTimeMillis() }
     LaunchedEffect(isRackShown) { state.dialLastTouchMs = System.currentTimeMillis() }
     LaunchedEffect(state.dialVisibility) {
         while (true) {
-            if (state.dialVisibility == "auto" && !dialRetracted && System.currentTimeMillis() - state.dialLastTouchMs > 4000) {
-                dialRetracted = true
+            if (state.dialVisibility == "auto" && !state.dialRetracted && System.currentTimeMillis() - state.dialLastTouchMs > 4000) {
+                state.dialRetracted = true
             }
             delay(500)
         }
     }
-    val dialOut = state.dialVisibility == "always" || !dialRetracted
+    val dialOut = state.dialVisibility == "always" || !state.dialRetracted
     // M247: ルート観測側の追跡に必要な現在値を登録する
     state.dialCurrentStop = currentPage
     val dialAnim by animateFloatAsState(
@@ -172,7 +174,7 @@ fun BoxScope.PageSwitchLayer(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         if (event.changes.any { it.pressed && !it.previousPressed }) {
-                            dialRetracted = false
+                            state.dialRetracted = false
                             state.dialLastTouchMs = System.currentTimeMillis()
                         }
                     }
