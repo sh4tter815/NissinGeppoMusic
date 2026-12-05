@@ -50,6 +50,11 @@ object VocalCancelConfig {
  * センター成分は帯域ごとに除去の強さを変える: 低域（180Hz以下）はそのまま残して
  * ベースやキックを守り、180〜300Hz は弱め、ボーカルの芯である 300Hz〜3.4kHz は
  * フルに除去し、3.4kHz 超は半分ほど残して抜け感（スカスカ感）を抑える。
+ * ドラム補強（M308）: キャンセルで痩せるドラムを補うため、低域は残すだけでなく
+ * 少し持ち上げて重ね、高域も残す割合を増やしてスネアの抜けとキックのアタックを戻す。
+ * 中域（スネアの胴やボーカルの芯と重なる帯域）は漏れと引き換えになるため触らない。
+ * レベルの上限側（M308）: 100% 付近では warm／高域の残量を急激に絞り（t^8 のカーブ）、
+ * 「今の100%は50%くらい」を解消する。通常域（〜0.7）の効きはほぼ変えない。
  * ステレオ専用（モノラルや多チャンネルはそのまま通す）。
  */
 class VocalCancelProcessor : BaseAudioProcessor() {
@@ -111,9 +116,17 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val frames = size / frameSize
         val t = VocalCancelConfig.level.coerceIn(0f, 1f)
-        val warmKeep = 1f - 0.7f * t
+        // レベル上限側の詰め（M308）: t^8 は 0.7 付近ではほぼ 0、1.0 で急に効く
+        val t2 = t * t
+        val t4 = t2 * t2
+        val t8 = t4 * t4
+        val plunge = 1f - 0.9f * t8
+        val warmKeep = (1f - 0.7f * t) * plunge
         val coreKeep = 1f - t
-        val highKeep = 1f - 0.55f * t
+        // 高域は残す割合を増やして、スネアの抜けとキックのアタックを戻す（M308）
+        val highKeep = (1f - 0.3f * t) * plunge
+        // 低域は少し持ち上げて重ね、キックとベースを前に出す（M308。上限側では少しだけ緩める）
+        val lowBoost = 1f + 0.3f * t - 0.2f * t8
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
@@ -122,7 +135,7 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             lpLow += aLow * (mid - lpLow)
             lpWarm += aWarm * (mid - lpWarm)
             lpCore += aCore * (mid - lpCore)
-            val low = lpLow
+            val low = lpLow * lowBoost
             val warm = lpWarm - lpLow
             val core = lpCore - lpWarm
             val high = mid - lpCore
