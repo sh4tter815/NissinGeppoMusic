@@ -74,7 +74,7 @@ object PlaybackCore {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder()
-                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor(), VinylNoiseProcessor()))
+                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor(), VinylNoiseProcessor(), PitchShiftProcessor()))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
@@ -86,11 +86,10 @@ object PlaybackCore {
             .build()
         exoPlayer = player
         run {
-            val pitchRatio = if (Pitch432Config.enabled && !BitPerfectConfig.enabled) 432f / 440f else 1f
+            // M311: 音程は PlaybackParameters に任せない（-3 で再生が詰まる不具合の回避）。
+            // キーと432Hzはチェーン内の PitchShiftProcessor が処理し、ここでは速度だけ渡す
             val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
-            val semi = if (BitPerfectConfig.enabled) 0 else PlaybackTuningConfig.keySemitones
-            val pitch = Math.pow(2.0, semi / 12.0).toFloat() * pitchRatio
-            player.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
+            player.playbackParameters = androidx.media3.common.PlaybackParameters(speed, 1f)
         }
         // 通知やランチャーのアートワークタップから開く先として、起動中の画面自身を指定する。
         // singleTask と合わせて、タップしても新規セッションにならず再生中の画面が前面に出る
