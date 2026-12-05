@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppPreferenceManager
+import com.example.nissingeppomusic.ui.SongHeaderInfo
+import com.example.nissingeppomusic.ui.SongInfoHeader
+import androidx.compose.ui.text.style.TextAlign
 
 @Composable
 fun AppOptionDialog(
@@ -320,41 +323,34 @@ fun AppOptionDialog(
         }
     } else {
         val trackPath = app.filePath.ifBlank { app.packageName }
+        var favState by remember { mutableStateOf(app.isFavorite) }
+        var actionFocusIdx by remember { mutableIntStateOf(0) }
+        var descFromAction by remember { mutableStateOf(false) }
         val categoriesAll = listOf(
-            OptionEntry(
-                kind = "favorite",
-                label = "お気に入り",
-                valueText = if (app.isFavorite) "登録中" else null,
-                actions = listOf(
-                    if (app.isFavorite) {
-                        OptionAction("favorite", "解除する") { onToggleFavorite(app); onDismiss() }
-                    } else {
-                        OptionAction("favorite", "登録する") { onToggleFavorite(app); onDismiss() }
-                    }
-                )
-            ),
             OptionEntry(
                 kind = "move",
                 label = "移動",
+                desc = "この曲のアルバム・アーティストへ移動します",
                 valueText = null,
                 actions = buildList {
                     if (app.album.isNotBlank()) {
-                        add(OptionAction("album", "アルバムへ移動", valueText = app.album) { onNavigateToAlbum(app) })
+                        add(OptionAction("album", "アルバムへ移動", valueText = app.album, desc = "アルバムの曲一覧へ移動します") { onNavigateToAlbum(app) })
                     }
                     if (app.artist.isNotBlank()) {
-                        add(OptionAction("artist", "アーティストへ移動", valueText = app.artist) { onNavigateToArtist(app) })
+                        add(OptionAction("artist", "アーティストへ移動", valueText = app.artist, desc = "アーティストの曲一覧へ移動します") { onNavigateToArtist(app) })
                     }
                 }
             ),
             OptionEntry(
                 kind = "playlist",
                 label = "プレイリスト",
+                desc = "マイプレイリストへの追加・取り外しをします",
                 valueText = if (containingPlaylistIds.isEmpty()) null else "${containingPlaylistIds.size}件に追加中",
                 actions = buildList {
-                    add(OptionAction("plus", "新規プレイリストを作成") { showNewPlaylistDialog = true })
+                    add(OptionAction("plus", "新規プレイリストを作成", desc = "新しいプレイリストを作って、この曲を追加します") { showNewPlaylistDialog = true })
                     playlists.forEach { (fid, fname) ->
                         val inside = fid in containingPlaylistIds
-                        add(OptionAction("playlist", fname, valueText = if (inside) "追加中（タップで外す）" else null) {
+                        add(OptionAction("playlist", fname, valueText = if (inside) "追加中（タップで外す）" else null, desc = if (inside) "タップでこのプレイリストから外します" else "タップでこのプレイリストに追加します") {
                             onTogglePlaylist(app, fid)
                         })
                     }
@@ -363,43 +359,47 @@ fun AppOptionDialog(
             OptionEntry(
                 kind = "yomi",
                 label = "よみがな",
+                desc = "曲名の読み仮名を登録・変更します",
                 valueText = app.customYomi.ifBlank { "未登録" },
                 actions = buildList {
-                    add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "変更する" else "登録する") { showYomiInputDialog = true })
+                    add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "変更する" else "登録する", desc = "よみがなを入力して登録します") { showYomiInputDialog = true })
                     if (app.customYomi.isNotBlank()) {
-                        add(OptionAction("trash", "削除する", danger = true) { onSetYomi(app, ""); onDismiss() })
+                        add(OptionAction("trash", "削除する", danger = true, desc = "登録したよみがなを削除します") { onSetYomi(app, ""); onDismiss() })
                     }
                 }
             ),
             OptionEntry(
                 kind = "alias",
                 label = "別名",
+                desc = "検索でヒットさせる別名を登録します",
                 valueText = if (app.searchAliases.isEmpty()) "未登録" else "${app.searchAliases.size}件",
                 actions = buildList {
-                    add(OptionAction("plus", "追加する") { showAliasDialog = true })
+                    add(OptionAction("plus", "追加する", desc = "別名を入力して追加します") { showAliasDialog = true })
                     app.searchAliases.forEach { alias ->
-                        add(OptionAction("trash", alias, valueText = "削除", danger = true) { onRemoveAlias(app, alias) })
+                        add(OptionAction("trash", alias, valueText = "削除", danger = true, desc = "この別名を削除します") { onRemoveAlias(app, alias) })
                     }
                 }
             ),
             OptionEntry(
                 kind = "hide",
                 label = "非表示",
+                desc = "この曲を一覧に表示しないようにします",
                 valueText = if (app.isHidden) "非表示中" else null,
                 actions = listOf(
                     if (app.isHidden) {
-                        OptionAction("hide", "解除する") { onToggleHide(app); onDismiss() }
+                        OptionAction("hide", "解除する", desc = "曲一覧に再び表示します") { onToggleHide(app); onDismiss() }
                     } else {
-                        OptionAction("hide", "非表示にする", danger = true) { onToggleHide(app); onDismiss() }
+                        OptionAction("hide", "非表示にする", danger = true, desc = "曲一覧から隠します") { onToggleHide(app); onDismiss() }
                     }
                 )
             ),
             OptionEntry(
                 kind = "path",
                 label = "楽曲パス",
+                desc = "ファイルの保存場所を確認します",
                 valueText = trackPath.substringAfterLast('/').ifBlank { null },
                 actions = listOf(
-                    OptionAction("info", "コピーする", valueText = "タップでパスをコピー") {
+                    OptionAction("info", "コピーする", valueText = "タップでパスをコピー", desc = "楽曲のファイルパスをコピーします") {
                         clipboardManager.setText(AnnotatedString(trackPath))
                         android.widget.Toast.makeText(context, "楽曲パスをコピーしました", android.widget.Toast.LENGTH_SHORT).show()
                         onDismiss()
@@ -409,9 +409,10 @@ fun AppOptionDialog(
             OptionEntry(
                 kind = "close",
                 label = "閉じる",
+                desc = "この画面を閉じます",
                 valueText = null,
                 actions = listOf(
-                    OptionAction("close", "閉じる") { onDismiss() }
+                    OptionAction("close", "閉じる", desc = "この画面を閉じます") { onDismiss() }
                 )
             )
         )
@@ -433,43 +434,26 @@ fun AppOptionDialog(
                     .height(480.dp)
                     .clip(RoundedCornerShape(24.dp))
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 20.dp)
-                ) {
-                    val bmp = app.iconBitmap
-                    if (bmp != null) {
-                        Image(bitmap = bmp, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
-                        Spacer(modifier = Modifier.width(12.dp))
-                    }
-                    Column {
-                        Text(text = app.label, color = Color.White, fontSize = 19.sp, fontFamily = fontFamily, fontWeight = fontWeight)
-                        Text(
-                            text = listOf(app.artist, app.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { app.packageName },
-                            fontSize = 11.sp,
-                            color = Color.Gray,
-                            fontFamily = fontFamily,
-                            fontWeight = fontWeight
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .pressScale()
-                            .clickable { onDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DiscGlyph("x", Color.White.copy(alpha = 0.85f))
-                    }
-                }
+                SongInfoHeader(
+                    info = SongHeaderInfo(
+                        key = app.packageName,
+                        artwork = app.albumArt,
+                        title = app.label,
+                        artist = app.artist,
+                        album = app.album
+                    ),
+                    isFavorite = favState,
+                    accentGlow = true,
+                    onFavoriteClick = { favState = !favState; onToggleFavorite(app) },
+                    onCloseClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp)
+                )
                 if (hasTagArea) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 74.dp)
-                            .height(88.dp)
+                            .padding(start = 20.dp, end = 20.dp, top = 102.dp)
+                            .height(128.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
@@ -499,7 +483,7 @@ fun AppOptionDialog(
                         }
                     }
                 }
-                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 168.dp else 76.dp)) {
+                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 236.dp else 100.dp)) {
                     DiscWheel(
                         entries = categories.map { cat ->
                             DiscEntry(
@@ -521,7 +505,7 @@ fun AppOptionDialog(
                         fadeLabelsOnScroll = false,
                         holdExpand = true,
                         holdActive = leftHeld,
-                        onFocusChange = { focusIdx = it }
+                        onFocusChange = { focusIdx = it; actionFocusIdx = 0; descFromAction = false }
                     )
                     val focusedActions = categories.getOrNull(focusIdx)?.actions ?: emptyList()
                     DiscWheel(
@@ -542,8 +526,32 @@ fun AppOptionDialog(
                         tapToApply = true,
                         accentSelectedLabel = true,
                         fadeLabelsOnScroll = false,
+                        onFocusChange = { actionFocusIdx = it; descFromAction = true },
                         onEntryClick = { idx -> focusedActions.getOrNull(idx)?.run?.invoke() }
                     )
+                    // ハイライト中の項目の説明（設定・フォルダページと同じ見せ方、M281）
+                    val descEntry = categories.getOrNull(focusIdx)
+                    val descAction = descEntry?.actions?.getOrNull(actionFocusIdx)
+                    val showActionDesc = descFromAction && descAction != null
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        DiscInfoChip(
+                            label = if (showActionDesc) descAction!!.label else (descEntry?.label ?: ""),
+                            accentColor = Color(0xFF88C0FF)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (showActionDesc) descAction!!.desc else (descEntry?.desc ?: ""),
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 12.sp,
+                            fontFamily = fontFamily,
+                            fontWeight = fontWeight,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 90.dp)
+                        )
+                    }
                     Row(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                             DiscTouchHalf(
@@ -554,8 +562,8 @@ fun AppOptionDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 onHoldingChanged = { leftHeld = it },
                                 discCenterXPx = -80f * density,
-                                discCenterYPx = (if (hasTagArea) 156f else 202f) * density,
-                                onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx }
+                                discCenterYPx = (if (hasTagArea) 122f else 190f) * density,
+                                onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx; actionFocusIdx = 0; descFromAction = false }
                             )
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxHeight())
@@ -714,12 +722,14 @@ private class OptionAction(
     val label: String,
     val valueText: String? = null,
     val danger: Boolean = false,
+    val desc: String = "",
     val run: () -> Unit
 )
 
 private class OptionEntry(
     val kind: String,
     val label: String,
+    val desc: String = "",
     val valueText: String?,
     val actions: List<OptionAction>
 )
