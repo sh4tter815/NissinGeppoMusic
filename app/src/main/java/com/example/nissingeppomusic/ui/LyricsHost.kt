@@ -224,6 +224,7 @@ fun BoxScope.LyricsBrowseChrome(
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
+    karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
     karaokeSpeedState: androidx.compose.runtime.MutableState<Float>,
     karaokeMode: Boolean,
@@ -261,6 +262,7 @@ fun BoxScope.LyricsBrowseChrome(
     var browseFullscreen by browseFullscreenState
     var browseLandscape by browseLandscapeState
     var karaokeVcLevel by karaokeVcLevelState
+    var karaokeVcWidth by karaokeVcWidthState
     var karaokeKey by karaokeKeyState
     var karaokeSpeed by karaokeSpeedState
     // 横画面ではナビゲーションバーが左右どちらかの端に出る。右端の余白にその分を足して、ボタンが被らないようにする
@@ -465,6 +467,8 @@ fun BoxScope.LyricsBrowseChrome(
                 controlsEnabled = isLocalPlayback,
                 vocalCancelLevel = karaokeVcLevel,
                 onVocalCancelLevelChange = { karaokeVcLevel = it; repo.prefManager.setVocalCancelLevel(it) },
+                vocalCancelWidth = karaokeVcWidth,
+                onVocalCancelWidthChange = { karaokeVcWidth = it; repo.prefManager.setVocalCancelWidth(it) },
                 keySemitones = karaokeKey,
                 onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it); musicPlayerManager.applyPlaybackTuning() },
                 speed = karaokeSpeed,
@@ -751,6 +755,7 @@ fun LyricsBrowseLayer(
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
+    karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
     karaokeSpeedState: androidx.compose.runtime.MutableState<Float>,
     karaokeMode: Boolean,
@@ -782,6 +787,7 @@ fun LyricsBrowseLayer(
                     screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat(),
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
+                    songTitle = activeTitle,
                     pvTopDp = browsePvTopDp,
                     bigText = browsePvBigText,
                     interludeTopDp = (browsePvTopDp - 20.dp).coerceAtLeast(0.dp),
@@ -866,6 +872,7 @@ fun LyricsBrowseLayer(
             browseFullscreenState = browseFullscreenState,
             browseLandscapeState = browseLandscapeState,
             karaokeVcLevelState = karaokeVcLevelState,
+            karaokeVcWidthState = karaokeVcWidthState,
             karaokeKeyState = karaokeKeyState,
             karaokeSpeedState = karaokeSpeedState,
             karaokeMode = karaokeMode,

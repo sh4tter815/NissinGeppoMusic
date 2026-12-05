@@ -4687,6 +4687,8 @@ fun KaraokeTelopOverlay(
     showControls: Boolean = false,
     vocalCancelLevel: Float = 0.7f,
     onVocalCancelLevelChange: (Float) -> Unit = {},
+    vocalCancelWidth: Float = 0f,
+    onVocalCancelWidthChange: (Float) -> Unit = {},
     keySemitones: Int = 0,
     onKeySemitonesChange: (Int) -> Unit = {},
     controlsEnabled: Boolean = true,
@@ -4811,6 +4813,25 @@ fun KaraokeTelopOverlay(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text("${(vocalCancelLevel * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("センター幅", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Slider(
+                            value = vocalCancelWidth,
+                            onValueChange = onVocalCancelWidthChange,
+                            valueRange = 0f..1f,
+                            enabled = controlsEnabled,
+                            modifier = Modifier.weight(1f),
+                            colors = SliderDefaults.colors(
+                                thumbColor = accentColor,
+                                activeTrackColor = accentColor,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            )
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("${(vocalCancelWidth * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
