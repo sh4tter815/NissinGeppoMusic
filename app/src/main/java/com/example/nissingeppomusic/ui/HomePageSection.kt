@@ -178,14 +178,14 @@ fun HomePageSection(
     // 再生操作のフィードバック通知（M208）: 円盤側の再生/一時停止/次曲/前曲をホストへ伝える
     onPlaybackFeedback: ((String) -> Unit)? = null
 ) {
+    var artworkViewerOpen by artworkViewerOpenState
+    var isRackShown by isRackShownState
     // ラック表示で隠れる要素（アイコンバー・シーク円盤）は、ぱっと消さずフェードで消す（M295）
     val rackChromeFade by animateFloatAsState(
         targetValue = if (isRackShown) 0f else 1f,
         animationSpec = tween(durationMillis = 250),
         label = "rackChromeFade"
     )
-    var artworkViewerOpen by artworkViewerOpenState
-    var isRackShown by isRackShownState
     // --- 1: ホーム画面 ---
     var focusedTrackPreview by remember { mutableStateOf<AppInfo?>(null) }
     // ホームのラックボタンから MusicVinylWidget のラックを開くための要求カウンタ（M213）
