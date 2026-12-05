@@ -1873,7 +1873,8 @@ DisposableEffect(overlayLifecycleOwner) {
                             groupOf = { it.initialJapanese.ifBlank { "＃" } }
                         )
                     }
-                    // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。疑似エントリは filePath が空なので対象外）
+                    // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。疑似エントリは filePath が空なので対象外。
+                    // ただし外部お気に入りは packageName が "ext|" で始まる実曲なので対象に含める = M273）
                     LaunchedEffect(folderDiscItems) {
                         var revertJob: kotlinx.coroutines.Job? = null
                         var lastRot = Float.NaN
@@ -1896,7 +1897,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             if (count > 0 && !fastScroll) {
                                 val idx = (-rot / folderAppDiscState.stepAngle).roundToInt().coerceIn(0, count - 1)
                                 val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                                if (app != null && app.filePath.isNotBlank()) {
+                                if (app != null && (app.filePath.isNotBlank() || app.packageName.startsWith("ext|"))) {
                                     revertJob?.cancel()
                                     if (browseFocus.track != app) browseFocus.track = app
                                 } else if (browseFocus.track != null && revertJob?.isActive != true) {
@@ -2310,12 +2311,13 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     SongInfoHeader(
                         info = headerInfo,
-                        isFavorite = if (bt != null) favoriteManager.isFavorite(bt.filePath) else isCurrentFavorite,
+                        isFavorite = if (bt != null) favoriteManager.isFavorite(if (bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath) else isCurrentFavorite,
                         accentGlow = accentGlow,
                         onFavoriteClick = {
                             if (bt != null) {
-                                if (bt.filePath.isNotBlank()) {
-                                    centerBursts.favorited = favoriteManager.toggle(bt.filePath)
+                                val btKey = if (bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath
+                                if (btKey.isNotBlank()) {
+                                    centerBursts.favorited = favoriteManager.toggle(btKey)
                                     centerBursts.favTrigger++
                                 }
                             } else {
