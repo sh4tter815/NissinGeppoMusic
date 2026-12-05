@@ -22,6 +22,7 @@ class AudioQualityState(
     var vocalCancelEnabled by mutableStateOf(prefs.isVocalCancelEnabled())
     var vocalCancelLevel by mutableFloatStateOf(prefs.getVocalCancelLevel())
     var vocalCancelWidth by mutableFloatStateOf(prefs.getVocalCancelWidth())
+    var vocalCancelMidBoost by mutableFloatStateOf(prefs.getVocalCancelMidBoost())
     var cassetteEnabled by mutableStateOf(prefs.isCassetteModeEnabled())
     var cassetteLevel by mutableFloatStateOf(prefs.getCassetteLevel())
     var vinylNoiseEnabled by mutableStateOf(prefs.isVinylNoiseEnabled())
@@ -46,6 +47,7 @@ class AudioQualityState(
         vocalCancelEnabled = prefs.isVocalCancelEnabled()
         vocalCancelLevel = prefs.getVocalCancelLevel()
         vocalCancelWidth = prefs.getVocalCancelWidth()
+        vocalCancelMidBoost = prefs.getVocalCancelMidBoost()
         cassetteEnabled = prefs.isCassetteModeEnabled()
         cassetteLevel = prefs.getCassetteLevel()
         pitch432Enabled = prefs.isPitch432Enabled()
@@ -166,6 +168,11 @@ class AudioQualityState(
     fun applyVocalCancelWidth(v: Float) {
         vocalCancelWidth = v
         prefs.setVocalCancelWidth(v)
+    }
+
+    fun applyVocalCancelMidBoost(v: Float) {
+        vocalCancelMidBoost = v
+        prefs.setVocalCancelMidBoost(v)
     }
 
     fun keyMinus() {
