@@ -3075,6 +3075,11 @@ private fun PvSkipInterludeText(label: String, fontFamily: FontFamily?, big: Boo
     )
 }
 
+/** 「暗」を含む行の暗転を、PV枠内ではなく画面全体のベールとして描くための受け渡し状態（M292） */
+class PvDarkVeilState {
+    var alpha by mutableStateOf(0f)
+}
+
 @Composable
 fun LyricsPvLayer(
     lines: List<LyricLine>,
@@ -3105,7 +3110,9 @@ fun LyricsPvLayer(
     pvInterludeArt: Boolean = true,
     bigText: Boolean = false,
     // ホームの枠フィット用: エフェクト帯や間奏アートの固定寸法を枠の高さに比例させる倍率（歌詞ページでは1）
-    stageScale: Float = 1f
+    stageScale: Float = 1f,
+    // 指定時は「暗」の暗転を枠内に描かず、この状態へ流して画面全体のベールに委ねる（M292）
+    darkVeil: PvDarkVeilState? = null
 ) {
     val pvPos = positionMs + lyricOffsetMs
     val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
@@ -3195,6 +3202,15 @@ fun LyricsPvLayer(
         LaunchedEffect(darkTarget) {
             darkAlpha.animateTo(darkTarget, animationSpec = tween(durationMillis = 700))
         }
+        // 画面全体ベールへの受け渡し（M292）: アニメーション中の値もそのまま流し、消えるときはベールも戻す
+        LaunchedEffect(darkVeil) {
+            if (darkVeil != null) {
+                snapshotFlow { darkAlpha.value }.collect { darkVeil.alpha = it }
+            }
+        }
+        DisposableEffect(darkVeil) {
+            onDispose { darkVeil?.alpha = 0f }
+        }
         // サビ判定: 同じ歌詞行が2回以上出てくる行はサビとみなし、背景をほんのり明るくする
         val chorusTexts = remember(lines) {
             lines.map { it.text.trim() }.filter { it.isNotEmpty() }
@@ -3217,7 +3233,7 @@ fun LyricsPvLayer(
                         translationX = ty * 1.15f
                         translationY = -tx * 1.15f
                     }, contentAlignment = Alignment.TopCenter) {
-            if (darkAlpha.value > 0.001f) {
+            if (darkVeil == null && darkAlpha.value > 0.001f) {
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = darkAlpha.value)))
             }
             if (chorusGlow.value > 0.001f) {
