@@ -612,9 +612,9 @@ fun MergeScreen() {
     var browseLandscape by browseLandscapeState
     // PV側の☰から標準側のメニューを開くための信号（増えるたびにメニューを開く）
     val browseMenuSignalState = remember { mutableIntStateOf(0) }
-    // カラオケモード（歌詞ページ内）: 入る前のボーカルキャンセル状態を覚えて、抜けるときに戻す
+    // カラオケモード（歌詞ページ内）: ボーカルキャンセルのオンオフはトグル側に任せ、
+    // モードの出入りでは自動で切り替えない（M332）
     var karaokeMode by remember { mutableStateOf(false) }
-    var karaokePrevVocalCancel by remember { mutableStateOf(false) }
     val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
     val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
     val karaokeVcEnabledState = remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
@@ -628,7 +628,6 @@ fun MergeScreen() {
     var karaokeSpeed by karaokeSpeedState
     fun exitKaraokeMode() {
         if (karaokeMode) {
-            repo.prefManager.setVocalCancelEnabled(karaokePrevVocalCancel)
             karaokeMode = false
         }
     }
@@ -758,13 +757,10 @@ fun MergeScreen() {
         if (karaokeMode) {
             exitKaraokeMode()
         } else {
-            karaokePrevVocalCancel = repo.prefManager.isVocalCancelEnabled()
+            karaokeVcEnabledState.value = repo.prefManager.isVocalCancelEnabled()
             karaokeVcLevel = repo.prefManager.getVocalCancelLevel()
             karaokeKey = repo.prefManager.getKeySemitones()
             karaokeSpeed = repo.prefManager.getPlaybackSpeed()
-            if (isLocalPlayback) {
-                repo.prefManager.setVocalCancelEnabled(true)
-            }
             // 外部アプリ再生中はトーストを出さない（テロップ側のグレーアウト＋注意書きで伝える）
             browsePvMode = false
             karaokeMode = true
