@@ -1642,6 +1642,37 @@ fun SettingsScreen(
                 }
             )
         },
+        "setLiveWallpaper" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "設定する",
+                onAction = {
+                    if (!android.provider.Settings.canDrawOverlays(context)) {
+                        android.widget.Toast.makeText(context, "ライブ壁紙の表示には「他のアプリの上に重ねて表示」の許可が必要です", android.widget.Toast.LENGTH_LONG).show()
+                        try {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + context.packageName)
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) { }
+                    } else {
+                        try {
+                            val intent = android.content.Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                            intent.putExtra(
+                                android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                                android.content.ComponentName(context.packageName, "com.example.nissingeppomusic.service.LiveWallpaperService")
+                            )
+                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        } catch (e: Exception) {
+                            android.widget.Toast.makeText(context, "ライブ壁紙の設定画面を開けませんでした", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            )
+        },
 "excludedFolders" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph,
