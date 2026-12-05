@@ -3383,6 +3383,9 @@ fun LyricsBrowseOverlay(
     onSeek: (Long) -> Unit,
     onRefresh: () -> Unit,
     onOpenSearch: () -> Unit,
+    localLrcPath: String? = null,
+    localLrcIgnored: Boolean = false,
+    onToggleLocalLrcIgnore: () -> Unit = {},
     onSaveEditedLyrics: ((String) -> Unit)? = null,
     onPublishLyrics: ((String, (String) -> Unit) -> Unit)? = null,
     isPlaying: Boolean = false,
@@ -3984,7 +3987,7 @@ fun LyricsBrowseOverlay(
         }
         if (showBrowseMenu && !isFullscreen) {
             // ハンバーガーメニュー（M286: 楽曲ポップアップと同じ円盤ダイアログ形式）
-            val menuEntries = listOf(
+            val baseMenuEntries = listOf(
                 LyricsMenuEntry(
                     id = "translation",
                     label = if (translationEnabled) "翻訳（ON）" else "翻訳（OFF）",
@@ -4035,6 +4038,22 @@ fun LyricsBrowseOverlay(
                     desc = "白枠線や太字などの見た目を変えます"
                 ) { showTextSettings = true }
             )
+            val menuEntries = if (localLrcPath != null) {
+                baseMenuEntries.toMutableList().apply {
+                    add(
+                        2,
+                        LyricsMenuEntry(
+                            id = "localfile",
+                            label = if (localLrcIgnored) "ローカルファイルを使う" else "ローカルファイルを無視",
+                            glyph = "eye-off",
+                            desc = localLrcPath,
+                            keepOpen = true
+                        ) { onToggleLocalLrcIgnore() }
+                    )
+                }
+            } else {
+                baseMenuEntries
+            }
             Dialog(
                 onDismissRequest = { showBrowseMenu = false },
                 properties = DialogProperties(usePlatformDefaultWidth = false)
