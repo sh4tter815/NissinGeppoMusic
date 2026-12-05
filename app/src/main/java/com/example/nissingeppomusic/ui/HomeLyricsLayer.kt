@@ -123,10 +123,13 @@ fun HomeLyricsLayer(
         }
     }
 
+    // 取得中・見つからない表示の縦位置（M275）: PV枠の上端から枠高さの約38%下。
+    // 固定値215dpでは枠の上端に張り付いて見えたため、枠に追従させる
+    val statusTopDp = (topPaddingDp + 150.dp + pvTopOffset.dp + (pvEffHeight * 0.38f).dp).coerceAtLeast(0.dp)
     // 歌詞の取得中は、PV／複数行モードでも前の曲の歌詞を残さず読み込み表示を出す
     if (showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && lyricsLoading && lines == null && lyricsDisplayMode != "line") {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(top = 215.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = statusTopDp),
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -142,7 +145,7 @@ fun HomeLyricsLayer(
 
     if (showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && notFoundMsgVisible && lyricsDisplayMode != "line") {
         Box(
-            modifier = Modifier.fillMaxWidth().padding(top = 215.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = statusTopDp),
             contentAlignment = Alignment.Center
         ) {
             Text(
