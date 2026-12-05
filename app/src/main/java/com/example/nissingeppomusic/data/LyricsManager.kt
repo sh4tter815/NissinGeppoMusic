@@ -1547,6 +1547,15 @@ object LyricsManager {
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja4").delete() } catch (e: Exception) { }
     }
 
+    /** キャッシュ済み（またはインスト指定済み）かどうかだけを軽く判定する（M173 の事前取得用） */
+    fun hasLyricsCache(context: Context, title: String, artist: String, album: String): Boolean {
+        return try {
+            cacheFile(context, title, artist, album).exists() || instrumentalFile(context, title, artist, album).exists()
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     /** インスト曲（歌詞なし）指定を保存するマーカー */
     private fun instrumentalFile(context: Context, title: String, artist: String, album: String): File {
         val dir = File(context.filesDir, "lyrics")
