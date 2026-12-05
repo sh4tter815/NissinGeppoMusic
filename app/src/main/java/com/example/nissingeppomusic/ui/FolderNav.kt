@@ -12,7 +12,14 @@ import com.example.nissingeppomusic.data.AppInfo
 data class FolderNavEntry(val id: String, val label: String)
 
 /** 階層ごとの左円項目。ルート以外では末尾に「戻る」が付く */
-fun buildFolderNavEntries(path: List<String>, manualFolders: List<Pair<String, String>>): List<FolderNavEntry> {
+fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<String, List<String>>>): List<FolderNavEntry> {
+    // どこかのフォルダの中身に "folder::<id>" として入っているフォルダは子フォルダ（入れ子）で、
+    // Myプレイリストのトップレベルには出さない（M274）
+    val childIds = foldersMap.values.flatMap { it.second }
+        .filter { it.startsWith("folder::") }
+        .map { it.removePrefix("folder::") }
+        .toSet()
+    val last = path.lastOrNull()
     val base = when {
         path.isEmpty() -> listOf(
             FolderNavEntry("smart::favorites", "お気に入り"),
@@ -31,11 +38,36 @@ fun buildFolderNavEntries(path: List<String>, manualFolders: List<Pair<String, S
             FolderNavEntry("smart::nolyrics", "歌詞なし"),
             FolderNavEntry("smart::noruby", "読み仮名なし")
         )
-        path == listOf("myplaylists") -> manualFolders.map { FolderNavEntry("folder::" + it.first, it.second) } +
+        path == listOf("myplaylists") -> foldersMap.entries
+            .filter { it.key !in childIds }
+            .map { FolderNavEntry("folder::" + it.key, it.value.first) } +
             FolderNavEntry("NEW_FOLDER", "新規作成")
+        last != null && last.startsWith("folder::") -> {
+            val parentId = last.removePrefix("folder::")
+            (foldersMap[parentId]?.second ?: emptyList())
+                .filter { it.startsWith("folder::") }
+                .mapNotNull { ref ->
+                    val cid = ref.removePrefix("folder::")
+                    foldersMap[cid]?.let { FolderNavEntry("folder::$cid", it.first) }
+                } + FolderNavEntry("NEW_FOLDER", "新規作成")
+        }
         else -> emptyList()
     }
     return if (path.isEmpty()) base else base + FolderNavEntry("__back", "戻る")
+}
+
+/**
+ * 並び替えダイアログの保存用（M274）: フォルダ参照（"folder::"）は元の位置に残し、
+ * 曲だけを新しい順序に入れ替える。参照を落とすと子フォルダが消えてしまうため
+ */
+fun mergeFolderReorder(original: List<String>, reorderedTracks: List<String>): List<String> {
+    val queue = ArrayDeque(reorderedTracks)
+    val out = original.map { entry ->
+        if (entry.startsWith("folder::")) entry
+        else if (queue.isNotEmpty()) queue.removeFirst()
+        else entry
+    }
+    return out + queue
 }
 
 private fun normalizeSongKey(title: String, artist: String): String =
@@ -145,7 +177,7 @@ fun norubyNameEntries(tracks: List<AppInfo>, yomiMap: Map<String, String>): List
     return artists + albums
 }
 
-private fun pseudoApp(packageName: String, label: String, artist: String, artFrom: AppInfo?): AppInfo =
+fun pseudoApp(packageName: String, label: String, artist: String, artFrom: AppInfo?): AppInfo =
     AppInfo(
         label = label,
         packageName = packageName,
@@ -204,8 +236,10 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
     id == "NEW_FOLDER" -> "新しいフォルダを作成"
     id == "__back" -> "前の階層に戻る"
     id.startsWith("folder::") -> {
-        val count = foldersMap[id.removePrefix("folder::")]?.second?.size ?: 0
-        "${count}曲"
+        val contents = foldersMap[id.removePrefix("folder::")]?.second ?: emptyList()
+        val trackCount = contents.count { !it.startsWith("folder::") }
+        val folderCount = contents.size - trackCount
+        if (folderCount > 0) "${trackCount}曲・フォルダ${folderCount}" else "${trackCount}曲"
     }
     else -> ""
 }
