@@ -218,6 +218,51 @@ fun HomePageSection(
             onInfoLongPress = onHeaderInfoLongPress,
             modifier = Modifier.fillMaxWidth()
         )
+        // M248: 3ボタン（ラック／歌詞／エフェクト）をヘッダー内のバーに移設。見た目はラックのリピート｜シャッフルバーに統一（背景なし・アイコン＋文字・区切り線）
+        if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).clickable { rackOpenRequest++ }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(icon = LucideListVideo, size = 20.dp, color = Color.White.copy(alpha = 0.85f))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "ラック", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, letterSpacing = 1.0.sp)
+                }
+                Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                Row(
+                    modifier = Modifier.weight(1f).pointerInput(Unit) {
+                        detectTapGestures(onTap = { onLyricsButtonTap() }, onLongPress = { onLyricsButtonLongPress() })
+                    }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(icon = LucideListMusic, size = 20.dp, color = accentColor)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "歌詞", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, letterSpacing = 1.0.sp)
+                }
+                Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                Row(
+                    modifier = Modifier.weight(1f).clickable { onAudioQualityClick() }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (accentGlow && bandwidthExtEnabled) {
+                            LucideIcon(icon = LucideSlidersHorizontal, size = 20.dp, color = accentColor, modifier = Modifier.blur(6.dp))
+                        }
+                        LucideIcon(icon = LucideSlidersHorizontal, size = 20.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = "エフェクト", color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.85f), fontSize = 15.sp, letterSpacing = 1.0.sp)
+                }
+            }
+        }
         if (showLyrics && lyricsDisplayMode == "line") { // 小さい歌詞行は「現在の行」モード専用
             Spacer(modifier = Modifier.height(10.dp))
             val lines = activeLyricsLines
@@ -393,42 +438,6 @@ fun HomePageSection(
                 changePageWithTransition(0)
             }
         )
-    }
-
-    // 円の周囲の3ボタン（ホーム専用、M213）: ラック=左下／歌詞=右のPVの高さ／エフェクト（音質）=右下
-    if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
-        // 3ボタンは左右の円の移動（PV時の下降・レイアウト調整）に連動させる（M227）。
-        // M235: ラックボタンは横のレイアウト切替（中央寄せ）には連動させない（右へ行き過ぎるため）。
-        // 下2ボタンの縦連動は上限を設け、PVで円が大きく下がっても画面外へ出ないようにする（円の近くに留める）
-        val btnDelta2X = animatedDisc2CenterX - (screenWidthDp + 80f)
-        val btnDeltaY = disc1CenterY - screenHeightDp * 0.5f
-        val btnDeltaYBottom = btnDeltaY.coerceIn(-24f, 44f)
-        Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
-            Box(
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 132.dp).offset(y = btnDeltaYBottom.dp).size(44.dp)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { rackOpenRequest++ }) },
-                contentAlignment = Alignment.Center
-            ) {
-                LucideIcon(icon = LucideListVideo, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
-            }
-            Box(
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 228.dp, end = 16.dp).offset(x = btnDelta2X.dp, y = btnDeltaY.dp).size(44.dp)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { onLyricsButtonTap() }, onLongPress = { onLyricsButtonLongPress() }) },
-                contentAlignment = Alignment.Center
-            ) {
-                LucideIcon(icon = LucideListMusic, size = 24.dp, color = accentColor)
-            }
-            Box(
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 132.dp).offset(x = btnDelta2X.dp, y = btnDeltaYBottom.dp).size(44.dp)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { onAudioQualityClick() }) },
-                contentAlignment = Alignment.Center
-            ) {
-                if (accentGlow && bandwidthExtEnabled) {
-                    LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = accentColor, modifier = Modifier.blur(6.dp))
-                }
-                LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
-            }
-        }
     }
 
     // ラック表示中の上部クローム（M227）: ✕とリピート｜シャッフルバー。傾く円盤側には置かず、曲一覧のソートバーの見た目（背景なし）に揃える
