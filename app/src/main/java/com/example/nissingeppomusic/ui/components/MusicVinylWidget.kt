@@ -690,6 +690,65 @@ fun MusicVinylWidget(
     Box(
         modifier = modifier.fillMaxSize()
     ) {
+    // M262/M270: ラック表示中は、中央ディスクの円の外側（右側エリアや、上下にはみ出したラックの列）でも
+    // ドラッグでラックをスクロールできるようにする。この層はディスクやラック列より「後ろ」に置く:
+    // ディスク側の drag() が先にイベントを消費したら、こちらの drag() は消費済みを見て自動で降りる。
+    // （前に置くとこちらの drag() が消費してしまい、ディスク上のスクロールが死ぬため）
+    // 円の中で始まったジェスチャと下部のダイヤル帯は、念のためここでも扱わない
+    if (rackShow && rackSize > 0) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(rackShow) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitFirstDown()
+                            val centerXPx = discCenterXDp.dp.toPx()
+                            val centerYPx = discCenterYDp.dp.toPx()
+                            val radiusPx = discRadiusDp.dp.toPx()
+                            val ddx = down.position.x - centerXPx
+                            val ddy = down.position.y - centerYPx
+                            if (ddx * ddx + ddy * ddy <= radiusPx * radiusPx) continue
+                            // 下部のページダイヤル帯はページ切替が担当するので扱わない
+                            if (down.position.y > size.height - 140.dp.toPx()) continue
+                            val velocityTracker = VelocityTracker()
+                            velocityTracker.addPosition(down.uptimeMillis, down.position)
+                            val startIdx = latestRackCurrentIndex
+                            var rackDragValue = rackScrollAnim.value
+                            var movedFar = false
+                            val dirSign = if (prefManager.isRackReverseScroll()) -1 else 1
+                            drag(down.id) { change ->
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                if (kotlin.math.abs(change.position.y - down.position.y) > 6f) movedFar = true
+                                val rackDyPx = change.position.y - change.previousPosition.y
+                                if (movedFar && rackDyPx != 0f) {
+                                    val rackRowPx = 42.dp.toPx()
+                                    val rackMinValue = (latestRackMinIndex - startIdx).toFloat()
+                                    val rackMaxValue = ((latestRackSize - 1).coerceAtLeast(0) - startIdx).toFloat()
+                                    val rackNewValue = (rackDragValue - rackDyPx / rackRowPx * dirSign).coerceIn(rackMinValue, rackMaxValue)
+                                    if (rackNewValue != rackDragValue) {
+                                        rackDragValue = rackNewValue
+                                        widgetScope.launch { rackScrollAnim.snapTo(rackDragValue) }
+                                    }
+                                }
+                                if (movedFar) change.consume()
+                            }
+                            if (movedFar) {
+                                // 指を離したら最寄りの曲へ吸着（ディスク側のスクロールと同じ挙動）
+                                val rackVelocityY = velocityTracker.calculateVelocity().y
+                                val rackProjected = rackDragValue - (rackVelocityY / 42.dp.toPx()) * 0.12f * dirSign
+                                val rackTarget = rackProjected.roundToInt().coerceIn(latestRackMinIndex - startIdx, (latestRackSize - 1).coerceAtLeast(0) - startIdx)
+                                rackTargetOffset = rackTarget
+                                widgetScope.launch {
+                                    rackScrollAnim.animateTo(rackTarget.toFloat(), animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
+                                }
+                            }
+                        }
+                    }
+                }
+        )
+    }
+
         // 円の輪郭は 3D 回転に引っ付かせず、固定の円として描く
         if (artworkOutline) {
             Box(
@@ -1220,64 +1279,6 @@ fun MusicVinylWidget(
                     rackOpen = false
                 }
             }
-        )
-    }
-
-    // M262: ラック表示中は、中央ディスクの円の外側（右側エリアや、上下にはみ出したラックの列）でも
-    // ドラッグでラックをスクロールできるようにする。中央ディスク上の操作は既存ハンドラが担当するので、
-    // 円の中で始まったジェスチャはここでは扱わない。タップは下の▶ボタン等へ通すため、
-    // ドラッグが始まるまではイベントを消費しない
-    if (rackShow && rackSize > 0) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(rackShow) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val centerXPx = discCenterXDp.dp.toPx()
-                            val centerYPx = discCenterYDp.dp.toPx()
-                            val radiusPx = discRadiusDp.dp.toPx()
-                            val ddx = down.position.x - centerXPx
-                            val ddy = down.position.y - centerYPx
-                            if (ddx * ddx + ddy * ddy <= radiusPx * radiusPx) continue
-                            // 下部のページダイヤル帯はページ切替が担当するので扱わない
-                            if (down.position.y > size.height - 140.dp.toPx()) continue
-                            val velocityTracker = VelocityTracker()
-                            velocityTracker.addPosition(down.uptimeMillis, down.position)
-                            val startIdx = latestRackCurrentIndex
-                            var rackDragValue = rackScrollAnim.value
-                            var movedFar = false
-                            val dirSign = if (prefManager.isRackReverseScroll()) -1 else 1
-                            drag(down.id) { change ->
-                                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                if (kotlin.math.abs(change.position.y - down.position.y) > 6f) movedFar = true
-                                val rackDyPx = change.position.y - change.previousPosition.y
-                                if (movedFar && rackDyPx != 0f) {
-                                    val rackRowPx = 42.dp.toPx()
-                                    val rackMinValue = (latestRackMinIndex - startIdx).toFloat()
-                                    val rackMaxValue = ((latestRackSize - 1).coerceAtLeast(0) - startIdx).toFloat()
-                                    val rackNewValue = (rackDragValue - rackDyPx / rackRowPx * dirSign).coerceIn(rackMinValue, rackMaxValue)
-                                    if (rackNewValue != rackDragValue) {
-                                        rackDragValue = rackNewValue
-                                        widgetScope.launch { rackScrollAnim.snapTo(rackDragValue) }
-                                    }
-                                }
-                                if (movedFar) change.consume()
-                            }
-                            if (movedFar) {
-                                // 指を離したら最寄りの曲へ吸着（ディスク側のスクロールと同じ挙動）
-                                val rackVelocityY = velocityTracker.calculateVelocity().y
-                                val rackProjected = rackDragValue - (rackVelocityY / 42.dp.toPx()) * 0.12f * dirSign
-                                val rackTarget = rackProjected.roundToInt().coerceIn(latestRackMinIndex - startIdx, (latestRackSize - 1).coerceAtLeast(0) - startIdx)
-                                rackTargetOffset = rackTarget
-                                widgetScope.launch {
-                                    rackScrollAnim.animateTo(rackTarget.toFloat(), animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing))
-                                }
-                            }
-                        }
-                    }
-                }
         )
     }
 
