@@ -251,7 +251,10 @@ fun BoxScope.LyricsBrowseChrome(
     thirdColor: androidx.compose.ui.graphics.Color,
     exitKaraokeMode: () -> Unit,
     toggleKaraokeMode: () -> Unit,
-    onPvMenuOpen: () -> Unit
+    onPvMenuOpen: () -> Unit,
+    activeAlbum: String,
+    isFavorite: Boolean,
+    onFavoriteClick: () -> Unit
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browsePvMode by browsePvModeState
@@ -394,106 +397,31 @@ fun BoxScope.LyricsBrowseChrome(
         }
     }
 
-    // PV表示中（非没入）: 標準と同じヘッダー（アートワーク＋曲名）と右下の☰を出す。
+    // PV表示中（非没入）: ホームと同じ共通ヘッダー（SongInfoHeader、M251でデザイン統一）と右下の☰を出す。
     // メニューの実体は標準側にしか無いため、☰は標準へ切り替えてメニューを開く動作にする
     if (isLyricsBrowsing && browsePvMode && !browseFullscreen && !karaokeMode) {
         if (activeTitle.isNotBlank()) {
-            if (chromeLandscape) {
-                // 横画面: 左ペイン（標準と同じ並び）。ピルの下にアートワークと曲情報
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(start = 12.dp, end = 12.dp, top = topPaddingDp + 104.dp)
-                        .zIndex(300f)
-                        .fillMaxWidth(0.30f)
-                ) {
-                    val pvHeaderArtLand = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
-                    if (pvHeaderArtLand != null) {
-                        Image(
-                            bitmap = pvHeaderArtLand.asImageBitmap(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF263238)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            DiscGlyph("music", Color.White.copy(alpha = 0.5f))
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = activeTitle,
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (activeArtist.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = activeArtist,
-                            color = Color.White.copy(alpha = 0.75f),
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                        maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 20.dp, top = topPaddingDp + 48.dp)
-                    .zIndex(300f)
-            ) {
-                val pvHeaderArt = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
-                if (pvHeaderArt != null) {
-                    Image(
-                        bitmap = pvHeaderArt.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp))
-                    )
+            SongInfoHeader(
+                info = SongHeaderInfo(
+                    key = "pv:" + activeTitle + "|" + activeArtist,
+                    artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
+                    title = activeTitle,
+                    artist = activeArtist,
+                    album = activeAlbum
+                ),
+                isFavorite = isFavorite,
+                accentGlow = accentGlow,
+                onFavoriteClick = onFavoriteClick,
+                sampleRateHz = if (isLocalPlayback) musicPlayerManager.currentSampleRate else 0,
+                bitsPerSample = if (isLocalPlayback) musicPlayerManager.currentBitsPerSample else 0,
+                bitrateKbps = if (isLocalPlayback) musicPlayerManager.currentBitrateKbps else 0,
+                sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
+                modifier = if (chromeLandscape) {
+                    Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).zIndex(300f).padding(start = 12.dp, top = topPaddingDp + 104.dp)
                 } else {
-                    Box(
-                        modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF263238)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DiscGlyph("music", Color.White.copy(alpha = 0.5f))
-                    }
+                    Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = activeTitle,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 220.dp)
-                    )
-                    if (activeArtist.isNotBlank()) {
-                        Text(
-                            text = activeArtist,
-                            color = Color.White.copy(alpha = 0.75f),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 220.dp)
-                        )
-                    }
-                }
-            }
-            }
+            )
         }
         Box(
             modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = (chromeConfig.screenWidthDp * 0.15f + 8f).dp, bottom = 42.dp)
@@ -594,7 +522,9 @@ fun LyricsBrowseOverlayHost(
     topPaddingDp: androidx.compose.ui.unit.Dp,
     browseMenuSignalState: androidx.compose.runtime.MutableIntState,
     timingEditorOpenState: androidx.compose.runtime.MutableState<Boolean>,
-    positionProvider: () -> Long
+    positionProvider: () -> Long,
+    isFavorite: Boolean,
+    onFavoriteClick: () -> Unit
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browseFullscreen by browseFullscreenState
@@ -712,6 +642,12 @@ fun LyricsBrowseOverlayHost(
         trackTitle = activeTitle,
         trackArtist = activeArtist,
         trackAlbum = activeAlbum,
+        isFavorite = isFavorite,
+        onFavoriteClick = onFavoriteClick,
+        sampleRateHz = if (isLocalPlayback) musicPlayerManager.currentSampleRate else 0,
+        bitsPerSample = if (isLocalPlayback) musicPlayerManager.currentBitsPerSample else 0,
+        bitrateKbps = if (isLocalPlayback) musicPlayerManager.currentBitrateKbps else 0,
+        sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
         isFullscreen = browseFullscreen,
         onToggleFullscreen = { browseFullscreen = !browseFullscreen },
         pvEnabled = pvEnabled,
@@ -822,7 +758,9 @@ fun LyricsBrowseLayer(
     bottomPaddingDp: androidx.compose.ui.unit.Dp,
     exitKaraokeMode: () -> Unit,
     toggleKaraokeMode: () -> Unit,
-    onPvMenuOpen: () -> Unit
+    onPvMenuOpen: () -> Unit,
+    isFavorite: Boolean,
+    onFavoriteClick: () -> Unit
 ) {
     if (isLyricsBrowsing) {
         if (browsePvModeState.value && !karaokeMode) {
@@ -913,7 +851,9 @@ fun LyricsBrowseLayer(
             topPaddingDp = topPaddingDp,
             browseMenuSignalState = browseMenuSignalState,
             timingEditorOpenState = timingEditorOpenState,
-            positionProvider = positionProvider
+            positionProvider = positionProvider,
+            isFavorite = isFavorite,
+            onFavoriteClick = onFavoriteClick
         )
         }
     }
@@ -953,7 +893,10 @@ fun LyricsBrowseLayer(
             thirdColor = thirdColor,
             exitKaraokeMode = exitKaraokeMode,
             toggleKaraokeMode = toggleKaraokeMode,
-            onPvMenuOpen = onPvMenuOpen
+            onPvMenuOpen = onPvMenuOpen,
+            activeAlbum = activeAlbum,
+            isFavorite = isFavorite,
+            onFavoriteClick = onFavoriteClick
             )
         }
     }
