@@ -326,13 +326,20 @@ fun HomePageSection(
         }
     }
 
+    // M245: ラック表示中は端末の傾き検知を切り、円盤の傾きを滑らかにゼロへ戻す
+    val rackTiltFactor by animateFloatAsState(
+        targetValue = if (isRackShown) 0f else 1f,
+        animationSpec = tween(durationMillis = 250),
+        label = "rackTiltFactor"
+    )
+
     if (!isRackShown && !pvFullscreen) {
         MusicSeekBarDisc(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                                                 if (disc3d) {
                                                 transformOrigin = TransformOrigin((animatedDisc2CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc2CenterY / screenHeightDp).coerceIn(-2f, 3f))
-                                                rotationX = 27f + discTiltX.value
-                                                rotationY = discTiltY.value
+                                                rotationX = 27f + discTiltX.value * rackTiltFactor
+                                                rotationY = discTiltY.value * rackTiltFactor
                                                 cameraDistance = 6.5f * density
                                             }
             },
@@ -360,8 +367,8 @@ fun HomePageSection(
             .graphicsLayer {
                                                                                 if (disc3d) {
                                                 transformOrigin = TransformOrigin((animatedDisc1CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc1CenterY / screenHeightDp).coerceIn(-2f, 3f))
-                                                rotationX = 27f + discTiltX.value
-                                                rotationY = discTiltY.value
+                                                rotationX = 27f + discTiltX.value * rackTiltFactor
+                                                rotationY = discTiltY.value * rackTiltFactor
                                                 cameraDistance = 6.5f * density
                                             }
             }
@@ -437,7 +444,7 @@ fun HomePageSection(
                 LucideIcon(icon = LucideX, size = 24.dp, color = Color.White.copy(alpha = 0.9f))
             }
             Row(
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 148.dp).fillMaxWidth().padding(horizontal = 28.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 216.dp).fillMaxWidth().padding(horizontal = 28.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
