@@ -59,6 +59,8 @@ fun AudioQualityPanel(
     enhancerEnabled: Boolean,
     enhancerLevel: Float,
     enhancerAutoCompressed: Boolean,
+    surroundEnabled: Boolean,
+    surroundLevel: Float,
     analogAmpEnabled: Boolean,
     analogAmpLevel: Float,
     cassetteEnabled: Boolean,
@@ -78,6 +80,8 @@ fun AudioQualityPanel(
     onToggleEnhancer: () -> Unit,
     onEnhancerLevelChange: (Float) -> Unit,
     onToggleEnhancerAuto: () -> Unit,
+    onToggleSurround: () -> Unit,
+    onSurroundLevelChange: (Float) -> Unit,
     onToggleAnalogAmp: () -> Unit,
     onAnalogAmpLevelChange: (Float) -> Unit,
     onToggleCassette: () -> Unit,
@@ -133,7 +137,7 @@ fun AudioQualityPanel(
                     label = "高音質化",
                     english = "Hi-Fi",
                     icon = LucideSparkles,
-                    anyOn = enhancerEnabled || bandwidthExtEnabled,
+                    anyOn = enhancerEnabled || bandwidthExtEnabled || surroundEnabled,
                     selected = category == 1,
                     accentColor = accentColor,
                     modifier = Modifier.weight(1f)
@@ -178,7 +182,7 @@ fun AudioQualityPanel(
                 )
                 Spacer(Modifier.width(8.dp))
                 PedalItemList(
-                    items = listOf("エンハンサー" to enhancerEnabled, "帯域拡張" to bandwidthExtEnabled),
+                    items = listOf("エンハンサー" to enhancerEnabled, "帯域拡張" to bandwidthExtEnabled, "サラウンド" to surroundEnabled),
                     accentColor = accentColor,
                     modifier = Modifier.weight(1f)
                 )
@@ -214,6 +218,8 @@ fun AudioQualityPanel(
                     EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto)
                     EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt)
                     EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
+                    EffectToggleRow("サラウンド", surroundEnabled, accentColor, onToggleSurround)
+                    EffectLevelSlider("広がり", surroundLevel, surroundEnabled, onSurroundLevelChange, accentColor)
                 }
                 2 -> {
                     EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp)
