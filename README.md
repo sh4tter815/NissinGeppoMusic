@@ -10,6 +10,7 @@
   <img src="images/screenshot_music_7.jpg" width="270">
   <img src="images/screenshot_music_8.jpg" width="270">
   <img src="images/screenshot_music_9.jpg" width="270">
+    <img src="images/screenshot_music_10.jpg" width="270">
 </p>
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%2B-blue.svg)](https://kotlinlang.org)
