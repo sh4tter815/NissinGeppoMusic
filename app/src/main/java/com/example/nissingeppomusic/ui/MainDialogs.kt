@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -42,6 +43,11 @@ import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
+import com.example.nissingeppomusic.ui.components.LucideFolder
+import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideMusic
+import com.example.nissingeppomusic.ui.components.LucidePlay
+import com.example.nissingeppomusic.ui.components.LucideX
 import com.example.nissingeppomusic.ui.components.pressScale
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +95,18 @@ fun ExternalFileOpenDialog(
     val scope = rememberCoroutineScope()
     val extUri = uri
     BlurDialog(onDismissRequest = onDismiss) {
-        BlurDialogTitle("ファイルを開く")
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            LucideIcon(icon = LucidePlay, size = 18.dp, color = accentColor)
+            Spacer(Modifier.width(8.dp))
+            BlurDialogTitle("ファイルを開く")
+            Spacer(Modifier.weight(1f))
+            LucideIcon(
+                icon = LucideX,
+                size = 20.dp,
+                color = Color.White,
+                modifier = Modifier.pressScale().clickable { onDismiss() }
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text(fileName, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
         Spacer(Modifier.height(16.dp))
@@ -111,7 +128,11 @@ fun ExternalFileOpenDialog(
                 }
                 .padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
-            Text("一時的に再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LucideIcon(icon = LucidePlay, size = 18.dp, color = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Text("そのまま再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.height(10.dp))
         Box(
@@ -125,19 +146,13 @@ fun ExternalFileOpenDialog(
                         val musicDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC)
                         val copied = if (musicDir != null) copyExternalFile(context, extUri, musicDir, fileName.ifBlank { "audio" }) else null
                         if (copied != null) {
-                            // 元が実ファイルなら、移動として元を消す（消せなくてもよい）
-                            if (extUri.scheme == "file") {
-                                try {
-                                    extUri.path?.let { p ->
-                                        val srcFile = File(p)
-                                        if (srcFile.absolutePath != copied.absolutePath) srcFile.delete()
-                                    }
-                                } catch (_: Exception) {}
-                            }
                             android.media.MediaScannerConnection.scanFile(context, arrayOf(copied.absolutePath), null) { _, _ ->
                                 onLibraryRefreshed()
                             }
+                            // コピーしたら自動で差分更新を実行する
+                            onLibraryRefreshed()
                             android.widget.Toast.makeText(context, "ライブラリに追加しました", android.widget.Toast.LENGTH_SHORT).show()
+                            musicPlayerManager.playSong(Uri.fromFile(copied).toString(), copied.nameWithoutExtension, "", "", null, copied.absolutePath)
                         } else {
                             android.widget.Toast.makeText(context, "ライブラリに追加できませんでした", android.widget.Toast.LENGTH_SHORT).show()
                         }
@@ -145,7 +160,11 @@ fun ExternalFileOpenDialog(
                 }
                 .padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
-            Text("Musicライブラリに追加（自動）", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LucideIcon(icon = LucideMusic, size = 18.dp, color = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Text("Musicフォルダにコピーして再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Spacer(Modifier.height(10.dp))
         Box(
@@ -158,12 +177,10 @@ fun ExternalFileOpenDialog(
                 }
                 .padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
-            Text("指定してライブラリに追加", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル", color = Color.White.copy(alpha = 0.65f), fontSize = 15.sp, fontFamily = fontFamily)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LucideIcon(icon = LucideFolder, size = 18.dp, color = Color.White)
+                Spacer(Modifier.width(10.dp))
+                Text("コピー先を指定して再生", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
