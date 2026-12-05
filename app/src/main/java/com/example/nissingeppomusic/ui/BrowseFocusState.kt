@@ -6,6 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.nissingeppomusic.data.AppInfo
 
+/** アーティスト／アルバムへのフォーカス（M289。ArtistInfoManager が情報を取得する対象） */
+sealed interface InfoSubject {
+    data class Artist(val name: String) : InfoSubject
+    data class Album(val name: String, val artist: String) : InfoSubject
+}
+
 /**
  * 曲一覧・フォルダでハイライト中の曲に連動する、背景とヘッダー用の状態ホルダー（M218）。
  * track は円盤のフォーカスに即追随し、artwork と palette はフォーカスが落ち着いてから差し替える
@@ -17,4 +23,9 @@ class BrowseFocusState {
     var palette by mutableStateOf<ArtworkPalette?>(null)
     // 背景ディゾルブ用（M224。再生中の曲の背景にも使う）
     val dissolve = BackgroundDissolveState()
+    // アーティスト／アルバム情報（M289）: フォーカス中の対象と、取得できた画像・説明、ポップアップ開閉
+    var infoSubject by mutableStateOf<InfoSubject?>(null)
+    var infoImage by mutableStateOf<Bitmap?>(null)
+    var infoDesc by mutableStateOf<String?>(null)
+    var infoPopupOpen by mutableStateOf(false)
 }
