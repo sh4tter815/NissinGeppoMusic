@@ -1,7 +1,10 @@
 package com.example.nissingeppomusic.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import com.example.nissingeppomusic.data.AppInfo
 
 /**
@@ -38,6 +41,34 @@ val rankingRanks = remember(rankingTracks) {
 val rankingArtists = remember(selectedNavId, trackPlayStats, allApps) {
     if (selectedNavId == "rank::artist") rankingTopArtists(allApps, trackPlayStats) else emptyList()
 }
+// 外部お気に入りのアートワークキャッシュ（M253）: 登録時に保存された画像をキーごとに読み込む
+val extArtContext = LocalContext.current
+val extArtworks = remember(favoritePaths, extArtContext) {
+    favoritePaths.filter { it.startsWith("ext|") }
+        .mapNotNull { key -> loadExtFavoriteArtwork(extArtContext, key)?.let { key to it } }
+        .toMap()
+}
+// 外部お気に入りの出典アプリアイコン（M253）: パッケージ名から端末のアプリアイコンを取得する
+val extSourceIcons = remember(favoritePaths, extArtContext) {
+    favoritePaths.filter { it.startsWith("ext|") }
+        .mapNotNull { key ->
+            val pkg = parseExtFavoriteKey(key)?.first?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val bmp = try {
+                val d = extArtContext.packageManager.getApplicationIcon(pkg)
+                val b = Bitmap.createBitmap(
+                    d.intrinsicWidth.coerceAtLeast(1),
+                    d.intrinsicHeight.coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888
+                )
+                val canvas = Canvas(b)
+                d.setBounds(0, 0, canvas.width, canvas.height)
+                d.draw(canvas)
+                b
+            } catch (e: Exception) { null }
+            bmp?.let { key to it }
+        }
+        .toMap()
+}
 val discApps = when {
     isEditingFolder -> allApps
     selectedNavId == "rank::title" -> rankingTracks
@@ -53,7 +84,7 @@ val discApps = when {
             }
         }
     }
-    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, yomiMap)
+    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, yomiMap, extArtworks, extSourceIcons)
     selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
     else -> folderPackages.mapNotNull { pkg -> allApps.firstOrNull { it.packageName == pkg } }
 }
