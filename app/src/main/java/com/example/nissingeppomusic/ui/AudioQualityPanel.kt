@@ -40,6 +40,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.ui.components.LucideDisc
+import com.example.nissingeppomusic.ui.components.LucideEqual
+import com.example.nissingeppomusic.ui.components.LucideChevronsDownUp
+import com.example.nissingeppomusic.ui.components.LucideExpand
+import com.example.nissingeppomusic.ui.components.LucideVolume2
+import com.example.nissingeppomusic.ui.components.LucideFlame
+import com.example.nissingeppomusic.ui.components.LucideCassetteTape
+import com.example.nissingeppomusic.ui.components.LucideMoon
+import com.example.nissingeppomusic.ui.components.LucideMicOff
+import com.example.nissingeppomusic.ui.components.LucideBinary
+import com.example.nissingeppomusic.ui.components.LucideMusic
+import com.example.nissingeppomusic.ui.components.LucideTimer
 import com.example.nissingeppomusic.ui.components.LucideDraw
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideMic
@@ -192,30 +203,30 @@ fun AudioQualityPanel(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             when (category) {
                 0 -> {
-                    EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize, desc = "曲ごとの音量差を整えます")
-                    EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor, desc = "曲中の音量差を整えます")
+                    EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize, desc = "曲ごとの音量差を整えます", icon = LucideEqual)
+                    EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor, desc = "曲中の音量差を整えます", icon = LucideChevronsDownUp)
                     EffectLevelSlider("強さ", compressorLevel, compressorEnabled, onCompressorLevelChange, accentColor)
                 }
                 1 -> {
-                    EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer, desc = "音にメリハリを足します")
+                    EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer, desc = "音にメリハリを足します", icon = LucideSparkles)
                     EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
                     EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto, desc = "圧縮音源では自動でONにします")
-                    EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt, desc = "失われた高音を補います")
+                    EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt, desc = "失われた高音を補います", icon = LucideExpand)
                     EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
-                    EffectToggleRow("サラウンド", surroundEnabled, accentColor, onToggleSurround, desc = "音の広がりを足します")
+                    EffectToggleRow("サラウンド", surroundEnabled, accentColor, onToggleSurround, desc = "音の広がりを足します", icon = LucideVolume2)
                     EffectLevelSlider("広がり", surroundLevel, surroundEnabled, onSurroundLevelChange, accentColor)
                 }
                 2 -> {
-                    EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp, desc = "低音を丸く温かくします")
+                    EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp, desc = "低音を丸く温かくします", icon = LucideFlame)
                     EffectLevelSlider("強さ", analogAmpLevel, analogAmpEnabled, onAnalogAmpLevelChange, accentColor)
-                    EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette, desc = "テープの劣化と揺れを再現します")
+                    EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette, desc = "テープの劣化と揺れを再現します", icon = LucideCassetteTape)
                     EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
-                    EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432, desc = "落ち着くのに効果的な低い音にします")
-                    EffectToggleRow("レコードノイズ", vinylNoiseEnabled, accentColor, onToggleVinylNoise, desc = "レコードの針ノイズを足します")
+                    EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432, desc = "落ち着くのに効果的な低い音にします", icon = LucideMoon)
+                    EffectToggleRow("レコードノイズ", vinylNoiseEnabled, accentColor, onToggleVinylNoise, desc = "レコードの針ノイズを足します", icon = LucideDisc)
                     EffectLevelSlider("ノイズ量", vinylNoiseLevel, vinylNoiseEnabled, onVinylNoiseLevelChange, accentColor)
                 }
                 else -> {
-                    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします")
+                    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
                     EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
                     KeySpeedRow(
                         keySemitones = keySemitones,
@@ -229,14 +240,16 @@ fun AudioQualityPanel(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect, desc = "加工せず元の音で出します")
+            }
+            // ビットパーフェクトはスクロールエリアの外に出し、区切り線つきで画面下部に常時固定する
+            Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.8f)))
+            Spacer(Modifier.height(10.dp))
+            EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect, desc = "加工せず元の音で出します", icon = LucideBinary)
             if (bitPerfectEnabled) {
                 Text(
                     if (outputSampleRate > 0) "出力サンプルレート: ${outputSampleRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
                     color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
                 )
-            }
             }
         }
         if (externalPlayback) {
@@ -274,11 +287,11 @@ fun AudioQualityPanel(
 private fun ChainJack(label: String, dotColor: Color) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(26.dp)
+        modifier = Modifier.padding(top = 13.dp).width(20.dp)
     ) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(dotColor))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 8.sp, maxLines = 1, softWrap = false)
+        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 7.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -286,10 +299,10 @@ private fun ChainJack(label: String, dotColor: Color) {
 @Composable
 private fun ChainLink(arrow: Boolean = false) {
     if (!arrow) {
-        Box(Modifier.width(8.dp).height(2.dp).background(Color.White.copy(alpha = 0.35f)))
+        Box(Modifier.padding(top = 13.dp).width(5.dp).height(2.dp).background(Color.White.copy(alpha = 0.35f)))
         return
     }
-    Canvas(Modifier.width(10.dp).height(10.dp)) {
+    Canvas(Modifier.padding(top = 13.dp).width(9.dp).height(10.dp)) {
         val color = Color.White.copy(alpha = 0.55f)
         val midY = size.height / 2f
         val sw = 2.dp.toPx()
@@ -319,36 +332,47 @@ private fun CategoryPedal(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = if (selected) 0.16f else if (anyOn) 0.11f else 0.05f))
-            .border(
-                if (selected) 2.dp else 1.dp,
-                if (selected) accentColor else if (anyOn) accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
-                RoundedCornerShape(12.dp)
-            )
-            .pressScale().clickable { onClick() }
-            .padding(vertical = 9.dp, horizontal = 2.dp)
     ) {
-        Box(
-            Modifier.size(7.dp).clip(CircleShape)
-                .background(if (anyOn) accentColor else Color.White.copy(alpha = 0.25f))
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = english,
-            color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.55f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(6.dp))
-        LucideIcon(
-            icon = icon,
-            size = 22.dp,
-            color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
-        )
+        // 選択中のペダルの上に小さな▽を出して、どれを選んでいるか分かりやすくする
+        Box(Modifier.height(13.dp), contentAlignment = Alignment.Center) {
+            if (selected) {
+                Text("▽", color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = if (selected) 0.16f else if (anyOn) 0.11f else 0.05f))
+                .border(
+                    if (selected) 2.dp else 1.dp,
+                    if (selected) accentColor else if (anyOn) accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+                    RoundedCornerShape(12.dp)
+                )
+                .pressScale().clickable { onClick() }
+                .padding(vertical = 9.dp, horizontal = 2.dp)
+        ) {
+            Box(
+                Modifier.size(7.dp).clip(CircleShape)
+                    .background(if (anyOn) accentColor else Color.White.copy(alpha = 0.25f))
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = english,
+                color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.55f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(6.dp))
+            LucideIcon(
+                icon = icon,
+                size = 22.dp,
+                color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
+            )
+        }
     }
 }
 
@@ -359,12 +383,18 @@ private fun EffectToggleRow(
     on: Boolean,
     accentColor: Color,
     onClick: () -> Unit,
-    desc: String? = null
+    desc: String? = null,
+    // エフェクター本体の行だけアイコンを付ける（内部のオプション行と見分けられるように、M288）
+    icon: LucideDraw? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (icon != null) {
+            LucideIcon(icon, size = 22.dp, color = if (on) accentColor else Color.White.copy(alpha = 0.85f))
+            Spacer(Modifier.width(10.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(label, color = Color.White, fontSize = 15.sp)
             if (desc != null) {
@@ -424,6 +454,8 @@ private fun KeySpeedRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        LucideIcon(LucideMusic, size = 18.dp, color = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.width(4.dp))
         Text("キー", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
         Spacer(Modifier.width(5.dp))
         StepperButton("♭", enabled = !bitPerfectEnabled && keySemitones > -6, onClick = onKeyMinus)
@@ -435,6 +467,8 @@ private fun KeySpeedRow(
         Spacer(Modifier.width(5.dp))
         StepperButton("♯", enabled = !bitPerfectEnabled && keySemitones < 6, onClick = onKeyPlus)
         Spacer(Modifier.width(8.dp))
+        LucideIcon(LucideTimer, size = 18.dp, color = Color.White.copy(alpha = 0.85f))
+        Spacer(Modifier.width(4.dp))
         Text("スピード", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
         Spacer(Modifier.width(5.dp))
         StepperButton("−", enabled = !bitPerfectEnabled && playbackSpeed > 0.5f, onClick = onSpeedMinus)
