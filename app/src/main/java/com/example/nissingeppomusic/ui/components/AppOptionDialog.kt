@@ -155,7 +155,7 @@ fun AppOptionDialog(
 
     if (showYomiInputDialog) {
         BlurDialog(onDismissRequest = { showYomiInputDialog = false }) {
-            BlurDialogTitle("よみがな登録", fontFamily = fontFamily, fontWeight = fontWeight)
+            BlurDialogTitle("よみがな登録", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideLanguages, onClose = { showYomiInputDialog = false })
             Spacer(modifier = Modifier.height(10.dp))
                 Column {
                     Text(
@@ -195,7 +195,7 @@ fun AppOptionDialog(
         }
     } else if (showAliasDialog) {
         BlurDialog(onDismissRequest = { showAliasDialog = false }) {
-            BlurDialogTitle("検索可能な別名を追加する", fontFamily = fontFamily, fontWeight = fontWeight)
+            BlurDialogTitle("検索可能な別名を追加する", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideTag, onClose = { showAliasDialog = false })
             Spacer(modifier = Modifier.height(10.dp))
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -282,7 +282,7 @@ fun AppOptionDialog(
         }
     } else if (showNewPlaylistDialog) {
         BlurDialog(onDismissRequest = { showNewPlaylistDialog = false }) {
-            BlurDialogTitle("新規プレイリストを作成", fontFamily = fontFamily, fontWeight = fontWeight)
+            BlurDialogTitle("新規プレイリストを作成", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideListMusic, onClose = { showNewPlaylistDialog = false })
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "「${app.label}」を入れる新しいプレイリストを作ります。",

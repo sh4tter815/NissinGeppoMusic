@@ -76,8 +76,13 @@ import com.example.nissingeppomusic.ui.components.LucideX
 import com.example.nissingeppomusic.ui.components.LucideCheck
 import com.example.nissingeppomusic.ui.components.LucideArrowUp
 import com.example.nissingeppomusic.ui.components.LucideArrowDown
+import com.example.nissingeppomusic.ui.components.LucideDisc
+import com.example.nissingeppomusic.ui.components.LucideFolder
+import com.example.nissingeppomusic.ui.components.LucidePlus
+import com.example.nissingeppomusic.ui.components.LucideTrash
 import com.example.nissingeppomusic.ui.components.VinylRuntimeStats
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
+import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.DiscValueWheel
 import com.example.nissingeppomusic.ui.components.DiscGlyph
 import com.example.nissingeppomusic.ui.components.WhiteSearchIcon
@@ -2501,7 +2506,14 @@ private fun SettingsDialogsSection(
 
     if (showRandomPoolDialog) {
         BlurDialog(onDismissRequest = { setShowRandomPoolDialog(false) }) {
-            Text("ランダムに入れるディスク", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                LucideIcon(LucideDisc, size = 20.dp, color = Color.White)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("ランダムに入れるディスク", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(modifier = Modifier.size(32.dp).pressScale().clickable { setShowRandomPoolDialog(false) }, contentAlignment = Alignment.Center) {
+                    LucideIcon(LucideX, size = 20.dp, color = Color.White)
+                }
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(8.dp))
@@ -2523,7 +2535,12 @@ private fun SettingsDialogsSection(
                             }
                             .padding(vertical = 7.dp)
                     ) {
-                        Text(if (checked) "☑" else "☐", color = if (checked) currentAccentColor else Color.LightGray, fontSize = 17.sp)
+                        Box(
+                            modifier = Modifier.size(19.dp).border(1.5.dp, if (checked) currentAccentColor else Color.LightGray, RoundedCornerShape(4.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (checked) LucideIcon(LucideCheck, size = 13.dp, color = currentAccentColor)
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                             Text(label, color = Color.White, fontSize = 14.sp)
                         }
@@ -2616,6 +2633,8 @@ private fun SettingsDialogsSection(
                 }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { setShowFavSortDialog(false) }) {
+                    LucideIcon(LucideX, size = 16.dp, color = currentAccentColor)
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
                 }
             }
@@ -2624,7 +2643,12 @@ private fun SettingsDialogsSection(
 
     if (showCacheDialog) {
                     BlurDialog(onDismissRequest = { setShowCacheDialog(false) }) {
-            Text("キャッシュ容量", color = Color.White)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("キャッシュ容量", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(modifier = Modifier.size(32.dp).pressScale().clickable { setShowCacheDialog(false) }, contentAlignment = Alignment.Center) {
+                    LucideIcon(LucideX, size = 20.dp, color = Color.White)
+                }
+            }
             Spacer(modifier = Modifier.height(10.dp))
             Column {
                     val cs = cacheSizes
@@ -2724,9 +2748,13 @@ private fun SettingsDialogsSection(
                         android.widget.Toast.makeText(context, "歌詞キャッシュを消去しました", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }) {
+                    LucideIcon(LucideTrash, size = 16.dp, color = Color(0xFFEF5350))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text("歌詞キャッシュを消去", color = Color(0xFFEF5350))
                 }
                 TextButton(onClick = { setShowCacheDialog(false) }) {
+                    LucideIcon(LucideX, size = 16.dp, color = currentAccentColor)
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text("閉じる", color = currentAccentColor, fontWeight = FontWeight.Bold)
                 }
             }
@@ -2734,42 +2762,43 @@ private fun SettingsDialogsSection(
     }
 
     if (showExcludedFoldersDialog) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { setShowExcludedFoldersDialog(false) },
-        title = { androidx.compose.material3.Text("除外フォルダ") },
-        text = {
-            androidx.compose.foundation.layout.Column {
-                if (excludedFolders.isEmpty()) {
-                    androidx.compose.material3.Text("除外フォルダはありません")
-                } else {
-                    excludedFolders.forEach { path ->
-                        androidx.compose.foundation.layout.Row(
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            androidx.compose.material3.Text(
-                                path, fontSize = 12.sp,
-                                modifier = androidx.compose.ui.Modifier.weight(1f)
-                            )
-                            androidx.compose.material3.TextButton(onClick = {
+        // M326: 他のポップアップと同じ BlurDialog＋アイコン＋文字に統一
+        BlurDialog(onDismissRequest = { setShowExcludedFoldersDialog(false) }) {
+            BlurDialogTitle(text = "除外フォルダ", icon = LucideFolder, onClose = { setShowExcludedFoldersDialog(false) })
+            Spacer(modifier = Modifier.height(12.dp))
+            if (excludedFolders.isEmpty()) {
+                Text("除外フォルダはありません", color = Color.LightGray, fontSize = 14.sp)
+            } else {
+                excludedFolders.forEach { path ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Text(path, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier.size(32.dp).pressScale().clickable {
                                 repo.prefManager.removeExcludedFolder(path)
                                 setExcludedFolders(repo.prefManager.getExcludedFolders().sorted())
                                 onAppsUpdated()
-                            }) { androidx.compose.material3.Text("削除") }
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LucideIcon(LucideTrash, size = 18.dp, color = Color(0xFFEF5350))
                         }
                     }
                 }
-                androidx.compose.material3.TextButton(onClick = { onAddExcludedFolder() }) {
-                    androidx.compose.material3.Text("フォルダを追加")
-                }
             }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = { setShowExcludedFoldersDialog(false) }) {
-                androidx.compose.material3.Text("閉じる")
-            }
+            Spacer(modifier = Modifier.height(12.dp))
+            BlurDialogButtonRow(
+                confirmText = "フォルダを追加",
+                onConfirm = { onAddExcludedFolder() },
+                confirmColor = currentAccentColor,
+                confirmIcon = LucidePlus,
+                dismissText = "閉じる",
+                onDismiss = { setShowExcludedFoldersDialog(false) }
+            )
         }
-    )
-}
+    }
 if (showPasscodeChangeDialog) {
                     BlurDialog(onDismissRequest = { setShowPasscodeChangeDialog(false) }) {
             Text("パスコードの変更 (PIN)", color = Color.White)
@@ -2791,6 +2820,8 @@ if (showPasscodeChangeDialog) {
                 }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { setShowPasscodeChangeDialog(false) }) {
+                    LucideIcon(LucideX, size = 16.dp, color = Color.Gray)
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text("キャンセル", color = Color.Gray)
                 }
                 TextButton(
@@ -2801,6 +2832,8 @@ if (showPasscodeChangeDialog) {
                         }
                     }
                 ) {
+                    LucideIcon(LucideCheck, size = 16.dp, color = currentAccentColor)
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text("保存", color = currentAccentColor, fontWeight = FontWeight.Bold)
                 }
             }

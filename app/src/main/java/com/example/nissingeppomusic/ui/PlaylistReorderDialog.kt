@@ -31,6 +31,7 @@ import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.LucideArrowDown
+import com.example.nissingeppomusic.ui.components.LucideListOrdered
 import com.example.nissingeppomusic.ui.components.LucideArrowUp
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.pressScale
@@ -49,7 +50,7 @@ fun PlaylistReorderDialog(
 ) {
     var order by remember { mutableStateOf(tracks) }
     BlurDialog(onDismissRequest = onDismiss) {
-        BlurDialogTitle(text = "並び替え: $folderName")
+        BlurDialogTitle(text = "並び替え: $folderName", icon = LucideListOrdered, onClose = onDismiss)
         Spacer(modifier = Modifier.height(10.dp))
         if (order.isEmpty()) {
             Text(text = "曲が入っていません", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)

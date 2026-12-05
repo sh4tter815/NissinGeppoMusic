@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -79,15 +83,46 @@ fun BlurDialog(
 fun BlurDialogTitle(
     text: String,
     fontFamily: FontFamily? = null,
-    fontWeight: FontWeight? = null
+    fontWeight: FontWeight? = null,
+    // M326: アイコン＋文字＋右上✕の見出し（タグ検索ポップアップが手本）。両方 null なら従来どおり文字だけ
+    icon: LucideDraw? = null,
+    onClose: (() -> Unit)? = null
 ) {
-    Text(
-        text = text,
-        color = Color.White,
-        fontSize = 17.sp,
-        fontWeight = fontWeight ?: FontWeight.Bold,
-        fontFamily = fontFamily
-    )
+    if (icon == null && onClose == null) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = fontWeight ?: FontWeight.Bold,
+            fontFamily = fontFamily
+        )
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                LucideIcon(icon, size = 20.dp, color = Color.White)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = text,
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = fontWeight ?: FontWeight.Bold,
+                fontFamily = fontFamily,
+                modifier = Modifier.weight(1f)
+            )
+            if (onClose != null) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier.size(32.dp).pressScale().clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LucideIcon(LucideX, size = 20.dp, color = Color.White)
+                }
+            }
+        }
+    }
 }
 
 /** BlurDialog 用のボタン行（右寄せ。キャンセル→確定の順）。 */
@@ -102,7 +137,10 @@ fun BlurDialogButtonRow(
     dismissColor: Color = Color.White.copy(alpha = 0.65f),
     dismissEnabled: Boolean = true,
     fontFamily: FontFamily? = null,
-    fontWeight: FontWeight? = null
+    fontWeight: FontWeight? = null,
+    // M326: ボタンにもアイコンを添える（文字は残す）
+    confirmIcon: LucideDraw = LucideCheck,
+    dismissIcon: LucideDraw = LucideX
 ) {
     // フォント未指定なら、アプリで指定されたフォント（CompositionLocal）を使う
     val effectiveFontFamily = fontFamily ?: LocalLauncherFontFamily.current
@@ -113,10 +151,14 @@ fun BlurDialogButtonRow(
     ) {
         if (dismissText != null && onDismiss != null) {
             TextButton(onClick = onDismiss, enabled = dismissEnabled) {
+                LucideIcon(dismissIcon, size = 16.dp, color = dismissColor)
+                Spacer(Modifier.width(4.dp))
                 Text(dismissText, color = dismissColor, fontSize = 15.sp, fontFamily = effectiveFontFamily, fontWeight = fontWeight)
             }
         }
         TextButton(onClick = onConfirm, enabled = confirmEnabled) {
+            LucideIcon(confirmIcon, size = 16.dp, color = confirmColor)
+            Spacer(Modifier.width(4.dp))
             Text(confirmText, color = confirmColor, fontSize = 15.sp, fontWeight = fontWeight ?: FontWeight.Bold, fontFamily = effectiveFontFamily)
         }
     }

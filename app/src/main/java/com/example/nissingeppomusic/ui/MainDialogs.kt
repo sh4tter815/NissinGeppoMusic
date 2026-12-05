@@ -44,6 +44,7 @@ import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.LucideFolder
+import com.example.nissingeppomusic.ui.components.LucideTrash
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideMusic
 import com.example.nissingeppomusic.ui.components.LucidePlay
@@ -193,31 +194,25 @@ fun FolderDeleteDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm
-            ) {
-                Text("削除", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("キャンセル", color = Color.Gray)
-            }
-        },
-        title = { Text("フォルダの削除", fontSize = 18.sp) },
-        text = {
-            Text(
-                text = "「$folderName」を削除してもよろしいですか？（フォルダ内のアプリ自体はアンインストールされません）",
-                color = Color.LightGray,
-                fontSize = 14.sp
-            )
-        },
-        containerColor = Color(0xFF141C2E),
-        titleContentColor = Color.White
-    )
+    // M326: 他のポップアップと同じ BlurDialog＋アイコン＋文字に統一
+    BlurDialog(onDismissRequest = onDismiss) {
+        BlurDialogTitle(text = "フォルダの削除", icon = LucideTrash, onClose = onDismiss)
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "「$folderName」を削除してもよろしいですか？（フォルダ内のアプリ自体はアンインストールされません）",
+            color = Color.LightGray,
+            fontSize = 14.sp
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        BlurDialogButtonRow(
+            confirmText = "削除",
+            onConfirm = onConfirm,
+            confirmColor = Color(0xFFFF5252),
+            confirmIcon = LucideTrash,
+            dismissText = "キャンセル",
+            onDismiss = onDismiss
+        )
+    }
 }
 
 /** アートワーク拡大表示ダイアログ */
@@ -253,7 +248,7 @@ fun NewFolderDialog(
     val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     BlurDialog(onDismissRequest = onDismiss) {
-        BlurDialogTitle(text = "新規フォルダ")
+        BlurDialogTitle(text = "新規フォルダ", icon = LucideFolder, onClose = onDismiss)
         Spacer(modifier = Modifier.height(14.dp))
         BasicTextField(
             value = name,
