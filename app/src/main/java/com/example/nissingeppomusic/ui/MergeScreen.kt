@@ -164,6 +164,8 @@ fun MergeScreen() {
 
     // エクスプローラー等から「このアプリで開く」された音声ファイル
     val externalOpenUri by MainActivity.externalOpenUri.collectAsState()
+    // ランチャーのアートワークタップ等からの「再生中画面で開く」要求（M298）
+    val openNowPlayingRequests by MainActivity.openNowPlayingRequests.collectAsState()
     var externalFileName by remember { mutableStateOf("") }
     LaunchedEffect(externalOpenUri) {
         val uri = externalOpenUri
@@ -615,6 +617,10 @@ fun MergeScreen() {
     var karaokePrevVocalCancel by remember { mutableStateOf(false) }
     val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
     val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
+    val karaokeVcEnabledState = remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
+    val karaokeVcMidBoostState = remember { mutableStateOf(repo.prefManager.getVocalCancelMidBoost()) }
+    val karaokeBandLowState = remember { mutableStateOf(repo.prefManager.getVocalBandLowHz()) }
+    val karaokeBandHighState = remember { mutableStateOf(repo.prefManager.getVocalBandHighHz()) }
     var karaokeVcLevel by karaokeVcLevelState
     val karaokeKeyState = remember { mutableStateOf(repo.prefManager.getKeySemitones()) }
     var karaokeKey by karaokeKeyState
@@ -1320,6 +1326,11 @@ DisposableEffect(overlayLifecycleOwner) {
             pendingPlayPageJump = false
             changePageWithTransition(1)
         }
+    }
+
+    // ランチャーのアートワークタップ等から開かれたら、再生中画面（ページ1）に戻す（M298）
+    LaunchedEffect(openNowPlayingRequests) {
+        if (openNowPlayingRequests > 0) changePageWithTransition(1)
     }
 
     // 曲タップ: 表示中の一覧をそのまま再生キューにして、タップした曲から再生する
@@ -2860,6 +2871,10 @@ DisposableEffect(overlayLifecycleOwner) {
                         browseLandscapeState = browseLandscapeState,
                         karaokeVcLevelState = karaokeVcLevelState,
                         karaokeVcWidthState = karaokeVcWidthState,
+                        karaokeVcEnabledState = karaokeVcEnabledState,
+                        karaokeVcMidBoostState = karaokeVcMidBoostState,
+                        karaokeBandLowState = karaokeBandLowState,
+                        karaokeBandHighState = karaokeBandHighState,
                         karaokeKeyState = karaokeKeyState,
                         karaokeSpeedState = karaokeSpeedState,
                         karaokeMode = karaokeMode,
