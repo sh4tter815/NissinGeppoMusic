@@ -37,6 +37,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -1791,6 +1793,42 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                         }
                     }
+                    // 検索で1件も見つからない時は、右円の位置にメッセージと閉じるボタンを出す（M307）
+                    if (searchQuery.isNotBlank() && trackDiscItems.isEmpty() && !isHideMode) {
+                        Box(modifier = Modifier.fillMaxSize().zIndex(5f)) {
+                            Column(
+                                modifier = Modifier
+                                    .offset(x = (animatedDisc2CenterX - disc2RadiusDp - 196).dp, y = (disc2CenterY - 44).dp)
+                                    .width(196.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = "見つかりませんでした",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(accentColor.copy(alpha = 0.16f))
+                                        .border(1.dp, accentColor, RoundedCornerShape(10.dp))
+                                        .pressScale()
+                                        .clickable {
+                                            searchQuery = ""
+                                            searchPanelOpen = false
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    LucideIcon(icon = LucideX, size = 15.dp, color = Color.White)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("検索結果を閉じる", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
                     DiscCarousel(
                         itemCount = trackDiscItems.size,
                         modifier = Modifier.fillMaxSize()
@@ -2098,7 +2136,11 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 folderPendingFocusId = app.packageName
                                             }
                                             app.packageName.startsWith("artist::") -> {
-                                                if (selectedNavId == "smart::noruby") {
+                                                if (selectedNavId == "smart::favorites") {
+                                                    // お気に入りのアーティストはライブラリのアーティスト絞り込みへ（M290）
+                                                    selectedArtistFilter = app.packageName.removePrefix("artist::")
+                                                    changePageWithTransition(2)
+                                                } else if (selectedNavId == "smart::noruby") {
                                                     // 読み仮名なしフォルダではタップで読み仮名登録を開く（M231）
                                                     nameYomiTarget = app
                                                 } else if (selectedNavId == "rank::artist") {
@@ -2107,7 +2149,11 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 }
                                             }
                                             app.packageName.startsWith("album::") -> {
-                                                if (selectedNavId == "smart::noruby") {
+                                                if (selectedNavId == "smart::favorites") {
+                                                    // お気に入りのアルバムはライブラリのアルバム絞り込みへ（M290）
+                                                    selectedAlbumFilter = app.packageName.removePrefix("album::")
+                                                    changePageWithTransition(2)
+                                                } else if (selectedNavId == "smart::noruby") {
                                                     nameYomiTarget = app
                                                 }
                                             }
@@ -2471,11 +2517,11 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     SongInfoHeader(
                         info = headerInfo,
-                        isFavorite = if (bt != null) favoriteManager.isFavorite(if (bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath) else isCurrentFavorite,
+                        isFavorite = if (bt != null) favoriteManager.isFavorite(if (bt.packageName.startsWith("artist::") || bt.packageName.startsWith("album::") || bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath) else isCurrentFavorite,
                         accentGlow = accentGlow,
                         onFavoriteClick = {
                             if (bt != null) {
-                                val btKey = if (bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath
+                                val btKey = if (bt.packageName.startsWith("artist::") || bt.packageName.startsWith("album::") || bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath
                                 if (btKey.isNotBlank()) {
                                     centerBursts.favorited = favoriteManager.toggle(btKey)
                                     centerBursts.favTrigger++
