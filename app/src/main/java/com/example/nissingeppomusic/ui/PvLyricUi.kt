@@ -4689,6 +4689,13 @@ fun KaraokeTelopOverlay(
     onVocalCancelLevelChange: (Float) -> Unit = {},
     vocalCancelWidth: Float = 0f,
     onVocalCancelWidthChange: (Float) -> Unit = {},
+    vocalCancelEnabled: Boolean = true,
+    onToggleVocalCancel: () -> Unit = {},
+    vocalCancelMidBoost: Float = 0.5f,
+    onVocalCancelMidBoostChange: (Float) -> Unit = {},
+    vocalBandLowHz: Float = 300f,
+    vocalBandHighHz: Float = 3400f,
+    onVocalBandChange: (Float, Float) -> Unit = { _, _ -> },
     keySemitones: Int = 0,
     onKeySemitonesChange: (Int) -> Unit = {},
     controlsEnabled: Boolean = true,
@@ -4741,98 +4748,28 @@ fun KaraokeTelopOverlay(
                     )
                 }
                 Column(modifier = if (controlsEnabled) Modifier else Modifier.graphicsLayer { alpha = 0.45f }) {
-                    // キーとスピードは同じ高さに横並び（どちらも丸ボタンのステッパー）。左右の両端に均等配置
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("キー", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                            Spacer(Modifier.width(5.dp))
-                            Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                    .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("♭", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = when { keySemitones > 0 -> "+$keySemitones"; keySemitones < 0 -> "$keySemitones"; else -> "±0" },
-                                color = accentColor,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                    .pressScale().clickable(enabled = controlsEnabled) { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("♯", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("スピード", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                            Spacer(Modifier.width(5.dp))
-                            Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                    .pressScale().clickable(enabled = controlsEnabled && speed > 0.5f) { onSpeedChange((Math.round((speed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("−", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.width(5.dp))
-                            Text(String.format("%.2f倍", speed), color = accentColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.width(5.dp))
-                            Box(
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
-                                    .pressScale().clickable(enabled = controlsEnabled && speed < 1.5f) { onSpeedChange((Math.round((speed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("+", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("ボーカルキャンセル", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                        Spacer(Modifier.width(12.dp))
-                        Slider(
-                            value = vocalCancelLevel,
-                            onValueChange = onVocalCancelLevelChange,
-                            valueRange = 0f..1f,
-                            enabled = controlsEnabled,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = accentColor,
-                                activeTrackColor = accentColor,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                            )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("${(vocalCancelLevel * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("センター幅", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-                        Spacer(Modifier.width(12.dp))
-                        Slider(
-                            value = vocalCancelWidth,
-                            onValueChange = onVocalCancelWidthChange,
-                            valueRange = 0f..1f,
-                            enabled = controlsEnabled,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = accentColor,
-                                activeTrackColor = accentColor,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                            )
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("${(vocalCancelWidth * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
+                    // M325: 音質ページのカラオケカテゴリと共通部品（追加・変更は両方に反映される）
+                    KaraokeCategoryControls(
+                        vocalCancelEnabled = vocalCancelEnabled && controlsEnabled,
+                        onToggleVocalCancel = onToggleVocalCancel,
+                        vocalCancelLevel = vocalCancelLevel,
+                        onVocalCancelLevelChange = onVocalCancelLevelChange,
+                        vocalCancelWidth = vocalCancelWidth,
+                        onVocalCancelWidthChange = onVocalCancelWidthChange,
+                        vocalCancelMidBoost = vocalCancelMidBoost,
+                        onVocalCancelMidBoostChange = onVocalCancelMidBoostChange,
+                        vocalBandLowHz = vocalBandLowHz,
+                        vocalBandHighHz = vocalBandHighHz,
+                        onVocalBandChange = onVocalBandChange,
+                        keySemitones = keySemitones,
+                        playbackSpeed = speed,
+                        bitPerfectEnabled = !controlsEnabled,
+                        accentColor = accentColor,
+                        onKeyMinus = { onKeySemitonesChange((keySemitones - 1).coerceIn(-6, 6)) },
+                        onKeyPlus = { onKeySemitonesChange((keySemitones + 1).coerceIn(-6, 6)) },
+                        onSpeedMinus = { onSpeedChange((Math.round((speed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
+                        onSpeedPlus = { onSpeedChange((Math.round((speed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) }
+                    )
                 }
             }
         }
