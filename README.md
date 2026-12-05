@@ -1,18 +1,16 @@
 # 🎵 日進月歩ミュージック (Nissin Geppo Music)
 
-<table>
-  <tr>
-    <td><img src="images/screenshot_music_1.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_2.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_3.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_4.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_5.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_6.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_7.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_8.jpg" width="180"></td>
-    <td><img src="images/screenshot_music_9.jpg" width="180"></td>
-  </tr>
-</table>
+<p>
+  <img src="images/screenshot_music_1.jpg" width="270">
+  <img src="images/screenshot_music_2.jpg" width="270">
+  <img src="images/screenshot_music_3.jpg" width="270">
+  <img src="images/screenshot_music_4.jpg" width="270">
+  <img src="images/screenshot_music_5.jpg" width="270">
+  <img src="images/screenshot_music_6.jpg" width="270">
+  <img src="images/screenshot_music_7.jpg" width="270">
+  <img src="images/screenshot_music_8.jpg" width="270">
+  <img src="images/screenshot_music_9.jpg" width="270">
+</p>
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%2B-blue.svg)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-UI-brightgreen.svg)](https://developer.android.com/jetpack/compose)
