@@ -19,10 +19,23 @@ object BitPerfectConfig {
     @Volatile var enabled: Boolean = false
 }
 
-/** 再生速度とキーのライブ設定。プレイヤーへの反映は MusicPlayerManager.applyPlaybackTuning() が行う。 */
+/** 再生速度とキーのライブ設定。速度はプレイヤーへ、キーは PitchShiftProcessor が読む（M311）。 */
 object PlaybackTuningConfig {
     @Volatile var speed: Float = 1.0f
     @Volatile var keySemitones: Int = 0
+
+    /** PitchShiftProcessor が onConfigure で書くフレーム遅延（ms）。歌詞同期の補償用（M311）。 */
+    @Volatile var frameLatencyMs: Int = 0
+
+    /** 実効ピッチ倍率（キー＋432Hz。ビットパーフェクト時は等倍）。 */
+    fun pitchFactor(): Float {
+        if (BitPerfectConfig.enabled) return 1f
+        val ratio = if (Pitch432Config.enabled) 432f / 440f else 1f
+        return Math.pow(2.0, keySemitones / 12.0).toFloat() * ratio
+    }
+
+    /** ピッチ変換が有効なときに歌詞側で差し引く遅延（ms）。 */
+    fun latencyMs(): Int = if (pitchFactor() != 1f) frameLatencyMs else 0
 }
 
 /** ボーカルキャンセルのライブ設定（帯域拡張と同じ流儀: setter 経由で即反映）。 */
