@@ -47,6 +47,8 @@ object VocalCancelConfig {
     @Volatile var level: Float = 0.7f
     /** 中域ブースト（M321）: 声を消した中域のサイド成分を持ち上げる量（0..1）。 */
     @Volatile var midBoost: Float = 0.5f
+    /** サイド抑制（M328）: サイドの声帯域を削る量（0..1）。フレーズ中の残響対策。 */
+    @Volatile var sideSuppress: Float = 0f
     /** カット帯域の下端・上端 Hz（M322、既定 300Hz〜3.4kHz）。センター幅の段と共用する。 */
     @Volatile var bandLowHz: Float = 300f
     @Volatile var bandHighHz: Float = 3400f
@@ -71,6 +73,13 @@ class VocalCancelProcessor : BaseAudioProcessor() {
     private var lpBandH = 0f
     private var lpSideBandL = 0f
     private var lpSideBandH = 0f
+    private var tailEnv = 0f
+    private var tailPeak = 0f
+    private var tailGain = 1f
+    private var envReleaseCoef = 0f
+    private var peakDecayCoef = 0f
+    private var gainDownCoef = 0f
+    private var gainUpCoef = 0f
     private var aBandL = 0f
     private var aBandH = 0f
     private var sampleRate = 48000f
@@ -91,6 +100,11 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         appliedBandL = -1f
         appliedBandH = -1f
         refreshBandAlphas()
+        // テール抑制（M328）の時定数: エンベロープ解放 80ms／ピーク保持 3s／ゲイン下降 40ms／復帰 150ms
+        envReleaseCoef = Math.exp(-1.0 / (0.080 * sampleRate)).toFloat()
+        peakDecayCoef = Math.exp(-1.0 / (3.0 * sampleRate)).toFloat()
+        gainDownCoef = (1.0 - Math.exp(-1.0 / (0.040 * sampleRate))).toFloat()
+        gainUpCoef = (1.0 - Math.exp(-1.0 / (0.150 * sampleRate))).toFloat()
         return format
     }
 
@@ -110,6 +124,9 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         lpBandH = 0f
         lpSideBandL = 0f
         lpSideBandH = 0f
+        tailEnv = 0f
+        tailPeak = 0f
+        tailGain = 1f
     }
 
     override fun onReset() {
@@ -117,6 +134,9 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         lpBandH = 0f
         lpSideBandL = 0f
         lpSideBandH = 0f
+        tailEnv = 0f
+        tailPeak = 0f
+        tailGain = 1f
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -154,6 +174,7 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         // （左右に広がったバッキングギター等）を少し持ち上げて、中域の痩せを補う。
         // センター成分には触らないので、声の消え具合は変わらない
         val midFill = VocalCancelConfig.midBoost * t
+        val sideSuppress = VocalCancelConfig.sideSuppress.coerceIn(0f, 1f)
         refreshBandAlphas()
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
@@ -165,11 +186,32 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             val below = lpBandL
             val core = lpBandH - lpBandL
             val high = mid - lpBandH
-            val outMid = below + core * coreKeep + high * highKeep
+            // テール抑制（M328）: センターの声（core）のエンベロープと直近ピークの比を見て、
+            // 声が止んだ後の余韻の区間だけ tailGain を下げる（最大で半分まで）。
+            // 声が鳴っている間は 1 のまま触らない
+            val aCore = if (core >= 0f) core else -core
+            tailEnv = if (aCore > tailEnv) aCore else tailEnv * envReleaseCoef
+            val decayedPeak = tailPeak * peakDecayCoef
+            tailPeak = if (tailEnv > decayedPeak) tailEnv else decayedPeak
+            val tailTarget = when {
+                t <= 0.01f || tailPeak < 0.004f -> 1f
+                else -> {
+                    val r = tailEnv / tailPeak
+                    when {
+                        r >= 0.45f -> 1f
+                        r <= 0.15f -> 0.5f
+                        else -> 1f - 0.5f * (0.45f - r) / 0.30f
+                    }
+                }
+            }
+            tailGain += (tailTarget - tailGain) * (if (tailTarget < tailGain) gainDownCoef else gainUpCoef)
+            val outMid = below + core * coreKeep * tailGain + high * highKeep
             lpSideBandL += aBandL * (side - lpSideBandL)
             lpSideBandH += aBandH * (side - lpSideBandH)
             val sideCore = lpSideBandH - lpSideBandL
-            val outSide = side + sideCore * midFill
+            // サイド抑制（M328）: サイドの声帯域を (1 - sideSuppress) 倍にし、テール抑制も共用する
+            val sideGainTotal = (1f + midFill) * (1f - sideSuppress) * tailGain
+            val outSide = side + sideCore * (sideGainTotal - 1f)
             val ol = (outMid + outSide).coerceIn(-1f, 1f)
             val orr = (outMid - outSide).coerceIn(-1f, 1f)
             if (isFloat) {
