@@ -218,7 +218,8 @@ fun HomePageSection(
             onInfoLongPress = onHeaderInfoLongPress,
             modifier = Modifier.fillMaxWidth()
         )
-        // M248: 3ボタン（ラック／歌詞／エフェクト）をヘッダー内のバーに移設。見た目はラックのリピート｜シャッフルバーに統一（背景なし・アイコン＋文字・区切り線）
+        // M248: 3ボタン（ラック／歌詞／エフェクト）をヘッダー内のバーに移設。見た目はラックのリピート｜シャッフルバーに統一（背景なし・区切り線）
+        // M252: 文字ラベルを無くしてアイコンだけにし、色も白に統一してシンプルな見た目にした
         if (!isRackShown && !isLyricsBrowsing && !pvFullscreen) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(
@@ -230,9 +231,7 @@ fun HomePageSection(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LucideIcon(icon = LucideListVideo, size = 20.dp, color = Color.White.copy(alpha = 0.85f))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "ラック", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, letterSpacing = 1.0.sp)
+                    LucideIcon(icon = LucideListVideo, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
                 }
                 Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
                 Row(
@@ -242,9 +241,7 @@ fun HomePageSection(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LucideIcon(icon = LucideListMusic, size = 20.dp, color = accentColor)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "歌詞", color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, letterSpacing = 1.0.sp)
+                    LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
                 }
                 Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
                 Row(
@@ -252,14 +249,7 @@ fun HomePageSection(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (accentGlow && bandwidthExtEnabled) {
-                            LucideIcon(icon = LucideSlidersHorizontal, size = 20.dp, color = accentColor, modifier = Modifier.blur(6.dp))
-                        }
-                        LucideIcon(icon = LucideSlidersHorizontal, size = 20.dp, color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.55f))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "エフェクト", color = if (bandwidthExtEnabled) accentColor else Color.White.copy(alpha = 0.85f), fontSize = 15.sp, letterSpacing = 1.0.sp)
+                    LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
                 }
             }
         }
