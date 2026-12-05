@@ -1,5 +1,5 @@
 {
- "version": 89,
+ "version": 90,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -346,8 +346,8 @@
    ]
   },
   "uiFont": {
-   "label": "UIフォント",
-   "desc": "ランチャー全体の文字のフォントです",
+   "label": "UIの日本語フォント",
+   "desc": "UI全体の日本語の文字のフォントです。英字と数字は「UIの英語・数字フォント」で別に選べます",
    "glyph": "type",
    "type": "choices",
    "bind": "fontChoice",
@@ -356,6 +356,10 @@
      "v": "default",
      "label": "システムフォント",
      "short": "システム"
+    },
+    {
+     "v": "lubrifont",
+     "label": "滑油字"
     },
     {
      "v": "receipt",
@@ -380,6 +384,70 @@
      "label": "＋カスタムフォント",
      "short": "カスタム",
      "effect": "pickFont"
+    }
+   ]
+  },
+  "uiEnFont": {
+   "label": "UIの英語・数字フォント",
+   "desc": "UI全体の英字と数字だけに使うフォントです",
+   "glyph": "case-upper",
+   "type": "choices",
+   "bind": "uiEnFont",
+   "choices": [
+    {
+     "v": "same",
+     "label": "日本語フォントと同じ",
+     "short": "日本語と同じ"
+    },
+    {
+     "v": "f56",
+     "label": "F5.6"
+    },
+    {
+     "v": "f18",
+     "label": "F1.8"
+    },
+    {
+     "v": "freelicense",
+     "label": "Free License"
+    },
+    {
+     "v": "montserratbi",
+     "label": "Montserrat Bold Italic",
+     "short": "Montserrat"
+    },
+    {
+     "v": "default",
+     "label": "システムフォント",
+     "short": "システム"
+    },
+    {
+     "v": "lubrifont",
+     "label": "滑油字"
+    },
+    {
+     "v": "receipt",
+     "label": "レシートフォント",
+     "short": "レシート"
+    },
+    {
+     "v": "denkichip",
+     "label": "でんきチップ"
+    },
+    {
+     "v": "tsukuhou",
+     "label": "築豊明朝"
+    },
+    {
+     "v": "zenkaku",
+     "label": "Zen Kaku Gothic New",
+     "short": "Zen Kaku"
+    },
+    {
+     "v": "custom",
+     "label": "＋カスタムフォント",
+     "short": "カスタム",
+     "effect": "pickUiEnFont"
     }
    ]
   },
@@ -475,6 +543,10 @@
      "short": "システム"
     },
     {
+     "v": "lubrifont",
+     "label": "滑油字"
+    },
+    {
      "v": "receipt",
      "label": "レシートフォント",
      "short": "レシート"
@@ -513,6 +585,14 @@
      "short": "日本語と同じ"
     },
     {
+     "v": "f56",
+     "label": "F5.6"
+    },
+    {
+     "v": "f18",
+     "label": "F1.8"
+    },
+    {
      "v": "freelicense",
      "label": "Free License"
     },
@@ -525,6 +605,10 @@
      "v": "default",
      "label": "システムフォント",
      "short": "システム"
+    },
+    {
+     "v": "lubrifont",
+     "label": "滑油字"
     },
     {
      "v": "receipt",
@@ -2053,6 +2137,9 @@
      "children": [
       {
        "item": "uiFont"
+      },
+      {
+       "item": "uiEnFont"
       },
       {
        "item": "textSize"
