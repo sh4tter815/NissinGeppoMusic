@@ -220,7 +220,9 @@ fun LibraryFolderLayer(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(1f)
-                    .pointerInput(currentLauncherPage, isEditingFolder, folderNavEntries) {
+                    // M244: indexDiscState は索引の文字数が変わると作り直されるため、キーに含めて
+                    // ジェスチャ側も新しい状態インスタンスを掴み直す（古い状態を回し続けて索引操作が死ぬのを防ぐ）
+                    .pointerInput(currentLauncherPage, isEditingFolder, folderNavEntries, indexDiscState) {
                         awaitPointerEventScope {
                             try {
                                 while (true) {
