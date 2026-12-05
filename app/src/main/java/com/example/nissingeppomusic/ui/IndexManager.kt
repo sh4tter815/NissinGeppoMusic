@@ -170,7 +170,7 @@ fun NameYomiDialog(
     var yomi by remember { mutableStateOf(currentYomi) }
     // M243: 他のポップアップと同じ「ぼかし背景＋白文字」に統一
     BlurDialog(onDismissRequest = onDismiss) {
-        BlurDialogTitle("$kindLabel の読み仮名")
+        BlurDialogTitle("$kindLabel の読み仮名", icon = LucideLanguages, onClose = onDismiss)
         Spacer(Modifier.height(12.dp))
         Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Spacer(Modifier.height(10.dp))
