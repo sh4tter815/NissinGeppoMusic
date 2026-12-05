@@ -437,12 +437,34 @@ fun MusicVinylWidget(
     val canNextTrack = if (localQueueMode) (lm != null && lm.currentQueueIndex + 1 < lm.playOrder.size) else sessionController != null
     val canPrevTrack = if (localQueueMode) (lm != null && lm.currentQueueIndex > 0) else sessionController != null
     val rackCurrentIndex = if (localQueueMode) localCurrentPos else if (queueMode) queueCurrentIndex else 1
+    // 外部再生の「前の曲」表示（M287）: セッションキューには再生済みの曲が含まれないため、
+    // 再生履歴（play_history_json）の最終再生時刻が新しい順から、同じ外部アプリで
+    // 最近再生した曲のタイトルで代用する。履歴の解析は曲が変わったときだけ行う
+    val prevExtTitles = remember(trackTitle, trackArtist, activePackageName) {
+        val pkg = activePackageName
+        if (pkg == null) {
+            emptyList()
+        } else {
+            val prefix = "ext|$pkg|"
+            prefManager.getLastPlayedMap().entries
+                .filter { it.key.startsWith(prefix) }
+                .sortedByDescending { it.value }
+                .mapNotNull { e ->
+                    val rest = e.key.removePrefix(prefix)
+                    val t = rest.substringBeforeLast("|")
+                    val a = rest.substringAfterLast("|")
+                    if (t.isBlank() || (t == trackTitle && a == trackArtist)) null else t
+                }
+                .distinct()
+                .take(5)
+        }
+    }
     fun rackTitleAt(index: Int): String = when {
-        index < 0 -> "前の曲"
+        index < 0 -> prevExtTitles.getOrNull(-index - 1) ?: "前の曲"
         localQueueMode -> localOrder.getOrNull(index)?.title ?: ""
         queueMode -> sessionQueue.getOrNull(index)?.description?.title?.toString() ?: ""
         index == rackCurrentIndex -> trackTitle
-        index < rackCurrentIndex -> "前の曲"
+        index < rackCurrentIndex -> prevExtTitles.getOrNull(rackCurrentIndex - index - 1) ?: "前の曲"
         else -> "次の曲"
     }
     val artworkEnabled = prefManager.isArtworkEnabled()
