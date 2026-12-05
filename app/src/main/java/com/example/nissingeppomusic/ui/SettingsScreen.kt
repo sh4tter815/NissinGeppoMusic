@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.service.LyricsOverlayService
 import com.example.nissingeppomusic.ui.components.DiscEntry
@@ -715,6 +716,11 @@ fun SettingsScreen(
     accentColor: Color = Color(0xFFE53935),
     searchDestJumpKey: Int = 0,
     onSearchDestJumpConsumed: () -> Unit = {},
+    // ライブラリ検索から引き継ぐクエリ（M304）と、設定検索からの行き先ジャンプ（M305）
+    pendingSettingsSearch: String? = null,
+    onPendingSettingsSearchConsumed: () -> Unit = {},
+    onSearchInLibrary: (String) -> Unit = {},
+    onExternalSearchForQuery: (String, String) -> Unit = { _, _ -> },
     disc3d: Boolean = false,
     tiltX: State<Float>? = null,
     tiltY: State<Float>? = null
@@ -948,6 +954,14 @@ fun SettingsScreen(
     }
     val searchQueryState = remember { mutableStateOf("") }
     var searchQuery by searchQueryState
+    // ライブラリ検索の「設定を検索」から渡されたクエリを検索欄へ反映する（M304）
+    LaunchedEffect(pendingSettingsSearch) {
+        val q = pendingSettingsSearch
+        if (q != null) {
+            searchQuery = q
+            onPendingSettingsSearchConsumed()
+        }
+    }
     val leftDiscStateState = remember { mutableStateOf<DiscCarouselState?>(null) }
     var leftDiscState by leftDiscStateState
     val leftHeldState = remember { mutableStateOf(false) }
@@ -2022,6 +2036,8 @@ fun SettingsScreen(
                 searchDestSelState = searchDestSelState,
                 rightDiscStateState = rightDiscStateState,
                 searchQueryState = searchQueryState,
+                onSearchInLibrary = onSearchInLibrary,
+                onExternalSearchForQuery = onExternalSearchForQuery,
                 showCacheDialogState = showCacheDialogState,
                 showExcludedFoldersDialogState = showExcludedFoldersDialogState,
                 showFavSortDialogState = showFavSortDialogState,
@@ -2052,6 +2068,8 @@ private fun SettingsMainBody(
     searchDestSelState: MutableState<Set<String>>,
     rightDiscStateState: MutableState<DiscCarouselState?>,
     searchQueryState: MutableState<String>,
+    onSearchInLibrary: (String) -> Unit = {},
+    onExternalSearchForQuery: (String, String) -> Unit = { _, _ -> },
     showCacheDialogState: MutableState<Boolean>,
     showExcludedFoldersDialogState: MutableState<Boolean>,
     showFavSortDialogState: MutableState<Boolean>,
@@ -2108,6 +2126,8 @@ private fun SettingsMainBody(
     var randomPoolSel by randomPoolSelState
     var rightDiscState by rightDiscStateState
     var searchQuery by searchQueryState
+    // 行き先パネルを閉じたかどうか（M305。クエリが変わったら再表示する）
+    var destPanelDismissed by remember { mutableStateOf(false) }
     var showCacheDialog by showCacheDialogState
     var showExcludedFoldersDialog by showExcludedFoldersDialogState
     var showFavSortDialog by showFavSortDialogState
@@ -2316,6 +2336,7 @@ key("disc-choices-${currentItem.id}") {
                     value = searchQuery,
                     onValueChange = {
                         searchQuery = it
+                        destPanelDismissed = false
                         focusId = null
                     },
                     singleLine = true,
@@ -2354,6 +2375,37 @@ key("disc-choices-${currentItem.id}") {
                             .padding(start = 8.dp)
                     )
                 }
+            }
+        }
+
+        // --- 検索の行き先パネル（M305: 共通部品。設定内／ライブラリ／外部から選べる） ---
+        if (searchQuery.isNotEmpty() && !destPanelDismissed) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusTopDp + 66.dp + headerOffY.dp)
+                    .zIndex(240f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                SearchDestinationPanel(
+                    accentColor = currentAccentColor,
+                    destinations = listOf(
+                        SearchDestination("local", "この設定内で検索"),
+                        SearchDestination("library", "ライブラリで検索")
+                    ) + searchExternalDestinations(searchDestSel),
+                    onSelect = { kind ->
+                        destPanelDismissed = true
+                        when (kind) {
+                            "library" -> onSearchInLibrary(searchQuery)
+                            "local" -> {}
+                            else -> onExternalSearchForQuery(kind, searchQuery)
+                        }
+                    },
+                    onOpenDestSettings = {
+                        destPanelDismissed = true
+                        showSearchDestDialog = true
+                    }
+                )
             }
         }
 
