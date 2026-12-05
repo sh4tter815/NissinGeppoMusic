@@ -23,6 +23,8 @@ class AudioQualityState(
     var vocalCancelLevel by mutableFloatStateOf(prefs.getVocalCancelLevel())
     var vocalCancelWidth by mutableFloatStateOf(prefs.getVocalCancelWidth())
     var vocalCancelMidBoost by mutableFloatStateOf(prefs.getVocalCancelMidBoost())
+    var vocalBandLowHz by mutableFloatStateOf(prefs.getVocalBandLowHz())
+    var vocalBandHighHz by mutableFloatStateOf(prefs.getVocalBandHighHz())
     var cassetteEnabled by mutableStateOf(prefs.isCassetteModeEnabled())
     var cassetteLevel by mutableFloatStateOf(prefs.getCassetteLevel())
     var vinylNoiseEnabled by mutableStateOf(prefs.isVinylNoiseEnabled())
@@ -48,6 +50,8 @@ class AudioQualityState(
         vocalCancelLevel = prefs.getVocalCancelLevel()
         vocalCancelWidth = prefs.getVocalCancelWidth()
         vocalCancelMidBoost = prefs.getVocalCancelMidBoost()
+        vocalBandLowHz = prefs.getVocalBandLowHz()
+        vocalBandHighHz = prefs.getVocalBandHighHz()
         cassetteEnabled = prefs.isCassetteModeEnabled()
         cassetteLevel = prefs.getCassetteLevel()
         pitch432Enabled = prefs.isPitch432Enabled()
@@ -173,6 +177,13 @@ class AudioQualityState(
     fun applyVocalCancelMidBoost(v: Float) {
         vocalCancelMidBoost = v
         prefs.setVocalCancelMidBoost(v)
+    }
+
+    fun applyVocalBand(lowHz: Float, highHz: Float) {
+        vocalBandLowHz = lowHz
+        vocalBandHighHz = highHz
+        prefs.setVocalBandLowHz(lowHz)
+        prefs.setVocalBandHighHz(highHz)
     }
 
     fun keyMinus() {
