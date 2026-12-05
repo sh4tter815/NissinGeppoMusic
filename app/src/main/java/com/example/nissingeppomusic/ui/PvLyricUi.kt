@@ -127,6 +127,8 @@ import kotlin.math.roundToInt
 import androidx.core.graphics.toColorInt
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -3315,6 +3317,16 @@ fun LyricsPvLayer(
     }
 }
 
+/** 歌詞ページメニュー（円盤ダイアログ）の項目（M286） */
+private class LyricsMenuEntry(
+    val id: String,
+    val label: String,
+    val glyph: String,
+    val desc: String,
+    val keepOpen: Boolean = false,
+    val run: () -> Unit
+)
+
 /** 歌詞の全文ブラウズ: ドラッグで前後の行へ移動し、下部ボタンでシークやタイミング調整ができる */
 /** メニュー／ポップアップ共通の小型スイッチ（ON/OFF 表示をスイッチの見た目に統一する） */
 @Composable
@@ -3409,6 +3421,8 @@ fun LyricsBrowseOverlay(
     var browseLastTouchMs by remember { mutableStateOf(0L) }
     var showOffsetPanel by remember { mutableStateOf(false) }
     var showBrowseMenu by remember { mutableStateOf(false) }
+    var menuFocusIdx by remember { mutableIntStateOf(0) }
+    val menuDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
     // Lyricsfile の書き出し/読み込み（M168）
     val lyricsfileExportName = remember(trackTitle, trackArtist) {
         val base = listOf(trackTitle, trackArtist).filter { it.isNotBlank() }.joinToString(" - ")
@@ -3953,100 +3967,138 @@ fun LyricsBrowseOverlay(
             Spacer(modifier = Modifier.height(10.dp))
         }
         if (showBrowseMenu && !isFullscreen) {
-            // ハンバーガーメニューの中身（アイコン＋文字。フォント系もここに統合）
-            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                Column(
+            // ハンバーガーメニュー（M286: 楽曲ポップアップと同じ円盤ダイアログ形式）
+            val menuEntries = listOf(
+                LyricsMenuEntry(
+                    id = "translation",
+                    label = if (translationEnabled) "翻訳（ON）" else "翻訳（OFF）",
+                    glyph = "languages",
+                    desc = "歌詞を日本語に翻訳します",
+                    keepOpen = true
+                ) { onToggleTranslation() },
+                LyricsMenuEntry(
+                    id = "search",
+                    label = "再検索",
+                    glyph = "tag",
+                    desc = "タグを指定して歌詞を探し直します"
+                ) { onOpenSearch() },
+                LyricsMenuEntry(
+                    id = "offset",
+                    label = "タイミング調整",
+                    glyph = "timer",
+                    desc = "歌詞の表示タイミングを前後させます"
+                ) { showOffsetPanel = !showOffsetPanel },
+                LyricsMenuEntry(
+                    id = "editor",
+                    label = "歌詞データ作成/投稿",
+                    glyph = "music",
+                    desc = "行・単語のタイミングを作って投稿できます"
+                ) { showTimingEditor = true },
+                LyricsMenuEntry(
+                    id = "export",
+                    label = "Lyricsfileに書き出し",
+                    glyph = "upload",
+                    desc = "歌詞データをファイルに保存します"
+                ) { lyricsfileExportLauncher.launch(lyricsfileExportName) },
+                LyricsMenuEntry(
+                    id = "import",
+                    label = "Lyricsfileから読み込み",
+                    glyph = "download",
+                    desc = "保存した歌詞データを読み込みます"
+                ) { lyricsfileImportLauncher.launch(arrayOf("*/*")) },
+                LyricsMenuEntry(
+                    id = "display",
+                    label = "表示設定",
+                    glyph = "eye",
+                    desc = "オーバーレイや再生中ページの表示を切り替えます"
+                ) { showDisplaySettings = true },
+                LyricsMenuEntry(
+                    id = "text",
+                    label = "文字設定",
+                    glyph = "bold",
+                    desc = "白枠線や太字などの見た目を変えます"
+                ) { showTextSettings = true }
+            )
+            Dialog(
+                onDismissRequest = { showBrowseMenu = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                DialogBlurBehind()
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF1B2430).copy(alpha = 0.92f))
-                        .padding(vertical = 6.dp)
+                        .fillMaxWidth(0.94f)
+                        .height(430.dp)
+                        .clip(RoundedCornerShape(24.dp))
                 ) {
                     Row(
-                        modifier = Modifier.pressScale().clickable { onToggleTranslation() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        LucideIcon(LucideLanguages, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("翻訳", color = Color.White, fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(28.dp))
-                        MenuSwitch(checked = translationEnabled, accentColor = accentColor, onToggle = onToggleTranslation)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showBrowseMenu = false
-                            onOpenSearch() }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideSearch, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("再検索", color = Color.White, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showOffsetPanel = !showOffsetPanel
-                            showBrowseMenu = false }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideTimer, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("タイミング調整", color = if (showOffsetPanel || lyricOffsetMs != 0L) accentColor else Color.White, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showTimingEditor = true
-                            showBrowseMenu = false }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideListMusic, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("歌詞データ作成/投稿", color = Color.White, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showBrowseMenu = false
-                            lyricsfileExportLauncher.launch(lyricsfileExportName) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideArrowUp, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Lyricsfileに書き出し", color = Color.White, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showBrowseMenu = false
-                            lyricsfileImportLauncher.launch(arrayOf("*/*")) }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideArrowDown, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("Lyricsfileから読み込み", color = Color.White, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showDisplaySettings = true
-                            showBrowseMenu = false }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LucideIcon(LucideSettings, size = 18.dp, color = Color.White)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("表示設定", color = Color.White, fontSize = 14.sp)
-                    }
-                    Row(
-                        modifier = Modifier.pressScale().clickable { showTextSettings = true
-                            showBrowseMenu = false }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                            Text("B", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "メニュー",
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = LocalLauncherFontFamily.current
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier.size(36.dp).pressScale().clickable { showBrowseMenu = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LucideIcon(LucideX, size = 20.dp, color = Color.White)
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text("文字設定", color = Color.White, fontSize = 14.sp)
+                    }
+                    Box(modifier = Modifier.fillMaxSize().padding(top = 76.dp)) {
+                        DiscWheel(
+                            entries = menuEntries.map { e ->
+                                DiscEntry(
+                                    id = e.id,
+                                    label = e.label,
+                                    icon = { DiscGlyph(e.glyph, accentColor) }
+                                )
+                            },
+                            side = DiscSide.LEFT,
+                            accentColor = accentColor,
+                            modifier = Modifier.fillMaxSize(),
+                            state = menuDiscState,
+                            stepAngle = 30f,
+                            discCenterXDp = -80f,
+                            focusedLabelOnly = true,
+                            verticalRestLabel = true,
+                            fadeLabelsOnScroll = false,
+                            tapToApply = true,
+                            accentSelectedLabel = true,
+                            onFocusChange = { menuFocusIdx = it },
+                            onEntryClick = { idx ->
+                                menuEntries.getOrNull(idx)?.let { e ->
+                                    e.run()
+                                    if (!e.keepOpen) showBrowseMenu = false
+                                }
+                            }
+                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val focusedEntry = menuEntries.getOrNull(menuFocusIdx)
+                            DiscInfoChip(
+                                label = focusedEntry?.label ?: "",
+                                accentColor = accentColor
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = focusedEntry?.desc ?: "",
+                                color = Color.White.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                fontFamily = LocalLauncherFontFamily.current,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 90.dp)
+                            )
+                        }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
