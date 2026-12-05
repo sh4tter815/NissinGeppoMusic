@@ -108,7 +108,11 @@ fun smartFolderTracks(
     // あわせて未登録のアーティスト・アルバムの項目も混ぜる（タップで読み仮名登録ダイアログが開く）
     "smart::noruby" -> tracks.filter { needsYomiRegistration(it.label, it.customYomi) } +
         norubyNameEntries(tracks, yomiMap)
-    "smart::favorites" -> tracks.filter { it.filePath in favorites }
+    "smart::favorites" -> tracks.filter { it.filePath in favorites } +
+        favorites.filter { it.startsWith("ext|") }.sorted().mapNotNull { key ->
+            val parsed = parseExtFavoriteKey(key) ?: return@mapNotNull null
+            pseudoApp(key, parsed.second, parsed.third, null)
+        }
     else -> emptyList()
 }
 
