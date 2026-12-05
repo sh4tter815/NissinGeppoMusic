@@ -2045,7 +2045,7 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
 
-        // バックグラウンド処理中サイン（M173）: 全ページ共通で画面上部中央に小さく出す
+        // バックグラウンド処理中サイン（M173、M283でラベル追加）: 全ページ共通で画面上部中央に小さく出す
         if (launchBooster.busyCount > 0) {
             Box(
                 modifier = Modifier
@@ -2054,7 +2054,19 @@ DisposableEffect(overlayLifecycleOwner) {
                     .zIndex(300f),
                 contentAlignment = Alignment.TopCenter
             ) {
-                CircularProgressIndicator(color = accentColor, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(color = accentColor, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    val busyLabel = launchBooster.busyLabel
+                    if (busyLabel != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = busyLabel,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            fontFamily = LocalLauncherFontFamily.current
+                        )
+                    }
+                }
             }
         }
 

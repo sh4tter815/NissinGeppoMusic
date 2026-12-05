@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -23,11 +23,15 @@ import kotlinx.coroutines.withContext
  * バックグラウンド処理中サインのカウンタ、歌詞プリキャッシュを持つ。
  */
 class LaunchBooster {
-    var busyCount by mutableIntStateOf(0)
-        private set
+    // 実行中の裏処理のラベル一覧（M283: 上部の読み込み表示に「何を読み込み中か」を出すため）
+    private val busyLabels = mutableStateListOf<String>()
 
-    fun busyStart() { busyCount++ }
-    fun busyEnd() { busyCount-- }
+    val busyCount: Int get() = busyLabels.size
+    /** 表示用ラベル: 最後に始まった処理のものを出す */
+    val busyLabel: String? get() = busyLabels.lastOrNull()
+
+    fun busyStart(label: String) { busyLabels.add(label) }
+    fun busyEnd(label: String) { busyLabels.remove(label) }
 
     /** 初回ロード: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える */
     fun initialLoad(
@@ -42,11 +46,11 @@ class LaunchBooster {
             if (fast != null && isEmpty()) {
                 onFast(fast)
             }
-            busyStart()
+            busyStart("ライブラリを更新中…")
             try {
                 onFull(repo.getInstalledApps())
             } finally {
-                busyEnd()
+                busyEnd("ライブラリを更新中…")
             }
         }
     }
@@ -64,7 +68,7 @@ LaunchedEffect(allApps) {
     if (allApps.isEmpty() || done) return@LaunchedEffect
     done = true
     val targets = allApps.distinctBy { it.label + "\u0001" + it.artist + "\u0001" + it.album }
-    booster.busyStart()
+    booster.busyStart("歌詞データを読み込み中…")
     try {
         for (t in targets) {
             val fp = t.filePath.ifEmpty { t.packageName }
@@ -75,7 +79,7 @@ LaunchedEffect(allApps) {
             delay(300)
         }
     } finally {
-        booster.busyEnd()
+        booster.busyEnd("歌詞データを読み込み中…")
     }
 }
 }
