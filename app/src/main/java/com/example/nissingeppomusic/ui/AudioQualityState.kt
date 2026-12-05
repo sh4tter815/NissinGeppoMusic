@@ -30,6 +30,8 @@ class AudioQualityState(
     var enhancerEnabled by mutableStateOf(prefs.isEnhancerEnabled())
     var enhancerLevel by mutableFloatStateOf(prefs.getEnhancerLevel())
     var enhancerAutoCompressed by mutableStateOf(prefs.isEnhancerAutoCompressed())
+    var surroundEnabled by mutableStateOf(prefs.isSurroundEnabled())
+    var surroundLevel by mutableFloatStateOf(prefs.getSurroundLevel())
     var analogAmpEnabled by mutableStateOf(prefs.isAnalogAmpEnabled())
     var analogAmpLevel by mutableFloatStateOf(prefs.getAnalogAmpLevel())
     var playbackSpeed by mutableFloatStateOf(prefs.getPlaybackSpeed())
@@ -92,6 +94,17 @@ class AudioQualityState(
     fun applyEnhancerLevel(v: Float) {
         enhancerLevel = v
         prefs.setEnhancerLevel(v)
+    }
+
+    fun toggleSurround() {
+        surroundEnabled = !surroundEnabled
+        prefs.setSurroundEnabled(surroundEnabled)
+        if (surroundEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
+    }
+
+    fun applySurroundLevel(v: Float) {
+        surroundLevel = v
+        prefs.setSurroundLevel(v)
     }
 
     fun toggleAnalogAmp() {

@@ -996,6 +996,20 @@ class AppPreferenceManager(private val context: Context) {
         EnhancerConfig.level = v
     }
 
+    fun isSurroundEnabled(): Boolean = prefs.getBoolean("surround", false)
+
+    fun setSurroundEnabled(v: Boolean) {
+        prefs.edit().putBoolean("surround", v).apply()
+        SurroundConfig.enabled = v
+    }
+
+    fun getSurroundLevel(): Float = prefs.getFloat("surround_level", 0.5f)
+
+    fun setSurroundLevel(v: Float) {
+        prefs.edit().putFloat("surround_level", v).apply()
+        SurroundConfig.level = v
+    }
+
     fun isAnalogAmpEnabled(): Boolean = prefs.getBoolean("analog_amp", false)
 
     fun setAnalogAmpEnabled(v: Boolean) {

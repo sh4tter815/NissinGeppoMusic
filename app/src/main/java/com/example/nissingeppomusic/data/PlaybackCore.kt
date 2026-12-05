@@ -55,6 +55,8 @@ object PlaybackCore {
         VocalCancelConfig.level = apm.getVocalCancelLevel()
         EnhancerConfig.enabled = apm.isEnhancerEnabled()
         EnhancerConfig.level = apm.getEnhancerLevel()
+        SurroundConfig.enabled = apm.isSurroundEnabled()
+        SurroundConfig.level = apm.getSurroundLevel()
         AnalogAmpConfig.enabled = apm.isAnalogAmpEnabled()
         AnalogAmpConfig.level = apm.getAnalogAmpLevel()
         CassetteConfig.enabled = apm.isCassetteModeEnabled()
@@ -70,7 +72,7 @@ object PlaybackCore {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder()
-                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), EnhancerProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor()))
+                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor()))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
