@@ -34,7 +34,7 @@ fun FolderAppSelectDialog(
     val fontWeight = LocalLauncherFontWeight.current
 
     BlurDialog(onDismissRequest = onDismiss) {
-        BlurDialogTitle("「$folderName」のアプリ編集", fontFamily = fontFamily, fontWeight = fontWeight)
+        BlurDialogTitle("「$folderName」のアプリ編集", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideFolder, onClose = onDismiss)
         Spacer(modifier = Modifier.height(10.dp))
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
