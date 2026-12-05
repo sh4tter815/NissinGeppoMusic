@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.ui.components.BlurDialog
+import com.example.nissingeppomusic.ui.components.LucideRefreshCcw
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import androidx.compose.ui.platform.LocalContext
@@ -35,7 +36,7 @@ fun UpdateDialog(info: UpdateChecker.LatestRelease, onDismiss: () -> Unit, accen
     var progress by remember { mutableFloatStateOf(-1f) }
     var error by remember { mutableStateOf<String?>(null) }
     BlurDialog(onDismissRequest = { if (!downloading) onDismiss() }) {
-        BlurDialogTitle("アップデートがあります")
+        BlurDialogTitle("アップデートがあります", icon = LucideRefreshCcw, onClose = { if (!downloading) onDismiss() })
         Spacer(Modifier.height(10.dp))
         Text("新しいビルド #${info.buildNumber} が公開されています。", color = Color.White, fontSize = 14.sp)
         if (downloading) {
