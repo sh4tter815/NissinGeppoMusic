@@ -23,6 +23,8 @@ class AudioQualityState(
     var vocalCancelLevel by mutableFloatStateOf(prefs.getVocalCancelLevel())
     var cassetteEnabled by mutableStateOf(prefs.isCassetteModeEnabled())
     var cassetteLevel by mutableFloatStateOf(prefs.getCassetteLevel())
+    var vinylNoiseEnabled by mutableStateOf(prefs.isVinylNoiseEnabled())
+    var vinylNoiseLevel by mutableFloatStateOf(prefs.getVinylNoiseLevel())
     var pitch432Enabled by mutableStateOf(prefs.isPitch432Enabled())
     var normalizeEnabled by mutableStateOf(prefs.isNormalizeEnabled())
     var compressorEnabled by mutableStateOf(prefs.isCompressorEnabled())
@@ -128,6 +130,17 @@ class AudioQualityState(
     fun applyCassetteLevel(v: Float) {
         cassetteLevel = v
         prefs.setCassetteLevel(v)
+    }
+
+    fun toggleVinylNoise() {
+        vinylNoiseEnabled = !vinylNoiseEnabled
+        prefs.setVinylNoiseEnabled(vinylNoiseEnabled)
+        if (vinylNoiseEnabled && bitPerfectEnabled) { bitPerfectEnabled = false; prefs.setBitPerfectEnabled(false) }
+    }
+
+    fun applyVinylNoiseLevel(v: Float) {
+        vinylNoiseLevel = v
+        prefs.setVinylNoiseLevel(v)
     }
 
     fun togglePitch432() {
