@@ -140,9 +140,11 @@ class MusicPlayerManager(context: Context) {
             while (true) {
                 if (exoPlayer.isPlaying) {
                     val rawPos = exoPlayer.currentPosition
+                    // M311: ピッチ変換のフレーム遅延ぶん「聞こえている位置」は後ろにあるので差し引く
+                    val pos = (rawPos - PlaybackTuningConfig.latencyMs()).coerceAtLeast(0L)
                     // M229: プレイヤーの位置報告が小さく後退する揺れを吸収する（円盤・歌詞ワイプの逆行防止）。
                     // 300ms以内の後退は前回値を保持し、それ以上のジャンプ（シーク・曲の切り替わり等）はそのまま受け入れる
-                    currentPosition = if (rawPos >= currentPosition || currentPosition - rawPos > 300L) rawPos else currentPosition
+                    currentPosition = if (pos >= currentPosition || currentPosition - pos > 300L) pos else currentPosition
                     val realDuration = exoPlayer.duration
                     if (realDuration > 0) {
                         duration = realDuration
@@ -508,14 +510,12 @@ class MusicPlayerManager(context: Context) {
             (prefManager.isEnhancerAutoCompressed() && currentBitrateKbps in 1..300)
     }
 
-    /** 再生速度とキーを現在の設定値でプレイヤーへ反映する（ビットパーフェクト時は等倍・±0に固定）。 */
+    /** 再生速度をプレイヤーへ反映する（ビットパーフェクト時は等倍に固定）。
+     *  M311: 音程（キーと432Hz）は PlaybackParameters に任せず、チェーン内の
+     *  PitchShiftProcessor が PlaybackTuningConfig を読んで処理する。 */
     fun applyPlaybackTuning() {
-        // 432Hzモード中は音程だけを 432/440 倍に落とす（速度はそのまま。カセットとは分離した）
-        val pitchRatio = if (Pitch432Config.enabled && !BitPerfectConfig.enabled) 432f / 440f else 1f
         val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
-        val semi = if (BitPerfectConfig.enabled) 0 else PlaybackTuningConfig.keySemitones
-        val pitch = Math.pow(2.0, semi / 12.0).toFloat() * pitchRatio
-        exoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(speed, pitch)
+        exoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(speed, 1f)
     }
 
     fun seekTo(positionMs: Long) {
