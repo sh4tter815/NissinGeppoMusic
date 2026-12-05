@@ -61,6 +61,8 @@ object PlaybackCore {
         AnalogAmpConfig.level = apm.getAnalogAmpLevel()
         CassetteConfig.enabled = apm.isCassetteModeEnabled()
         CassetteConfig.level = apm.getCassetteLevel()
+        VinylNoiseConfig.enabled = apm.isVinylNoiseEnabled()
+        VinylNoiseConfig.level = apm.getVinylNoiseLevel()
         Pitch432Config.enabled = apm.isPitch432Enabled()
         BitPerfectConfig.enabled = apm.isBitPerfectEnabled()
         PlaybackTuningConfig.speed = apm.getPlaybackSpeed()
@@ -72,7 +74,7 @@ object PlaybackCore {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder()
-                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor()))
+                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor(), VinylNoiseProcessor()))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()

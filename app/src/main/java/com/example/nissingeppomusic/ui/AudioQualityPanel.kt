@@ -70,6 +70,8 @@ fun AudioQualityPanel(
     analogAmpLevel: Float,
     cassetteEnabled: Boolean,
     cassetteLevel: Float,
+    vinylNoiseEnabled: Boolean,
+    vinylNoiseLevel: Float,
     pitch432Enabled: Boolean,
     vocalCancelEnabled: Boolean,
     vocalCancelLevel: Float,
@@ -91,6 +93,8 @@ fun AudioQualityPanel(
     onAnalogAmpLevelChange: (Float) -> Unit,
     onToggleCassette: () -> Unit,
     onCassetteLevelChange: (Float) -> Unit,
+    onToggleVinylNoise: () -> Unit,
+    onVinylNoiseLevelChange: (Float) -> Unit,
     onTogglePitch432: () -> Unit,
     onToggleVocalCancel: () -> Unit,
     onVocalCancelLevelChange: (Float) -> Unit,
@@ -149,7 +153,7 @@ fun AudioQualityPanel(
                 CategoryPedal(
                     english = "Lo-Fi",
                     icon = LucideDisc,
-                    anyOn = analogAmpEnabled || cassetteEnabled || pitch432Enabled,
+                    anyOn = analogAmpEnabled || cassetteEnabled || pitch432Enabled || vinylNoiseEnabled,
                     selected = category == 2,
                     accentColor = accentColor,
                     modifier = Modifier.weight(1f)
@@ -207,6 +211,8 @@ fun AudioQualityPanel(
                     EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette, desc = "テープの劣化と揺れを再現します")
                     EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
                     EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432, desc = "落ち着くのに効果的な低い音にします")
+                    EffectToggleRow("レコードノイズ", vinylNoiseEnabled, accentColor, onToggleVinylNoise, desc = "レコードの針ノイズを足します")
+                    EffectLevelSlider("ノイズ量", vinylNoiseLevel, vinylNoiseEnabled, onVinylNoiseLevelChange, accentColor)
                 }
                 else -> {
                     EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします")
