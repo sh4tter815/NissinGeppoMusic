@@ -856,8 +856,13 @@ object LyricsManager {
         // まず曲名だけで検索する。アーティスト名（特に feat. 表記）を混ぜると検索が汚染され、
         // 目的の曲が結果から消えることが実測で分かったため
         var hashes = collectHashes(searchInfos(title))
-        if (hashes.isEmpty() && artist.isNotBlank()) {
-            hashes = collectHashes(searchInfos("$title $artist"))
+        // "You" のような超メジャーな曲名では、曲名だけの検索の上位に目的のアーティストが
+        // 入ってこないことがある。アーティスト一致の候補が1件も無い場合に限り、
+        // アーティスト付き検索も回して候補を補う（重複はハッシュで除く）
+        if (artist.isNotBlank() && hashes.none { it.third }) {
+            val extra = collectHashes(searchInfos("$title $artist"))
+            val seen = hashes.map { it.first }.toHashSet()
+            for (e in extra) if (seen.add(e.first)) hashes.add(e)
         }
         if (hashes.isEmpty()) return null
         // 同名曲が大量にある場合に別アーティストの版を掴まないよう、アーティストが一致する候補を優先する
@@ -952,8 +957,13 @@ object LyricsManager {
         // まず曲名だけで検索する。アーティスト名（特に feat. 表記）を混ぜると検索が汚染され、
         // 目的の曲が結果から消えることが実測で分かったため
         var hashes = collectHashes(searchInfos(title))
-        if (hashes.isEmpty() && artist.isNotBlank()) {
-            hashes = collectHashes(searchInfos("$title $artist"))
+        // "You" のような超メジャーな曲名では、曲名だけの検索の上位に目的のアーティストが
+        // 入ってこないことがある。アーティスト一致の候補が1件も無い場合に限り、
+        // アーティスト付き検索も回して候補を補う（重複はハッシュで除く）
+        if (artist.isNotBlank() && hashes.none { it.third }) {
+            val extra = collectHashes(searchInfos("$title $artist"))
+            val seen = hashes.map { it.first }.toHashSet()
+            for (e in extra) if (seen.add(e.first)) hashes.add(e)
         }
         if (hashes.isEmpty()) return null
         // 同名曲が大量にある場合に別アーティストの版を掴まないよう、アーティストが一致する候補を優先する
