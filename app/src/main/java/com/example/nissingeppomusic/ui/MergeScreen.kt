@@ -1543,7 +1543,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (qi >= 0) musicPlayerManager.playAtQueuePosition(qi + 1)
                     }
                 },
-                darkVeil = pvDarkVeil
+                darkVeil = pvDarkVeil,
+                songTitle = activeTitle
             )
 
             // --- メインコンテンツ描画 (0: 設定, 1: ホーム, 2: アプリ一覧, 3: フォルダ) ---
