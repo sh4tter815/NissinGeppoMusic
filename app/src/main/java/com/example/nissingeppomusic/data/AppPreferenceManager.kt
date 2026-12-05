@@ -301,7 +301,7 @@ class AppPreferenceManager(private val context: Context) {
     fun getLyricsPvFont(): String = prefs.getString("lyrics_pv_font", "default") ?: "default"
     fun setLyricsPvFont(value: String) { prefs.edit().putString("lyrics_pv_font", value).apply() }
     // 歌詞の英字フォント: "same"=日本語フォントと同じ / それ以外は歌詞フォントと同じキー体系
-    fun getLyricsEnFont(): String = prefs.getString("lyrics_pv_font_en", "same") ?: "same"
+    fun getLyricsEnFont(): String = prefs.getString("lyrics_pv_font_en", "f56") ?: "f56"
     fun setLyricsEnFont(value: String) { prefs.edit().putString("lyrics_pv_font_en", value).apply() }
     fun getLyricsEnCustomFontPath(): String? = prefs.getString("lyrics_en_custom_font_path", null)
     fun setLyricsEnCustomFontPath(value: String?) { prefs.edit().putString("lyrics_en_custom_font_path", value).apply() }
@@ -795,8 +795,14 @@ class AppPreferenceManager(private val context: Context) {
     }
 
     // フォント選択 ("default" = デフォルト, "receipt" = レシートフォント, "custom" = カスタムファイル)
-    fun getFontChoice(): String = prefs.getString("font_choice", "default") ?: "default"
+    fun getFontChoice(): String = prefs.getString("font_choice", "lubrifont") ?: "lubrifont"
     fun setFontChoice(choice: String) = prefs.edit().putString("font_choice", choice).apply()
+
+    // UIの英語・数字用フォント（M259）
+    fun getUiEnFont(): String = prefs.getString("ui_font_en", "f56") ?: "f56"
+    fun setUiEnFont(value: String) { prefs.edit().putString("ui_font_en", value).apply() }
+    fun getUiEnCustomFontPath(): String? = prefs.getString("ui_font_en_custom_path", null)
+    fun setUiEnCustomFontPath(path: String?) { prefs.edit().putString("ui_font_en_custom_path", path).apply() }
     // --- 音楽アプリ固有（ライブラリ・再生数・DSP帯域拡張） ---
     fun addExcludedFolder(path: String) {
         val current = getExcludedFolders().toMutableSet()
