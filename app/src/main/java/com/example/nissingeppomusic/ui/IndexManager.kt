@@ -168,35 +168,41 @@ fun NameYomiDialog(
     onDismiss: () -> Unit
 ) {
     var yomi by remember { mutableStateOf(currentYomi) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("$kindLabel の読み仮名") },
-        text = {
-            Column {
-                Text(name, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = yomi,
-                    onValueChange = { yomi = it },
-                    label = { Text("読み仮名（ひらがな）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "並び替えと頭文字の判定に使います。空にして保存すると登録を消します。",
-                    fontSize = 12.sp,
-                    color = Color.Gray
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(yomi) }) { Text("保存") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("キャンセル") }
-        }
-    )
+    // M243: 他のポップアップと同じ「ぼかし背景＋白文字」に統一
+    BlurDialog(onDismissRequest = onDismiss) {
+        BlurDialogTitle("$kindLabel の読み仮名")
+        Spacer(Modifier.height(12.dp))
+        Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = yomi,
+            onValueChange = { yomi = it },
+            singleLine = true,
+            placeholder = { Text("読み仮名（ひらがな）", color = Color.Gray) },
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                focusedBorderColor = Color.White,
+                unfocusedBorderColor = Color.Gray,
+                cursorColor = Color.White
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "並び替えと頭文字の判定に使います。空にして保存すると登録を消します。",
+            fontSize = 12.sp,
+            color = Color.White.copy(alpha = 0.6f)
+        )
+        Spacer(Modifier.height(8.dp))
+        BlurDialogButtonRow(
+            confirmText = "保存",
+            onConfirm = { onSave(yomi) },
+            dismissText = "キャンセル",
+            onDismiss = onDismiss
+        )
+    }
 }
 
 /**
