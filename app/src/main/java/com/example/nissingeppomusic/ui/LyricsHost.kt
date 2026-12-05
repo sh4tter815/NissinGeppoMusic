@@ -225,6 +225,10 @@ fun BoxScope.LyricsBrowseChrome(
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
+    karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
+    karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
+    karaokeBandHighState: androidx.compose.runtime.MutableState<Float>,
     karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
     karaokeSpeedState: androidx.compose.runtime.MutableState<Float>,
     karaokeMode: Boolean,
@@ -263,6 +267,10 @@ fun BoxScope.LyricsBrowseChrome(
     var browseLandscape by browseLandscapeState
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeVcWidth by karaokeVcWidthState
+    var karaokeVcEnabled by karaokeVcEnabledState
+    var karaokeVcMidBoost by karaokeVcMidBoostState
+    var karaokeBandLow by karaokeBandLowState
+    var karaokeBandHigh by karaokeBandHighState
     var karaokeKey by karaokeKeyState
     var karaokeSpeed by karaokeSpeedState
     // 横画面ではナビゲーションバーが左右どちらかの端に出る。右端の余白にその分を足して、ボタンが被らないようにする
@@ -469,6 +477,13 @@ fun BoxScope.LyricsBrowseChrome(
                 onVocalCancelLevelChange = { karaokeVcLevel = it; repo.prefManager.setVocalCancelLevel(it) },
                 vocalCancelWidth = karaokeVcWidth,
                 onVocalCancelWidthChange = { karaokeVcWidth = it; repo.prefManager.setVocalCancelWidth(it) },
+                vocalCancelEnabled = karaokeVcEnabled,
+                onToggleVocalCancel = { karaokeVcEnabled = it; repo.prefManager.setVocalCancelEnabled(it) },
+                vocalCancelMidBoost = karaokeVcMidBoost,
+                onVocalCancelMidBoostChange = { karaokeVcMidBoost = it; repo.prefManager.setVocalCancelMidBoost(it) },
+                vocalBandLowHz = karaokeBandLow,
+                vocalBandHighHz = karaokeBandHigh,
+                onVocalBandChange = { lo, hi -> karaokeBandLow = lo; karaokeBandHigh = hi; repo.prefManager.setVocalBandLowHz(lo); repo.prefManager.setVocalBandHighHz(hi) },
                 keySemitones = karaokeKey,
                 onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it); musicPlayerManager.applyPlaybackTuning() },
                 speed = karaokeSpeed,
@@ -756,6 +771,10 @@ fun LyricsBrowseLayer(
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
+    karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
+    karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
+    karaokeBandHighState: androidx.compose.runtime.MutableState<Float>,
     karaokeKeyState: androidx.compose.runtime.MutableState<Int>,
     karaokeSpeedState: androidx.compose.runtime.MutableState<Float>,
     karaokeMode: Boolean,
@@ -872,6 +891,10 @@ fun LyricsBrowseLayer(
             browseLandscapeState = browseLandscapeState,
             karaokeVcLevelState = karaokeVcLevelState,
             karaokeVcWidthState = karaokeVcWidthState,
+            karaokeVcEnabledState = karaokeVcEnabledState,
+            karaokeVcMidBoostState = karaokeVcMidBoostState,
+            karaokeBandLowState = karaokeBandLowState,
+            karaokeBandHighState = karaokeBandHighState,
             karaokeKeyState = karaokeKeyState,
             karaokeSpeedState = karaokeSpeedState,
             karaokeMode = karaokeMode,
