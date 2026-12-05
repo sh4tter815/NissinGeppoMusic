@@ -103,7 +103,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.data.AppRepository
-import com.example.nissingeppomusic.data.WidgetPlacement
 import com.example.nissingeppomusic.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -442,122 +441,7 @@ fun LayoutEditHandles(
 }
 
 @Composable
-fun HomeWidgetsLayer(
-    placements: State<List<WidgetPlacement>>, onPlacementsChange: (List<WidgetPlacement>) -> Unit,
-    appWidgetManager: android.appwidget.AppWidgetManager, appWidgetHost: android.appwidget.AppWidgetHost,
-    layoutEditMode: Boolean, accentColor: Color, repo: AppRepository,
-    pvActive: Boolean, pvLeft: Float, pvTop: Float, pvEffWidth: Float, pvEffHeight: Float
-) {
-    val coroutineScope = rememberCoroutineScope()
-        placements.value.forEach { placement ->
-            val info = appWidgetManager.getAppWidgetInfo(placement.id)
-            // PV表示中は、PVの場所（レイアウト編集のPV枠の範囲）に重なるウィジェットを隠す。再生が止まってPVが消えれば自動で戻る
-            val hiddenByPv = !layoutEditMode && pvActive &&
-                placement.x < pvLeft + pvEffWidth && placement.x + placement.w > pvLeft &&
-                placement.y < pvTop + pvEffHeight && placement.y + placement.h > pvTop
-            if (info != null && !hiddenByPv) {
-                androidx.compose.runtime.key(placement.id) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = placement.x.dp, y = placement.y.dp)
-                            .size(placement.w.dp, placement.h.dp)
-                            .zIndex(if (layoutEditMode) 200f else 30f)
-                    ) {
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { ctx ->
-                                try { appWidgetHost.createView(ctx, placement.id, info) }
-                                catch (_: Exception) { android.view.View(ctx) }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (layoutEditMode) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .border(2.dp, accentColor, RoundedCornerShape(12.dp))
-                                    .pointerInput(placement.id) {
-                                        detectDragGestures(
-                                            onDragEnd = { repo.prefManager.setWidgetPlacements(placements.value) },
-                                            onDrag = { change, drag ->
-                                                change.consume()
-                                                onPlacementsChange(placements.value.map {
-                                                    if (it.id == placement.id) it.copy(x = it.x + drag.x / density, y = it.y + drag.y / density) else it
-                                                })
-                                            }
-                                        )
-                                    }
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 6.dp, y = (-6).dp)
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE5484D))
-                                    .pressScale()
-                                    .clickable {
-                                        val removedId = placement.id
-                                        val next = placements.value.filter { it.id != removedId }
-                                        onPlacementsChange(next)
-                                        repo.prefManager.setWidgetPlacements(next)
-                                        coroutineScope.launch {
-                                            kotlinx.coroutines.delay(80)
-                                            try { appWidgetHost.deleteAppWidgetId(removedId) } catch (_: Exception) { }
-                                        }
-                                    }
-                                    .zIndex(5f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(text = "×", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            }
-                            MoveHandle(
-                                color = accentColor,
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .offset(x = -6.dp, y = -6.dp)
-                                    .zIndex(5f)
-                                    .pointerInput(placement.id) {
-                                        detectDragGestures(
-                                            onDragEnd = { repo.prefManager.setWidgetPlacements(placements.value) },
-                                            onDrag = { change, drag ->
-                                                change.consume()
-                                                onPlacementsChange(placements.value.map {
-                                                    if (it.id == placement.id) it.copy(x = it.x + drag.x / density, y = it.y + drag.y / density) else it
-                                                })
-                                            }
-                                        )
-                                    }
-                            )
-                            ResizeHandle(
-                                color = accentColor,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .offset(x = 6.dp, y = 6.dp)
-                                    .pointerInput(placement.id) {
-                                        detectDragGestures(
-                                            onDragEnd = { repo.prefManager.setWidgetPlacements(placements.value) },
-                                            onDrag = { change, drag ->
-                                                change.consume()
-                                                onPlacementsChange(placements.value.map {
-                                                    if (it.id == placement.id) it.copy(
-                                                        w = (it.w + drag.x / density).coerceIn(80f, 360f),
-                                                        h = (it.h + drag.y / density).coerceIn(60f, 400f)
-                                                    ) else it
-                                                })
-                                            }
-                                        )
-                                    }
-                                    .zIndex(5f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-}
-
-@Composable
-fun LayoutEditFinishBar(accentColor: Color, topPaddingDp: Dp, currentPage: Int, layoutEditMode: Boolean, onFinish: () -> Unit, onAddWidget: () -> Unit) {
+fun LayoutEditFinishBar(accentColor: Color, topPaddingDp: Dp, currentPage: Int, layoutEditMode: Boolean, onFinish: () -> Unit) {
     // レイアウト編集モード: 完了ボタンとヒント（全ページ共通）
     if (layoutEditMode) {
         Box(
@@ -575,18 +459,6 @@ fun LayoutEditFinishBar(accentColor: Color, topPaddingDp: Dp, currentPage: Int, 
                 ) {
                     Text(text = "完了", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
-                if (currentPage == 1) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color.White.copy(alpha = 0.92f))
-                            .pressScale()
-                            .clickable { onAddWidget() }
-                            .padding(horizontal = 18.dp, vertical = 9.dp)
-                    ) {
-                        Text(text = "＋ ウィジェット", color = Color(0xFF222222), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
             }
         }
         Box(
@@ -594,7 +466,7 @@ fun LayoutEditFinishBar(accentColor: Color, topPaddingDp: Dp, currentPage: Int, 
             contentAlignment = Alignment.BottomCenter
         ) {
             Text(
-                text = if (currentPage == 1) "時計・日付・秒・バッテリー・PV・円盤の枠をドラッグで移動、左上の矢印で移動、右下の矢印で大きさ変更（＋でウィジェット追加）" else "円盤とヘッダーの枠をドラッグで移動できます",
+                text = if (currentPage == 1) "時計・日付・秒・バッテリー・PV・円盤の枠をドラッグで移動、左上の矢印で移動、右下の矢印で大きさ変更" else "円盤とヘッダーの枠をドラッグで移動できます",
                 color = Color.White.copy(alpha = 0.85f),
                 fontSize = 12.sp
             )

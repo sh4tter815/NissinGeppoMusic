@@ -364,67 +364,6 @@ fun MergeScreen() {
     val pvEffHeight = if (pvHeightDp.isNaN()) 200f else pvHeightDp
     var tonearmScale by remember { mutableFloatStateOf(repo.prefManager.getTonearmScale()) }
 
-    // --- 他社製ウィジェット（AppWidget）: ホストと配置（ランチャーから移植） ---
-    val appWidgetManager = remember { android.appwidget.AppWidgetManager.getInstance(context) }
-    val appWidgetHost = remember { android.appwidget.AppWidgetHost(context, 42) }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        appWidgetHost.startListening()
-        onDispose { appWidgetHost.stopListening() }
-    }
-    var widgetPlacements by remember { mutableStateOf(repo.prefManager.getWidgetPlacements()) }
-    var pendingWidgetId by remember { mutableStateOf(-1) }
-    var showWidgetPicker by remember { mutableStateOf(false) }
-    val addWidgetPlacement: (Int) -> Unit = { wid ->
-        val info = appWidgetManager.getAppWidgetInfo(wid)
-        val wDp = (info?.minWidth ?: 180).toFloat().coerceIn(80f, 340f)
-        val hDp = (info?.minHeight ?: 110).toFloat().coerceIn(60f, 340f)
-        val next = widgetPlacements + com.example.nissingeppomusic.data.WidgetPlacement(wid, 16f, 380f, wDp, hDp)
-        widgetPlacements = next
-        repo.prefManager.setWidgetPlacements(next)
-    }
-    val widgetConfigureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val wid = pendingWidgetId
-        if (wid >= 0) {
-            if (result.resultCode == android.app.Activity.RESULT_OK) {
-                addWidgetPlacement(wid)
-            } else {
-                appWidgetHost.deleteAppWidgetId(wid)
-            }
-        }
-        pendingWidgetId = -1
-    }
-    val proceedAfterWidgetBind: (Int) -> Unit = { wid ->
-        val info = appWidgetManager.getAppWidgetInfo(wid)
-        val configure = info?.configure
-        if (configure != null) {
-            pendingWidgetId = wid
-            widgetConfigureLauncher.launch(
-                android.content.Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
-                    .setComponent(configure)
-                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, wid)
-            )
-        } else {
-            addWidgetPlacement(wid)
-        }
-    }
-    val widgetBindLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val wid = pendingWidgetId
-        pendingWidgetId = -1
-        if (wid >= 0) {
-            if (result.resultCode == android.app.Activity.RESULT_OK) {
-                proceedAfterWidgetBind(wid)
-            } else {
-                appWidgetHost.deleteAppWidgetId(wid)
-            }
-        }
-    }
-    LaunchedEffect(widgetPlacements) {
-        val valid = widgetPlacements.filter { appWidgetManager.getAppWidgetInfo(it.id) != null }
-        if (valid.size != widgetPlacements.size) {
-            widgetPlacements = valid
-            repo.prefManager.setWidgetPlacements(valid)
-        }
-    }
     LaunchedEffect(keepScreenOnPref, musicPlayerManager.isPlaying) {
         view.keepScreenOn = keepScreenOnPref && musicPlayerManager.isPlaying
     }
@@ -2148,103 +2087,12 @@ DisposableEffect(overlayLifecycleOwner) {
             headerOffsetY = rememberUpdatedState(headerOffsetY), onHeaderOffsetYChange = { headerOffsetY = it }
         )
 
-        // 他社製ウィジェット（ホームのみ）
-        if (currentLauncherPage == 1 && !isLyricsBrowsing) {
-            HomeWidgetsLayer(
-                placements = rememberUpdatedState(widgetPlacements), onPlacementsChange = { widgetPlacements = it },
-                appWidgetManager = appWidgetManager, appWidgetHost = appWidgetHost,
-                layoutEditMode = layoutEditMode, accentColor = accentColor, repo = repo,
-                pvActive = lyricsPvMode && showLyrics && lyricsMasterEnabled && activeLyricsLines != null,
-                pvLeft = 28f + pvOffsetX, pvTop = topPaddingDp.value + 150f + pvTopOffset,
-                pvEffWidth = pvEffWidth, pvEffHeight = pvEffHeight
-            )
-        }
 
         // レイアウト編集モード: 完了ボタンとヒント（全ページ共通）
         LayoutEditFinishBar(
             accentColor = accentColor, topPaddingDp = topPaddingDp, currentPage = currentLauncherPage,
-            layoutEditMode = layoutEditMode, onFinish = { layoutEditMode = false }, onAddWidget = { showWidgetPicker = true }
+            layoutEditMode = layoutEditMode, onFinish = { layoutEditMode = false }
         )
-
-        // ウィジェット選択ダイアログ（自前。システム標準のピッカーはこの端末だと開くときに落ちるため使わない）
-        if (showWidgetPicker) {
-            val providers = remember(showWidgetPicker) {
-                try {
-                    appWidgetManager.installedProviders.sortedBy { it.loadLabel(context.packageManager).lowercase() }
-                } catch (_: Exception) { emptyList() }
-            }
-            Dialog(onDismissRequest = { showWidgetPicker = false }) {
-                DialogBlurBehind()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 540.dp)
-                        .padding(18.dp)
-                ) {
-                    Text(text = "ウィジェットを追加", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
-                        items(providers) { info ->
-                            val label = remember(info.provider) { try { info.loadLabel(context.packageManager) } catch (_: Exception) { info.provider.packageName } }
-                            val preview = remember(info.provider) {
-                                try {
-                                    val d = info.loadPreviewImage(context, context.resources.displayMetrics.densityDpi)
-                                        ?: info.loadIcon(context, context.resources.displayMetrics.densityDpi)
-                                    if (d != null) {
-                                        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
-                                        val cv = android.graphics.Canvas(bmp)
-                                        d.setBounds(0, 0, 96, 96)
-                                        d.draw(cv)
-                                        bmp
-                                    } else null
-                                } catch (_: Exception) { null }
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .pressScale(0.97f)
-                                    .clickable {
-                                        showWidgetPicker = false
-                                        val wid = appWidgetHost.allocateAppWidgetId()
-                                        val bound = try { appWidgetManager.bindAppWidgetIdIfAllowed(wid, info.provider) } catch (_: Exception) { false }
-                                        if (bound) {
-                                            proceedAfterWidgetBind(wid)
-                                        } else {
-                                            pendingWidgetId = wid
-                                            widgetBindLauncher.launch(
-                                                android.content.Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
-                                                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, wid)
-                                                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
-                                            )
-                                        }
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp)
-                            ) {
-                                if (preview != null) {
-                                    Image(bitmap = preview.asImageBitmap(), contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
-                                } else {
-                                    Box(modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.12f)))
-                                }
-                                Column(modifier = Modifier.padding(start = 12.dp)) {
-                                    Text(text = label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                                    Text(text = "${info.minWidth} × ${info.minHeight} dp", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.08f)).pressScale(0.97f).clickable { showWidgetPicker = false }.padding(vertical = 11.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "キャンセル", color = Color.White, fontSize = 14.sp)
-                    }
-                }
-            }
-        }
-
 
         // --- 画面下部 ページ切り替え（M216 で PageSwitchLayer へ分離） ---
         PageSwitchLayer(
