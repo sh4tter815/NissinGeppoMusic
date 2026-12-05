@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
@@ -79,9 +78,10 @@ fun HomeLyricsLayer(
     if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && !isRackShown) {
         val pvLines = lines
         if (pvLines != null) {
-            // M257: PVはレイアウト編集の枠（位置・幅・高さ）の中だけに描く。
-            // 外側の Box が枠の形でクリップし、内側は画面全体サイズのまま絶対座標を保つことで、
-            // LyricsPvLayer 内部の配置計算は従来どおりにしつつ、はみ出しだけを切り落とす
+            // M266: PVはレイアウト編集の枠をステージとして、その内側に収まるよう配置・縮尺する。
+            // 行・対訳・間奏アート・エフェクトの縦位置は枠の高さに対する割合で決め、
+            // 文字の倍率も枠の高さ（設計300dp）に比例させる。横は枠の幅いっぱいに合わせる
+            val stageScale = pvEffHeight / 300f
             Box(
                 modifier = Modifier
                     .padding(start = (28f + pvOffsetX).coerceAtLeast(0f).dp, top = (topPaddingDp + 150.dp + pvTopOffset.dp).coerceAtLeast(0.dp))
@@ -89,11 +89,6 @@ fun HomeLyricsLayer(
                     .height(pvEffHeight.dp)
                     .clipToBounds()
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = screenWidthDp.dp, height = 1200.dp)
-                        .offset(x = (-(28f + pvOffsetX)).dp, y = (-(topPaddingDp.value + 150f + pvTopOffset)).dp)
-                ) {
                 LyricsPvLayer(
                     lines = pvLines,
                     positionMs = positionMs,
@@ -104,9 +99,9 @@ fun HomeLyricsLayer(
                     screenWidthDp = pvEffWidth,
                     translationEnabled = translationEnabled,
                     translations = translations,
-                    pvTopDp = (195f + pvTopOffset).dp,
-                    interludeTopDp = (175f + pvTopOffset).dp,
-                    translationTopDp = 350.dp,
+                    pvTopDp = (pvEffHeight * 0.28f).dp,
+                    interludeTopDp = (pvEffHeight * 0.20f).dp,
+                    translationTopDp = (pvEffHeight * 0.62f).dp,
                     partsEntry = partsEntry,
                     enFontFamily = enFontFamily,
                     pvTilt3d = disc3d,
@@ -114,7 +109,8 @@ fun HomeLyricsLayer(
                     tiltY = discTiltY,
                     onSeek = onSeek,
                     onNextTrack = onNextTrack,
-                    pvFontScale = pvFontScale * (pvEffHeight / 200f),
+                    pvFontScale = pvFontScale * stageScale,
+                    stageScale = stageScale,
                     pvBaseColor = when (pvTextColorMode) {
                         "accent" -> effectiveAccent
                         "black" -> Color.Black
@@ -123,7 +119,6 @@ fun HomeLyricsLayer(
                     pvRuby = pvRuby,
                     pvInterludeArt = pvInterludeArt
                 )
-                }
             }
         }
     }
