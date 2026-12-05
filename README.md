@@ -1,7 +1,7 @@
 # 🎵 日進月歩ミュージック (Nissin Geppo Music)
 
 <p>
-  <img src="images/top.jpg" width="270">
+  <img src="images/top.jpg" width="100%">
 </p>
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.0%2B-blue.svg)](https://kotlinlang.org)
