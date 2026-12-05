@@ -1181,7 +1181,7 @@ fun SettingsScreen(
 
     // フォントファイル選択ピッカー (.ttf / .otf)
     val fontPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             try {
@@ -1208,7 +1208,7 @@ fun SettingsScreen(
 
     // 英字フォント専用のカスタムフォント選択ピッカー (.ttf / .otf)
     val enFontPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             try {
@@ -1233,7 +1233,7 @@ fun SettingsScreen(
 
     // UI英字・数字用フォント専用のカスタムフォント選択ピッカー (M259)
     val uiEnFontPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             try {
@@ -1520,10 +1520,10 @@ fun SettingsScreen(
     )
 
     val choiceEffects: Map<String, (String) -> Unit> = mapOf(
-        "pickFont" to { v: String -> if (v == "custom") fontPickerLauncher.launch("*/*") },
-        "pickFontIfNone" to { v: String -> if (v == "custom" && customFontPath == null) fontPickerLauncher.launch("*/*") },
-        "pickEnFont" to { v: String -> if (v == "custom") enFontPickerLauncher.launch("*/*") },
-        "pickUiEnFont" to { v: String -> if (v == "custom") uiEnFontPickerLauncher.launch("*/*") }
+        "pickFont" to { v: String -> if (v == "custom") fontPickerLauncher.launch(arrayOf("*/*")) },
+        "pickFontIfNone" to { v: String -> if (v == "custom" && customFontPath == null) fontPickerLauncher.launch(arrayOf("*/*")) },
+        "pickEnFont" to { v: String -> if (v == "custom") enFontPickerLauncher.launch(arrayOf("*/*")) },
+        "pickUiEnFont" to { v: String -> if (v == "custom") uiEnFontPickerLauncher.launch(arrayOf("*/*")) }
     )
 
     val actionBuilders: Map<String, (SettingItemDef) -> SettingItem> = mapOf(
