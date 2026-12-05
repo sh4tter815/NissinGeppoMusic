@@ -2,6 +2,7 @@ package com.example.nissingeppomusic.ui
 
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,11 +21,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -74,6 +77,12 @@ fun SongInfoHeader(
     onCloseClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    // ラック表示などでボタンを隠すときは、ぱっと消さずフェードで消す（M295）
+    val buttonsFade by animateFloatAsState(
+        targetValue = if (showButtons) 1f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "headerButtonsFade"
+    )
     Box(modifier = modifier.padding(end = 20.dp)) {
         Crossfade(targetState = info, animationSpec = tween(250), label = "songInfoDissolve") { cur ->
             Row(
@@ -176,9 +185,9 @@ fun SongInfoHeader(
                         )
                     }
                 }
-                if (showButtons) Box(
-                    modifier = Modifier.size(44.dp).pointerInput(Unit) {
-                        detectTapGestures(onTap = { onFavoriteClick() }, onLongPress = {})
+                if (buttonsFade > 0.001f) Box(
+                    modifier = Modifier.size(44.dp).graphicsLayer { alpha = buttonsFade }.pointerInput(Unit) {
+                        detectTapGestures(onTap = { if (showButtons) onFavoriteClick() }, onLongPress = {})
                     },
                     contentAlignment = Alignment.Center
                 ) {
@@ -198,10 +207,10 @@ fun SongInfoHeader(
                 }
             }
         }
-        if ((onSearchClick != null || onCloseClick != null) && showButtons) {
+        if ((onSearchClick != null || onCloseClick != null) && buttonsFade > 0.001f) {
             Box(
-                modifier = Modifier.align(Alignment.TopEnd).size(44.dp).pointerInput(Unit) {
-                    detectTapGestures(onTap = { (onCloseClick ?: onSearchClick)?.invoke() }, onLongPress = {})
+                modifier = Modifier.align(Alignment.TopEnd).size(44.dp).graphicsLayer { alpha = buttonsFade }.pointerInput(Unit) {
+                    detectTapGestures(onTap = { if (showButtons) (onCloseClick ?: onSearchClick)?.invoke() }, onLongPress = {})
                 },
                 contentAlignment = Alignment.Center
             ) {
