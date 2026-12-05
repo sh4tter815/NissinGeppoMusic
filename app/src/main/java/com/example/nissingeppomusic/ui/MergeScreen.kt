@@ -1128,12 +1128,6 @@ DisposableEffect(overlayLifecycleOwner) {
         centerBursts.favorited = favoriteManager.toggle(key, context, music.art)
         centerBursts.favTrigger++
     }
-    fun favoriteFromDoubleTap() {
-        val key = currentFavoriteKey ?: return
-        favoriteManager.addOnly(key, context, music.art)
-        centerBursts.favorited = true
-        centerBursts.favTrigger++
-    }
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
@@ -1476,17 +1470,6 @@ DisposableEffect(overlayLifecycleOwner) {
                     .fillMaxSize()
                     .graphicsLayer { alpha = transitionAlpha }
             ) {
-                // お気に入り登録用のダブルタップ検知（M171）: ホーム画面で、上のレイヤーが消費しなかったダブルタップだけを受ける
-                if (currentLauncherPage == 1 && !isLyricsBrowsing) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(bottom = 132.dp)
-                            .pointerInput(Unit) {
-                                detectTapGestures(onDoubleTap = { favoriteFromDoubleTap() })
-                            }
-                    )
-                }
                 if (!(isLyricsBrowsing && browsePvMode)) {
                 when (currentLauncherPage) {
                     0 -> {
