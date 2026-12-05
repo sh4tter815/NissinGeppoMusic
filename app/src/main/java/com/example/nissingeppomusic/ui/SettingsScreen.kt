@@ -1611,6 +1611,23 @@ fun SettingsScreen(
                 }
             )
         },
+        "rescanLibrary" to { def: SettingItemDef ->
+            SettingItem(
+                def.id, def.label, def.desc, def.glyph,
+                valueText = "フルスキャン",
+                onAction = {
+                    if (!isUpdatingApps) {
+                        isUpdatingApps = true
+                        settingsScope.launch {
+                            val tracks = repo.rescanLibrary()
+                            isUpdatingApps = false
+                            android.widget.Toast.makeText(context, "ライブラリを再スキャンしました（全 ${tracks.size} 曲）", android.widget.Toast.LENGTH_SHORT).show()
+                            onAppsUpdated()
+                        }
+                    }
+                }
+            )
+        },
 "excludedFolders" to { def: SettingItemDef ->
             SettingItem(
                 def.id, def.label, def.desc, def.glyph,
@@ -2555,9 +2572,18 @@ private fun SettingsDialogsSection(
 
     if (showSearchDestDialog) {
         BlurDialog(onDismissRequest = { setShowSearchDestDialog(false) }) {
-            Text("検索に表示するサービス", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
+            // M303: 見出しの右上に✕を置き、下部の「閉じる」ボタンは廃止
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("検索に表示するサービス", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("最低1つは選んでください", color = Color.LightGray, fontSize = 12.sp)
+                }
+                LucideIcon(
+                    LucideX, 20.dp, Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.pressScale().clickable { setShowSearchDestDialog(false) }.padding(4.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Column {
                 searchDestLabels.forEach { (kind, label) ->
@@ -2575,14 +2601,14 @@ private fun SettingsDialogsSection(
                             }
                             .padding(vertical = 7.dp)
                     ) {
-                        Text(if (checked) "☑" else "☐", color = if (checked) currentAccentColor else Color.LightGray, fontSize = 17.sp)
+                        // M303: サービスのアイコン＋右端にスイッチ（チェックボックスは廃止）
+                        SearchDestinationIcon(kind)
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(label, color = Color.White, fontSize = 14.sp)
+                        Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        DiscMiniSwitch(checked, currentAccentColor)
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            BlurDialogButtonRow(confirmText = "閉じる", onConfirm = { setShowSearchDestDialog(false) }, confirmColor = currentAccentColor)
         }
     }
 
