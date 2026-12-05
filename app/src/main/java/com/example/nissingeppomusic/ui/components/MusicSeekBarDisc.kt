@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -165,13 +167,16 @@ fun MusicSeekBarDisc(
         modifier = modifier.fillMaxSize()
     ) {
         // 画面右側（幅の半分）専用のタッチ入力エリア（空状態では操作できない）
-        // M247: 下部100dpはページダイヤルの帯と重なるため除外する（ダイヤル操作で再生/停止が暴発しないように）
+        // M247: 下部はページダイヤルの帯と重なるため除外する（ダイヤル操作で再生/停止が暴発しないように）
+        // M265: 除外量は固定100dpではなく、ダイヤル帯の実寸（ナビバー余白＋4＋ダイヤル72＋余裕8）に合わせる。
+        // 固定100dpだとナビバーが高い端末で帯の上端がはみ出し、ダイヤルのタップがここへ届いて暴発していた
+        val dialStripBottomDp = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } + 84.dp
         if (!emptyState) Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(0.5f)
                 .align(Alignment.CenterEnd)
-                .padding(bottom = 100.dp)
+                .padding(bottom = dialStripBottomDp)
                 .pointerInput(totalSeconds, centerPx, radiusPx) {
                     awaitPointerEventScope {
                         while (true) {
