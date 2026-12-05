@@ -1241,21 +1241,9 @@ fun MusicVinylWidget(
     // 円周テキストのフォントはアプリ全体のフォント設定（parseFontFamily）と揃える。
     // 以前はカスタムフォントファイルしか見ておらず、同梱フォント（receipt）選択時にデフォルト固定になっていた
     val customTypeface = remember(customFontPath, fontChoice) {
+        // M259: 解決は共通の parseNativeTypeface に統一（ダウンロード式フォントも拾えるように）
         try {
-            when (fontChoice) {
-                "receipt" -> DownloadedFontStore.pathFor("receipt")?.let { p ->
-                    val f = java.io.File(p)
-                    if (f.exists()) android.graphics.Typeface.createFromFile(f) else null
-                }
-                "denkichip" -> androidx.core.content.res.ResourcesCompat.getFont(
-                    context,
-                    com.example.nissingeppomusic.R.font.denkichip_font
-                )
-                else -> if (!customFontPath.isNullOrBlank()) {
-                    val file = java.io.File(customFontPath)
-                    if (file.exists()) android.graphics.Typeface.createFromFile(file) else null
-                } else null
-            }
+            parseNativeTypeface(context, fontChoice, customFontPath)
         } catch (_: Exception) {
             null
         }
