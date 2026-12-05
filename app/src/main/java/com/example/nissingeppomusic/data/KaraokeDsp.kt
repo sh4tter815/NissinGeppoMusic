@@ -47,6 +47,9 @@ object VocalCancelConfig {
     @Volatile var level: Float = 0.7f
     /** 中域ブースト（M321）: 声を消した中域のサイド成分を持ち上げる量（0..1）。 */
     @Volatile var midBoost: Float = 0.5f
+    /** カット帯域の下端・上端 Hz（M322、既定 300Hz〜3.4kHz）。センター幅の段と共用する。 */
+    @Volatile var bandLowHz: Float = 300f
+    @Volatile var bandHighHz: Float = 3400f
 }
 
 /**
@@ -64,15 +67,15 @@ object VocalCancelConfig {
  */
 class VocalCancelProcessor : BaseAudioProcessor() {
 
-    private var lpLow = 0f
-    private var lpWarm = 0f
-    private var lpCore = 0f
-    private var lpSideLow = 0f
-    private var lpSideWarm = 0f
-    private var lpSideCore = 0f
-    private var aLow = 0f
-    private var aWarm = 0f
-    private var aCore = 0f
+    private var lpBandL = 0f
+    private var lpBandH = 0f
+    private var lpSideBandL = 0f
+    private var lpSideBandH = 0f
+    private var aBandL = 0f
+    private var aBandH = 0f
+    private var sampleRate = 48000f
+    private var appliedBandL = -1f
+    private var appliedBandH = -1f
 
     private fun lpAlpha(fc: Float, fs: Float): Float {
         val rc = 1f / (2f * Math.PI.toFloat() * fc)
@@ -84,29 +87,36 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         if (format.encoding != C.ENCODING_PCM_16BIT && format.encoding != C.ENCODING_PCM_FLOAT) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
-        val fs = format.sampleRate.toFloat()
-        aLow = lpAlpha(180f, fs)
-        aWarm = lpAlpha(300f, fs)
-        aCore = lpAlpha(3400f, fs)
+        sampleRate = format.sampleRate.toFloat()
+        appliedBandL = -1f
+        appliedBandH = -1f
+        refreshBandAlphas()
         return format
     }
 
+    /** カット帯域の設定が変わっていたらローパス係数を作り直す（M322）。 */
+    private fun refreshBandAlphas() {
+        val lo = VocalCancelConfig.bandLowHz.coerceIn(80f, 4000f)
+        val hi = VocalCancelConfig.bandHighHz.coerceIn(lo * 1.3f, 12000f)
+        if (lo == appliedBandL && hi == appliedBandH) return
+        appliedBandL = lo
+        appliedBandH = hi
+        aBandL = lpAlpha(lo, sampleRate)
+        aBandH = lpAlpha(hi, sampleRate)
+    }
+
     override fun onFlush() {
-        lpLow = 0f
-        lpWarm = 0f
-        lpCore = 0f
-        lpSideLow = 0f
-        lpSideWarm = 0f
-        lpSideCore = 0f
+        lpBandL = 0f
+        lpBandH = 0f
+        lpSideBandL = 0f
+        lpSideBandH = 0f
     }
 
     override fun onReset() {
-        lpLow = 0f
-        lpWarm = 0f
-        lpCore = 0f
-        lpSideLow = 0f
-        lpSideWarm = 0f
-        lpSideCore = 0f
+        lpBandL = 0f
+        lpBandH = 0f
+        lpSideBandL = 0f
+        lpSideBandH = 0f
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -144,23 +154,21 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         // （左右に広がったバッキングギター等）を少し持ち上げて、中域の痩せを補う。
         // センター成分には触らないので、声の消え具合は変わらない
         val midFill = VocalCancelConfig.midBoost * t
+        refreshBandAlphas()
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val mid = (l + r) * 0.5f
             val side = (l - r) * 0.5f
-            lpLow += aLow * (mid - lpLow)
-            lpWarm += aWarm * (mid - lpWarm)
-            lpCore += aCore * (mid - lpCore)
-            val low = lpLow
-            val warm = lpWarm - lpLow
-            val core = lpCore - lpWarm
-            val high = mid - lpCore
-            val outMid = low + warm + core * coreKeep + high * highKeep
-            lpSideLow += aLow * (side - lpSideLow)
-            lpSideWarm += aWarm * (side - lpSideWarm)
-            lpSideCore += aCore * (side - lpSideCore)
-            val sideCore = lpSideCore - lpSideWarm
+            lpBandL += aBandL * (mid - lpBandL)
+            lpBandH += aBandH * (mid - lpBandH)
+            val below = lpBandL
+            val core = lpBandH - lpBandL
+            val high = mid - lpBandH
+            val outMid = below + core * coreKeep + high * highKeep
+            lpSideBandL += aBandL * (side - lpSideBandL)
+            lpSideBandH += aBandH * (side - lpSideBandH)
+            val sideCore = lpSideBandH - lpSideBandL
             val outSide = side + sideCore * midFill
             val ol = (outMid + outSide).coerceIn(-1f, 1f)
             val orr = (outMid - outSide).coerceIn(-1f, 1f)
