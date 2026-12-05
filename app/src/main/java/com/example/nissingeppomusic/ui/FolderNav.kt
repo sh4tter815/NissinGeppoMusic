@@ -152,6 +152,15 @@ fun smartFolderTracks(
                 iconBitmap = extArtworks[key]?.asImageBitmap(),
                 sourceAppIcon = extSourceIcons[key]
             )
+        } +
+        // アーティスト／アルバムのお気に入り（M290）: 先頭曲のアートワークで疑似項目化する
+        favorites.filter { it.startsWith("artist::") }.sorted().mapNotNull { key ->
+            val name = key.removePrefix("artist::")
+            pseudoApp(key, name, "アーティスト", tracks.firstOrNull { it.artist == name })
+        } +
+        favorites.filter { it.startsWith("album::") }.sorted().mapNotNull { key ->
+            val name = key.removePrefix("album::")
+            pseudoApp(key, name, "アルバム", tracks.firstOrNull { it.album == name })
         }
     else -> emptyList()
 }
@@ -232,7 +241,7 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
     id == "smart::stale" -> "最後に聴いてから時間が経った順"
     id == "smart::nolyrics" -> "歌詞が見つからなかった曲"
     id == "smart::noruby" -> "読み仮名が未登録の曲・アーティスト・アルバム"
-    id == "smart::favorites" -> "お気に入りに登録した曲"
+    id == "smart::favorites" -> "お気に入りに登録した曲・アーティスト・アルバム"
     id == "NEW_FOLDER" -> "新しいフォルダを作成"
     id == "__back" -> "前の階層に戻る"
     id.startsWith("folder::") -> {
