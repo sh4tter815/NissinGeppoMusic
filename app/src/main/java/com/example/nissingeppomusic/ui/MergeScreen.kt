@@ -614,6 +614,7 @@ fun MergeScreen() {
     var karaokeMode by remember { mutableStateOf(false) }
     var karaokePrevVocalCancel by remember { mutableStateOf(false) }
     val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
+    val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
     var karaokeVcLevel by karaokeVcLevelState
     val karaokeKeyState = remember { mutableStateOf(repo.prefManager.getKeySemitones()) }
     var karaokeKey by karaokeKeyState
@@ -2858,6 +2859,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         browsePvModeState = browsePvModeState,
                         browseLandscapeState = browseLandscapeState,
                         karaokeVcLevelState = karaokeVcLevelState,
+                        karaokeVcWidthState = karaokeVcWidthState,
                         karaokeKeyState = karaokeKeyState,
                         karaokeSpeedState = karaokeSpeedState,
                         karaokeMode = karaokeMode,
