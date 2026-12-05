@@ -235,12 +235,18 @@ fun AudioQualityPanel(
                     EffectLevelSlider("ノイズ量", vinylNoiseLevel, vinylNoiseEnabled, onVinylNoiseLevelChange, accentColor)
                 }
                 else -> {
-                    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
-                    EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
-                    EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
-                    EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
-                BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
-                    KeySpeedRow(
+                    KaraokeCategoryControls(
+                        vocalCancelEnabled = vocalCancelEnabled,
+                        onToggleVocalCancel = onToggleVocalCancel,
+                        vocalCancelLevel = vocalCancelLevel,
+                        onVocalCancelLevelChange = onVocalCancelLevelChange,
+                        vocalCancelWidth = vocalCancelWidth,
+                        onVocalCancelWidthChange = onVocalCancelWidthChange,
+                        vocalCancelMidBoost = vocalCancelMidBoost,
+                        onVocalCancelMidBoostChange = onVocalCancelMidBoostChange,
+                        vocalBandLowHz = vocalBandLowHz,
+                        vocalBandHighHz = vocalBandHighHz,
+                        onVocalBandChange = onVocalBandChange,
                         keySemitones = keySemitones,
                         playbackSpeed = playbackSpeed,
                         bitPerfectEnabled = bitPerfectEnabled,
@@ -556,4 +562,47 @@ private fun StepperButton(symbol: String, enabled: Boolean, onClick: () -> Unit)
     ) {
         Text(symbol, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/**
+ * カラオケカテゴリの操作一式（M325で共通化）。
+ * 音質ページと歌詞ページのカラオケパネルで共用する。ここへ行を足せば両方に反映される。
+ */
+@Composable
+fun KaraokeCategoryControls(
+    vocalCancelEnabled: Boolean,
+    onToggleVocalCancel: () -> Unit,
+    vocalCancelLevel: Float,
+    onVocalCancelLevelChange: (Float) -> Unit,
+    vocalCancelWidth: Float,
+    onVocalCancelWidthChange: (Float) -> Unit,
+    vocalCancelMidBoost: Float,
+    onVocalCancelMidBoostChange: (Float) -> Unit,
+    vocalBandLowHz: Float,
+    vocalBandHighHz: Float,
+    onVocalBandChange: (Float, Float) -> Unit,
+    keySemitones: Int,
+    playbackSpeed: Float,
+    bitPerfectEnabled: Boolean,
+    accentColor: Color,
+    onKeyMinus: () -> Unit,
+    onKeyPlus: () -> Unit,
+    onSpeedMinus: () -> Unit,
+    onSpeedPlus: () -> Unit
+) {
+    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
+    EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
+    EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
+    EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
+    BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
+    KeySpeedRow(
+        keySemitones = keySemitones,
+        playbackSpeed = playbackSpeed,
+        bitPerfectEnabled = bitPerfectEnabled,
+        accentColor = accentColor,
+        onKeyMinus = onKeyMinus,
+        onKeyPlus = onKeyPlus,
+        onSpeedMinus = onSpeedMinus,
+        onSpeedPlus = onSpeedPlus
+    )
 }
