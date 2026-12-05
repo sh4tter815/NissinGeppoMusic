@@ -1,5 +1,6 @@
 package com.example.nissingeppomusic.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -46,9 +48,9 @@ import com.example.nissingeppomusic.ui.components.pressScale
 
 /**
  * 音質ダイアログの中身。
- * 上段はジャンル別のエフェクターペダル（音量調整／高音質化／アナログ／カラオケ）で、
- * ペダル下にそのジャンルの項目と ON/OFF（●/○）を小さく出す。
- * 選択中ジャンルの項目だけを下のエリアに表示する。ビットパーフェクトは最下部に独立表示し、
+ * 上段はジャンル別のエフェクターペダル（チェーン図）で、ペダル自体は英字名とアイコンだけを表示する。
+ * 選択中ジャンルの日本語名はチェーン図の下に区切り線つきの見出しとして出し、
+ * そのジャンルの項目だけを下のスクロールエリアに表示する（M276）。ビットパーフェクトは最下部に独立表示し、
  * ON の間はペダル列をバイパス表示（減光）にする。
  */
 @Composable
@@ -124,10 +126,9 @@ fun AudioQualityPanel(
                     if (bitPerfectEnabled) Modifier.graphicsLayer { alpha = 0.35f } else Modifier
                 )
             ) {
-                ChainJack(label = "ソース", dotColor = Color.White.copy(alpha = 0.85f))
+                ChainJack(label = "Source", dotColor = Color.White.copy(alpha = 0.85f))
                 ChainLink()
                 CategoryPedal(
-                    label = "音量調整",
                     english = "Dynamics",
                     icon = LucideAudioLinesIcon,
                     anyOn = normalizeEnabled || compressorEnabled,
@@ -137,7 +138,6 @@ fun AudioQualityPanel(
                 ) { category = 0 }
                 ChainLink()
                 CategoryPedal(
-                    label = "高音質化",
                     english = "Hi-Fi",
                     icon = LucideSparkles,
                     anyOn = enhancerEnabled || bandwidthExtEnabled || surroundEnabled,
@@ -147,7 +147,6 @@ fun AudioQualityPanel(
                 ) { category = 1 }
                 ChainLink()
                 CategoryPedal(
-                    label = "アナログ",
                     english = "Lo-Fi",
                     icon = LucideDisc,
                     anyOn = analogAmpEnabled || cassetteEnabled || pitch432Enabled,
@@ -157,7 +156,6 @@ fun AudioQualityPanel(
                 ) { category = 2 }
                 ChainLink()
                 CategoryPedal(
-                    label = "カラオケ",
                     english = "Karaoke",
                     icon = LucideMic,
                     anyOn = vocalCancelEnabled || keySemitones != 0 || playbackSpeed != 1.0f,
@@ -166,75 +164,52 @@ fun AudioQualityPanel(
                     modifier = Modifier.weight(1f)
                 ) { category = 3 }
                 ChainLink()
-                ChainJack(label = "出力", dotColor = accentColor.copy(alpha = 0.9f))
+                ChainJack(label = "Output", dotColor = accentColor.copy(alpha = 0.9f))
             }
-            // ペダルの枠外（下）に、各ジャンルの項目を小さくリスト表示
-            Spacer(Modifier.height(5.dp))
+            // 選択中ジャンルの日本語名を、区切り線つきの見出しとして出す（M276）
+            Spacer(Modifier.height(16.dp))
             Row(
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().then(
                     if (bitPerfectEnabled) Modifier.graphicsLayer { alpha = 0.35f } else Modifier
                 )
             ) {
-                Spacer(Modifier.width(26.dp))
-                Spacer(Modifier.width(8.dp))
-                PedalItemList(
-                    items = listOf("ノーマライズ" to normalizeEnabled, "コンプレッサー" to compressorEnabled),
-                    accentColor = accentColor,
-                    modifier = Modifier.weight(1f)
+                Box(Modifier.weight(1f).height(2.dp).background(Color.White.copy(alpha = 0.8f)))
+                Text(
+                    text = "  " + listOf("音量調整", "高音質化", "アナログ", "カラオケ")[category] + "  ",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.width(8.dp))
-                PedalItemList(
-                    items = listOf("エンハンサー" to enhancerEnabled, "帯域拡張" to bandwidthExtEnabled, "サラウンド" to surroundEnabled),
-                    accentColor = accentColor,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                PedalItemList(
-                    items = listOf("アナログアンプ" to analogAmpEnabled, "カセット" to cassetteEnabled, "432Hz" to pitch432Enabled),
-                    accentColor = accentColor,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                PedalItemList(
-                    items = listOf(
-                        "ボーカルキャンセル" to vocalCancelEnabled,
-                        "キー変更" to (keySemitones != 0),
-                        "スピード変更" to (playbackSpeed != 1.0f)
-                    ),
-                    accentColor = accentColor,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                Spacer(Modifier.width(26.dp))
+                Box(Modifier.weight(1f).height(2.dp).background(Color.White.copy(alpha = 0.8f)))
             }
             Spacer(Modifier.height(10.dp))
             // チェーン図は上の固定部に残し、設定項目だけをこの中でスクロールさせる（M272）
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             when (category) {
                 0 -> {
-                    EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize)
-                    EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor)
+                    EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize, desc = "曲ごとの音量差を整えます")
+                    EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor, desc = "曲中の音量差を整えます")
                     EffectLevelSlider("強さ", compressorLevel, compressorEnabled, onCompressorLevelChange, accentColor)
                 }
                 1 -> {
-                    EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer)
+                    EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer, desc = "音にメリハリを足します")
                     EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
-                    EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto)
-                    EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt)
+                    EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto, desc = "圧縮音源では自動でONにします")
+                    EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt, desc = "失われた高音を補います")
                     EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
-                    EffectToggleRow("サラウンド", surroundEnabled, accentColor, onToggleSurround)
+                    EffectToggleRow("サラウンド", surroundEnabled, accentColor, onToggleSurround, desc = "音の広がりを足します")
                     EffectLevelSlider("広がり", surroundLevel, surroundEnabled, onSurroundLevelChange, accentColor)
                 }
                 2 -> {
-                    EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp)
+                    EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp, desc = "低音を丸く温かくします")
                     EffectLevelSlider("強さ", analogAmpLevel, analogAmpEnabled, onAnalogAmpLevelChange, accentColor)
-                    EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette)
+                    EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette, desc = "テープの劣化と揺れを再現します")
                     EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
-                    EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432)
+                    EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432, desc = "落ち着くのに効果的な低い音にします")
                 }
                 else -> {
-                    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel)
+                    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします")
                     EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
                     KeySpeedRow(
                         keySemitones = keySemitones,
@@ -249,7 +224,7 @@ fun AudioQualityPanel(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect)
+            EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect, desc = "加工せず元の音で出します")
             if (bitPerfectEnabled) {
                 Text(
                     if (outputSampleRate > 0) "出力サンプルレート: ${outputSampleRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
@@ -293,18 +268,26 @@ fun AudioQualityPanel(
 private fun ChainJack(label: String, dotColor: Color) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(26.dp)
+        modifier = Modifier.width(34.dp)
     ) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(dotColor))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 8.sp)
+        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 8.sp, maxLines = 1, softWrap = false)
     }
 }
 
-/** ペダル同士をつなぐパッチケーブル風の線 */
+/** ペダル同士をつなぐ接続: 信号の流れが読まなくても分かるよう矢印にする（M276） */
 @Composable
 private fun ChainLink() {
-    Box(Modifier.width(8.dp).height(2.dp).background(Color.White.copy(alpha = 0.35f)))
+    Canvas(Modifier.width(11.dp).height(10.dp)) {
+        val color = Color.White.copy(alpha = 0.55f)
+        val midY = size.height / 2f
+        val sw = 2.dp.toPx()
+        drawLine(color, Offset(0f, midY), Offset(size.width, midY), strokeWidth = sw)
+        val ah = 3.5.dp.toPx()
+        drawLine(color, Offset(size.width - ah, midY - ah), Offset(size.width, midY), strokeWidth = sw)
+        drawLine(color, Offset(size.width - ah, midY + ah), Offset(size.width, midY), strokeWidth = sw)
+    }
 }
 
 /** Dynamics ペダル用アイコン（Lucide "audio-lines" のパスデータ） */
@@ -312,31 +295,9 @@ private val LucideAudioLinesIcon = LucideDraw(
     listOf("M2 10v3", "M6 6v11", "M10 3v18", "M14 8v7", "M18 5v13", "M22 10v3")
 )
 
-/** ペダルの枠外（下）に小さく出す項目リスト（●=ON／○=OFF） */
-@Composable
-private fun PedalItemList(
-    items: List<Pair<String, Boolean>>,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
-        items.forEach { (name, on) ->
-            Text(
-                text = (if (on) "●" else "○") + name,
-                color = if (on) accentColor else Color.White.copy(alpha = 0.45f),
-                fontSize = 9.5.sp,
-                textAlign = TextAlign.Center,
-                lineHeight = 12.sp,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-/** ジャンルペダル: LED＋ジャンル名＋英字名とアイコン。タップで選択（項目リストは枠外に出す） */
+/** ジャンルペダル: LED＋英字名とアイコンだけを表示する（日本語名は下の見出しに出す、M276）。タップで選択 */
 @Composable
 private fun CategoryPedal(
-    label: String,
     english: String,
     icon: LucideDraw,
     anyOn: Boolean,
@@ -348,61 +309,58 @@ private fun CategoryPedal(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(Color.White.copy(alpha = if (selected) 0.16f else if (anyOn) 0.11f else 0.05f))
             .border(
                 if (selected) 2.dp else 1.dp,
                 if (selected) accentColor else if (anyOn) accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
-                RoundedCornerShape(12.dp)
+                RoundedCornerShape(18.dp)
             )
             .pressScale().clickable { onClick() }
-            .padding(vertical = 9.dp, horizontal = 2.dp)
+            .padding(vertical = 12.dp, horizontal = 2.dp)
     ) {
         Box(
-            Modifier.size(7.dp).clip(CircleShape)
+            Modifier.size(8.dp).clip(CircleShape)
                 .background(if (anyOn) accentColor else Color.White.copy(alpha = 0.25f))
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = label,
-            color = if (selected || anyOn) Color.White else Color.White.copy(alpha = 0.6f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = english,
             color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.55f),
-            fontSize = 11.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
             textAlign = TextAlign.Center,
             maxLines = 1
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         LucideIcon(
             icon = icon,
-            size = 20.dp,
+            size = 27.dp,
             color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
         )
     }
 }
 
-/** 項目の ON/OFF 行（行全体がタップ対象） */
+/** 項目の ON/OFF 行（行全体がタップ対象）。desc はラベルの下に出す超短い説明文 */
 @Composable
 private fun EffectToggleRow(
     label: String,
     on: Boolean,
     accentColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    desc: String? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Color.White, fontSize = 15.sp)
+            if (desc != null) {
+                Text(desc, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+            }
+        }
         Switch(
             checked = on,
             onCheckedChange = { onClick() },
@@ -418,7 +376,7 @@ private fun EffectToggleRow(
     }
 }
 
-/** 項目の強さスライダー */
+/** 項目の強さスライダー。エフェクトOFFでも先に調整できるよう常に操作可能にしておく（M276） */
 @Composable
 private fun EffectLevelSlider(
     label: String,
@@ -427,12 +385,11 @@ private fun EffectLevelSlider(
     onValueChange: (Float) -> Unit,
     accentColor: Color
 ) {
-    Text(label, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+    Text(label, color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 12.sp)
     Slider(
         value = value,
         onValueChange = onValueChange,
         valueRange = 0f..1f,
-        enabled = enabled,
         colors = SliderDefaults.colors(
             thumbColor = accentColor,
             activeTrackColor = accentColor,
