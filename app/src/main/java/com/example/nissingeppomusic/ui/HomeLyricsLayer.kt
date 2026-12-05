@@ -1,6 +1,8 @@
 package com.example.nissingeppomusic.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,10 +14,12 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -79,8 +83,14 @@ fun HomeLyricsLayer(
     // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
     songTitle: String = ""
 ) {
+    // ラック表示でPVを隠すときは、ぱっと消さずフェードで消す（M295）
+    val rackFade by animateFloatAsState(
+        targetValue = if (isRackShown) 0f else 1f,
+        animationSpec = tween(durationMillis = 250),
+        label = "pvRackFade"
+    )
     // 文字PV風レイヤー: 背景のすぐ上（他の要素の奥）に、行ごとに大きさ・傾き・位置を変えて大きく表示
-    if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && !isRackShown) {
+    if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && rackFade > 0.001f) {
         val pvLines = lines
         if (pvLines != null) {
             // M266: PVはレイアウト編集の枠をステージとして、その内側に収まるよう配置・縮尺する。
@@ -105,6 +115,7 @@ fun HomeLyricsLayer(
                     .width(pvEffWidth.dp)
                     .height(pvEffHeight.dp)
                     .clipToBounds()
+                    .graphicsLayer { alpha = rackFade }
             ) {
                 LyricsPvLayer(
                     lines = pvLines,
@@ -147,6 +158,7 @@ fun HomeLyricsLayer(
                         .fillMaxWidth()
                         .padding(top = (topPaddingDp + 150.dp + pvTopOffset.dp + (pvEffHeight * 0.20f).dp).coerceAtLeast(0.dp))
                         .height((230f * stageScale).dp)
+                        .graphicsLayer { alpha = rackFade }
                 )
             }
         }
