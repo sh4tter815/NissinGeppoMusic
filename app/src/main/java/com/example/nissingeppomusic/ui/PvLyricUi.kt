@@ -3080,7 +3080,9 @@ fun LyricsPvLayer(
     pvBaseColor: Color = Color.White,
     pvRuby: Boolean = true,
     pvInterludeArt: Boolean = true,
-    bigText: Boolean = false
+    bigText: Boolean = false,
+    // ホームの枠フィット用: エフェクト帯や間奏アートの固定寸法を枠の高さに比例させる倍率（歌詞ページでは1）
+    stageScale: Float = 1f
 ) {
     val pvPos = positionMs + lyricOffsetMs
     val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
@@ -3197,7 +3199,7 @@ fun LyricsPvLayer(
             }
             if (chorusGlow.value > 0.001f) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = (pvTopDp - 70.dp).coerceAtLeast(0.dp)).height(320.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = (pvTopDp - (70f * stageScale).dp).coerceAtLeast(0.dp)).height((320f * stageScale).dp)
                         .background(
                             brush = Brush.radialGradient(
                                 colors = listOf(accentColor.copy(alpha = 0.20f * chorusGlow.value), Color.Transparent)
@@ -3257,7 +3259,7 @@ fun LyricsPvLayer(
             }
         }
         if (pvDisplayIndex == -2) {
-            if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height(230.dp))
+            if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height((230f * stageScale).dp))
             // スキップ表示は Main 側の最前面オーバーレイに移設した（円盤レイヤーにタップを奪われないため）
         }
         // 対訳: PVの3行目として、現在の行の日本語訳を小さく出す
@@ -3265,7 +3267,7 @@ fun LyricsPvLayer(
             val translation = translations?.getOrNull(pvDisplayIndex)
             if (!translation.isNullOrBlank()) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = if (pvLineHeightDp > 0.dp) pvTopDp + pvLineHeightDp + 12.dp else translationTopDp, start = 32.dp, end = 32.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = if (pvLineHeightDp > 0.dp) pvTopDp + pvLineHeightDp + (12f * stageScale).dp else translationTopDp, start = 32.dp, end = 32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
