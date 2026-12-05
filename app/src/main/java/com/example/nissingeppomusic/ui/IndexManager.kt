@@ -200,6 +200,17 @@ fun NameYomiDialog(
 }
 
 /**
+ * ライブラリの並び替え状態ホルダー（M242fix）。
+ * MergeScreen の最大ラムダの捕捉を増やさないため、並び替え関連の状態をここに集約する。
+ */
+class LibrarySortState(mode: String, descending: Boolean) {
+    var mode by mutableStateOf(mode)
+    var descending by mutableStateOf(descending)
+    /** アルバム内の並び: false=トラック順（既定） / true=曲名の五十音順＋索引 */
+    var albumByTitle by mutableStateOf(false)
+}
+
+/**
  * ライブラリの並び替え・絞り込み（M198 で Main から集約）。
  * 並び替えモード／アルバム・アーティスト絞り込み／検索／非表示モードに応じて表示対象を作る。
  * 読み仮名マップは必要な分岐でのみ prefs から読む（Main にあった呼び出しをそのまま移した）。
