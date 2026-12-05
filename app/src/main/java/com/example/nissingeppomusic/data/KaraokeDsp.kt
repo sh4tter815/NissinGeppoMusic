@@ -34,8 +34,11 @@ object PlaybackTuningConfig {
         return Math.pow(2.0, keySemitones / 12.0).toFloat() * ratio
     }
 
-    /** ピッチ変換が有効なときに歌詞側で差し引く遅延（ms）。 */
-    fun latencyMs(): Int = if (pitchFactor() != 1f) frameLatencyMs else 0
+    /** 実効スピード（ビットパーフェクト時は等倍）。M319: スピードも PitchShiftProcessor が処理する。 */
+    fun speedFactor(): Float = if (BitPerfectConfig.enabled) 1f else speed
+
+    /** ピッチ変換・スピード変換が有効なときに歌詞側で差し引く遅延（ms）。 */
+    fun latencyMs(): Int = if (pitchFactor() != 1f || speedFactor() != 1f) frameLatencyMs else 0
 }
 
 /** ボーカルキャンセルのライブ設定（帯域拡張と同じ流儀: setter 経由で即反映）。 */
