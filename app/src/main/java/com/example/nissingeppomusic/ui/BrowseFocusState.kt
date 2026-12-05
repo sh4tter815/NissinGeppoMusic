@@ -28,4 +28,6 @@ class BrowseFocusState {
     var infoImage by mutableStateOf<Bitmap?>(null)
     var infoDesc by mutableStateOf<String?>(null)
     var infoPopupOpen by mutableStateOf(false)
+    // ライブラリ検索から「設定を検索」で渡されるクエリ（M304。MergeScreen 経由で設定画面へ渡す）
+    var pendingSettingsSearch by mutableStateOf<String?>(null)
 }
