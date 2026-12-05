@@ -107,6 +107,7 @@ import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.data.LyricWord
 import com.example.nissingeppomusic.data.LyricsManager
+import com.example.nissingeppomusic.data.GuideMelodyManager
 import com.example.nissingeppomusic.ui.components.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -4682,6 +4683,54 @@ private fun KaraokeTelopSlot(
 }
 
 /** カラオケモードのテロップ表示: 画面中央に2行を大きく出す。上=左揃え・下=右揃えの固定スロットへ行番号の偶奇で交互に入れ、歌う行はワイプで歌唱色、待機行は予告表示にする */
+
+/** ガイドメロディの音名表記（M330）。半音は C# / Eb / F# / Ab / Bb の慣習セット。 */
+private fun guideNoteName(midi: Int): String {
+    val names = arrayOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
+    val pc = ((midi % 12) + 12) % 12
+    val oct = midi / 12 - 1
+    return names[pc] + oct
+}
+
+/**
+ * ガイドメロディ表示（M330）: 直近フレームの音程をピアノロール風の帯で出し、
+ * 現在の音名を下に添える。縦の範囲は直近の音程に合わせて自動で決める。
+ */
+@Composable
+private fun GuideMelodyStrip(accentColor: Color, modifier: Modifier = Modifier) {
+    val history by GuideMelodyManager.history.collectAsState()
+    val current by GuideMelodyManager.currentNote.collectAsState()
+    Column(modifier = modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.fillMaxWidth().height(54.dp)) {
+            val notes = history.filterNotNull()
+            if (notes.isNotEmpty()) {
+                val lo = (notes.minOrNull() ?: 60) - 2
+                val hi = (notes.maxOrNull() ?: 60) + 2
+                val span = maxOf(hi - lo, 7).toFloat()
+                val colW = size.width / 56f
+                val barH = 6.dp.toPx()
+                history.forEachIndexed { i, m ->
+                    if (m != null) {
+                        val y = size.height - ((m - lo + 0.5f) / span) * size.height
+                        drawRoundRect(
+                            color = if (i == history.lastIndex) Color.White else accentColor,
+                            topLeft = Offset(i * colW + 1f, y - barH / 2f),
+                            size = Size(colW - 2f, barH),
+                            cornerRadius = CornerRadius(barH / 2f)
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            current?.let { guideNoteName(it) } ?: "—",
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
 @Composable
 fun KaraokeTelopOverlay(
     lines: List<LyricLine>,
@@ -4716,6 +4765,7 @@ fun KaraokeTelopOverlay(
     vocalBandHighHz: Float = 3400f,
     onVocalBandChange: (Float, Float) -> Unit = { _, _ -> },
     onOpenKaraokeSettings: () -> Unit = {},
+    guideMelodyEnabled: Boolean = false,
     keySemitones: Int = 0,
     onKeySemitonesChange: (Int) -> Unit = {},
     controlsEnabled: Boolean = true,
@@ -4739,6 +4789,15 @@ fun KaraokeTelopOverlay(
         )
         // ヘッダーは標準側の共通ヘッダー（SongInfoHeader、M251）に任せる。
         // テロップ独自の曲情報は二重表示になるため M255 で削除した
+        // ガイドメロディ（M330）: 上部の余白に音程バーを出す（解析はローカル再生時のみ回る）
+        if (guideMelodyEnabled && controlsEnabled && !isLandscape) {
+            GuideMelodyStrip(
+                accentColor = accentColor,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topPaddingDp + 108.dp)
+            )
+        }
         // 操作系（キー／スピード／ボーカルキャンセル）: 画面下部に常駐させる。
         // 外部アプリ再生中はグレーアウトして操作不可にし、注意書きを上に被せる（トーストは使わない）
         if (showControls) {

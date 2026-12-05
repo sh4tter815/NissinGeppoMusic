@@ -226,6 +226,7 @@ fun BoxScope.LyricsBrowseChrome(
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    guideMelodyState: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(false),
     karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandHighState: androidx.compose.runtime.MutableState<Float>,
@@ -269,6 +270,7 @@ fun BoxScope.LyricsBrowseChrome(
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeVcWidth by karaokeVcWidthState
     var karaokeVcEnabled by karaokeVcEnabledState
+    val guideMelody by guideMelodyState
     var karaokeVcMidBoost by karaokeVcMidBoostState
     var karaokeBandLow by karaokeBandLowState
     var karaokeBandHigh by karaokeBandHighState
@@ -486,6 +488,7 @@ fun BoxScope.LyricsBrowseChrome(
                 vocalBandHighHz = karaokeBandHigh,
                 onVocalBandChange = { lo, hi -> karaokeBandLow = lo; karaokeBandHigh = hi; repo.prefManager.setVocalBandLowHz(lo); repo.prefManager.setVocalBandHighHz(hi) },
                 onOpenKaraokeSettings = onOpenKaraokeSettings,
+                guideMelodyEnabled = guideMelody,
                 keySemitones = karaokeKey,
                 onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it); musicPlayerManager.applyPlaybackTuning() },
                 speed = karaokeSpeed,
@@ -795,6 +798,7 @@ fun LyricsBrowseLayer(
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    guideMelodyState: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(false),
     karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandHighState: androidx.compose.runtime.MutableState<Float>,
@@ -916,6 +920,7 @@ fun LyricsBrowseLayer(
             karaokeVcLevelState = karaokeVcLevelState,
             karaokeVcWidthState = karaokeVcWidthState,
             karaokeVcEnabledState = karaokeVcEnabledState,
+            guideMelodyState = guideMelodyState,
             karaokeVcMidBoostState = karaokeVcMidBoostState,
             karaokeBandLowState = karaokeBandLowState,
             karaokeBandHighState = karaokeBandHighState,

@@ -618,6 +618,7 @@ fun MergeScreen() {
     val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
     val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
     val karaokeVcEnabledState = remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
+    val guideMelodyState = remember { mutableStateOf(repo.prefManager.isGuideMelodyEnabled()) }
     val karaokeVcMidBoostState = remember { mutableStateOf(repo.prefManager.getVocalCancelMidBoost()) }
     val karaokeBandLowState = remember { mutableStateOf(repo.prefManager.getVocalBandLowHz()) }
     val karaokeBandHighState = remember { mutableStateOf(repo.prefManager.getVocalBandHighHz()) }
@@ -758,6 +759,7 @@ fun MergeScreen() {
             exitKaraokeMode()
         } else {
             karaokeVcEnabledState.value = repo.prefManager.isVocalCancelEnabled()
+            guideMelodyState.value = repo.prefManager.isGuideMelodyEnabled()
             karaokeVcLevel = repo.prefManager.getVocalCancelLevel()
             karaokeKey = repo.prefManager.getKeySemitones()
             karaokeSpeed = repo.prefManager.getPlaybackSpeed()
@@ -2871,6 +2873,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         karaokeVcLevelState = karaokeVcLevelState,
                         karaokeVcWidthState = karaokeVcWidthState,
                         karaokeVcEnabledState = karaokeVcEnabledState,
+                        guideMelodyState = guideMelodyState,
                         karaokeVcMidBoostState = karaokeVcMidBoostState,
                         onOpenKaraokeSettings = { audioQualityInitialCategory = 3; showAudioQualityDialog = true },
                         karaokeBandLowState = karaokeBandLowState,

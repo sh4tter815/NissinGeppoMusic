@@ -93,6 +93,7 @@ fun AudioQualityPanel(
     vocalCancelWidth: Float,
     vocalCancelMidBoost: Float,
     vocalSideSuppress: Float,
+    guideMelodyEnabled: Boolean = false,
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     keySemitones: Int,
@@ -121,6 +122,7 @@ fun AudioQualityPanel(
     onVocalCancelWidthChange: (Float) -> Unit,
     onVocalCancelMidBoostChange: (Float) -> Unit,
     onVocalSideSuppressChange: (Float) -> Unit,
+    onToggleGuideMelody: () -> Unit = {},
     onVocalBandChange: (Float, Float) -> Unit,
     onKeyMinus: () -> Unit,
     onKeyPlus: () -> Unit,
@@ -251,6 +253,8 @@ fun AudioQualityPanel(
                         vocalSideSuppress = vocalSideSuppress,
                         onVocalCancelMidBoostChange = onVocalCancelMidBoostChange,
                         onVocalSideSuppressChange = onVocalSideSuppressChange,
+                        guideMelodyEnabled = guideMelodyEnabled,
+                        onToggleGuideMelody = onToggleGuideMelody,
                         vocalBandLowHz = vocalBandLowHz,
                         vocalBandHighHz = vocalBandHighHz,
                         onVocalBandChange = onVocalBandChange,
@@ -589,6 +593,8 @@ fun KaraokeCategoryControls(
     onVocalSideSuppressChange: (Float) -> Unit = {},
     compact: Boolean = false,
     onOpenDetailSettings: (() -> Unit)? = null,
+    guideMelodyEnabled: Boolean = false,
+    onToggleGuideMelody: () -> Unit = {},
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     onVocalBandChange: (Float, Float) -> Unit,
@@ -607,6 +613,10 @@ fun KaraokeCategoryControls(
         EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
         EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
         EffectLevelSlider("サイド抑制", vocalSideSuppress, vocalCancelEnabled, onVocalSideSuppressChange, accentColor)
+        EffectToggleRow(
+            "ガイドメロディ表示", guideMelodyEnabled, accentColor, onToggleGuideMelody,
+            desc = "消した声の音程を歌詞ページに表示", icon = LucideMusic
+        )
         BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
     }
     KeySpeedRow(

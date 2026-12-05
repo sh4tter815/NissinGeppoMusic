@@ -927,6 +927,14 @@ class AppPreferenceManager(private val context: Context) {
 
     fun getVocalSideSuppress(): Float = prefs.getFloat("vocal_side_suppress", 0f)
 
+    // ガイドメロディ表示（M330）
+    fun isGuideMelodyEnabled(): Boolean = prefs.getBoolean("guide_melody", false)
+    fun setGuideMelodyEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("guide_melody", enabled).apply()
+        GuideMelodyConfig.enabled = enabled
+        if (!enabled) GuideMelodyManager.reset()
+    }
+
     fun setVocalSideSuppress(v: Float) {
         prefs.edit().putFloat("vocal_side_suppress", v).apply()
         VocalCancelConfig.sideSuppress = v
