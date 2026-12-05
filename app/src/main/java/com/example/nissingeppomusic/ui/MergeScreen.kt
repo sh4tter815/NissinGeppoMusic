@@ -183,6 +183,8 @@ fun MergeScreen() {
     // 「指定してライブラリに追加」用: 追加先フォルダのピッカーと、選択待ちのファイル
     var pendingLibraryUri by remember { mutableStateOf<Uri?>(null) }
     var pendingLibraryName by remember { mutableStateOf("") }
+    // M306fix: ピッカーのコールバックは changePageWithTransition の宣言より前にあるため、合図フラグ経由で遷移する
+    var pendingPlayPageJump by remember { mutableStateOf(false) }
     val libraryDirPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
@@ -248,7 +250,7 @@ fun MergeScreen() {
                             filePath = destPath ?: ""
                         )
                     }
-                    changePageWithTransition(1)
+                    pendingPlayPageJump = true
                 } else {
                     android.widget.Toast.makeText(context, "ライブラリに追加できませんでした", android.widget.Toast.LENGTH_SHORT).show()
                 }
@@ -1306,6 +1308,14 @@ DisposableEffect(overlayLifecycleOwner) {
                 pageSwitchState.pendingPage = -1
                 if (pending != currentLauncherPage) changePageWithTransition(pending)
             }
+        }
+    }
+
+    // M306fix: コピー先を指定して再生したときの遷移合図を拾う
+    LaunchedEffect(pendingPlayPageJump) {
+        if (pendingPlayPageJump) {
+            pendingPlayPageJump = false
+            changePageWithTransition(1)
         }
     }
 
