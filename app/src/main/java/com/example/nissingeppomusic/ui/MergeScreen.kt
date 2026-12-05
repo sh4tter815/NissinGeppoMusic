@@ -612,9 +612,9 @@ fun MergeScreen() {
     var browseLandscape by browseLandscapeState
     // PV側の☰から標準側のメニューを開くための信号（増えるたびにメニューを開く）
     val browseMenuSignalState = remember { mutableIntStateOf(0) }
-    // カラオケモード（歌詞ページ内）: 入る前のボーカルキャンセル状態を覚えて、抜けるときに戻す
+    // カラオケモード（歌詞ページ内）: ボーカルキャンセルのオンオフはトグル側に任せ、
+    // モードの出入りでは自動で切り替えない（M332）
     var karaokeMode by remember { mutableStateOf(false) }
-    var karaokePrevVocalCancel by remember { mutableStateOf(false) }
     val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
     val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
     val karaokeVcEnabledState = remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
@@ -628,7 +628,6 @@ fun MergeScreen() {
     var karaokeSpeed by karaokeSpeedState
     fun exitKaraokeMode() {
         if (karaokeMode) {
-            repo.prefManager.setVocalCancelEnabled(karaokePrevVocalCancel)
             karaokeMode = false
         }
     }
@@ -758,13 +757,10 @@ fun MergeScreen() {
         if (karaokeMode) {
             exitKaraokeMode()
         } else {
-            karaokePrevVocalCancel = repo.prefManager.isVocalCancelEnabled()
+            karaokeVcEnabledState.value = repo.prefManager.isVocalCancelEnabled()
             karaokeVcLevel = repo.prefManager.getVocalCancelLevel()
             karaokeKey = repo.prefManager.getKeySemitones()
             karaokeSpeed = repo.prefManager.getPlaybackSpeed()
-            if (isLocalPlayback) {
-                repo.prefManager.setVocalCancelEnabled(true)
-            }
             // 外部アプリ再生中はトーストを出さない（テロップ側のグレーアウト＋注意書きで伝える）
             browsePvMode = false
             karaokeMode = true
@@ -794,6 +790,7 @@ fun MergeScreen() {
     val aq = remember { AudioQualityState(repo.prefManager, musicPlayerManager) }
     var discDropOnPv by remember { mutableStateOf(repo.prefManager.isDiscDropOnPvEnabled()) }
     var showAudioQualityDialog by remember { mutableStateOf(false) }
+    var audioQualityInitialCategory by remember { mutableIntStateOf(0) }
 
     // ステータスバー歌詞オーバーレイ: 設定がONで権限があればサービスを起動しておく
 LaunchedEffect(Unit) {
@@ -1675,7 +1672,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                         showLyrics = true
                     },
-                    onAudioQualityClick = { showAudioQualityDialog = true },
+                    effectsActive = !repo.prefManager.isBitPerfectEnabled() && (repo.prefManager.isNormalizeEnabled() || repo.prefManager.isCompressorEnabled() || repo.prefManager.isEnhancerEnabled() || repo.prefManager.isBandwidthExtensionEnabled() || repo.prefManager.isSurroundEnabled() || repo.prefManager.isAnalogAmpEnabled() || repo.prefManager.isCassetteModeEnabled() || repo.prefManager.isVinylNoiseEnabled() || repo.prefManager.isPitch432Enabled() || repo.prefManager.isVocalCancelEnabled()),
+                    onAudioQualityClick = { audioQualityInitialCategory = 0; showAudioQualityDialog = true },
                     onHeaderInfoLongPress = { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } },
                     isFavorite = isCurrentFavorite,
                     onFavoriteClick = { toggleFavorite() },
@@ -2576,6 +2574,7 @@ DisposableEffect(overlayLifecycleOwner) {
         // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用（M194 で AudioQualityDialog へ切り出し）
         if (showAudioQualityDialog) {
             AudioQualityDialog(
+                initialCategory = audioQualityInitialCategory,
                 aq = aq,
                 accentColor = accentColor,
                 externalPlayback = !isLocalPlayback,
@@ -2873,6 +2872,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         karaokeVcWidthState = karaokeVcWidthState,
                         karaokeVcEnabledState = karaokeVcEnabledState,
                         karaokeVcMidBoostState = karaokeVcMidBoostState,
+                        onOpenKaraokeSettings = { audioQualityInitialCategory = 3; showAudioQualityDialog = true },
                         karaokeBandLowState = karaokeBandLowState,
                         karaokeBandHighState = karaokeBandHighState,
                         karaokeKeyState = karaokeKeyState,

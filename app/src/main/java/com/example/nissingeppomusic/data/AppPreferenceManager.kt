@@ -925,6 +925,13 @@ class AppPreferenceManager(private val context: Context) {
         VocalCancelConfig.midBoost = v
     }
 
+    fun getVocalSideSuppress(): Float = prefs.getFloat("vocal_side_suppress", 0f)
+
+    fun setVocalSideSuppress(v: Float) {
+        prefs.edit().putFloat("vocal_side_suppress", v).apply()
+        VocalCancelConfig.sideSuppress = v
+    }
+
     // ローカル .lrc の無視リスト（M327: 違う曲の歌詞が割り当てられたファイル用）
     fun getIgnoredLocalLrc(): Set<String> = prefs.getStringSet("ignored_local_lrc", emptySet()) ?: emptySet()
 

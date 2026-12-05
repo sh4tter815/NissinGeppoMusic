@@ -33,7 +33,8 @@ fun AudioQualityDialog(
     accentColor: Color,
     externalPlayback: Boolean,
     outputSampleRate: Int,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialCategory: Int = 0
 ) {
     BlurDialog(onDismissRequest = onDismiss, modifier = Modifier.fillMaxHeight()) {
         // 画面上部に固定するヘッダー（タイトル＋✕）。下の内容だけがスクロールする
@@ -59,6 +60,7 @@ fun AudioQualityDialog(
         Column(modifier = Modifier.weight(1f)) {
             // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
             AudioQualityPanel(
+                initialCategory = initialCategory,
                 accentColor = accentColor,
                 externalPlayback = externalPlayback,
                 normalizeEnabled = aq.normalizeEnabled,
@@ -82,6 +84,7 @@ fun AudioQualityDialog(
                 vocalCancelLevel = aq.vocalCancelLevel,
                 vocalCancelWidth = aq.vocalCancelWidth,
                 vocalCancelMidBoost = aq.vocalCancelMidBoost,
+                vocalSideSuppress = aq.vocalSideSuppress,
                 vocalBandLowHz = aq.vocalBandLowHz,
                 vocalBandHighHz = aq.vocalBandHighHz,
                 keySemitones = aq.keySemitones,
@@ -109,6 +112,7 @@ fun AudioQualityDialog(
                 onVocalCancelLevelChange = { v -> aq.applyVocalCancelLevel(v) },
                 onVocalCancelWidthChange = { v -> aq.applyVocalCancelWidth(v) },
                 onVocalCancelMidBoostChange = { v -> aq.applyVocalCancelMidBoost(v) },
+                onVocalSideSuppressChange = { v -> aq.applyVocalSideSuppress(v) },
                 onVocalBandChange = { lo, hi -> aq.applyVocalBand(lo, hi) },
                 onKeyMinus = { aq.keyMinus() },
                 onKeyPlus = { aq.keyPlus() },

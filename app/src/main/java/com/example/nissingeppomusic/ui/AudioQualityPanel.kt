@@ -50,6 +50,7 @@ import com.example.nissingeppomusic.ui.components.LucideFlame
 import com.example.nissingeppomusic.ui.components.LucideCassetteTape
 import com.example.nissingeppomusic.ui.components.LucideMoon
 import com.example.nissingeppomusic.ui.components.LucideMicOff
+import com.example.nissingeppomusic.ui.components.LucideSettings
 import com.example.nissingeppomusic.ui.components.LucideBinary
 import com.example.nissingeppomusic.ui.components.LucideMusic
 import com.example.nissingeppomusic.ui.components.LucideTimer
@@ -90,6 +91,7 @@ fun AudioQualityPanel(
     vocalCancelLevel: Float,
     vocalCancelWidth: Float,
     vocalCancelMidBoost: Float,
+    vocalSideSuppress: Float,
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     keySemitones: Int,
@@ -117,6 +119,7 @@ fun AudioQualityPanel(
     onVocalCancelLevelChange: (Float) -> Unit,
     onVocalCancelWidthChange: (Float) -> Unit,
     onVocalCancelMidBoostChange: (Float) -> Unit,
+    onVocalSideSuppressChange: (Float) -> Unit,
     onVocalBandChange: (Float, Float) -> Unit,
     onKeyMinus: () -> Unit,
     onKeyPlus: () -> Unit,
@@ -124,9 +127,10 @@ fun AudioQualityPanel(
     onSpeedPlus: () -> Unit,
     onToggleBitPerfect: () -> Unit,
     externalPlayback: Boolean = false,
+    initialCategory: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    var category by remember { mutableIntStateOf(0) }
+    var category by remember { mutableIntStateOf(initialCategory) }
     Box(modifier = modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().then(if (externalPlayback) Modifier.graphicsLayer { alpha = 0.35f } else Modifier)) {
             if (bitPerfectEnabled) {
@@ -243,7 +247,9 @@ fun AudioQualityPanel(
                         vocalCancelWidth = vocalCancelWidth,
                         onVocalCancelWidthChange = onVocalCancelWidthChange,
                         vocalCancelMidBoost = vocalCancelMidBoost,
+                        vocalSideSuppress = vocalSideSuppress,
                         onVocalCancelMidBoostChange = onVocalCancelMidBoostChange,
+                        onVocalSideSuppressChange = onVocalSideSuppressChange,
                         vocalBandLowHz = vocalBandLowHz,
                         vocalBandHighHz = vocalBandHighHz,
                         onVocalBandChange = onVocalBandChange,
@@ -578,6 +584,10 @@ fun KaraokeCategoryControls(
     onVocalCancelWidthChange: (Float) -> Unit,
     vocalCancelMidBoost: Float,
     onVocalCancelMidBoostChange: (Float) -> Unit,
+    vocalSideSuppress: Float = 0f,
+    onVocalSideSuppressChange: (Float) -> Unit = {},
+    compact: Boolean = false,
+    onOpenDetailSettings: (() -> Unit)? = null,
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     onVocalBandChange: (Float, Float) -> Unit,
@@ -591,10 +601,13 @@ fun KaraokeCategoryControls(
     onSpeedPlus: () -> Unit
 ) {
     EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
-    EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
-    EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
-    EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
-    BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
+    if (!compact) {
+        EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
+        EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
+        EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
+        EffectLevelSlider("サイド抑制", vocalSideSuppress, vocalCancelEnabled, onVocalSideSuppressChange, accentColor)
+        BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
+    }
     KeySpeedRow(
         keySemitones = keySemitones,
         playbackSpeed = playbackSpeed,
@@ -605,4 +618,16 @@ fun KaraokeCategoryControls(
         onSpeedMinus = onSpeedMinus,
         onSpeedPlus = onSpeedPlus
     )
+    if (compact && onOpenDetailSettings != null) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().pressScale().clickable { onOpenDetailSettings() }.padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LucideIcon(LucideSettings, size = 18.dp, color = Color.White.copy(alpha = 0.9f))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("詳細設定", color = Color.White.copy(alpha = 0.9f), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }

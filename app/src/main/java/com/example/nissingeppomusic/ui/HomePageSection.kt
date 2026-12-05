@@ -168,6 +168,7 @@ fun HomePageSection(
     onLyricsButtonTap: () -> Unit = {},
     onLyricsButtonLongPress: () -> Unit = {},
     onAudioQualityClick: () -> Unit = {},
+    effectsActive: Boolean = false,
     onHeaderInfoLongPress: () -> Unit = {},
     isFavorite: Boolean = false,
     onFavoriteClick: () -> Unit = {},
@@ -249,7 +250,7 @@ fun HomePageSection(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
+                    LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = if (effectsActive) accentColor else Color.White.copy(alpha = 0.85f))
                 }
             }
         }
