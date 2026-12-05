@@ -120,14 +120,12 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         val t2 = t * t
         val t4 = t2 * t2
         val t8 = t4 * t4
-        // ドラムをさらに前に出す（M312）: 上限側の詰めを帯域ごとに緩め、
-        // スネアの胴（warm）と抜け（high）を 100% でも残す。コア帯域の詰めは従来どおり
-        val warmKeep = (1f - 0.7f * t) * (1f - 0.75f * t8)
         val coreKeep = 1f - t
         // 高域は残す割合を増やして、スネアの抜けとキックのアタックを戻す（M308。M312で上限側をさらに緩和）
         val highKeep = (1f - 0.3f * t) * (1f - 0.6f * t8)
-        // 低域は少し持ち上げて重ね、キックとベースを前に出す（M308。M312で持ち上げを強化）
-        val lowBoost = 1f + 0.45f * t - 0.2f * t8
+        // 300Hz 以下（ベースとキックの帯域）はキャンセルを掛けず、そのまま出す（M316）。
+        // 以前は 180〜300Hz 帯（warm）を上限側でほぼ 0 まで絞っていたため、ベースや
+        // キックの胴の部分がごっそり消えて聞こえた。180Hz 以下も持ち上げをやめて等倍で通す
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
@@ -136,11 +134,11 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             lpLow += aLow * (mid - lpLow)
             lpWarm += aWarm * (mid - lpWarm)
             lpCore += aCore * (mid - lpCore)
-            val low = lpLow * lowBoost
+            val low = lpLow
             val warm = lpWarm - lpLow
             val core = lpCore - lpWarm
             val high = mid - lpCore
-            val outMid = low + warm * warmKeep + core * coreKeep + high * highKeep
+            val outMid = low + warm + core * coreKeep + high * highKeep
             val ol = (outMid + side).coerceIn(-1f, 1f)
             val orr = (outMid - side).coerceIn(-1f, 1f)
             if (isFloat) {
