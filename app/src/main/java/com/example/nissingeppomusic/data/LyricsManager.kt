@@ -336,27 +336,23 @@ object LyricsManager {
             .replace("・", "")
             .trim()
 
-    /** 候補の曲名が目的の曲名と一致するか（正規化後に完全一致 or 相互包含） */
+    /** 候補の曲名が目的の曲名と一致するか（正規化後に完全一致のみ。包含は誤判定が多いため使わない） */
     private fun titleMatches(candidate: String, target: String): Boolean {
         val a = normalizeTitleForMatch(candidate)
         val b = normalizeTitleForMatch(target)
         if (a.isBlank() || b.isBlank()) return false
-        return a == b || a.contains(b) || b.contains(a)
+        return a == b
     }
 
-    /** 候補のアーティスト名が目的のアーティストと一致するか（表記ゆれ・feat.表記を吸収して判定） */
+    /** 候補のアーティスト名が目的のアーティストと一致するか（正規化したうえで前方一致のみ） */
     private fun artistNameMatches(candidateArtist: String, artist: String): Boolean {
         if (candidateArtist.isBlank() || artist.isBlank()) return false
         fun norm(v: String) = v.lowercase().replace(Regex("""[\s・、,，/]"""), "")
         val c = norm(candidateArtist)
-        if (c.isBlank()) return false
-        // "A feat. B" のような表記は構成要素ごとに照合する
-        val parts = artist.lowercase().split(Regex("""[\s・、,，/]+"""))
-            .map { it.trim().removeSuffix(".") }
-            .filter { it.isNotBlank() && it != "feat" && it != "featuring" }
-        if (parts.any { part -> c.contains(norm(part)) }) return true
         val a = norm(artist)
-        return a.isNotBlank() && (a.contains(c) || c.contains(a))
+        if (c.isBlank() || a.isBlank()) return false
+        // "A feat. B" のような後付け表記は前方一致で吸収する（どちらかが前方一致すれば一致とみなす）
+        return c.startsWith(a) || a.startsWith(c)
     }
 
     fun lyricsCacheSizeBytes(context: Context): Long {
@@ -1549,15 +1545,6 @@ object LyricsManager {
     fun saveEditedLyrics(context: Context, title: String, artist: String, album: String, lrcText: String) {
         saveLyricsOverride(context, title, artist, album, lrcText)
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja4").delete() } catch (e: Exception) { }
-    }
-
-    /** キャッシュ済み（またはインスト指定済み）かどうかだけを軽く判定する（M173 の事前取得用） */
-    fun hasLyricsCache(context: Context, title: String, artist: String, album: String): Boolean {
-        return try {
-            cacheFile(context, title, artist, album).exists() || instrumentalFile(context, title, artist, album).exists()
-        } catch (e: Exception) {
-            false
-        }
     }
 
     /** インスト曲（歌詞なし）指定を保存するマーカー */
