@@ -428,6 +428,11 @@ fun AppOptionDialog(
         ) {
             DialogBlurBehind()
             val hasTagArea = app.filePath.isNotBlank()
+            // M315: 内容を上寄せにする（従来は画面中央配置でヘッダーが下がって見えた）
+            Box(
+                modifier = Modifier.fillMaxSize().padding(top = 48.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
@@ -569,6 +574,7 @@ fun AppOptionDialog(
                         Box(modifier = Modifier.weight(1f).fillMaxHeight())
                     }
                 }
+            }
             }
         }
     }
