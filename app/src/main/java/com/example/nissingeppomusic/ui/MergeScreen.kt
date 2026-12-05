@@ -702,7 +702,8 @@ fun MergeScreen() {
                 musicPlayerManager.currentTitle,
                 musicPlayerManager.currentArtist,
                 musicPlayerManager.currentAlbum,
-                lines
+                lines,
+                fillChunkLines = true
             )
         }
     }
