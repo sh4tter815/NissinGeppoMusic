@@ -65,6 +65,8 @@ fun SongInfoHeader(
     sourceApp: String? = null,
     onArtworkClick: (() -> Unit)? = null,
     onInfoLongPress: (() -> Unit)? = null,
+    // 文字部分のタップ（M289: アーティスト情報ポップアップ用）
+    onInfoClick: (() -> Unit)? = null,
     sampleRateHz: Int = 0,
     bitsPerSample: Int = 0,
     bitrateKbps: Int = 0,
@@ -98,7 +100,7 @@ fun SongInfoHeader(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.weight(1f)
-                        .then(if (onInfoLongPress != null) Modifier.pointerInput(onInfoLongPress) { detectTapGestures(onLongPress = { onInfoLongPress() }) } else Modifier)
+                        .then(if (onInfoLongPress != null || onInfoClick != null) Modifier.pointerInput(onInfoLongPress, onInfoClick) { detectTapGestures(onTap = { onInfoClick?.invoke() }, onLongPress = { onInfoLongPress?.invoke() }) } else Modifier)
                 ) {
                     Text(
                         text = cur.title.ifBlank { "楽曲未選択" },
