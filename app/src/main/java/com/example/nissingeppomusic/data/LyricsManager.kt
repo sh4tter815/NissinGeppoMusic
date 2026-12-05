@@ -52,6 +52,13 @@ object LyricsManager {
             else "[${formatLrcTime(line.timeMs)}]" + line.words.joinToString("") { "<${formatLrcTime(it.startMs)}>${it.text}" }
         }
 
+    /** 音源ファイルに対応する同名 .lrc ファイル（存在すれば）。無ければ null */
+    fun localLrcFile(filePath: String?): File? {
+        if (filePath.isNullOrBlank() || !filePath.startsWith("/")) return null
+        val f = File(filePath.substringBeforeLast('.') + ".lrc")
+        return if (f.exists()) f else null
+    }
+
     /** 音源ファイルと同じ場所へ .lrc として保存する。成否を返す */
     fun saveLocalLrcFile(audioFilePath: String, lrcText: String): Boolean {
         if (audioFilePath.isBlank() || !audioFilePath.startsWith("/")) return false
@@ -501,19 +508,17 @@ object LyricsManager {
         filePath: String?
     ): List<LyricLine>? = withContext(Dispatchers.IO) {
         lastFetchSource = ""
-        // 1) 音源と同じ場所の .lrc ファイル
-        if (!filePath.isNullOrBlank() && filePath.startsWith("/")) {
-            val lrcFile = File(filePath.substringBeforeLast('.') + ".lrc")
-            if (lrcFile.exists()) {
-                val parsed = try {
-                    parseLrc(lrcFile.readText(Charsets.UTF_8))
-                } catch (e: Exception) {
-                    emptyList()
-                }
-                if (parsed.isNotEmpty()) {
-                    lastFetchSource = "ローカルファイル"
-                    return@withContext parsed
-                }
+        // 1) 音源と同じ場所の .lrc ファイル（M327: 無視指定されたファイルは飛ばす）
+        val lrcFile = localLrcFile(filePath)
+        if (lrcFile != null && !AppPreferenceManager(context).isLocalLrcIgnored(lrcFile.absolutePath)) {
+            val parsed = try {
+                parseLrc(lrcFile.readText(Charsets.UTF_8))
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (parsed.isNotEmpty()) {
+                lastFetchSource = "ローカルファイル"
+                return@withContext parsed
             }
         }
 
