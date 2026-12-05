@@ -33,7 +33,11 @@ class LaunchBooster {
     fun busyStart(label: String) { busyLabels.add(label) }
     fun busyEnd(label: String) { busyLabels.remove(label) }
 
-    /** 初回ロード: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える */
+    /** 初回ロード: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える。
+     *  M284: 差分スキャンは即時表示の完了を待たず、起動直後に並行して開始する
+     *  （従来は即時表示側が全曲分のアートワーク読み込みを終えるまでスキャンが始まらず、
+     *  ライブラリの更新が遅れてかかっていた）。スキャンが先に終わった場合は
+     *  isEmpty() の判定で即時表示側の上書きを防ぐ */
     fun initialLoad(
         scope: CoroutineScope,
         repo: AppRepository,
@@ -42,15 +46,17 @@ class LaunchBooster {
         onFull: (List<AppInfo>) -> Unit
     ) {
         scope.launch {
-            val fast = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
-            if (fast != null && isEmpty()) {
-                onFast(fast)
-            }
             busyStart("ライブラリを更新中…")
             try {
                 onFull(repo.getInstalledApps())
             } finally {
                 busyEnd("ライブラリを更新中…")
+            }
+        }
+        scope.launch {
+            val fast = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
+            if (fast != null && isEmpty()) {
+                onFast(fast)
             }
         }
     }
