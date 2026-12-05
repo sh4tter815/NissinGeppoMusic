@@ -6,9 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,22 +17,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.nissingeppomusic.ui.PageSwitchState
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -59,7 +53,7 @@ fun PeekPageDial(
     onStopSelected: (Int) -> Unit,
     accentColor: Color = Color(0xFFE53935),
     modifier: Modifier = Modifier,
-    onPressedChanged: (Boolean) -> Unit = {},
+    switchState: PageSwitchState,
     accentGlow: Boolean = false
 ) {
     val view = LocalView.current
@@ -69,12 +63,9 @@ fun PeekPageDial(
     val isReverseScroll = prefManager.isReverseScroll()
 
     // 押している間はフォルダ選択の円盤（MechanicalDisc）と同じく1.30倍に拡大し、指で隠れないようにする
-    var isPressed by remember { mutableStateOf(false) }
-
-    // 押下状態を親へ通知する（拡大中はリピート/シャッフルボタンを隠すため）
-    LaunchedEffect(isPressed) {
-        onPressedChanged(isPressed)
-    }
+    // M247: 押下状態とタッチ追跡はルート直下の観測（PageSwitchState.handleDialEvent）が管理する。
+    // この部品は表示専用で、自分の pointerInput は持たない（前面の円盤ジェスチャに判定を奪われるため）
+    val isPressed = switchState.isDialPressed
     val expandScale by animateFloatAsState(
         targetValue = if (isPressed) 1.30f else 1.0f,
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
@@ -88,27 +79,35 @@ fun PeekPageDial(
     val discRadiusDp = 165f
     val baseCenterAngle = -90f // 真上
 
-    // ダイヤルが向かっているストップ。回転はこの値へのアニメーションだけで行う
-    var targetStop by remember { mutableIntStateOf(currentStop) }
+    // ダイヤルが向かっているストップは PageSwitchState 側で保持する。回転はこの値へのアニメーションだけで行う
     val animatableRotation = remember { Animatable(-currentStop * stepAngle) }
-    // pointerInput内のループは再コンポーズで再起動しないため、最新値の参照用
+    // LaunchedEffect 内では組成時の値が古いまま残ることがあるため、最新値の参照用
     val latestCurrentStop = rememberUpdatedState(currentStop)
+
+    // M247: 追跡側（PageSwitchState.handleDialEvent）が使う設定値を登録する
+    switchState.dialReverseScroll = isReverseScroll
+    switchState.dialTotalStops = totalPages
 
     // ページが外部から切り替わったとき（他UIからの遷移など）はダイヤルも追従させる
     LaunchedEffect(currentStop) {
-        if (!isPressed) {
-            targetStop = currentStop
+        if (!switchState.isDialPressed) {
+            switchState.dialTargetStop = currentStop
         }
     }
 
     // 目標ストップが変わるたびに、回転アニメーションでその位置まで補間移動し、
     // 指を離さなくてもその時点でページも切り替える
-    LaunchedEffect(targetStop) {
-        if (targetStop != latestCurrentStop.value) {
-            onStopSelected(targetStop)
+    LaunchedEffect(switchState.dialTargetStop) {
+        val target = switchState.dialTargetStop
+        if (switchState.isDialPressed) {
+            // フォルダ／インデックス円盤のパネルと同じ軽いクリック感
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        if (target != latestCurrentStop.value) {
+            onStopSelected(target)
         }
         animatableRotation.animateTo(
-            targetValue = -targetStop * stepAngle,
+            targetValue = -target * stepAngle,
             animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
         )
     }
@@ -128,88 +127,7 @@ fun PeekPageDial(
         val discCenterYDp = 6f + discRadiusDp
 
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            // この Compose 版には awaitFirstDownOnPass が無いため、Initial パスのイベントから down を自前で拾う
-                            var downFound: PointerInputChange? = null
-                            while (downFound == null) {
-                                val downEvent = awaitPointerEvent(PointerEventPass.Initial)
-                                downFound = downEvent.changes.firstOrNull { it.pressed && !it.previousPressed }
-                            }
-                            val down = downFound
-                            isPressed = true
-
-                            // フレームワーク標準の drag() は、他の円盤にイベントを消費されると
-                            // 開始前にキャンセルされてしまう（ホーム画面のお気に入り円盤との競合）。
-                            // 消費状態に依存しない自前のループで座標を追い、競合しても動くようにする。
-                            var lastPos = down.position
-                            // スワイプのステップ判定用: 指の横移動がこのpx数たまるごとに1ストップ進む／戻る
-                            val stepThresholdPx = 28f
-                            var accumulatedDx = 0f
-                            var didSwipe = false
-                            var pointerUp = false
-
-                            while (!pointerUp) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                if (change == null) {
-                                    pointerUp = true
-                                    break
-                                }
-                                if (!change.pressed) {
-                                    pointerUp = true
-                                    break
-                                }
-
-                                val dx = change.position.x - lastPos.x
-                                lastPos = change.position
-                                accumulatedDx += dx
-
-                                // 右スワイプで前のストップ、左スワイプで次のストップへ
-                                // （共通の反転オプションがONのときは逆になる）。
-                                // 回転そのものは LaunchedEffect(targetStop) のアニメーションが行う
-                                val stepForRight = if (isReverseScroll) 1 else -1
-                                var stepped = false
-                                while (accumulatedDx >= stepThresholdPx) {
-                                    accumulatedDx -= stepThresholdPx
-                                    val next = targetStop + stepForRight
-                                    if (next in 0 until totalPages) {
-                                        targetStop = next
-                                        stepped = true
-                                    }
-                                }
-                                while (accumulatedDx <= -stepThresholdPx) {
-                                    accumulatedDx += stepThresholdPx
-                                    val next = targetStop - stepForRight
-                                    if (next in 0 until totalPages) {
-                                        targetStop = next
-                                        stepped = true
-                                    }
-                                }
-                                if (stepped) {
-                                    didSwipe = true
-                                    change.consume()
-                                    // フォルダ／インデックス円盤のパネルと同じ軽いクリック感
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                }
-                            }
-
-                            isPressed = false
-
-                            // ページ切替は通常はステップした時点で済んでいるが、
-                            // 速すぎて反映が間に合わなかった場合の保険として離した時点でも確認する
-                            if (didSwipe && targetStop != latestCurrentStop.value) {
-                                onStopSelected(targetStop)
-                            } else if (!didSwipe) {
-                                // スワイプしなかった（タップ等）場合は現在位置に戻す
-                                targetStop = latestCurrentStop.value
-                            }
-                        }
-                    }
-                }
+            modifier = Modifier.fillMaxSize()
         ) {
             // フォルダ円盤と同じ白い輪郭線の円（塗りなし）
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -274,7 +192,7 @@ fun PeekPageDial(
             // 押して円が拡大したときも内側に入らないよう、円の大きさに合わせて位置も一緒に動かす
             val labelOffsetYDp = (discCenterYDp - discRadiusDp * expandScale) - 18f
             Text(
-                text = stopLabels[targetStop],
+                text = stopLabels[switchState.dialTargetStop],
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 11.sp,
                 modifier = Modifier
