@@ -478,7 +478,7 @@ fun BoxScope.LyricsBrowseChrome(
                 vocalCancelWidth = karaokeVcWidth,
                 onVocalCancelWidthChange = { karaokeVcWidth = it; repo.prefManager.setVocalCancelWidth(it) },
                 vocalCancelEnabled = karaokeVcEnabled,
-                onToggleVocalCancel = { karaokeVcEnabled = it; repo.prefManager.setVocalCancelEnabled(it) },
+                onToggleVocalCancel = { val v = !karaokeVcEnabled; karaokeVcEnabled = v; repo.prefManager.setVocalCancelEnabled(v) },
                 vocalCancelMidBoost = karaokeVcMidBoost,
                 onVocalCancelMidBoostChange = { karaokeVcMidBoost = it; repo.prefManager.setVocalCancelMidBoost(it) },
                 vocalBandLowHz = karaokeBandLow,
