@@ -166,6 +166,8 @@ fun LibraryFolderLayer(
     folderDescText: String,
     changePageWithTransition: (Int) -> Unit,
     openExternalSearch: (String) -> Unit,
+    // 「設定を検索」: クエリを引き継いで設定画面へ（M304）
+    onSearchInSettings: (String) -> Unit = {},
     searchQueryState: MutableState<String>,
     searchPanelOpenState: MutableState<Boolean>,
     librarySortState: LibrarySortState,
@@ -449,8 +451,8 @@ fun LibraryFolderLayer(
         }
     }
 
-    // --- 検索の行き先パネル（ローカル / 外部サービス） ---
-    if (currentLauncherPage == 2 && searchPanelOpen && searchQuery.isNotEmpty() && !isHideMode) {
+    // --- 検索の行き先パネル（M304: 共通部品 SearchDestinationPanel。フォルダページでも出す＝旧M302） ---
+    if ((currentLauncherPage == 2 || currentLauncherPage == 3) && searchPanelOpen && searchQuery.isNotEmpty() && !isHideMode) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -458,72 +460,31 @@ fun LibraryFolderLayer(
                 .zIndex(240f),
             contentAlignment = Alignment.TopCenter
         ) {
-            // パネルの背景は、アクセントカラーを暗くした色にする
-            val searchPanelBg = accentColor.copy(
-                red = accentColor.red * 0.22f,
-                green = accentColor.green * 0.22f,
-                blue = accentColor.blue * 0.22f,
-                alpha = 0.92f
-            )
-            Column(
-                modifier = Modifier
-                    .width(320.dp)
-                    .background(searchPanelBg, RoundedCornerShape(16.dp))
-                    .padding(vertical = 6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "検索の行き先",
-                        color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 11.sp
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    LucideIcon(
-                        LucideSettings, 16.dp, Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.pressScale().clickable {
+            SearchDestinationPanel(
+                accentColor = accentColor,
+                destinations = listOf(
+                    SearchDestination("local", "このデバイス内で検索"),
+                    SearchDestination("settings", "設定を検索")
+                ) + searchExternalDestinations(searchDestSel),
+                onSelect = { kind ->
+                    when (kind) {
+                        "settings" -> {
                             searchPanelOpen = false
-                            searchDestJumpKey++
-                            changePageWithTransition(0)
-                        }.padding(4.dp)
-                    )
-                }
-                val allDestinations = listOf(
-                    "spotify" to "Spotifyで検索",
-                    "ytmusic" to "YouTube Musicで検索",
-                    "youtube" to "YouTubeで検索",
-                    "apple" to "Apple Musicで検索",
-                    "soundcloud" to "SoundCloudで検索",
-                    "niconico" to "ニコニコ動画で検索",
-                    "amazon" to "Amazon Musicで検索",
-                    "linemusic" to "LINE MUSICで検索",
-                    "awa" to "AWAで検索"
-                )
-                val destinations = listOf("local" to "このデバイス内で検索") +
-                    allDestinations.filter { searchDestSel.isEmpty() || it.first in searchDestSel }
-                destinations.forEach { (kind, label) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (kind != "local") openExternalSearch(kind)
-                                searchPanelOpen = false
-                            }
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SearchDestinationIcon(kind)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = label,
-                            color = Color.White,
-                            fontSize = 14.sp
-                        )
+                            onSearchInSettings(searchQuery)
+                        }
+                        "local" -> searchPanelOpen = false
+                        else -> {
+                            openExternalSearch(kind)
+                            searchPanelOpen = false
+                        }
                     }
+                },
+                onOpenDestSettings = {
+                    searchPanelOpen = false
+                    searchDestJumpKey++
+                    changePageWithTransition(0)
                 }
-            }
+            )
         }
     }
 
