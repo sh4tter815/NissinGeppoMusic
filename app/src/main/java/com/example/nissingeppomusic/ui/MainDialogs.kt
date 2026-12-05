@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,11 +22,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
+import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.pressScale
 import java.io.File
@@ -210,6 +217,53 @@ fun ArtworkViewerDialog(artwork: Bitmap, onDismiss: () -> Unit) {
                 .clip(RoundedCornerShape(16.dp))
                 .align(Alignment.CenterHorizontally)
                 .clickable { onDismiss() }
+        )
+    }
+}
+
+/**
+ * 新規フォルダ作成ダイアログ（M274）: ぼかし背景のポップアップで名前を入力して作成する。
+ * ヘッダー埋め込みの入力欄は廃止し、作成してもそのフォルダへは自動で移動しない
+ */
+@Composable
+fun NewFolderDialog(
+    name: String,
+    onNameChange: (String) -> Unit,
+    accentColor: Color,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val focusRequester = androidx.compose.runtime.remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    BlurDialog(onDismissRequest = onDismiss) {
+        BlurDialogTitle(text = "新規フォルダ")
+        Spacer(modifier = Modifier.height(14.dp))
+        BasicTextField(
+            value = name,
+            onValueChange = onNameChange,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+            cursorBrush = SolidColor(accentColor),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(focusRequester)
+                .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        ) { innerTextField ->
+            Box {
+                if (name.isEmpty()) {
+                    Text(text = "フォルダ名", color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp)
+                }
+                innerTextField()
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        BlurDialogButtonRow(
+            confirmText = "作成",
+            onConfirm = onConfirm,
+            confirmColor = accentColor,
+            dismissText = "キャンセル",
+            onDismiss = onDismiss
         )
     }
 }

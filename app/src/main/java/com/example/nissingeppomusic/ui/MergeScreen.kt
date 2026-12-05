@@ -958,6 +958,7 @@ DisposableEffect(overlayLifecycleOwner) {
 
     // --- フォルダ管理状態 (Page 2 用) ---
     var showFolderAppSelectDialog by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
     val showDeleteFolderDialogState = remember { mutableStateOf(false) }
     var showDeleteFolderDialog by showDeleteFolderDialogState
     val showPlaylistReorderDialogState = remember { mutableStateOf(false) }
@@ -1023,7 +1024,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var folderNavPath by remember { mutableStateOf<List<String>>(emptyList()) }
     var folderPendingFocusId by remember { mutableStateOf<String?>(null) }
     var rankingArtist by remember { mutableStateOf<String?>(null) }
-    val folderNavEntries = remember(folderNavPath, folderList) { buildFolderNavEntries(folderNavPath, folderList) }
+    val folderNavEntries = remember(folderNavPath, foldersMap) { buildFolderNavEntries(folderNavPath, foldersMap) }
     LaunchedEffect(folderNavPath) {
         folderSelectedIndex = 0
         snapDiscTo(folderDiscState, 0f)
@@ -1985,11 +1986,17 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 folderPendingFocusId = app.packageName
                                             }
                                             app.packageName == "NEW_FOLDER" -> {
-                                                folderNavPath = listOf("myplaylists")
-                                                folderPendingFocusId = "NEW_FOLDER"
+                                                // 新規作成は階層移動せず、作成ポップアップを開く（M274）
+                                                showNewFolderDialog = true
                                             }
                                             app.packageName.startsWith("folder::") -> {
-                                                folderNavPath = listOf("myplaylists")
+                                                // フォルダの中から子フォルダを開くときは階層を1段深くする（入れ子、M274）
+                                                val parentId = selectedFolderId?.takeIf { it != "NEW_FOLDER" }
+                                                folderNavPath = if (parentId != null) {
+                                                    folderNavPath + "folder::$parentId"
+                                                } else {
+                                                    listOf("myplaylists")
+                                                }
                                                 folderPendingFocusId = app.packageName
                                             }
                                             app.packageName.startsWith("artist::") -> {
@@ -2157,9 +2164,28 @@ DisposableEffect(overlayLifecycleOwner) {
             selectedFolderName = selectedFolderName,
             searchDestSel = searchDestSel,
             refreshApps = refreshApps,
-            onFolderEntryActivate = { id -> folderNavPath = folderNavTransition(folderNavPath, id) },
+            onFolderEntryActivate = { id ->
+                if (id == "NEW_FOLDER") {
+                    showNewFolderDialog = true
+                } else {
+                    val prevPath = folderNavPath
+                    folderNavPath = folderNavTransition(prevPath, id)
+                    if (id == "__back") {
+                        prevPath.lastOrNull()?.takeIf { it.startsWith("folder::") }
+                            ?.let { folderPendingFocusId = it }
+                    }
+                }
+            },
             onFolderBack = {
-                if (rankingArtist != null) rankingArtist = null else folderNavPath = folderNavPath.dropLast(1)
+                if (rankingArtist != null) {
+                    rankingArtist = null
+                } else {
+                    // 入れ子から戻るときは、抜けたフォルダに左円のフォーカスを戻す（M274）
+                    val prevPath = folderNavPath
+                    folderNavPath = prevPath.dropLast(1)
+                    prevPath.lastOrNull()?.takeIf { it.startsWith("folder::") }
+                        ?.let { folderPendingFocusId = it }
+                }
             },
             folderBackEnabled = rankingArtist != null || folderNavPath.isNotEmpty(),
             folderDiscCenterXDp = animatedDisc1CenterX,
@@ -2430,7 +2456,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 tracks = reorderTracks,
                 onDismiss = { showPlaylistReorderDialog = false },
                 onSave = { newOrder ->
-                    repo.prefManager.saveFolder(fid, selectedFolderName, newOrder)
+                    // 子フォルダ参照（folder::）は元の位置に残して保存する（M274。参照を落とすと入れ子が消える）
+                    val mergedOrder = mergeFolderReorder(foldersMap[fid]?.second ?: emptyList(), newOrder)
+                    repo.prefManager.saveFolder(fid, selectedFolderName, mergedOrder)
                     refreshApps()
                     showPlaylistReorderDialog = false
                 }
@@ -2447,6 +2475,30 @@ DisposableEffect(overlayLifecycleOwner) {
                     showDeleteFolderDialog = false
                 },
                 onDismiss = { showDeleteFolderDialog = false }
+            )
+        }
+
+        // 2.7 新規フォルダ作成ポップアップ（M274）: フォルダを開いているときはその中への入れ子作成になる
+        if (showNewFolderDialog) {
+            NewFolderDialog(
+                name = newFolderNameInput,
+                onNameChange = { newFolderNameInput = it },
+                accentColor = accentColor,
+                onConfirm = {
+                    val name = newFolderNameInput.ifBlank { "新規フォルダ" }
+                    val newId = System.currentTimeMillis().toString()
+                    repo.prefManager.saveFolder(newId, name, emptyList())
+                    val parentId = selectedFolderId?.takeIf { it != "NEW_FOLDER" }
+                    if (parentId != null) {
+                        foldersMap[parentId]?.let { parent ->
+                            repo.prefManager.saveFolder(parentId, parent.first, parent.second + "folder::$newId")
+                        }
+                    }
+                    refreshApps()
+                    newFolderNameInput = ""
+                    showNewFolderDialog = false
+                },
+                onDismiss = { showNewFolderDialog = false }
             )
         }
 

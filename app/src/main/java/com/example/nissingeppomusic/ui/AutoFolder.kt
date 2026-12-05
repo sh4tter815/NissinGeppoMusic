@@ -86,7 +86,23 @@ val discApps = when {
     }
     selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, yomiMap, extArtworks, extSourceIcons)
     selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
-    else -> folderPackages.mapNotNull { pkg -> allApps.firstOrNull { it.packageName == pkg } }
+    else -> {
+        // 手動フォルダの中身: 曲に混ざっている "folder::<id>" は子フォルダ項目として出す（入れ子、M274）
+        val contents = folderPackages.mapNotNull { pkg ->
+            if (pkg.startsWith("folder::")) {
+                val cid = pkg.removePrefix("folder::")
+                foldersMap[cid]?.let { pseudoApp("folder::$cid", it.first, "", null) }
+            } else {
+                allApps.firstOrNull { it.packageName == pkg }
+            }
+        }
+        // フォルダの中でも右円から新規フォルダを作れるよう、末尾に常に「新規作成」を置く（M274）
+        if (selectedNavId?.startsWith("folder::") == true) {
+            contents + pseudoApp("NEW_FOLDER", "新規作成", "", null)
+        } else {
+            contents
+        }
+    }
 }
     return AutoFolderContent(rankingTracks, rankingRanks, rankingArtists, discApps)
 }
