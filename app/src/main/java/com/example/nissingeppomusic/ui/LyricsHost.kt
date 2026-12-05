@@ -787,7 +787,6 @@ fun LyricsBrowseLayer(
                     screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat(),
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
-                    songTitle = activeTitle,
                     pvTopDp = browsePvTopDp,
                     bigText = browsePvBigText,
                     interludeTopDp = (browsePvTopDp - 20.dp).coerceAtLeast(0.dp),
