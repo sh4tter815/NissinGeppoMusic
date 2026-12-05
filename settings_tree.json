@@ -1,5 +1,5 @@
 {
- "version": 92,
+ "version": 93,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1861,6 +1861,13 @@
    "glyph": "apps",
    "type": "action",
    "action": "searchDestinations"
+  },
+  "setLiveWallpaper": {
+   "label": "ライブ壁紙に設定",
+   "desc": "再生中のアートワークや液体の背景を、そのままホーム画面のライブ壁紙として表示します。表示には「他のアプリの上に重ねて表示」の許可が必要です",
+   "glyph": "wallpaper",
+   "type": "action",
+   "action": "setLiveWallpaper"
   }
  },
  "tree": [
@@ -1943,6 +1950,9 @@
       }
      ],
      "desc": "ゆらめく液体のようなグラデーション背景の設定です"
+    },
+    {
+     "item": "setLiveWallpaper"
     }
    ],
    "desc": "壁紙や液体グラデーションなど、画面の背景に関する設定です"
