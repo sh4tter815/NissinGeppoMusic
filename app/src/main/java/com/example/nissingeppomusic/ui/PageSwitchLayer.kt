@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,8 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -35,6 +41,82 @@ class PageSwitchState(initialDialVisibility: String) {
     var dialLastTouchMs by mutableLongStateOf(System.currentTimeMillis())
     /** 下ダイヤルを押して拡大している間は true（リピート/シャッフルボタンを隠す判定に使う） */
     var isDialPressed by mutableStateOf(false)
+
+    // ===== M247: ダイヤルのタッチ追跡をルート直下の観測で行うための状態 =====
+    // ダイヤル自身の pointerInput は、前面の円盤ジェスチャ（右シーク円盤の右半分・全高の
+    // タッチ領域や、ライブラリ/フォルダの全画面円盤）に判定を奪われて右半分や
+    // ライブラリ/フォルダで反応しなかった。ルートの観測は全タッチを最初に見るため奪われない。
+    /** ダイヤル式かつダイヤル表示中のときだけ true（PageSwitchLayer が毎回書く） */
+    var dialTrackingActive by mutableStateOf(false)
+    /** ダイヤル帯の上端 Y（ルート座標）。これより下で始まったタッチだけをダイヤル操作として扱う */
+    var dialStripTopPx by mutableFloatStateOf(Float.MAX_VALUE)
+    /** 現在のページ（PageSwitchLayer が毎回書く） */
+    var dialCurrentStop by mutableIntStateOf(1)
+    /** ダイヤルが向かっているストップ（追跡側が更新し、PeekPageDial が見て回転とページ切替を行う） */
+    var dialTargetStop by mutableIntStateOf(1)
+    /** ストップ総数とスクロール反転（PeekPageDial が登録する） */
+    var dialTotalStops by mutableIntStateOf(4)
+    var dialReverseScroll by mutableStateOf(false)
+
+    // 追跡中の指の状態（再コンポーズ不要なので通常の var で持つ）
+    private var dialActivePointerId: PointerId? = null
+    private var dialLastX = 0f
+    private var dialAccumulatedDx = 0f
+    private var dialDidSwipe = false
+
+    /**
+     * ルート直下の Initial パス観測から全タッチイベントを受け取り、ダイヤル帯の中で
+     * 始まった横スワイプをストップ移動に変換する。対象の指のイベントは消費し、
+     * 背後の円盤ジェスチャが同じ指で暴発しないようにする。
+     */
+    fun handleDialEvent(event: PointerEvent) {
+        val downChange = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+        if (downChange != null) {
+            if (dialTrackingActive && dialActivePointerId == null && downChange.position.y >= dialStripTopPx) {
+                dialActivePointerId = downChange.id
+                dialLastX = downChange.position.x
+                dialAccumulatedDx = 0f
+                dialDidSwipe = false
+                dialTargetStop = dialCurrentStop
+                isDialPressed = true
+                downChange.consume()
+            }
+            return
+        }
+        val activeId = dialActivePointerId ?: return
+        val change = event.changes.firstOrNull { it.id == activeId } ?: return
+        if (!change.pressed) {
+            // スワイプしなかった指は現在のページに戻す（ページ切替はステップ時点で済んでいる）
+            if (!dialDidSwipe) dialTargetStop = dialCurrentStop
+            isDialPressed = false
+            dialActivePointerId = null
+            change.consume()
+            return
+        }
+        val dx = change.position.x - dialLastX
+        dialLastX = change.position.x
+        dialAccumulatedDx += dx
+        // 右スワイプで前のストップ、左スワイプで次のストップ（反転オプション時は逆）
+        val stepForRight = if (dialReverseScroll) 1 else -1
+        val stepThresholdPx = 28f
+        while (dialAccumulatedDx >= stepThresholdPx) {
+            dialAccumulatedDx -= stepThresholdPx
+            val next = dialTargetStop + stepForRight
+            if (next in 0 until dialTotalStops) {
+                dialTargetStop = next
+                dialDidSwipe = true
+            }
+        }
+        while (dialAccumulatedDx <= -stepThresholdPx) {
+            dialAccumulatedDx += stepThresholdPx
+            val next = dialTargetStop - stepForRight
+            if (next in 0 until dialTotalStops) {
+                dialTargetStop = next
+                dialDidSwipe = true
+            }
+        }
+        change.consume()
+    }
 }
 
 /**
@@ -70,16 +152,21 @@ fun BoxScope.PageSwitchLayer(
         }
     }
     val dialOut = state.dialVisibility == "always" || !dialRetracted
+    // M247: ルート観測側の追跡に必要な現在値を登録する
+    state.dialCurrentStop = currentPage
     val dialAnim by animateFloatAsState(
         targetValue = if (dialOut) 1f else 0f,
         animationSpec = tween(durationMillis = 250),
         label = "dialAnim"
     )
-    if (!isRackShown && !isLyricsBrowsing && !pvFullscreen && state.dialVisibility != "hidden" && (state.dialVisibility == "auto" || dialOut || dialAnim > 0.01f)) {
+    val dialBlockVisible = !isRackShown && !isLyricsBrowsing && !pvFullscreen && state.dialVisibility != "hidden" && (state.dialVisibility == "auto" || dialOut || dialAnim > 0.01f)
+    state.dialTrackingActive = dialBlockVisible && pageSwitchStyle == "dial"
+    if (dialBlockVisible) {
         val dialModifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bottomPaddingDp + 4.dp)
             .zIndex(-1f)
+            .onGloballyPositioned { state.dialStripTopPx = it.positionInRoot().y }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -107,7 +194,7 @@ fun BoxScope.PageSwitchLayer(
                 onStopSelected = { stop -> onPageSelected(stop) },
                 accentColor = accentColor,
                 modifier = dialModifier,
-                onPressedChanged = { state.isDialPressed = it },
+                switchState = state,
                 accentGlow = accentGlow
             )
         } else {
