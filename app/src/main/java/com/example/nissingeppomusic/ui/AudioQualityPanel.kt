@@ -86,6 +86,7 @@ fun AudioQualityPanel(
     pitch432Enabled: Boolean,
     vocalCancelEnabled: Boolean,
     vocalCancelLevel: Float,
+    vocalCancelWidth: Float,
     keySemitones: Int,
     playbackSpeed: Float,
     bitPerfectEnabled: Boolean,
@@ -109,6 +110,7 @@ fun AudioQualityPanel(
     onTogglePitch432: () -> Unit,
     onToggleVocalCancel: () -> Unit,
     onVocalCancelLevelChange: (Float) -> Unit,
+    onVocalCancelWidthChange: (Float) -> Unit,
     onKeyMinus: () -> Unit,
     onKeyPlus: () -> Unit,
     onSpeedMinus: () -> Unit,
@@ -228,6 +230,7 @@ fun AudioQualityPanel(
                 else -> {
                     EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
                     EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
+                    EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
                     KeySpeedRow(
                         keySemitones = keySemitones,
                         playbackSpeed = playbackSpeed,
