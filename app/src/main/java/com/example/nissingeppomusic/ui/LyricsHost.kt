@@ -854,7 +854,8 @@ fun LyricsBrowseLayer(
                         else -> Color.White
                     },
                     pvRuby = repo.prefManager.isPvRubyEnabled(),
-                    pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled()
+                    pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled(),
+                    songTitle = activeTitle
                 )
             }
         } else {
