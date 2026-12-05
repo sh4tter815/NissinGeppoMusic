@@ -28,6 +28,8 @@ object WideCenterConfig {
  * 周波数ごとに左右の似てる度合い（c = |M|^2 / (|M|^2 + |S|^2)）を見て削る。
  * 幅 w に対して scale = (1 - c) / w を 0..1 に丸め、c が 1（完全センター）に
  * 近い成分ほど強く、c が 1 - w 以下の成分はそのまま残す。
+ * 効かせる帯域は声のコア帯域（300Hz〜3.4kHz）のみ（M313）。低域と高域は
+ * ドラム保護のためこの段では触らない（センター成分の除去は従来方式が担う）。
  * 方式: Hann 窓 2048／ホップ 1024 の重ね合わせ（包絡線で割って正規化）。
  * 遅延は (FRAME - HOP) サンプルで WideCenterConfig.frameLatencyMs に公開し、
  * 歌詞側は MusicPlayerManager が再生位置から差し引いて補償する。
@@ -230,10 +232,16 @@ class WideCenterProcessor : BaseAudioProcessor() {
                 val mi = (imL[k] + imR[k]) * 0.5f
                 val sr = (reL[k] - reR[k]) * 0.5f
                 val si = (imL[k] - imR[k]) * 0.5f
-                val m2 = mr * mr + mi * mi
-                val s2 = sr * sr + si * si
-                val c = m2 / (m2 + s2 + 1e-12f)
-                val scale = ((1f - c) / w).coerceIn(0f, 1f)
+                // 効かせるのは声のコア帯域（300Hz〜3.4kHz、従来方式の帯域分けと同じ）だけ（M313）。
+                // キックやスネアは声よりモノラルに寄せてミックスされることが多く、全帯域に
+                // 効かせると幅を広げたときにドラムの方が先に消えてしまうため
+                val binHz = (if (k <= FRAME / 2) k else FRAME - k).toFloat() * sampleRate / FRAME
+                val scale = if (binHz < 300f || binHz > 3400f) 1f else {
+                    val m2 = mr * mr + mi * mi
+                    val s2 = sr * sr + si * si
+                    val c = m2 / (m2 + s2 + 1e-12f)
+                    ((1f - c) / w).coerceIn(0f, 1f)
+                }
                 val nmr = mr * scale
                 val nmi = mi * scale
                 reL[k] = nmr + sr
