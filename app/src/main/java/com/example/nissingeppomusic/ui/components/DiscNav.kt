@@ -21,6 +21,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalConfiguration
@@ -1333,6 +1334,18 @@ fun DiscAppItem(
                                 maxLines = 1
                             )
                         }
+                    }
+                    // 外部お気に入りの出典アプリアイコン（アイコン右上に小さく、M253）
+                    val sourceAppIconBmp = app.sourceAppIcon
+                    if (sourceAppIconBmp != null) {
+                        Image(
+                            bitmap = sourceAppIconBmp.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
                     }
                 }
             }

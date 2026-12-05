@@ -1185,12 +1185,12 @@ DisposableEffect(overlayLifecycleOwner) {
     val centerBursts = remember { CenterBurstState() }
     fun toggleFavorite() {
         val key = currentFavoriteKey ?: return
-        centerBursts.favorited = favoriteManager.toggle(key)
+        centerBursts.favorited = favoriteManager.toggle(key, context, music.art)
         centerBursts.favTrigger++
     }
     fun favoriteFromDoubleTap() {
         val key = currentFavoriteKey ?: return
-        favoriteManager.addOnly(key)
+        favoriteManager.addOnly(key, context, music.art)
         centerBursts.favorited = true
         centerBursts.favTrigger++
     }
@@ -1323,29 +1323,8 @@ DisposableEffect(overlayLifecycleOwner) {
     val onAppClick: (String, List<AppInfo>) -> Unit = { songUri, contextList ->
         coroutineScope.launch {
             if (songUri.startsWith("ext|")) {
-                // 外部お気に入り（M210）: 対象アプリへ検索再生を送り、ダメならそのアプリの検索を開く
-                val parsed = parseExtFavoriteKey(songUri)
-                if (parsed != null) {
-                    val query = (parsed.second + " " + parsed.third).trim()
-                    if (!music.playFromSearch(parsed.first, query)) {
-                        val kind = when (parsed.first) {
-                            "com.spotify.music" -> "spotify"
-                            "com.google.android.apps.youtube.music" -> "ytmusic"
-                            "com.google.android.youtube" -> "youtube"
-                            "com.apple.android.music" -> "apple"
-                            "com.soundcloud.android" -> "soundcloud"
-                            else -> null
-                        }
-                        if (kind != null) {
-                            openExternalSearchForQuery(kind, query)
-                        } else if (parsed.first.isNotBlank()) {
-                            try {
-                                val launch = context.packageManager.getLaunchIntentForPackage(parsed.first)
-                                if (launch != null) context.startActivity(launch)
-                            } catch (e: Exception) { }
-                        }
-                    }
-                }
+                // 外部お気に入りの再生は FavoriteManager 側の集約関数で処理する（M253）
+                handleExtFavoriteTap(songUri, music, context) { kind, q -> openExternalSearchForQuery(kind, q) }
                 return@launch
             }
             val song = contextList.find { it.packageName == songUri }

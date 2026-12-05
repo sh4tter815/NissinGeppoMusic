@@ -1,5 +1,7 @@
 package com.example.nissingeppomusic.ui
 
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.Bitmap
 import com.example.nissingeppomusic.data.AppInfo
 
 /**
@@ -94,7 +96,9 @@ fun smartFolderTracks(
     stats: Map<String, Pair<Int, Long>>,
     lyricsPresence: Map<String, Triple<Boolean, Boolean, Boolean>>,
     favorites: Set<String>,
-    yomiMap: Map<String, String> = emptyMap()
+    yomiMap: Map<String, String> = emptyMap(),
+    extArtworks: Map<String, Bitmap> = emptyMap(),
+    extSourceIcons: Map<String, Bitmap> = emptyMap()
 ): List<AppInfo> = when (kind) {
     "smart::unplayed" -> tracks.filter { (stats[it.packageName]?.first ?: 0) == 0 }
     "smart::frequent" -> tracks.filter { (stats[it.packageName]?.first ?: 0) > 0 }
@@ -111,7 +115,11 @@ fun smartFolderTracks(
     "smart::favorites" -> tracks.filter { it.filePath in favorites } +
         favorites.filter { it.startsWith("ext|") }.sorted().mapNotNull { key ->
             val parsed = parseExtFavoriteKey(key) ?: return@mapNotNull null
-            pseudoApp(key, parsed.second, parsed.third, null)
+            pseudoApp(key, parsed.second, parsed.third, null).copy(
+                albumArt = extArtworks[key],
+                iconBitmap = extArtworks[key]?.asImageBitmap(),
+                sourceAppIcon = extSourceIcons[key]
+            )
         }
     else -> emptyList()
 }

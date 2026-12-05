@@ -20,5 +20,6 @@ data class AppInfo(
     val discGroup: String = "＃", // 円盤の索引グループ
     val searchAliases: List<String> = emptyList(), // 検索可能な別名（複数保存可能）
     val isFavorite: Boolean = false,
-    val isHidden: Boolean = false
+    val isHidden: Boolean = false,
+    val sourceAppIcon: Bitmap? = null // 外部お気に入りの出典アプリアイコン（円盤の右上バッジ用、M253）
 )

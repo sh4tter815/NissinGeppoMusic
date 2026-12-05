@@ -1,9 +1,14 @@
 package com.example.nissingeppomusic.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.nissingeppomusic.data.AppPreferenceManager
+import java.io.File
+import java.security.MessageDigest
 
 /**
  * お気に入り（M171 を M198 で集約）: 登録キー集合の保持とトグル。
@@ -53,8 +58,9 @@ class FavoriteManager(private val prefs: AppPreferenceManager) {
         return paths.contains(legacy)
     }
 
-    /** トグルして登録後の状態を返す。旧形式で登録されていた場合は新形式へ移行して扱う */
-    fun toggle(key: String): Boolean {
+    /** トグルして登録後の状態を返す。旧形式で登録されていた場合は新形式へ移行して扱う。
+     *  外部お気に入りはアートワークのキャッシュ保存/削除も連動する（M253、context と artwork を渡した時だけ） */
+    fun toggle(key: String, context: Context? = null, artwork: Bitmap? = null): Boolean {
         val legacy = legacyKeyOf(key)
         val now = when {
             paths.contains(key) -> { prefs.setFavoritePath(key, false); false }
@@ -62,11 +68,16 @@ class FavoriteManager(private val prefs: AppPreferenceManager) {
             else -> { prefs.setFavoritePath(key, true); true }
         }
         paths = prefs.getFavoritePaths()
+        if (context != null && key.startsWith("ext|")) {
+            if (now) cacheExtFavoriteArtwork(context, key, artwork)
+            else deleteExtFavoriteArtwork(context, key)
+        }
         return now
     }
 
-    /** ダブルタップ用: 未登録なら登録だけする（旧形式があれば新形式へ移行） */
-    fun addOnly(key: String) {
+    /** ダブルタップ用: 未登録なら登録だけする（旧形式があれば新形式へ移行）。
+     *  外部お気に入りはアートワークも保存する（M253、context を渡した時だけ） */
+    fun addOnly(key: String, context: Context? = null, artwork: Bitmap? = null) {
         val legacy = legacyKeyOf(key)
         when {
             paths.contains(key) -> {}
@@ -79,6 +90,72 @@ class FavoriteManager(private val prefs: AppPreferenceManager) {
                 prefs.setFavoritePath(key, true)
                 paths = prefs.getFavoritePaths()
             }
+        }
+        if (context != null && key.startsWith("ext|")) cacheExtFavoriteArtwork(context, key, artwork)
+    }
+}
+
+/** 外部お気に入りのアートワーク保存先（M253）。キー文字列のMD5をファイル名にする */
+private fun extFavoriteArtFile(context: Context, key: String): File {
+    val md = MessageDigest.getInstance("MD5").digest(key.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    return File(File(context.filesDir, "fav_ext_art").apply { mkdirs() }, md + ".jpg")
+}
+
+/** 外部お気に入り登録時に、再生中セッションのアートワークを端末へ保存する（M253） */
+fun cacheExtFavoriteArtwork(context: Context, key: String, bitmap: Bitmap?) {
+    if (!key.startsWith("ext|") || bitmap == null) return
+    try {
+        extFavoriteArtFile(context, key).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    } catch (e: Exception) { }
+}
+
+/** 保存済みの外部お気に入りアートワークを読む（無ければ null、M253） */
+fun loadExtFavoriteArtwork(context: Context, key: String): Bitmap? {
+    if (!key.startsWith("ext|")) return null
+    val f = extFavoriteArtFile(context, key)
+    if (!f.exists()) return null
+    return try { BitmapFactory.decodeFile(f.absolutePath) } catch (e: Exception) { null }
+}
+
+/** 外部お気に入りの解除時にキャッシュを消す（M253） */
+fun deleteExtFavoriteArtwork(context: Context, key: String) {
+    if (!key.startsWith("ext|")) return
+    try { extFavoriteArtFile(context, key).delete() } catch (e: Exception) { }
+}
+
+/**
+ * 外部お気に入りのタップ再生（M253）: Spotify は playFromSearch を受け付けたふりをして
+ * 再生しない（M240）ので最初から検索リンクで開く。それ以外はセッション検索再生を試し、
+ * ダメなら検索を開く／アプリを起動する。
+ */
+fun handleExtFavoriteTap(
+    key: String,
+    music: MusicController,
+    context: Context,
+    openSearch: (String, String) -> Unit
+) {
+    val parsed = parseExtFavoriteKey(key) ?: return
+    val query = (parsed.second + " " + parsed.third).trim()
+    if (parsed.first == "com.spotify.music") {
+        openSearch("spotify", query)
+        return
+    }
+    if (!music.playFromSearch(parsed.first, query)) {
+        val kind = when (parsed.first) {
+            "com.google.android.apps.youtube.music" -> "ytmusic"
+            "com.google.android.youtube" -> "youtube"
+            "com.apple.android.music" -> "apple"
+            "com.soundcloud.android" -> "soundcloud"
+            else -> null
+        }
+        if (kind != null) {
+            openSearch(kind, query)
+        } else if (parsed.first.isNotBlank()) {
+            try {
+                val launch = context.packageManager.getLaunchIntentForPackage(parsed.first)
+                if (launch != null) context.startActivity(launch)
+            } catch (e: Exception) { }
         }
     }
 }
