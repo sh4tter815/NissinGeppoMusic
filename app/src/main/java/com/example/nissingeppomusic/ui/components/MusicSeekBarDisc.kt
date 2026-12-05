@@ -165,11 +165,13 @@ fun MusicSeekBarDisc(
         modifier = modifier.fillMaxSize()
     ) {
         // 画面右側（幅の半分）専用のタッチ入力エリア（空状態では操作できない）
+        // M247: 下部100dpはページダイヤルの帯と重なるため除外する（ダイヤル操作で再生/停止が暴発しないように）
         if (!emptyState) Box(
             modifier = Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(0.5f)
                 .align(Alignment.CenterEnd)
+                .padding(bottom = 100.dp)
                 .pointerInput(totalSeconds, centerPx, radiusPx) {
                     awaitPointerEventScope {
                         while (true) {
