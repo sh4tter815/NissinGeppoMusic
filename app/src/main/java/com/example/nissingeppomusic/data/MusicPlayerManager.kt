@@ -141,7 +141,7 @@ class MusicPlayerManager(context: Context) {
                 if (exoPlayer.isPlaying) {
                     val rawPos = exoPlayer.currentPosition
                     // M311: ピッチ変換のフレーム遅延ぶん「聞こえている位置」は後ろにあるので差し引く
-                    val pos = (rawPos - PlaybackTuningConfig.latencyMs()).coerceAtLeast(0L)
+                    val pos = (rawPos - PlaybackTuningConfig.latencyMs() - WideCenterConfig.latencyMs()).coerceAtLeast(0L)
                     // M229: プレイヤーの位置報告が小さく後退する揺れを吸収する（円盤・歌詞ワイプの逆行防止）。
                     // 300ms以内の後退は前回値を保持し、それ以上のジャンプ（シーク・曲の切り替わり等）はそのまま受け入れる
                     currentPosition = if (pos >= currentPosition || currentPosition - pos > 300L) pos else currentPosition
