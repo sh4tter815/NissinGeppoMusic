@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppRepository
+import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.data.CurrentArtworkHolder
 import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.MainActivity
@@ -1003,12 +1004,30 @@ DisposableEffect(overlayLifecycleOwner) {
             val t = browseFocus.track
             if (t != null) {
                 delay(350)
-                browseFocus.artwork = t.albumArt
-                browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                val subj = browseFocus.infoSubject
+                if (subj != null) {
+                    // アーティスト／アルバムにフォーカス中は、情報（画像・説明）を取得して差し替える（M289）
+                    val info = when (subj) {
+                        is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
+                        is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
+                    }
+                    browseFocus.infoDesc = info?.description
+                    browseFocus.infoImage = info?.image
+                    val art = info?.image ?: t.albumArt
+                    browseFocus.artwork = art
+                    browseFocus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                } else {
+                    browseFocus.infoDesc = null
+                    browseFocus.infoImage = null
+                    browseFocus.artwork = t.albumArt
+                    browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                }
             } else {
                 // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
                 browseFocus.artwork = null
                 browseFocus.palette = null
+                browseFocus.infoDesc = null
+                browseFocus.infoImage = null
             }
         }
     }
@@ -1131,6 +1150,7 @@ DisposableEffect(overlayLifecycleOwner) {
     }
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
+    ArtistInfoPrefetchEffect(allApps = allApps, context = context)
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.filePath] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.filePath] ?: 0 }
@@ -1694,14 +1714,29 @@ DisposableEffect(overlayLifecycleOwner) {
                                 val idx = if (loopableNow) ((rawIdx % count) + count) % count else rawIdx.coerceIn(0, count - 1)
                                 val app = (trackDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
                                 val isTrack = app != null && !app.packageName.startsWith("album::") && !app.packageName.startsWith("artist::")
+                                val infoSubject = when {
+                                    app == null -> null
+                                    app.packageName.startsWith("artist::") -> InfoSubject.Artist(app.packageName.removePrefix("artist::"))
+                                    app.packageName.startsWith("album::") -> InfoSubject.Album(app.packageName.removePrefix("album::"), app.artist)
+                                    else -> null
+                                }
                                 if (isTrack) {
                                     revertJob?.cancel()
+                                    browseFocus.infoSubject = null
+                                    browseFocus.infoPopupOpen = false
+                                    if (browseFocus.track != app) browseFocus.track = app
+                                } else if (infoSubject != null) {
+                                    // アーティスト／アルバムに止まったら、その情報を表示する（M289。再生中の曲へは戻さない）
+                                    revertJob?.cancel()
+                                    browseFocus.infoSubject = infoSubject
                                     if (browseFocus.track != app) browseFocus.track = app
                                 } else if (browseFocus.track != null && revertJob?.isActive != true) {
-                                    // 曲でない項目（アルバム/アーティスト/索引）に止まったら、少し待って再生中の曲へ戻す（M223）
+                                    // 曲でない項目（索引など）に止まったら、少し待って再生中の曲へ戻す（M223）
                                     revertJob = launch {
                                         delay(300)
                                         browseFocus.track = null
+                                        browseFocus.infoSubject = null
+                                        browseFocus.infoPopupOpen = false
                                     }
                                 }
                             }
@@ -1913,14 +1948,29 @@ DisposableEffect(overlayLifecycleOwner) {
                             if (count > 0 && !fastScroll) {
                                 val idx = (-rot / folderAppDiscState.stepAngle).roundToInt().coerceIn(0, count - 1)
                                 val app = (folderDiscItems.getOrNull(idx) as? DiscItem.AppEntry)?.app
-                                if (app != null && (app.filePath.isNotBlank() || app.packageName.startsWith("ext|"))) {
+                                val folderInfoSubject = when {
+                                    app == null -> null
+                                    app.packageName.startsWith("artist::") -> InfoSubject.Artist(app.packageName.removePrefix("artist::"))
+                                    app.packageName.startsWith("album::") -> InfoSubject.Album(app.packageName.removePrefix("album::"), app.artist)
+                                    else -> null
+                                }
+                                if (folderInfoSubject != null) {
+                                    // アーティスト／アルバムに止まったら、その情報を表示する（M289）
                                     revertJob?.cancel()
+                                    browseFocus.infoSubject = folderInfoSubject
+                                    if (browseFocus.track != app) browseFocus.track = app
+                                } else if (app != null && (app.filePath.isNotBlank() || app.packageName.startsWith("ext|"))) {
+                                    revertJob?.cancel()
+                                    browseFocus.infoSubject = null
+                                    browseFocus.infoPopupOpen = false
                                     if (browseFocus.track != app) browseFocus.track = app
                                 } else if (browseFocus.track != null && revertJob?.isActive != true) {
                                     // フォルダ等の曲でない項目に止まったら、少し待って再生中の曲へ戻す（M223）
                                     revertJob = launch {
                                         delay(300)
                                         browseFocus.track = null
+                                        browseFocus.infoSubject = null
+                                        browseFocus.infoPopupOpen = false
                                     }
                                 }
                             }
@@ -2349,7 +2399,26 @@ DisposableEffect(overlayLifecycleOwner) {
                     )
                 } else {
                     val bt = browseFocus.track
-                    val headerInfo = if (bt != null) {
+                    val infoSubj = browseFocus.infoSubject
+                    val headerInfo = if (bt != null && infoSubj != null) {
+                        // アーティスト／アルバムにフォーカス中は、その情報をヘッダーに出す（M289）
+                        when (infoSubj) {
+                            is InfoSubject.Artist -> SongHeaderInfo(
+                                key = "artist:" + infoSubj.name,
+                                artwork = browseFocus.infoImage ?: bt.albumArt,
+                                title = infoSubj.name,
+                                artist = browseFocus.infoDesc ?: "",
+                                album = ""
+                            )
+                            is InfoSubject.Album -> SongHeaderInfo(
+                                key = "album:" + infoSubj.name,
+                                artwork = bt.albumArt,
+                                title = infoSubj.name,
+                                artist = infoSubj.artist,
+                                album = browseFocus.infoDesc ?: ""
+                            )
+                        }
+                    } else if (bt != null) {
                         SongHeaderInfo(
                             key = "browse:" + bt.packageName,
                             artwork = bt.albumArt,
@@ -2384,10 +2453,31 @@ DisposableEffect(overlayLifecycleOwner) {
                         },
                         onSearchClick = { searchPanelOpen = true },
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
+                        onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else null,
                         modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
                 }
                 }
+            }
+        }
+
+        // アーティスト／アルバム情報のポップアップ（M289）
+        if (browseFocus.infoPopupOpen) {
+            val subj = browseFocus.infoSubject
+            if (subj != null) {
+                ArtistInfoPopup(
+                    image = browseFocus.infoImage ?: browseFocus.track?.albumArt,
+                    title = when (subj) {
+                        is InfoSubject.Artist -> subj.name
+                        is InfoSubject.Album -> subj.name
+                    },
+                    subtitle = when (subj) {
+                        is InfoSubject.Artist -> ""
+                        is InfoSubject.Album -> subj.artist
+                    },
+                    description = browseFocus.infoDesc,
+                    onDismiss = { browseFocus.infoPopupOpen = false }
+                )
             }
         }
 
