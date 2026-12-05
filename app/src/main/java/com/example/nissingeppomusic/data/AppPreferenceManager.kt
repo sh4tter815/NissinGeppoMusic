@@ -925,6 +925,20 @@ class AppPreferenceManager(private val context: Context) {
         VocalCancelConfig.midBoost = v
     }
 
+    fun getVocalBandLowHz(): Float = prefs.getFloat("vocal_band_low_hz", 300f)
+
+    fun setVocalBandLowHz(v: Float) {
+        prefs.edit().putFloat("vocal_band_low_hz", v).apply()
+        VocalCancelConfig.bandLowHz = v
+    }
+
+    fun getVocalBandHighHz(): Float = prefs.getFloat("vocal_band_high_hz", 3400f)
+
+    fun setVocalBandHighHz(v: Float) {
+        prefs.edit().putFloat("vocal_band_high_hz", v).apply()
+        VocalCancelConfig.bandHighHz = v
+    }
+
     fun isCassetteModeEnabled(): Boolean = prefs.getBoolean("cassette_mode", false)
 
     fun setCassetteModeEnabled(v: Boolean) {

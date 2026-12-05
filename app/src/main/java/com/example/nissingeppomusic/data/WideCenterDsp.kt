@@ -232,11 +232,11 @@ class WideCenterProcessor : BaseAudioProcessor() {
                 val mi = (imL[k] + imR[k]) * 0.5f
                 val sr = (reL[k] - reR[k]) * 0.5f
                 val si = (imL[k] - imR[k]) * 0.5f
-                // 効かせるのは声のコア帯域（300Hz〜3.4kHz、従来方式の帯域分けと同じ）だけ（M313）。
+                // 効かせるのはボーカル帯域（M322で可変、既定 300Hz〜3.4kHz。従来方式と共用）だけ（M313）。
                 // キックやスネアは声よりモノラルに寄せてミックスされることが多く、全帯域に
                 // 効かせると幅を広げたときにドラムの方が先に消えてしまうため
                 val binHz = (if (k <= FRAME / 2) k else FRAME - k).toFloat() * sampleRate / FRAME
-                val scale = if (binHz < 300f || binHz > 3400f) 1f else {
+                val scale = if (binHz < VocalCancelConfig.bandLowHz || binHz > VocalCancelConfig.bandHighHz) 1f else {
                     val m2 = mr * mr + mi * mi
                     val s2 = sr * sr + si * si
                     val c = m2 / (m2 + s2 + 1e-12f)

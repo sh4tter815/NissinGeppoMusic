@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -88,6 +90,8 @@ fun AudioQualityPanel(
     vocalCancelLevel: Float,
     vocalCancelWidth: Float,
     vocalCancelMidBoost: Float,
+    vocalBandLowHz: Float,
+    vocalBandHighHz: Float,
     keySemitones: Int,
     playbackSpeed: Float,
     bitPerfectEnabled: Boolean,
@@ -113,6 +117,7 @@ fun AudioQualityPanel(
     onVocalCancelLevelChange: (Float) -> Unit,
     onVocalCancelWidthChange: (Float) -> Unit,
     onVocalCancelMidBoostChange: (Float) -> Unit,
+    onVocalBandChange: (Float, Float) -> Unit,
     onKeyMinus: () -> Unit,
     onKeyPlus: () -> Unit,
     onSpeedMinus: () -> Unit,
@@ -234,6 +239,7 @@ fun AudioQualityPanel(
                     EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
                     EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
                     EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
+                BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
                     KeySpeedRow(
                         keySemitones = keySemitones,
                         playbackSpeed = playbackSpeed,
@@ -443,6 +449,54 @@ private fun EffectLevelSlider(
         )
     )
 }
+
+/** ボーカル帯域の2つまみスライダー（対数スケール 100Hz〜10kHz、M322）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BandRangeRow(
+    lowHz: Float,
+    highHz: Float,
+    enabled: Boolean,
+    onChange: (Float, Float) -> Unit,
+    accentColor: Color
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("ボーカル帯域", color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 12.sp)
+        Spacer(Modifier.weight(1f))
+        Text(
+            "${formatBandHz(lowHz)} 〜 ${formatBandHz(highHz)}",
+            color = Color.White.copy(alpha = if (enabled) 0.9f else 0.5f),
+            fontSize = 12.sp
+        )
+    }
+    RangeSlider(
+        value = hzToBandPos(lowHz)..hzToBandPos(highHz),
+        onValueChange = { range ->
+            var lo = bandPosToHz(range.start)
+            var hi = bandPosToHz(range.endInclusive)
+            if (hi < lo * 1.5f) hi = lo * 1.5f
+            if (lo > hi / 1.5f) lo = hi / 1.5f
+            onChange(lo.coerceIn(100f, 10000f), hi.coerceIn(100f, 10000f))
+        },
+        valueRange = 0f..1f,
+        enabled = enabled,
+        colors = SliderDefaults.colors(
+            thumbColor = accentColor,
+            activeTrackColor = accentColor,
+            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+        )
+    )
+}
+
+private fun hzToBandPos(hz: Float): Float =
+    (kotlin.math.ln(hz.coerceIn(100f, 10000f) / 100f) / kotlin.math.ln(100f)).toFloat()
+
+private fun bandPosToHz(pos: Float): Float =
+    100f * Math.pow(100.0, pos.coerceIn(0f, 1f).toDouble()).toFloat()
+
+private fun formatBandHz(hz: Float): String =
+    if (hz < 1000f) "${hz.toInt()}Hz"
+    else String.format(java.util.Locale.US, "%.1fkHz", hz / 1000f)
 
 /** キーとスピードのステッパー（同じ高さに横並び） */
 @Composable
