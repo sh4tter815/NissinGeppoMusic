@@ -167,7 +167,7 @@ fun AudioQualityPanel(
                     accentColor = accentColor,
                     modifier = Modifier.weight(1f)
                 ) { category = 3 }
-                ChainLink()
+                ChainLink(arrow = true)
                 ChainJack(label = "Output", dotColor = accentColor.copy(alpha = 0.9f))
             }
             // 選択中ジャンルの日本語名を、区切り線つきの見出しとして出す（M276）
@@ -274,7 +274,7 @@ fun AudioQualityPanel(
 private fun ChainJack(label: String, dotColor: Color) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(34.dp)
+        modifier = Modifier.width(26.dp)
     ) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(dotColor))
         Spacer(Modifier.height(4.dp))
@@ -282,10 +282,14 @@ private fun ChainJack(label: String, dotColor: Color) {
     }
 }
 
-/** ペダル同士をつなぐ接続: 信号の流れが読まなくても分かるよう矢印にする（M276） */
+/** ペダル同士をつなぐ接続。間は普通の線で、出力の所だけ矢印にする（M279） */
 @Composable
-private fun ChainLink() {
-    Canvas(Modifier.width(11.dp).height(10.dp)) {
+private fun ChainLink(arrow: Boolean = false) {
+    if (!arrow) {
+        Box(Modifier.width(8.dp).height(2.dp).background(Color.White.copy(alpha = 0.35f)))
+        return
+    }
+    Canvas(Modifier.width(10.dp).height(10.dp)) {
         val color = Color.White.copy(alpha = 0.55f)
         val midY = size.height / 2f
         val sw = 2.dp.toPx()
@@ -315,34 +319,34 @@ private fun CategoryPedal(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(Color.White.copy(alpha = if (selected) 0.16f else if (anyOn) 0.11f else 0.05f))
             .border(
                 if (selected) 2.dp else 1.dp,
                 if (selected) accentColor else if (anyOn) accentColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
-                RoundedCornerShape(18.dp)
+                RoundedCornerShape(12.dp)
             )
             .pressScale().clickable { onClick() }
-            .padding(vertical = 12.dp, horizontal = 2.dp)
+            .padding(vertical = 9.dp, horizontal = 2.dp)
     ) {
         Box(
-            Modifier.size(8.dp).clip(CircleShape)
+            Modifier.size(7.dp).clip(CircleShape)
                 .background(if (anyOn) accentColor else Color.White.copy(alpha = 0.25f))
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = english,
             color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.55f),
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.5.sp,
             textAlign = TextAlign.Center,
             maxLines = 1
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         LucideIcon(
             icon = icon,
-            size = 27.dp,
+            size = 22.dp,
             color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
         )
     }
