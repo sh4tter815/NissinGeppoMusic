@@ -3349,6 +3349,12 @@ fun LyricsBrowseOverlay(
     trackTitle: String = "",
     trackArtist: String = "",
     trackAlbum: String = "",
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
+    sampleRateHz: Int = 0,
+    bitsPerSample: Int = 0,
+    bitrateKbps: Int = 0,
+    sourceApp: String? = null,
     enFontFamily: FontFamily? = null,
     uiFontFamily: FontFamily? = null,
     pvEnabled: Boolean = true,
@@ -3788,110 +3794,29 @@ fun LyricsBrowseOverlay(
     }
     // ヘッダー（アートワーク＋曲名／再検索／編集／閉じる）: フェードマスクの外（ルートBox直下）に置く
     // 没入中（isFullscreen）はヘッダーを隠す
-    if (!isFullscreen) {
-    if (isLandscape) {
-        // 横画面: 左ペインのヘッダー（ピルの下に大きなアートワーク＋曲名／アーティストを縦に並べる）
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .zIndex(96f)
-                .fillMaxWidth(0.30f)
-                .padding(start = 12.dp, end = 12.dp, top = topPaddingDp + 104.dp)
-        ) {
-            if (trackTitle.isNotBlank()) {
-                val artImgLand = remember(artwork) { artwork?.asImageBitmap() }
-                if (artImgLand != null) {
-                    Image(
-                        bitmap = artImgLand,
-                        contentDescription = null,
-                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.10f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DiscGlyph("music", Color.White.copy(alpha = 0.5f))
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = trackTitle,
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = uiFontFamily ?: fontFamily,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (trackArtist.isNotBlank()) {
-                    Text(
-                        text = trackArtist,
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 13.sp,
-                        fontFamily = uiFontFamily ?: fontFamily,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    } else {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .fillMaxWidth()
-            .zIndex(96f)
-            .padding(start = 20.dp, end = 76.dp, top = topPaddingDp + 42.dp)
-    ) {
-        if (trackTitle.isNotBlank()) {
-            val artImg = remember(artwork) { artwork?.asImageBitmap() }
-            if (artImg != null) {
-                Image(
-                    bitmap = artImg,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp))
-                )
-                Spacer(Modifier.width(12.dp))
+    // M251: 曲情報はホームと同じ共通ヘッダー（SongInfoHeader）に統一
+    if (!isFullscreen && trackTitle.isNotBlank()) {
+        SongInfoHeader(
+            info = SongHeaderInfo(
+                key = "lyrics:" + trackTitle + "|" + trackArtist,
+                artwork = artwork,
+                title = trackTitle,
+                artist = trackArtist,
+                album = trackAlbum
+            ),
+            isFavorite = isFavorite,
+            accentGlow = accentGlow,
+            onFavoriteClick = onFavoriteClick,
+            sampleRateHz = sampleRateHz,
+            bitsPerSample = bitsPerSample,
+            bitrateKbps = bitrateKbps,
+            sourceApp = sourceApp,
+            modifier = if (isLandscape) {
+                Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).zIndex(96f).padding(start = 12.dp, top = topPaddingDp + 104.dp)
             } else {
-                Box(
-                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    DiscGlyph("music", Color.White.copy(alpha = 0.5f))
-                }
-                Spacer(Modifier.width(12.dp))
+                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = trackTitle,
-                    color = Color.White,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = uiFontFamily ?: fontFamily,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (trackArtist.isNotBlank()) {
-                    Text(
-                        text = trackArtist,
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 13.sp,
-                        fontFamily = uiFontFamily ?: fontFamily,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
-    }
-    }
+        )
     }
     // ✕／没入／横画面ボタンは LyricsBrowseChrome 側（標準・PV共通の位置）に移した
     // 横画面: ☰は左下（カラオケのマイクボタンの隣）に置く

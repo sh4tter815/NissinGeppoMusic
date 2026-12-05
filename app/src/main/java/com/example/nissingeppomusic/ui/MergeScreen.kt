@@ -2799,7 +2799,9 @@ DisposableEffect(overlayLifecycleOwner) {
                         bottomPaddingDp = bottomPaddingDp,
                         exitKaraokeMode = { exitKaraokeMode() },
                         toggleKaraokeMode = { toggleKaraokeMode() },
-                        onPvMenuOpen = { browsePvMode = false; browseMenuSignalState.intValue++ }
+                        onPvMenuOpen = { browsePvMode = false; browseMenuSignalState.intValue++ },
+                        isFavorite = isCurrentFavorite,
+                        onFavoriteClick = { toggleFavorite() }
                     )
 
         }
