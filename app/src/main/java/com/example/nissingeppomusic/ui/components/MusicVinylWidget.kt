@@ -429,42 +429,22 @@ fun MusicVinylWidget(
     val localQueueMode = lm != null && activePackageName == null && lm.playOrder.isNotEmpty() && lm.currentQueueIndex >= 0
     val localOrder: List<MusicPlayerManager.QueueItem> = if (localQueueMode) lm?.playOrder ?: emptyList() else emptyList()
     val localCurrentPos = if (localQueueMode) lm?.playOrderCurrentPos ?: 0 else 0
-    val rackSize = if (localQueueMode) localOrder.size else if (queueMode) sessionQueue.size else 3
-    // 外部キューモードではキューの先頭が再生中曲になることが多く、そのままだと前の曲に戻れない。
-    // 先頭より前に仮想スロット（負のインデックス）を5つ置き、離したときに skipToPrevious をその回数だけ送る
-    val rackMinIndex = if (!localQueueMode && queueMode) -5 else 0
+    val rackSize = if (localQueueMode) localOrder.size else if (queueMode) sessionQueue.size else 4
+    // 外部再生ではセッションキューに再生済みの曲が含まれないため、再生中より前に仮想スロットを2つ置く（M301）。
+    // 手前（-1）=「曲を先頭に戻す」で skipToPrevious を1回、奥（-2）=「前の曲」で2回送る
+    // （Spotify等の ⏪ は1回で曲の先頭に戻り、もう1回で実際に前の曲へ移るため）
+    val rackMinIndex = if (!localQueueMode && queueMode) -2 else 0
     // 上下スワイプの行き先があるか（ローカルは再生順の範囲内だけ、外部はいつでもスキップ可能）
     val canNextTrack = if (localQueueMode) (lm != null && lm.currentQueueIndex + 1 < lm.playOrder.size) else sessionController != null
     val canPrevTrack = if (localQueueMode) (lm != null && lm.currentQueueIndex > 0) else sessionController != null
-    val rackCurrentIndex = if (localQueueMode) localCurrentPos else if (queueMode) queueCurrentIndex else 1
-    // 外部再生の「前の曲」表示（M287）: セッションキューには再生済みの曲が含まれないため、
-    // 再生履歴（play_history_json）の最終再生時刻が新しい順から、同じ外部アプリで
-    // 最近再生した曲のタイトルで代用する。履歴の解析は曲が変わったときだけ行う
-    val prevExtTitles = remember(trackTitle, trackArtist, activePackageName) {
-        val pkg = activePackageName
-        if (pkg == null) {
-            emptyList()
-        } else {
-            val prefix = "ext|$pkg|"
-            prefManager.getLastPlayedMap().entries
-                .filter { it.key.startsWith(prefix) }
-                .sortedByDescending { it.value }
-                .mapNotNull { e ->
-                    val rest = e.key.removePrefix(prefix)
-                    val t = rest.substringBeforeLast("|")
-                    val a = rest.substringAfterLast("|")
-                    if (t.isBlank() || (t == trackTitle && a == trackArtist)) null else t
-                }
-                .distinct()
-                .take(5)
-        }
-    }
+    val rackCurrentIndex = if (localQueueMode) localCurrentPos else if (queueMode) queueCurrentIndex else 2
+    // 外部再生の前側2枚（M301）: 再生中に近い方（距離1）が「曲を先頭に戻す」、遠い方（距離2）が「前の曲」
     fun rackTitleAt(index: Int): String = when {
-        index < 0 -> prevExtTitles.getOrNull(-index - 1) ?: "前の曲"
+        index < 0 -> if (index == -1) "曲を先頭に戻す" else "前の曲"
         localQueueMode -> localOrder.getOrNull(index)?.title ?: ""
         queueMode -> sessionQueue.getOrNull(index)?.description?.title?.toString() ?: ""
         index == rackCurrentIndex -> trackTitle
-        index < rackCurrentIndex -> prevExtTitles.getOrNull(rackCurrentIndex - index - 1) ?: "前の曲"
+        index < rackCurrentIndex -> if (rackCurrentIndex - index == 1) "曲を先頭に戻す" else "前の曲"
         else -> "次の曲"
     }
     val artworkEnabled = prefManager.isArtworkEnabled()
@@ -1291,7 +1271,14 @@ fun MusicVinylWidget(
                             }
                             localQueueMode -> localPlayerManager?.playAtQueuePosition(idx)
                             queueMode -> sessionQueue.getOrNull(idx)?.let { tc?.skipToQueueItem(it.queueId) }
-                            idx < rackCurrentIndex -> tc?.skipToPrevious()
+                            idx < rackCurrentIndex -> {
+                                // 外部・キューなしモードの前側2枚（M301）: 距離の回数だけ skipToPrevious を送る
+                                // （距離1=「曲を先頭に戻す」は1回、距離2=「前の曲」は2回）
+                                repeat(rackCurrentIndex - idx) {
+                                    tc?.skipToPrevious()
+                                    delay(350)
+                                }
+                            }
                             idx > rackCurrentIndex -> tc?.skipToNext()
                         }
                         if (idx != rackCurrentIndex) onPlaybackFeedback?.invoke(if (idx < rackCurrentIndex) "prev" else "next")
