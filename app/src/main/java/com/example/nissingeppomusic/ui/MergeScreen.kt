@@ -210,22 +210,45 @@ fun MergeScreen() {
                 }
                 if (newDocUri != null) {
                     // 実パスが分かる場所（内部ストレージ直下）なら MediaStore 登録を促す
+                    var destPath: String? = null
                     try {
                         val docId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
                         if (docId.startsWith("primary:")) {
                             val rel = docId.removePrefix("primary:").trim('/')
                             val base = android.os.Environment.getExternalStorageDirectory().absolutePath
-                            val destPath = if (rel.isEmpty()) "$base/$destName" else "$base/$rel/$destName"
+                            destPath = if (rel.isEmpty()) "$base/$destName" else "$base/$rel/$destName"
                             android.media.MediaScannerConnection.scanFile(context, arrayOf(destPath), null, null)
                         }
                     } catch (_: Exception) {}
-                    // 端末側の登録を少し待ってからライブラリを更新する
+                    // 端末側の登録を少し待ってからライブラリを更新する（コピー後の自動差分更新）
                     kotlinx.coroutines.delay(600)
                     val installed = repo.getInstalledApps(forceRefresh = true)
                     allApps = installed
                     favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
                     foldersMap = repo.prefManager.getFoldersMap()
                     android.widget.Toast.makeText(context, "ライブラリに追加しました", android.widget.Toast.LENGTH_SHORT).show()
+                    // コピーした曲を再生する（M306）
+                    val destTrack = if (destPath != null) installed.firstOrNull { it.filePath == destPath } else null
+                    if (destTrack != null) {
+                        musicPlayerManager.playSong(
+                            uriString = destTrack.packageName,
+                            title = destTrack.label,
+                            artist = destTrack.artist,
+                            album = destTrack.album,
+                            albumArt = destTrack.albumArt,
+                            filePath = destTrack.filePath
+                        )
+                    } else {
+                        musicPlayerManager.playSong(
+                            uriString = newDocUri.toString(),
+                            title = destName.substringBeforeLast('.'),
+                            artist = "",
+                            album = "",
+                            albumArt = null,
+                            filePath = destPath ?: ""
+                        )
+                    }
+                    changePageWithTransition(1)
                 } else {
                     android.widget.Toast.makeText(context, "ライブラリに追加できませんでした", android.widget.Toast.LENGTH_SHORT).show()
                 }
