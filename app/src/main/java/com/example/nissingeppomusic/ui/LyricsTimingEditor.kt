@@ -1,5 +1,6 @@
 package com.example.nissingeppomusic.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -360,11 +361,14 @@ fun LyricsTimingEditor(
         }
     }
 
+    // 縦画面では上流の共通ヘッダー（SongInfoHeader）と重ならないよう、タイトルをヘッダーの下から始める（M255）
+    val editorConfig = LocalConfiguration.current
+    val editorTopPad = if (editorConfig.screenWidthDp > editorConfig.screenHeightDp) topPaddingDp + 42.dp else topPaddingDp + 144.dp
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0B0F14))
-            .padding(start = 20.dp, end = 20.dp, top = topPaddingDp + 42.dp, bottom = 18.dp)
+            .padding(start = 20.dp, end = 20.dp, top = editorTopPad, bottom = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("歌詞データ作成/投稿", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
