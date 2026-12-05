@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +79,21 @@ fun HomeLyricsLayer(
     if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && !isRackShown) {
         val pvLines = lines
         if (pvLines != null) {
-            Box(modifier = Modifier.offset(x = pvOffsetX.dp)) {
+            // M257: PVはレイアウト編集の枠（位置・幅・高さ）の中だけに描く。
+            // 外側の Box が枠の形でクリップし、内側は画面全体サイズのまま絶対座標を保つことで、
+            // LyricsPvLayer 内部の配置計算は従来どおりにしつつ、はみ出しだけを切り落とす
+            Box(
+                modifier = Modifier
+                    .padding(start = (28f + pvOffsetX).coerceAtLeast(0f).dp, top = (topPaddingDp + 150.dp + pvTopOffset.dp).coerceAtLeast(0.dp))
+                    .width(pvEffWidth.dp)
+                    .height(pvEffHeight.dp)
+                    .clipToBounds()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = screenWidthDp.dp, height = 1200.dp)
+                        .offset(x = (-(28f + pvOffsetX)).dp, y = (-(topPaddingDp.value + 150f + pvTopOffset)).dp)
+                ) {
                 LyricsPvLayer(
                     lines = pvLines,
                     positionMs = positionMs,
@@ -106,6 +123,7 @@ fun HomeLyricsLayer(
                     pvRuby = pvRuby,
                     pvInterludeArt = pvInterludeArt
                 )
+                }
             }
         }
     }
