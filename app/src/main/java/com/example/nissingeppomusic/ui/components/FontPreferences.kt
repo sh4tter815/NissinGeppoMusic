@@ -117,32 +117,3 @@ fun parseFontWeight(index: Int): FontWeight {
     }
 }
 
-/** フォント選択肢を Compose の Font エントリにする（システムフォント等、ファイル実体が無いものは null） */
-fun fontFileEntry(choice: String, customPath: String?): Font? {
-    return when (choice) {
-        "denkichip" -> Font(R.font.denkichip_font)
-        "tsukuhou" -> Font(R.font.tsukuhou_font)
-        "receipt", "freelicense", "montserratbi", "f56", "f18", "lubrifont" ->
-            DownloadedFontStore.pathFor(choice)?.let { Font(File(it)) }
-        "custom" -> customPath?.takeIf { File(it).exists() }?.let { Font(File(it)) }
-        else -> null
-    }
-}
-
-/**
- * UI用の合成フォント（M259）: 英語・数字用フォントを先、日本語用フォントを後に並べた FontFamily。
- * 文字ごとにカバー範囲で自動選択されるため、英数字は英語用、日本語は日本語用で描かれる。
- * 英語用が「日本語と同じ」または実体が無い場合は日本語用だけを返す
- */
-fun combinedFontFamily(
-    jpChoice: String,
-    jpCustomPath: String?,
-    enChoice: String,
-    enCustomPath: String?,
-    jpFallback: FontFamily
-): FontFamily {
-    if (enChoice == "same") return jpFallback
-    val enFont = fontFileEntry(enChoice, enCustomPath) ?: return jpFallback
-    val jpFont = fontFileEntry(jpChoice, jpCustomPath)
-    return if (jpFont != null) FontFamily(listOf(enFont, jpFont)) else FontFamily(listOf(enFont))
-}
