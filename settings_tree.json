@@ -1,5 +1,5 @@
 {
- "version": 91,
+ "version": 92,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1734,6 +1734,13 @@
    "type": "action",
    "action": "updateLibrary"
   },
+  "rescanLibrary": {
+   "label": "ライブラリを再スキャン",
+   "desc": "保存済みの曲データを使わず、最初からスキャンし直します。差分更新で直らない表示の不具合があるときに使います（曲数が多いと時間がかかります）",
+   "glyph": "refresh-ccw",
+   "type": "action",
+   "action": "rescanLibrary"
+  },
   "vocalCancel": {
    "label": "ボーカルキャンセル",
    "desc": "中央に定位したボーカルを打ち消してカラオケっぽくします。低音は残しますが、曲によって効きに差があります",
@@ -2316,6 +2323,9 @@
    "children": [
     {
      "item": "updateLibrary"
+    },
+    {
+     "item": "rescanLibrary"
     },
     {
      "item": "librarySort"
