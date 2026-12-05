@@ -1559,7 +1559,7 @@ object LyricsManager {
     /** 手編集した歌詞をキャッシュへ保存する（対訳キャッシュは行対応がずれるので消す） */
     fun saveEditedLyrics(context: Context, title: String, artist: String, album: String, lrcText: String) {
         saveLyricsOverride(context, title, artist, album, lrcText)
-        try { File(cacheFile(context, title, artist, album).absolutePath + ".ja4").delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
     }
 
     /** キャッシュ済み（またはインスト指定済み）かどうかだけを軽く判定する（M173 の事前取得用） */
@@ -1626,7 +1626,7 @@ object LyricsManager {
     /** 歌詞を外して「歌詞なし」にする。以後、この曲では自動取得も走らない */
     fun removeLyricsToNone(context: Context, title: String, artist: String, album: String) {
         try { cacheFile(context, title, artist, album).delete() } catch (e: Exception) { }
-        try { File(cacheFile(context, title, artist, album).absolutePath + ".ja4").delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".krc").delete() } catch (e: Exception) { }
         saveInstrumentalOverride(context, title, artist, album)
@@ -1636,7 +1636,7 @@ object LyricsManager {
     fun clearLyricsOverride(context: Context, title: String, artist: String, album: String) {
         try { cacheFile(context, title, artist, album).delete() } catch (e: Exception) { }
         try { instrumentalFile(context, title, artist, album).delete() } catch (e: Exception) { }
-        try { File(cacheFile(context, title, artist, album).absolutePath + ".ja4").delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
     }
 
@@ -1712,6 +1712,27 @@ object LyricsManager {
         return filled
     }
 
+    private val CREDIT_LINE_WORDS = listOf(
+        "詞：", "詞:", "曲：", "曲:", "編曲", "作詞", "作曲", "歌唱", "演唱",
+        "制作人", "製作人", "制作：", "製作：", "ボーカル"
+    )
+    private val CREDIT_LINE_REGEX = Regex("""(?i)^(lyrics|music|composer|arranger|vocal|vocals|written by|produced by|composed by|arranged by|performed by|lyrics by|music by)\b""")
+
+    /** クレジット表記の行か（曲名だけの行・「曲名 - アーティスト」の行・「詞：」「制作人：」などの行） */
+    private fun isCreditLine(text: String, title: String, artist: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty()) return false
+        val tt = title.trim()
+        if (tt.isNotEmpty()) {
+            if (t.equals(tt, ignoreCase = true)) return true
+            if (t.equals("$tt - ${artist.trim()}", ignoreCase = true)) return true
+            if (t.startsWith(tt) && t.drop(tt.length).trimStart().startsWith("-")) return true
+        }
+        val compact = t.replace(" ", "").replace("　", "")
+        if (CREDIT_LINE_WORDS.any { compact.contains(it) }) return true
+        return CREDIT_LINE_REGEX.containsMatchIn(t)
+    }
+
     private suspend fun translateToJapaneseHead(
         context: Context,
         title: String,
@@ -1719,7 +1740,7 @@ object LyricsManager {
         album: String,
         lines: List<LyricLine>
     ): List<String> = withContext(Dispatchers.IO) {
-        val cache = File(cacheFile(context, title, artist, album).absolutePath + ".ja4")
+        val cache = File(cacheFile(context, title, artist, album).absolutePath + ".ja5")
         if (cache.exists()) {
             try {
                 val cached = cache.readText(Charsets.UTF_8).split("\n")
@@ -1732,8 +1753,13 @@ object LyricsManager {
         // 文が次の行へ続く間は、ひとまとまりで翻訳する（まとまりの訳は先頭の行にだけ付ける）
         val groups = translationGroups(lines)
         if (groups.isEmpty()) return@withContext result
-        // 翻訳単位 = まとまり（先頭行のindex to スペースでつないだ原文）
-        val targets = groups.map { g -> g.first() to g.joinToString(" ") { lines[it].text.trim() } }
+        // クレジット表記（曲名だけの行・「詞：」「制作人：」などの行）は翻訳しない（M296）
+        val creditIdx = lines.indices.filter { isCreditLine(lines[it].text, title, artist) }.toSet()
+        // 翻訳単位 = まとまり（先頭行のindex to スペースでつないだ原文）。クレジット行は単位から除き、訳は実歌詞の先頭行に付ける
+        val targets = groups.mapNotNull { g ->
+            val real = g.filter { it !in creditIdx }
+            if (real.isEmpty()) null else real.first() to real.joinToString(" ") { lines[it].text.trim() }
+        }
         var idx = 0
         while (idx < targets.size) {
             val chunk = mutableListOf<Pair<Int, String>>()
