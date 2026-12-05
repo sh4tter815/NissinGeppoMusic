@@ -990,6 +990,20 @@ class AppPreferenceManager(private val context: Context) {
         SurroundConfig.level = v
     }
 
+    fun isVinylNoiseEnabled(): Boolean = prefs.getBoolean("vinyl_noise", false)
+
+    fun setVinylNoiseEnabled(v: Boolean) {
+        prefs.edit().putBoolean("vinyl_noise", v).apply()
+        VinylNoiseConfig.enabled = v
+    }
+
+    fun getVinylNoiseLevel(): Float = prefs.getFloat("vinyl_noise_level", 0.5f)
+
+    fun setVinylNoiseLevel(v: Float) {
+        prefs.edit().putFloat("vinyl_noise_level", v).apply()
+        VinylNoiseConfig.level = v
+    }
+
     fun isAnalogAmpEnabled(): Boolean = prefs.getBoolean("analog_amp", false)
 
     fun setAnalogAmpEnabled(v: Boolean) {
