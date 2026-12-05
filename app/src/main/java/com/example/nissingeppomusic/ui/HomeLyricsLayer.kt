@@ -75,7 +75,9 @@ fun HomeLyricsLayer(
     onSeek: (Long) -> Unit,
     onNextTrack: () -> Unit,
     // 「暗」の暗転を画面全体ベールへ回すための受け渡し状態（M292）
-    darkVeil: PvDarkVeilState? = null
+    darkVeil: PvDarkVeilState? = null,
+    // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
+    songTitle: String = ""
 ) {
     // 文字PV風レイヤー: 背景のすぐ上（他の要素の奥）に、行ごとに大きさ・傾き・位置を変えて大きく表示
     if (lyricsPvMode && showLyrics && lyricsMasterEnabled && currentPage == 1 && !isLyricsBrowsing && !isRackShown) {
@@ -133,7 +135,8 @@ fun HomeLyricsLayer(
                     },
                     pvRuby = pvRuby,
                     pvInterludeArt = pvInterludeArt && !pvInterludeNow,
-                    darkVeil = darkVeil
+                    darkVeil = darkVeil,
+                    songTitle = songTitle
                 )
             }
             // 間奏アート（枠外・画面幅いっぱい）。縦位置は枠内アートと同じ（枠の上端＋枠高さの20%）
