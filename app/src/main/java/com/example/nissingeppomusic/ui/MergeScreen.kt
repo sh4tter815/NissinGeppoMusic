@@ -663,6 +663,8 @@ fun MergeScreen() {
     val showLyricSearchState = remember { mutableStateOf(false) }
     var showLyricSearch by showLyricSearchState
     val artworkViewerOpenState = remember { mutableStateOf(false) }
+    // ライブラリ／フォルダのヘッダーのアートワーク拡大用（M294）
+    var browseViewerArt by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var artworkViewerOpen by artworkViewerOpenState
     var lyricsSource by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -1062,6 +1064,18 @@ DisposableEffect(overlayLifecycleOwner) {
                 browseFocus.infoDesc = null
                 browseFocus.infoImage = null
             }
+        }
+    }
+    // 情報ポップアップを開いたときは、ページに関係なく説明・画像を取得する（M294）
+    LaunchedEffect(browseFocus.infoPopupOpen, browseFocus.infoSubject) {
+        val subj = browseFocus.infoSubject
+        if (browseFocus.infoPopupOpen && subj != null) {
+            val info = when (subj) {
+                is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
+                is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
+            }
+            browseFocus.infoDesc = info?.description
+            browseFocus.infoImage = info?.image
         }
     }
     fun snapDiscTo(state: DiscCarouselState, angle: Float) {
@@ -1618,6 +1632,12 @@ DisposableEffect(overlayLifecycleOwner) {
                     animatedDisc1CenterX = animatedDisc1CenterX,
                     animatedDisc2CenterX = animatedDisc2CenterX,
                     artworkViewerOpenState = artworkViewerOpenState,
+                    onHeaderInfoClick = { artist ->
+                        if (artist.isNotBlank()) {
+                            browseFocus.infoSubject = InfoSubject.Artist(artist)
+                            browseFocus.infoPopupOpen = true
+                        }
+                    },
                     disc1CenterY = disc1CenterY,
                     disc1RadiusDp = disc1RadiusDp,
                     disc2CenterY = disc2CenterY,
@@ -2545,12 +2565,18 @@ DisposableEffect(overlayLifecycleOwner) {
                         },
                         onSearchClick = { searchPanelOpen = true },
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
-                        onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else null,
+                        onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else if (headerInfo.artist.isNotBlank()) ({ browseFocus.infoSubject = InfoSubject.Artist(headerInfo.artist); browseFocus.infoPopupOpen = true }) else null,
+                        onArtworkClick = if (headerInfo.artwork != null) ({ browseViewerArt = headerInfo.artwork }) else null,
                         modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
                 }
                 }
             }
+        }
+
+        // ライブラリ／フォルダのヘッダーのアートワーク拡大（M294）
+        browseViewerArt?.let { art ->
+            ArtworkViewerDialog(artwork = art, onDismiss = { browseViewerArt = null })
         }
 
         // アーティスト／アルバム情報のポップアップ（M289）
