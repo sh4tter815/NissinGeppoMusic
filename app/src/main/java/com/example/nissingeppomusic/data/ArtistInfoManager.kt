@@ -1,0 +1,262 @@
+package com.example.nissingeppomusic.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+
+/**
+ * アーティスト／アルバム情報の取得とキャッシュ（M289）。
+ * 取得元は Wikipedia（日→英）の導入部テキストと画像 → 画像のみ Deezer → 無ければ null
+ * （呼び出し側が従来のアートワークにフォールバックする）。
+ * 画像と説明は filesDir/artist_info/ にディスクキャッシュする。
+ * ハイライトが落ち着いた時の取得では Wikipedia を取り直し、画像も取り直して
+ * キャッシュと異なれば差し替える。先行取得（prefetch）では画像が無い時だけ取る。
+ */
+object ArtistInfoManager {
+
+    data class Info(val image: Bitmap?, val description: String?)
+
+    private const val MAX_IMAGE_PX = 1000
+
+    private fun cacheDir(context: Context): File = File(context.filesDir, "artist_info").apply { mkdirs() }
+
+    private fun keyOf(raw: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun metaFile(context: Context, key: String) = File(cacheDir(context), "$key.json")
+    private fun imageFile(context: Context, key: String) = File(cacheDir(context), "$key.jpg")
+
+    // --- HTTP（LyricsManager と同じ流儀） ---
+
+    private fun httpGetJson(urlString: String): JSONObject? {
+        val connection = URL(urlString).openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 8_000
+            connection.setRequestProperty("User-Agent", "NissinGeppoMusic (personal launcher)")
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                null
+            } else {
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                JSONObject(body)
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun httpGetBytes(urlString: String): ByteArray? {
+        val connection = URL(urlString).openConnection() as HttpURLConnection
+        return try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 8_000
+            connection.setRequestProperty("User-Agent", "NissinGeppoMusic (personal launcher)")
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                null
+            } else {
+                connection.inputStream.use { it.readBytes() }
+            }
+        } catch (e: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Wikipedia の記事サマリ（画像URLと導入部）。記事が無い・両方空なら null */
+    private fun wikiSummary(lang: String, title: String): Pair<String?, String?>? {
+        val enc = URLEncoder.encode(title, "UTF-8")
+        val url = "https://$lang.wikipedia.org/w/api.php?action=query&format=json&redirects=1" +
+            "&prop=pageimages%7Cextracts&exintro=1&explaintext=1&pithumbsize=1000&titles=$enc"
+        val json = httpGetJson(url) ?: return null
+        val pages = json.optJSONObject("query")?.optJSONObject("pages") ?: return null
+        val keys = pages.keys()
+        if (!keys.hasNext()) return null
+        val page = pages.optJSONObject(keys.next()) ?: return null
+        if (page.has("missing")) return null
+        val img = page.optJSONObject("thumbnail")?.optString("source")?.takeIf { it.isNotBlank() }
+        val ext = page.optString("extract")?.takeIf { it.isNotBlank() }
+        if (img == null && ext == null) return null
+        return img to ext
+    }
+
+    /** Deezer のアーティスト画像URL（キー不要・画像のみ） */
+    private fun deezerImageUrl(name: String): String? {
+        val enc = URLEncoder.encode(name, "UTF-8")
+        val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc") ?: return null
+        val arr = json.optJSONArray("data") ?: return null
+        if (arr.length() == 0) return null
+        val first = arr.optJSONObject(0) ?: return null
+        return first.optString("picture_xl").takeIf { it.isNotBlank() }
+            ?: first.optString("picture_big").takeIf { it.isNotBlank() }
+    }
+
+    // --- キャッシュ読み書き ---
+
+    private fun readMeta(context: Context, key: String): JSONObject? = try {
+        val f = metaFile(context, key)
+        if (f.exists()) JSONObject(f.readText(Charsets.UTF_8)) else null
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun writeMeta(context: Context, key: String, desc: String?, imageUrl: String?) {
+        try {
+            val json = JSONObject()
+            json.put("desc", desc ?: "")
+            json.put("imageUrl", imageUrl ?: "")
+            metaFile(context, key).writeText(json.toString(), Charsets.UTF_8)
+        } catch (e: Exception) {
+            // キャッシュ保存の失敗は無視する
+        }
+    }
+
+    private fun decodeDownsampled(bytes: ByteArray): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > MAX_IMAGE_PX || bounds.outHeight / sample > MAX_IMAGE_PX) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun readCachedImage(context: Context, key: String): Bitmap? = try {
+        val f = imageFile(context, key)
+        if (f.exists()) decodeDownsampled(f.readBytes()) else null
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun bytesHash(bytes: ByteArray): String =
+        MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /**
+     * アーティスト情報。Wikipedia を取り直し、画像も取り直してキャッシュと異なれば差し替える。
+     * ネットワークが使えない時はキャッシュを返す。
+     */
+    suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
+        if (name.isBlank()) return@withContext null
+        val key = keyOf("artist|$name")
+        val meta = readMeta(context, key)
+        var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
+        var imageUrl = meta?.optString("imageUrl")?.takeIf { it.isNotBlank() }
+        var image = readCachedImage(context, key)
+
+        val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
+        if (wiki != null) {
+            if (wiki.second != null) desc = wiki.second
+            if (wiki.first != null) imageUrl = wiki.first
+        }
+        if (imageUrl == null) imageUrl = deezerImageUrl(name)
+
+        if (imageUrl != null) {
+            // 画像を取り直し、キャッシュと異なれば差し替える
+            val bytes = httpGetBytes(imageUrl)
+            if (bytes != null) {
+                val bmp = decodeDownsampled(bytes)
+                if (bmp != null) {
+                    val cacheFile = imageFile(context, key)
+                    val cachedHash = try {
+                        if (cacheFile.exists()) bytesHash(cacheFile.readBytes()) else null
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (cachedHash != bytesHash(bytes)) {
+                        try {
+                            cacheFile.writeBytes(bytes)
+                        } catch (e: Exception) {
+                            // 保存失敗時はメモリ上の画像だけ使う
+                        }
+                    }
+                    image = bmp
+                }
+            }
+        }
+        if (desc != null || imageUrl != null) writeMeta(context, key, desc, imageUrl)
+        if (desc == null && image == null) null else Info(image, desc)
+    }
+
+    /**
+     * アルバム情報。画像はジャケット（呼び出し側のアートワーク）を使うため、説明だけを返す。
+     * アルバム記事が無ければアーティストの説明で代用する。
+     */
+    suspend fun fetchAlbumInfo(context: Context, album: String, artist: String): Info? = withContext(Dispatchers.IO) {
+        if (album.isBlank()) return@withContext null
+        val key = keyOf("album|$album|$artist")
+        val meta = readMeta(context, key)
+        var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
+        val wiki = wikiSummary("ja", album) ?: wikiSummary("en", album)
+        if (wiki?.second != null) desc = wiki.second
+        if (desc == null && artist.isNotBlank()) {
+            val artistMeta = readMeta(context, keyOf("artist|$artist"))
+            desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
+            if (desc == null) {
+                val aw = wikiSummary("ja", artist) ?: wikiSummary("en", artist)
+                if (aw?.second != null) desc = aw.second
+            }
+        }
+        if (desc != null) writeMeta(context, key, desc, null)
+        if (desc == null) null else Info(null, desc)
+    }
+
+    // --- 先行取得（ライブラリ読み込み後、全アーティスト分を裏で貯める） ---
+
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefetchStarted = false
+
+    fun prefetchArtistImages(context: Context, names: List<String>) {
+        synchronized(this) {
+            if (prefetchStarted) return
+            prefetchStarted = true
+        }
+        val appCtx = context.applicationContext
+        prefetchScope.launch {
+            for (name in names.distinct()) {
+                if (name.isBlank()) continue
+                val key = keyOf("artist|$name")
+                if (imageFile(appCtx, key).exists()) continue
+                try {
+                    val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
+                    var imageUrl = wiki?.first
+                    if (imageUrl == null) imageUrl = deezerImageUrl(name)
+                    if (imageUrl != null) {
+                        val bytes = httpGetBytes(imageUrl)
+                        if (bytes != null && decodeDownsampled(bytes) != null) {
+                            try {
+                                imageFile(appCtx, key).writeBytes(bytes)
+                            } catch (e: Exception) {
+                                // 保存失敗は無視する
+                            }
+                        }
+                    }
+                    if (wiki?.second != null || imageUrl != null) {
+                        writeMeta(appCtx, key, wiki?.second, imageUrl)
+                    }
+                } catch (e: Exception) {
+                    // 1件の失敗で全体を止めない
+                }
+                delay(200)
+            }
+        }
+    }
+}
