@@ -133,6 +133,16 @@ class MusicRepository(private val context: Context) {
         result
     }
 
+    /** 設定の「ライブラリを再スキャン」用: 保存済みレコードを使わず、最初からスキャンし直す */
+    suspend fun rescanLibrary(): List<AppInfo> = withContext(Dispatchers.IO) {
+        val records = fullScan()
+        cachedRecords = records
+        healTargetRecords = null
+        val result = buildAppInfoList(records)
+        cachedTracks = result
+        result
+    }
+
     // ---------------- スキャン / 差分更新 ----------------
 
     private fun fullScan(): List<TrackRecord> {

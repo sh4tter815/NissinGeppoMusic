@@ -28,6 +28,8 @@ fun SearchDestinationIcon(kind: String) {
         Image(
             bitmap = bitmap.asImageBitmap(),
             contentDescription = null,
+            // ニコニコのファビコンは濃いグレーの単色で暗い背景だと見えないため、白く染めて表示する（M303）
+            colorFilter = if (kind == "niconico") ColorFilter.tint(Color.White) else null,
             modifier = Modifier.size(20.dp).clip(RoundedCornerShape(4.dp))
         )
     } else {
