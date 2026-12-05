@@ -925,6 +925,17 @@ class AppPreferenceManager(private val context: Context) {
         VocalCancelConfig.midBoost = v
     }
 
+    // ローカル .lrc の無視リスト（M327: 違う曲の歌詞が割り当てられたファイル用）
+    fun getIgnoredLocalLrc(): Set<String> = prefs.getStringSet("ignored_local_lrc", emptySet()) ?: emptySet()
+
+    fun isLocalLrcIgnored(path: String): Boolean = getIgnoredLocalLrc().contains(path)
+
+    fun setLocalLrcIgnored(path: String, ignored: Boolean) {
+        val cur = getIgnoredLocalLrc().toMutableSet()
+        if (ignored) cur.add(path) else cur.remove(path)
+        prefs.edit().putStringSet("ignored_local_lrc", cur).apply()
+    }
+
     fun getVocalBandLowHz(): Float = prefs.getFloat("vocal_band_low_hz", 300f)
 
     fun setVocalBandLowHz(v: Float) {

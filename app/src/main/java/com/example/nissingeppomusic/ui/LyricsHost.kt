@@ -565,6 +565,16 @@ fun LyricsBrowseOverlayHost(
             report(if (LyricsManager.saveLocalLrcFile(localPath, text)) "OK" else "保存できませんでした")
         }
     } else null
+    // M327: この曲の同名 .lrc（あれば）とその無視状態。歌詞メニューの「ローカルファイルを無視」用
+    val localLrcPath = if (isLocalPlayback) {
+        val fp = musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath
+        LyricsManager.localLrcFile(fp)?.absolutePath
+    } else {
+        null
+    }
+    var localLrcIgnored by remember(localLrcPath) {
+        mutableStateOf(localLrcPath?.let { repo.prefManager.isLocalLrcIgnored(it) } ?: false)
+    }
     LyricsBrowseOverlay(
         lines = activeLyricsLines ?: emptyList(),
         timingEditorOpenState = timingEditorOpenState,
@@ -594,6 +604,17 @@ fun LyricsBrowseOverlayHost(
         accentGlow = accentGlow && !karaokeUnderlay,
         topPaddingDp = topPaddingDp,
         source = activeLyricsSource,
+        localLrcPath = localLrcPath,
+        localLrcIgnored = localLrcIgnored,
+        onToggleLocalLrcIgnore = {
+            val p = localLrcPath
+            if (p != null) {
+                val v = !localLrcIgnored
+                localLrcIgnored = v
+                repo.prefManager.setLocalLrcIgnored(p, v)
+                lyricsRefreshTick++
+            }
+        },
         translationEnabled = translationEnabled,
         translations = activeTranslations,
         onToggleTranslation = {
