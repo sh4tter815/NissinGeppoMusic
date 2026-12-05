@@ -1419,6 +1419,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         if (event.changes.any { it.pressed && !it.previousPressed }) {
                             pageSwitchState.dialLastTouchMs = System.currentTimeMillis()
                         }
+                        // M247: ページダイヤルのタッチ追跡（帯の中で始まった横スワイプだけを拾う）
+                        pageSwitchState.handleDialEvent(event)
                     }
                 }
             }
