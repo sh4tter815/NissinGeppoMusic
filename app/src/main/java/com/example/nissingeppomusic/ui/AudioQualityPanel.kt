@@ -3,11 +3,14 @@ package com.example.nissingeppomusic.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -98,8 +101,8 @@ fun AudioQualityPanel(
     modifier: Modifier = Modifier
 ) {
     var category by remember { mutableIntStateOf(0) }
-    Box(modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().then(if (externalPlayback) Modifier.graphicsLayer { alpha = 0.35f } else Modifier)) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().then(if (externalPlayback) Modifier.graphicsLayer { alpha = 0.35f } else Modifier)) {
             if (bitPerfectEnabled) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -206,6 +209,8 @@ fun AudioQualityPanel(
                 Spacer(Modifier.width(26.dp))
             }
             Spacer(Modifier.height(10.dp))
+            // チェーン図は上の固定部に残し、設定項目だけをこの中でスクロールさせる（M272）
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             when (category) {
                 0 -> {
                     EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize)
@@ -250,6 +255,7 @@ fun AudioQualityPanel(
                     if (outputSampleRate > 0) "出力サンプルレート: ${outputSampleRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
                     color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp
                 )
+            }
             }
         }
         if (externalPlayback) {

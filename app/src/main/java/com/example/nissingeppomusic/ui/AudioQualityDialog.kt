@@ -1,7 +1,6 @@
 package com.example.nissingeppomusic.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,7 +44,7 @@ fun AudioQualityDialog(
             modifier = Modifier.fillMaxWidth().padding(top = 23.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(modifier = Modifier.weight(1f).padding(start = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = Color.White)
                 Spacer(modifier = Modifier.width(10.dp))
                 BlurDialogTitle(text = "音質エフェクト")
@@ -57,7 +56,7 @@ fun AudioQualityDialog(
                 LucideIcon(icon = LucideX, size = 26.dp, color = Color.White)
             }
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+        Column(modifier = Modifier.weight(1f)) {
             // ジャンル別ペダル＋選択中ジャンルの項目（AudioQualityPanel）
             AudioQualityPanel(
                 accentColor = accentColor,
