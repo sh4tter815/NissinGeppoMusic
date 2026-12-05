@@ -16,10 +16,11 @@ import kotlin.math.cos
  * 任せず自前で処理する。標準変換は音程を下げる倍率で再生が詰まる不具合が実機で
  * 確認されたため（-1〜-3でフリーズし、キー復帰や曲変更でも直らず、+側は無事）、
  * その経路自体を使わない。
- * 方式: OLAタイムストレッチ（Hann窓 2048／ホップ512）で長さを倍率ぶん伸縮し、
- * 線形補間リサンプルで元の長さに戻して音程だけを変える。位相合わせ（WSOLA）は
- * 行わない簡易OLAのため、マイナス側では音に揺れが出る場合がある（実機で評価し、
- * 気になるようなら次便で位相合わせを足す）。
+ * 方式: WSOLAタイムストレッチ（Hann窓 2048／ホップ512）で長さを倍率ぶん伸縮し、
+ * 線形補間リサンプルで元の長さに戻して音程だけを変える。各フレームの接続位置は
+ * 波形の似ている位置（相互相関が最大）を探して選ぶため、簡易OLAで発生する
+ * 位相干渉（フェーザーのような音）は大幅に抑えられる（M314で簡易OLAから変更。
+ * 簡易OLAは実機でフェーザー音が強く、基本周波数が相殺される場合もあった）。
  * 遅延は (FRAME-HOP) サンプルで PlaybackTuningConfig.frameLatencyMs に公開し、
  * 歌詞側は MusicPlayerManager が再生位置から差し引いて補償する。
  * 倍率1（キー±0・432Hzオフ・ビットパーフェクト時）は無加工で通す（遅延ゼロ）。
@@ -30,6 +31,12 @@ class PitchShiftProcessor : BaseAudioProcessor() {
     companion object {
         private const val FRAME = 2048
         private const val HOP = 512
+
+        /** WSOLA の接続位置の探索範囲（±サンプル）。 */
+        private const val SEARCH = 256
+
+        /** 相関を取る重なりサンプル数の上限（負荷対策）。 */
+        private const val CORR_LEN = 512
     }
 
     /** チャンネル別サンプルの簡易リングキュー。 */
@@ -82,11 +89,8 @@ class PitchShiftProcessor : BaseAudioProcessor() {
     private var inQ = arrayOf<FloatQueue>()
     private var fedBase = 0L
     private var anaNext = 0L
-    private var synBuf = arrayOf<FloatArray>()
-    private var envBuf = FloatArray(0)
-    private var synBase = 0L
-    private var synNext = 0L
-    private var synEmit = 0L
+    private var tail = arrayOf<FloatArray>()
+    private var tailEnv = FloatArray(0)
     private var synQ = arrayOf<FloatQueue>()
     private var synQBase = 0L
     private var phase = 0.0
@@ -122,13 +126,10 @@ class PitchShiftProcessor : BaseAudioProcessor() {
         inQ = Array(ch) { FloatQueue() }
         synQ = Array(ch) { FloatQueue() }
         outQ = Array(ch) { FloatQueue() }
-        synBuf = Array(ch) { FloatArray(FRAME * 4) }
-        envBuf = FloatArray(FRAME * 4)
+        tail = Array(ch) { FloatArray(FRAME) }
+        tailEnv = FloatArray(FRAME)
         fedBase = 0L
         anaNext = 0L
-        synBase = 0L
-        synNext = 0L
-        synEmit = 0L
         synQBase = 0L
         phase = 0.0
         flushing = false
@@ -182,8 +183,8 @@ class PitchShiftProcessor : BaseAudioProcessor() {
         if (!wasActive) return
         flushing = true
         val factor = PlaybackTuningConfig.pitchFactor()
-        // ストレッチャの尾を吐き出させるため、ゼロを FRAME 分流し込む
-        val zeros = FloatArray(FRAME)
+        // ストレッチャの尾を吐き出させるため、ゼロを FRAME + SEARCH 分流し込む
+        val zeros = FloatArray(FRAME + SEARCH)
         for (ch in 0 until channelCount) inQ[ch].offer(zeros, 0, FRAME)
         processStretch(factor)
         resample(factor, endOfStream = true)
@@ -192,65 +193,104 @@ class PitchShiftProcessor : BaseAudioProcessor() {
         if (frames > 0) drainOutput(frames, isFloat)
     }
 
-    /** 入力キューからフレームを切り出し、窓をかけてストレッチ側へ重ね合わせる。 */
+    /**
+     * 入力キューからフレームを切り出し、WSOLA でストレッチ側へ重ね合わせる。
+     * tail は「次にフレームを置く位置を開始点とする FRAME サンプル分の重ね合わせ
+     * バッファ」で、先頭 hs サンプルが確定したら synQ へ送り、左へ詰めてから
+     * 新しいフレームを足す。接続位置は、重なり部分と波形が最も似る位置を
+     * ±SEARCH の範囲で探す（両チャンネル共通のずれ量にする）。
+     */
     private fun processStretch(factor: Float) {
         val hs = (HOP * factor).roundToInt().coerceAtLeast(1)
         while (true) {
-            val off = anaNext - fedBase
-            if (off < 0L) {
-                anaNext = fedBase
-                continue
-            }
-            if (inQ[0].size - off < FRAME) break
-            slideSynIfNeeded()
-            val dst = (synNext - synBase).toInt()
+            // 候補の末尾（anaNext + SEARCH + FRAME）まで入力が揃っていること
+            if (fedBase + inQ[0].size < anaNext + SEARCH + FRAME) break
+            // 確定した hs サンプルを synQ へ
             for (ch in 0 until channelCount) {
-                val q = inQ[ch]
-                val buf = synBuf[ch]
-                for (i in 0 until FRAME) {
-                    buf[dst + i] += q.peek((off + i).toInt()) * window[i]
+                val t = tail[ch]
+                for (i in 0 until hs) {
+                    val env = tailEnv[i]
+                    synQ[ch].offer(if (env > 1e-4f) t[i] / env else 0f)
                 }
             }
-            for (i in 0 until FRAME) envBuf[dst + i] += window[i]
+            // tail を左へ詰める
+            for (ch in 0 until channelCount) {
+                tail[ch].copyInto(tail[ch], 0, hs, FRAME)
+                tail[ch].fill(0f, FRAME - hs, FRAME)
+            }
+            tailEnv.copyInto(tailEnv, 0, hs, FRAME)
+            tailEnv.fill(0f, FRAME - hs, FRAME)
+            // 接続位置の探索: tail 先頭（確定信号の推定値）と入力候補の正規化相互相関
+            val corrLen = minOf(FRAME - hs, CORR_LEN)
+            var refEnergy = 0.0
+            for (ch in 0 until channelCount) {
+                for (i in 0 until corrLen) {
+                    val env = tailEnv[i]
+                    val ref = if (env > 0.1f) tail[ch][i] / env else 0f
+                    refEnergy += ref * ref
+                }
+            }
+            var bestDelta = 0
+            if (refEnergy > 1e-12) {
+                var bestScore = -2.0
+                var d = -SEARCH
+                while (d <= SEARCH) {
+                    val a = anaNext + d
+                    if (a >= 0L) {
+                        var dot = 0.0
+                        var candEnergy = 0.0
+                        for (ch in 0 until channelCount) {
+                            val q = inQ[ch]
+                            val base = (a - fedBase).toInt()
+                            for (i in 0 until corrLen) {
+                                val cand = q.peek(base + i)
+                                val env = tailEnv[i]
+                                val ref = if (env > 0.1f) tail[ch][i] / env else 0f
+                                dot += cand * ref
+                                candEnergy += cand * cand
+                            }
+                        }
+                        if (candEnergy > 1e-12) {
+                            val score = dot / kotlin.math.sqrt(candEnergy * refEnergy)
+                            if (score > bestScore) {
+                                bestScore = score
+                                bestDelta = d
+                            }
+                        }
+                    }
+                    d++
+                }
+            }
+            val chosen = anaNext + bestDelta
+            val off = (chosen - fedBase).toInt()
+            for (ch in 0 until channelCount) {
+                val q = inQ[ch]
+                val t = tail[ch]
+                for (i in 0 until FRAME) {
+                    t[i] += q.peek(off + i) * window[i]
+                }
+            }
+            for (i in 0 until FRAME) tailEnv[i] += window[i]
             anaNext += HOP
-            synNext += hs
-            // 先頭の入力はもう読まれないので捨てる
-            val drop = (anaNext - fedBase).toInt()
+            // 次の探索の下限（anaNext - SEARCH）より前はもう読まれないので捨てる
+            val drop = (anaNext - SEARCH - fedBase).toInt()
             if (drop > 0) {
                 for (ch in 0 until channelCount) inQ[ch].poll(drop)
-                fedBase = anaNext
+                fedBase += drop
             }
-            finalizeStretched()
         }
-        if (flushing) finalizeStretched()
-    }
-
-    /** 完成したストレッチサンプルを確定キューへ移す。 */
-    private fun finalizeStretched() {
-        val bound = if (flushing) synNext + FRAME else synNext
-        while (synEmit < bound) {
-            val idx = (synEmit - synBase).toInt()
-            if (idx < 0 || idx >= envBuf.size) break
-            val env = envBuf[idx]
+        if (flushing) {
+            // 残っている tail を全て synQ へ吐き出す
             for (ch in 0 until channelCount) {
-                synQ[ch].offer(if (env > 1e-4f) synBuf[ch][idx] / env else 0f)
+                val t = tail[ch]
+                for (i in 0 until FRAME) {
+                    val env = tailEnv[i]
+                    synQ[ch].offer(if (env > 1e-4f) t[i] / env else 0f)
+                }
             }
-            synEmit++
+            for (ch in 0 until channelCount) tail[ch].fill(0f)
+            tailEnv.fill(0f)
         }
-        slideSynIfNeeded()
-    }
-
-    /** synBuf の先頭側が空いたら左へ詰める（座標は synBase で管理）。 */
-    private fun slideSynIfNeeded() {
-        val shift = (synEmit - synBase).toInt()
-        if (shift < FRAME) return
-        for (ch in 0 until channelCount) {
-            synBuf[ch].copyInto(synBuf[ch], 0, shift, synBuf[ch].size)
-            synBuf[ch].fill(0f, synBuf[ch].size - shift, synBuf[ch].size)
-        }
-        envBuf.copyInto(envBuf, 0, shift, envBuf.size)
-        envBuf.fill(0f, envBuf.size - shift, envBuf.size)
-        synBase = synEmit
     }
 
     /** 確定済みストレッチ列を線形補間でリサンプルし、出力キューへ積む。 */
