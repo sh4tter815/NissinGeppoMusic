@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,18 @@ fun HomeLyricsLayer(
             // 行・対訳・間奏アート・エフェクトの縦位置は枠の高さに対する割合で決め、
             // 文字の倍率も枠の高さ（設計300dp）に比例させる。横は枠の幅いっぱいに合わせる
             val stageScale = pvEffHeight / 300f
+            // 間奏アートは枠に収めず画面幅いっぱいに広げて出す（M278）。判定は LyricsPvLayer と同じ式。
+            // 間奏中は枠内側のアートを止め、外側の広いアートに切り替える
+            val pvPos278 = positionMs + lyricOffsetMs
+            val pvIndex278 = pvLines.indexOfLast { it.timeMs <= pvPos278 }
+            val pvCur278 = pvLines.getOrNull(pvIndex278)
+            val pvNext278 = pvLines.getOrNull(pvIndex278 + 1)
+            val pvThreshold278 = remember(pvLines) { lyricInterludeThresholdMs(pvLines) }
+            val pvInterludeNow = when {
+                pvCur278 == null -> pvIndex278 < 0 && (pvLines.firstOrNull()?.let { it.timeMs > 5000L } ?: false)
+                pvNext278 == null -> (pvPos278 - pvCur278.timeMs) > 15000
+                else -> (pvNext278.timeMs - pvCur278.timeMs) > pvThreshold278 && (pvPos278 - pvCur278.timeMs) > 10000
+            }
             Box(
                 modifier = Modifier
                     .padding(start = (28f + pvOffsetX).coerceAtLeast(0f).dp, top = (topPaddingDp + 150.dp + pvTopOffset.dp).coerceAtLeast(0.dp))
@@ -117,7 +130,17 @@ fun HomeLyricsLayer(
                         else -> Color.White
                     },
                     pvRuby = pvRuby,
-                    pvInterludeArt = pvInterludeArt
+                    pvInterludeArt = pvInterludeArt && !pvInterludeNow
+                )
+            }
+            // 間奏アート（枠外・画面幅いっぱい）。縦位置は枠内アートと同じ（枠の上端＋枠高さの20%）
+            if (pvInterludeArt && pvInterludeNow) {
+                PvInterludeArt(
+                    accentColor = effectiveAccent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = (topPaddingDp + 150.dp + pvTopOffset.dp + (pvEffHeight * 0.20f).dp).coerceAtLeast(0.dp))
+                        .height((230f * stageScale).dp)
                 )
             }
         }
