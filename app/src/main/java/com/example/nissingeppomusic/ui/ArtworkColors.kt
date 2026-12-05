@@ -345,6 +345,53 @@ fun extractArtworkColors(bitmap: Bitmap): ArtworkPalette {
             }
         }
     }
+    if (bestBucket < 0) {
+        // 救済パス2（M256）: 淡い色基調のアートワーク（薄いピンク等）は彩度0.22では色として
+        // 数えられず、無彩色扱いで既定の赤になってしまう。閾値を0.08まで下げて数え直し、
+        // 平均彩度と占有率が足りる場合だけ採用する（ほぼ無彩色の画像の色ノイズは拾わない）
+        val stepPx2 = maxOf(1, minOf(bitmap.width, bitmap.height) / 160)
+        var sampled2 = 0
+        var sy2 = 0
+        while (sy2 < bitmap.height) {
+            var sx2 = 0
+            while (sx2 < bitmap.width) {
+                val px = bitmap.getPixel(sx2, sy2)
+                val r = android.graphics.Color.red(px)
+                val g = android.graphics.Color.green(px)
+                val b = android.graphics.Color.blue(px)
+                android.graphics.Color.RGBToHSV(r, g, b, hsv)
+                sampled2++
+                if (hsv[1] > 0.08f && hsv[2] > 0.22f) {
+                    val bucket = (hsv[0] / 30f).toInt().coerceIn(0, bucketCount - 1)
+                    counts[bucket]++
+                    satSums[bucket] += hsv[1]
+                    rSums[bucket] += r
+                    gSums[bucket] += g
+                    bSums[bucket] += b
+                }
+                sx2 += stepPx2
+            }
+            sy2 += stepPx2
+        }
+        var paleBucket = -1
+        var paleScore = -1f
+        for (i in 0 until bucketCount) {
+            if (counts[i] == 0) continue
+            val score = counts[i] * (satSums[i] / counts[i])
+            if (score > paleScore) {
+                paleScore = score
+                paleBucket = i
+            }
+        }
+        if (paleBucket >= 0 && sampled2 > 0) {
+            val avgSat = satSums[paleBucket] / counts[paleBucket]
+            val share = counts[paleBucket].toFloat() / sampled2
+            if (avgSat >= 0.12f && share >= 0.01f) {
+                bestBucket = paleBucket
+                bestScore = paleScore
+            }
+        }
+    }
     var accent = if (bestBucket >= 0) {
         Color(
             red = (rSums[bestBucket] / counts[bestBucket]).toInt(),
