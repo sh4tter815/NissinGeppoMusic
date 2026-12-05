@@ -911,6 +911,13 @@ class AppPreferenceManager(private val context: Context) {
         VocalCancelConfig.level = v
     }
 
+    fun getVocalCancelWidth(): Float = prefs.getFloat("vocal_cancel_width", 0f)
+
+    fun setVocalCancelWidth(v: Float) {
+        prefs.edit().putFloat("vocal_cancel_width", v).apply()
+        WideCenterConfig.width = v
+    }
+
     fun isCassetteModeEnabled(): Boolean = prefs.getBoolean("cassette_mode", false)
 
     fun setCassetteModeEnabled(v: Boolean) {
