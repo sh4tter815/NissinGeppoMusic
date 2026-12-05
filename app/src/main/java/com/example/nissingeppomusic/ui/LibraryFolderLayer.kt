@@ -458,10 +458,17 @@ fun LibraryFolderLayer(
                 .zIndex(240f),
             contentAlignment = Alignment.TopCenter
         ) {
+            // パネルの背景は、アクセントカラーを暗くした色にする
+            val searchPanelBg = accentColor.copy(
+                red = accentColor.red * 0.22f,
+                green = accentColor.green * 0.22f,
+                blue = accentColor.blue * 0.22f,
+                alpha = 0.92f
+            )
             Column(
                 modifier = Modifier
                     .width(320.dp)
-                    .background(Color(0xE6101728), RoundedCornerShape(16.dp))
+                    .background(searchPanelBg, RoundedCornerShape(16.dp))
                     .padding(vertical = 6.dp)
             ) {
                 Row(
