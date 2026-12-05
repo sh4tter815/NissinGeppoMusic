@@ -91,6 +91,9 @@ class PitchShiftProcessor : BaseAudioProcessor() {
     private var anaNext = 0L
     private var tail = arrayOf<FloatArray>()
     private var tailEnv = FloatArray(0)
+    /** 探索の参照波形と候補入力のコピー先（M318の負荷対策用スクラッチ）。 */
+    private var refBuf = arrayOf<FloatArray>()
+    private var flatIn = arrayOf<FloatArray>()
     private var synQ = arrayOf<FloatQueue>()
     private var synQBase = 0L
     private var phase = 0.0
@@ -128,6 +131,8 @@ class PitchShiftProcessor : BaseAudioProcessor() {
         outQ = Array(ch) { FloatQueue() }
         tail = Array(ch) { FloatArray(FRAME) }
         tailEnv = FloatArray(FRAME)
+        refBuf = Array(ch) { FloatArray(FRAME) }
+        flatIn = Array(ch) { FloatArray(FRAME + 2 * SEARCH) }
         fedBase = 0L
         anaNext = 0L
         synQBase = 0L
@@ -139,8 +144,9 @@ class PitchShiftProcessor : BaseAudioProcessor() {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val format = inputAudioFormat
-        val factor = PlaybackTuningConfig.pitchFactor()
-        val active = factor != 1f && (channelCount == 1 || channelCount == 2)
+        val pitchF = PlaybackTuningConfig.pitchFactor()
+        val speedF = PlaybackTuningConfig.speedFactor()
+        val active = (pitchF != 1f || speedF != 1f) && (channelCount == 1 || channelCount == 2)
         if (!active) {
             if (wasActive) {
                 resetDsp()
@@ -174,20 +180,23 @@ class PitchShiftProcessor : BaseAudioProcessor() {
         if (src.hasRemaining()) src.position(src.limit())
         inputBuffer.position(inputBuffer.limit())
         for (ch in 0 until channelCount) inQ[ch].offer(scratch[ch], 0, frames)
-        processStretch(factor)
-        resample(factor, endOfStream = false)
+        // M319: ストレッチ倍率 = ピッチ倍率 / スピード。リサンプル倍率はピッチ倍率のみ。
+        // スピードだけのときはリサンプルが等倍になり、再生時間だけが 1/speed 倍になる
+        processStretch(pitchF / speedF)
+        resample(pitchF, endOfStream = false)
         drainOutput(frames, isFloat)
     }
 
     override fun onQueueEndOfStream() {
         if (!wasActive) return
         flushing = true
-        val factor = PlaybackTuningConfig.pitchFactor()
+        val pitchF = PlaybackTuningConfig.pitchFactor()
+        val speedF = PlaybackTuningConfig.speedFactor()
         // ストレッチャの尾を吐き出させるため、ゼロを FRAME + SEARCH 分流し込む
         val zeros = FloatArray(FRAME + SEARCH)
         for (ch in 0 until channelCount) inQ[ch].offer(zeros, 0, FRAME)
-        processStretch(factor)
-        resample(factor, endOfStream = true)
+        processStretch(pitchF / speedF)
+        resample(pitchF, endOfStream = true)
         val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
         val frames = if (channelCount > 0) outQ[0].size else 0
         if (frames > 0) drainOutput(frames, isFloat)
@@ -220,54 +229,77 @@ class PitchShiftProcessor : BaseAudioProcessor() {
             }
             tailEnv.copyInto(tailEnv, 0, hs, FRAME)
             tailEnv.fill(0f, FRAME - hs, FRAME)
-            // 接続位置の探索: tail 先頭（確定信号の推定値）と入力候補の正規化相互相関
+            // 接続位置の探索: tail 先頭（確定信号の推定値）と入力候補の正規化相互相関。
+            // 負荷対策（M318）: 参照波形はフレームごとに1回だけ作り、候補の入力は
+            // 連続配列へコピーしてから、粗い探索（4刻み）→細かい探索（±4を1刻み）の
+            // 2段で探す。全数探索だった M314 では音声スレッドの処理が間に合わず、
+            // 音が途切れ途切れになることがあった
             val corrLen = minOf(FRAME - hs, CORR_LEN)
             var refEnergy = 0.0
             for (ch in 0 until channelCount) {
+                val rb = refBuf[ch]
+                val t = tail[ch]
                 for (i in 0 until corrLen) {
                     val env = tailEnv[i]
-                    val ref = if (env > 0.1f) tail[ch][i] / env else 0f
+                    val ref = if (env > 0.1f) t[i] / env else 0f
+                    rb[i] = ref
                     refEnergy += ref * ref
                 }
             }
+            val copyStart = maxOf(anaNext - SEARCH, fedBase)
+            val copyLen = (anaNext + SEARCH + FRAME - copyStart).toInt()
+            for (ch in 0 until channelCount) {
+                val q = inQ[ch]
+                val fb = flatIn[ch]
+                val base = (copyStart - fedBase).toInt()
+                for (i in 0 until copyLen) fb[i] = q.peek(base + i)
+            }
             var bestDelta = 0
             if (refEnergy > 1e-12) {
+                fun scoreAt(a: Long): Double {
+                    val o = (a - copyStart).toInt()
+                    var dot = 0.0
+                    var candEnergy = 0.0
+                    for (ch in 0 until channelCount) {
+                        val fb = flatIn[ch]
+                        val rb = refBuf[ch]
+                        for (i in 0 until corrLen) {
+                            val cand = fb[o + i]
+                            dot += cand * rb[i]
+                            candEnergy += cand * cand
+                        }
+                    }
+                    return if (candEnergy > 1e-12) dot / kotlin.math.sqrt(candEnergy * refEnergy) else -2.0
+                }
                 var bestScore = -2.0
                 var d = -SEARCH
                 while (d <= SEARCH) {
                     val a = anaNext + d
-                    if (a >= 0L) {
-                        var dot = 0.0
-                        var candEnergy = 0.0
-                        for (ch in 0 until channelCount) {
-                            val q = inQ[ch]
-                            val base = (a - fedBase).toInt()
-                            for (i in 0 until corrLen) {
-                                val cand = q.peek(base + i)
-                                val env = tailEnv[i]
-                                val ref = if (env > 0.1f) tail[ch][i] / env else 0f
-                                dot += cand * ref
-                                candEnergy += cand * cand
-                            }
-                        }
-                        if (candEnergy > 1e-12) {
-                            val score = dot / kotlin.math.sqrt(candEnergy * refEnergy)
-                            if (score > bestScore) {
-                                bestScore = score
-                                bestDelta = d
-                            }
-                        }
+                    if (a >= copyStart) {
+                        val sc = scoreAt(a)
+                        if (sc > bestScore) { bestScore = sc; bestDelta = d }
                     }
-                    d++
+                    d += 4
+                }
+                val lo = maxOf(-SEARCH, bestDelta - 4)
+                val hi = minOf(SEARCH, bestDelta + 4)
+                var d2 = lo
+                while (d2 <= hi) {
+                    val a = anaNext + d2
+                    if (a >= copyStart) {
+                        val sc = scoreAt(a)
+                        if (sc > bestScore) { bestScore = sc; bestDelta = d2 }
+                    }
+                    d2++
                 }
             }
             val chosen = anaNext + bestDelta
-            val off = (chosen - fedBase).toInt()
+            val off = (chosen - copyStart).toInt()
             for (ch in 0 until channelCount) {
-                val q = inQ[ch]
+                val fb = flatIn[ch]
                 val t = tail[ch]
                 for (i in 0 until FRAME) {
-                    t[i] += q.peek(off + i) * window[i]
+                    t[i] += fb[off + i] * window[i]
                 }
             }
             for (i in 0 until FRAME) tailEnv[i] += window[i]

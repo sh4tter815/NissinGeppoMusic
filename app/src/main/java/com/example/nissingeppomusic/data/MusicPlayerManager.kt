@@ -140,8 +140,11 @@ class MusicPlayerManager(context: Context) {
             while (true) {
                 if (exoPlayer.isPlaying) {
                     val rawPos = exoPlayer.currentPosition
-                    // M311: ピッチ変換のフレーム遅延ぶん「聞こえている位置」は後ろにあるので差し引く
-                    val pos = (rawPos - PlaybackTuningConfig.latencyMs() - WideCenterConfig.latencyMs()).coerceAtLeast(0L)
+                    // M319: スピードを自前DSPで処理するため、プレイヤーの位置報告は
+                    // 実コンテンツ位置より 1/speed 倍速く進む。speed を掛けて戻してから、
+                    // M311: 変換のフレーム遅延ぶん「聞こえている位置」は後ろにあるので差し引く
+                    val contentPos = (rawPos * PlaybackTuningConfig.speedFactor()).toLong()
+                    val pos = (contentPos - PlaybackTuningConfig.latencyMs() - WideCenterConfig.latencyMs()).coerceAtLeast(0L)
                     // M229: プレイヤーの位置報告が小さく後退する揺れを吸収する（円盤・歌詞ワイプの逆行防止）。
                     // 300ms以内の後退は前回値を保持し、それ以上のジャンプ（シーク・曲の切り替わり等）はそのまま受け入れる
                     currentPosition = if (pos >= currentPosition || currentPosition - pos > 300L) pos else currentPosition
@@ -510,12 +513,11 @@ class MusicPlayerManager(context: Context) {
             (prefManager.isEnhancerAutoCompressed() && currentBitrateKbps in 1..300)
     }
 
-    /** 再生速度をプレイヤーへ反映する（ビットパーフェクト時は等倍に固定）。
-     *  M311: 音程（キーと432Hz）は PlaybackParameters に任せず、チェーン内の
-     *  PitchShiftProcessor が PlaybackTuningConfig を読んで処理する。 */
+    /** 再生チューニングの反映先はチェーン内の PitchShiftProcessor（PlaybackTuningConfig
+     *  経由で即反映）。M319: PlaybackParameters は常に等倍に保ち、media3 側の
+     *  速度・音程変換（Sonic）を使わない（キー低下時と同じフリーズの再発防止）。 */
     fun applyPlaybackTuning() {
-        val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
-        exoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(speed, 1f)
+        exoPlayer.playbackParameters = androidx.media3.common.PlaybackParameters(1f, 1f)
     }
 
     fun seekTo(positionMs: Long) {

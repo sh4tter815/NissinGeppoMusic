@@ -87,10 +87,10 @@ object PlaybackCore {
             .build()
         exoPlayer = player
         run {
-            // M311: 音程は PlaybackParameters に任せない（-3 で再生が詰まる不具合の回避）。
-            // キーと432Hzはチェーン内の PitchShiftProcessor が処理し、ここでは速度だけ渡す
-            val speed = if (BitPerfectConfig.enabled) 1.0f else PlaybackTuningConfig.speed
-            player.playbackParameters = androidx.media3.common.PlaybackParameters(speed, 1f)
+            // M311→M319: 音程もスピードも PlaybackParameters に任せない
+            // （キー -3 でもスピード低下でも、同じフリーズが再発したため）。
+            // キー・432Hz・スピードはすべてチェーン内の PitchShiftProcessor が処理する
+            player.playbackParameters = androidx.media3.common.PlaybackParameters(1f, 1f)
         }
         // 通知やランチャーのアートワークタップから開く先として、起動中の画面自身を指定する。
         // singleTask と合わせて、タップしても新規セッションにならず再生中の画面が前面に出る
