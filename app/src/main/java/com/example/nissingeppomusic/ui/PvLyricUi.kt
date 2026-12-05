@@ -4159,7 +4159,7 @@ fun LyricsBrowseOverlay(
         // 文字設定ポップアップ（白枠線／太字／太字の範囲をまとめたもの）
         if (showTextSettings) {
             BlurDialog(onDismissRequest = { showTextSettings = false }) {
-                BlurDialogTitle(text = "文字設定")
+                BlurDialogTitle(text = "文字設定", onClose = { showTextSettings = false })
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().pressScale().clickable { onToggleKaraokeUnderlay() }.padding(vertical = 8.dp),
@@ -4185,6 +4185,8 @@ fun LyricsBrowseOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { showTextSettings = false }) {
+                        LucideIcon(LucideX, size = 16.dp, color = accentColor)
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text("閉じる", color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -4193,7 +4195,7 @@ fun LyricsBrowseOverlay(
         // 表示設定ポップアップ（ランチャー表示／再生中ページ表示をまとめたもの）
         if (showDisplaySettings) {
             BlurDialog(onDismissRequest = { showDisplaySettings = false }) {
-                BlurDialogTitle(text = "表示設定")
+                BlurDialogTitle(text = "表示設定", onClose = { showDisplaySettings = false })
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth().pressScale().clickable { onToggleLauncherOverlay() }.padding(vertical = 8.dp),
@@ -4212,6 +4214,8 @@ fun LyricsBrowseOverlay(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { showDisplaySettings = false }) {
+                        LucideIcon(LucideX, size = 16.dp, color = accentColor)
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text("閉じる", color = accentColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
