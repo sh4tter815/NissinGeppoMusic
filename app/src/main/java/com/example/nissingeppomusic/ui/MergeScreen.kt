@@ -1238,7 +1238,14 @@ DisposableEffect(overlayLifecycleOwner) {
     }
 
     fun changePageWithTransition(targetPage: Int) {
-        if (currentLauncherPage == targetPage || isTransitioning) return
+        // M282: 遷移の実行中に来たリクエストは捨てずに「最新の1件だけ」保持する。
+        // 捨てると、高速でダイヤルを回したときにダイヤルの表示だけ進んで実際のページが
+        // 追いつかず、両者がずれる（2026-12-05 実機報告）
+        if (isTransitioning) {
+            pageSwitchState.pendingPage = targetPage
+            return
+        }
+        if (currentLauncherPage == targetPage) return
         coroutineScope.launch {
             isHoldingLeft = false
             isHoldingRight = false
@@ -1251,6 +1258,11 @@ DisposableEffect(overlayLifecycleOwner) {
             keyboardController?.hide()
             delay(60)
             isTransitioning = false
+            val pending = pageSwitchState.pendingPage
+            if (pending >= 0) {
+                pageSwitchState.pendingPage = -1
+                if (pending != currentLauncherPage) changePageWithTransition(pending)
+            }
         }
     }
 
