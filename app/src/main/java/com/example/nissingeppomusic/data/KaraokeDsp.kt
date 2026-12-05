@@ -45,6 +45,8 @@ object PlaybackTuningConfig {
 object VocalCancelConfig {
     @Volatile var enabled: Boolean = false
     @Volatile var level: Float = 0.7f
+    /** 中域ブースト（M321）: 声を消した中域のサイド成分を持ち上げる量（0..1）。 */
+    @Volatile var midBoost: Float = 0.5f
 }
 
 /**
@@ -65,6 +67,9 @@ class VocalCancelProcessor : BaseAudioProcessor() {
     private var lpLow = 0f
     private var lpWarm = 0f
     private var lpCore = 0f
+    private var lpSideLow = 0f
+    private var lpSideWarm = 0f
+    private var lpSideCore = 0f
     private var aLow = 0f
     private var aWarm = 0f
     private var aCore = 0f
@@ -90,12 +95,18 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         lpLow = 0f
         lpWarm = 0f
         lpCore = 0f
+        lpSideLow = 0f
+        lpSideWarm = 0f
+        lpSideCore = 0f
     }
 
     override fun onReset() {
         lpLow = 0f
         lpWarm = 0f
         lpCore = 0f
+        lpSideLow = 0f
+        lpSideWarm = 0f
+        lpSideCore = 0f
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -129,6 +140,10 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         // 300Hz 以下（ベースとキックの帯域）はキャンセルを掛けず、そのまま出す（M316）。
         // 以前は 180〜300Hz 帯（warm）を上限側でほぼ 0 まで絞っていたため、ベースや
         // キックの胴の部分がごっそり消えて聞こえた。180Hz 以下も持ち上げをやめて等倍で通す
+        // 声を消した中域（300Hz〜3.4kHz）の穴埋め（M321）: その帯域のサイド成分
+        // （左右に広がったバッキングギター等）を少し持ち上げて、中域の痩せを補う。
+        // センター成分には触らないので、声の消え具合は変わらない
+        val midFill = VocalCancelConfig.midBoost * t
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
@@ -142,8 +157,13 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             val core = lpCore - lpWarm
             val high = mid - lpCore
             val outMid = low + warm + core * coreKeep + high * highKeep
-            val ol = (outMid + side).coerceIn(-1f, 1f)
-            val orr = (outMid - side).coerceIn(-1f, 1f)
+            lpSideLow += aLow * (side - lpSideLow)
+            lpSideWarm += aWarm * (side - lpSideWarm)
+            lpSideCore += aCore * (side - lpSideCore)
+            val sideCore = lpSideCore - lpSideWarm
+            val outSide = side + sideCore * midFill
+            val ol = (outMid + outSide).coerceIn(-1f, 1f)
+            val orr = (outMid - outSide).coerceIn(-1f, 1f)
             if (isFloat) {
                 out.putFloat(ol); out.putFloat(orr)
             } else {
