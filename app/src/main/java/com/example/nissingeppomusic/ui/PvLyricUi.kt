@@ -2794,13 +2794,24 @@ fun LyricTagSearchDialog(
     var hasOverride by remember { mutableStateOf(LyricsManager.hasLyricsOverride(context, currentTitle, currentArtist, currentAlbum)) }
     var instApplied by remember { mutableStateOf(LyricsManager.isInstrumentalOverride(context, currentTitle, currentArtist, currentAlbum)) }
         BlurDialog(onDismissRequest = onDismiss) {
-        Text("タグを指定して検索", color = Color.White)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            LucideIcon(LucideTag, size = 18.dp, color = Color.White)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("タグを指定して検索", color = Color.White, modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier.size(32.dp).pressScale().clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(LucideX, size = 20.dp, color = Color.White)
+            }
+        }
         Spacer(modifier = Modifier.height(10.dp))
         Column {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text("曲名") },
+                    leadingIcon = { LucideIcon(LucideMusic, size = 18.dp, color = Color.White.copy(alpha = 0.7f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
@@ -2818,6 +2829,7 @@ fun LyricTagSearchDialog(
                     value = artist,
                     onValueChange = { artist = it },
                     label = { Text("アーティスト名") },
+                    leadingIcon = { LucideIcon(LucideUser, size = 18.dp, color = Color.White.copy(alpha = 0.7f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
@@ -2844,13 +2856,21 @@ fun LyricTagSearchDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (searching) "検索中…" else "検索", fontFamily = LocalLauncherFontFamily.current) }
+                ) {
+                    LucideIcon(LucideSearch, size = 16.dp, color = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (searching) "検索中…" else "検索", fontFamily = LocalLauncherFontFamily.current)
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = { onReload(); onDismiss() },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("歌詞を再読み込み", fontFamily = LocalLauncherFontFamily.current) }
+                ) {
+                    LucideIcon(LucideRefreshCcw, size = 16.dp, color = Color.White)
+                    Spacer(Modifier.width(6.dp))
+                    Text("歌詞を再読み込み", fontFamily = LocalLauncherFontFamily.current)
+                }
                 if (hasOverride) {
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
@@ -2864,7 +2884,11 @@ fun LyricTagSearchDialog(
                         },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("歌詞を外す（歌詞なしにする）", fontFamily = LocalLauncherFontFamily.current) }
+                    ) {
+                        LucideIcon(LucideX, size = 16.dp, color = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text("歌詞を外す（歌詞なしにする）", fontFamily = LocalLauncherFontFamily.current)
+                    }
                 }
                 message?.let {
                     Spacer(Modifier.height(8.dp))
@@ -2993,9 +3017,6 @@ fun LyricTagSearchDialog(
                     }
                 }
             }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onDismiss) { Text("閉じる", color = Color.White.copy(alpha = 0.65f)) }
-        }
     }
 }
 

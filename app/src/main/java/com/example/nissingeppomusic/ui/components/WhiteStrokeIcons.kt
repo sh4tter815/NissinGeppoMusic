@@ -21,6 +21,7 @@ data class LucideDraw(val paths: List<String>, val circles: List<Triple<Float, F
 
 val LucideHome = LucideDraw(listOf("M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"))
 val LucideSearch = LucideDraw(listOf("m21 21-4.34-4.34"), listOf(Triple(11f, 11f, 8f)))
+val LucideTag = LucideDraw(listOf("M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"), listOf(Triple(7.5f, 7.5f, 0.5f)))
 val LucideSettings = LucideDraw(listOf("M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"), listOf(Triple(12f, 12f, 3f)))
 val LucideMenu = LucideDraw(listOf("M4 5h16", "M4 12h16", "M4 19h16"))
 val LucideRotateCcw = LucideDraw(listOf("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"))
