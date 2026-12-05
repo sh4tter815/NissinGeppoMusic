@@ -871,8 +871,6 @@ fun SettingsScreen(
     var lyricsPvFont by remember { mutableStateOf(repo.prefManager.getLyricsPvFont()) }
     var lyricsEnFont by remember { mutableStateOf(repo.prefManager.getLyricsEnFont()) }
     var lyricsEnCustomPath by remember { mutableStateOf(repo.prefManager.getLyricsEnCustomFontPath()) }
-    var uiEnFont by remember { mutableStateOf(repo.prefManager.getUiEnFont()) }
-    var uiEnCustomPath by remember { mutableStateOf(repo.prefManager.getUiEnCustomFontPath()) }
     var lyricsBold by remember { mutableStateOf(repo.prefManager.isLyricsBold()) }
     var bandwidthExt by remember { mutableStateOf(repo.prefManager.isBandwidthExtensionEnabled()) }
     var bandwidthExtLevel by remember { mutableStateOf(repo.prefManager.getBandwidthExtensionLevel()) }
@@ -1231,31 +1229,6 @@ fun SettingsScreen(
         }
     }
 
-    // UI英字・数字用フォント専用のカスタムフォント選択ピッカー (M259)
-    val uiEnFontPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            try {
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val destFile = File(context.filesDir, "custom_font_ui_en.ttf")
-                    FileOutputStream(destFile).use { out ->
-                        inputStream.copyTo(out)
-                    }
-                    val path = destFile.absolutePath
-                    repo.prefManager.setUiEnCustomFontPath(path)
-                    repo.prefManager.setUiEnFont("custom")
-                    uiEnCustomPath = path
-                    uiEnFont = "custom"
-                    onChanged()
-                    Toast.makeText(context, "UI英字用カスタムフォントを読み込みました", Toast.LENGTH_SHORT).show()
-                }
-            } catch (_: Exception) {
-                Toast.makeText(context, "フォントの読み込みに失敗しました", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     // 一括バックアップ（M187）: 書き出し/復元のピッカーと復元確認
     var pendingBackupRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var showBackupRestoreConfirm by remember { mutableStateOf(false) }
@@ -1431,7 +1404,6 @@ fun SettingsScreen(
         "lyricsDisplayMode" to Pair({ lyricsDisplayMode }, { v: String -> lyricsDisplayMode = v; repo.prefManager.setLyricsDisplayMode(v); onChanged() }),
         "lyricsPvFont" to Pair({ lyricsPvFont }, { v: String -> lyricsPvFont = v; repo.prefManager.setLyricsPvFont(v); onChanged(); ensureFontDownload(v) }),
         "lyricsEnFont" to Pair({ lyricsEnFont }, { v: String -> lyricsEnFont = v; repo.prefManager.setLyricsEnFont(v); onChanged(); ensureFontDownload(v) }),
-        "uiEnFont" to Pair({ uiEnFont }, { v: String -> uiEnFont = v; repo.prefManager.setUiEnFont(v); onChanged(); ensureFontDownload(v) }),
         "pvTextColor" to Pair({ pvTextColor }, { v: String -> pvTextColor = v; repo.prefManager.setPvTextColor(v); onChanged() }),
         "pvOverlay" to Pair({ pvOverlayMode }, { v: String -> pvOverlayMode = v; repo.prefManager.setPvOverlayMode(v); if (v != "off" && android.provider.Settings.canDrawOverlays(context)) { LyricsOverlayService.start(context) }; onChanged() }),
         "startupPage" to Pair({ startupPage }, { v: String -> startupPage = v; repo.prefManager.setStartupPage(v); onChanged() }),
@@ -1522,8 +1494,7 @@ fun SettingsScreen(
     val choiceEffects: Map<String, (String) -> Unit> = mapOf(
         "pickFont" to { v: String -> if (v == "custom") fontPickerLauncher.launch(arrayOf("*/*")) },
         "pickFontIfNone" to { v: String -> if (v == "custom" && customFontPath == null) fontPickerLauncher.launch(arrayOf("*/*")) },
-        "pickEnFont" to { v: String -> if (v == "custom") enFontPickerLauncher.launch(arrayOf("*/*")) },
-        "pickUiEnFont" to { v: String -> if (v == "custom") uiEnFontPickerLauncher.launch(arrayOf("*/*")) }
+        "pickEnFont" to { v: String -> if (v == "custom") enFontPickerLauncher.launch(arrayOf("*/*")) }
     )
 
     val actionBuilders: Map<String, (SettingItemDef) -> SettingItem> = mapOf(
