@@ -216,6 +216,10 @@ class LibrarySortState(mode: String, descending: Boolean) {
     var descending by mutableStateOf(descending)
     /** アルバム内の並び: false=トラック順（既定） / true=曲名の五十音順＋索引 */
     var albumByTitle by mutableStateOf(false)
+    // 絞り込みを閉じた時に戻る項目（"artist::名前" / "album::名前"。M341。監視不要なので素の var）
+    var pendingDiscRestore: String? = null
+    var prevArtistFilter: String? = null
+    var prevAlbumFilter: String? = null
 }
 
 private val ARTIST_SPLIT_REGEX = Regex(
