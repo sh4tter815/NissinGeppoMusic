@@ -150,6 +150,37 @@ object ArtistInfoManager {
     private fun bytesHash(bytes: ByteArray): String =
         MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    // 円盤アイコン用の小さな画像キャッシュ（M334。最大64件、LRU）
+    private val discImageCache = object : LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 64
+    }
+
+    /** 取得済みのアーティスト画像（円盤アイコン用に縮小して返す、M334）。未取得なら null */
+    fun cachedArtistImage(context: Context, name: String): Bitmap? {
+        if (name.isBlank()) return null
+        synchronized(discImageCache) { discImageCache[name]?.let { return it } }
+        val f = imageFile(context, keyOf("artist|$name"))
+        if (!f.exists()) return null
+        val bmp = try {
+            val bytes = f.readBytes()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            var w = bounds.outWidth
+            var h = bounds.outHeight
+            while (w / 2 >= 288 && h / 2 >= 288) {
+                w /= 2
+                h /= 2
+                sample *= 2
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (e: Exception) {
+            null
+        }
+        if (bmp != null) synchronized(discImageCache) { discImageCache[name] = bmp }
+        return bmp
+    }
+
     /**
      * アーティスト情報。Wikipedia を取り直し、画像も取り直してキャッシュと異なれば差し替える。
      * ネットワークが使えない時はキャッシュを返す。
@@ -187,6 +218,7 @@ object ArtistInfoManager {
                         } catch (e: Exception) {
                             // 保存失敗時はメモリ上の画像だけ使う
                         }
+                        synchronized(discImageCache) { discImageCache.remove(name) }
                     }
                     image = bmp
                 }
@@ -224,13 +256,14 @@ object ArtistInfoManager {
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var prefetchStarted = false
 
-    fun prefetchArtistImages(context: Context, names: List<String>) {
+    fun prefetchArtistImages(context: Context, names: List<String>, onBatchDone: (() -> Unit)? = null) {
         synchronized(this) {
             if (prefetchStarted) return
             prefetchStarted = true
         }
         val appCtx = context.applicationContext
         prefetchScope.launch {
+            var savedAny = false
             for (name in names.distinct()) {
                 if (name.isBlank()) continue
                 val key = keyOf("artist|$name")
@@ -244,6 +277,7 @@ object ArtistInfoManager {
                         if (bytes != null && decodeDownsampled(bytes) != null) {
                             try {
                                 imageFile(appCtx, key).writeBytes(bytes)
+                                savedAny = true
                             } catch (e: Exception) {
                                 // 保存失敗は無視する
                             }
@@ -257,6 +291,8 @@ object ArtistInfoManager {
                 }
                 delay(200)
             }
+            // 新しく保存できた画像があれば、円盤アイコンへの反映を促す（M334）
+            if (savedAny) onBatchDone?.invoke()
         }
     }
 }
