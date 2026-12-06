@@ -246,7 +246,18 @@ private val ARTIST_SPLIT_EXCEPTIONS = mapOf(
     "鏡音リン・レン" to listOf("鏡音リン", "鏡音レン")
 )
 
+// 分割結果のメモ（M376）: 同じ表記は二度計算しない（分割は正規表現で重い）
+private val splitArtistsCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
 fun splitArtists(artist: String): List<String> {
+    splitArtistsCache[artist]?.let { return it }
+    val result = splitArtistsUncached(artist)
+    if (splitArtistsCache.size > 8192) splitArtistsCache.clear()
+    splitArtistsCache[artist] = result
+    return result
+}
+
+private fun splitArtistsUncached(artist: String): List<String> {
     if (artist.isBlank()) return emptyList()
     // M339: まず（）の別名を取り出してから本体を区切りで割る（（）の中の区切りで壊さないため）
     val aliases = ARTIST_PAREN_REGEX.findAll(artist).map { it.groupValues[1] }.toList()
@@ -308,6 +319,21 @@ fun splitArtistGroups(artist: String): List<Pair<String, List<String>>> {
  * 並び替えモード／アルバム・アーティスト絞り込み／検索／非表示モードに応じて表示対象を作る。
  * 読み仮名マップは必要な分岐でのみ prefs から読む（Main にあった呼び出しをそのまま移した）。
  */
+// アーティスト分類のキャッシュ（M376）: 曲一覧の実体が同じ間は使い回す
+private var artistGroupingSource: List<AppInfo>? = null
+private var artistGroupingCache: Map<String, List<AppInfo>>? = null
+
+private fun artistGrouping(allApps: List<AppInfo>): Map<String, List<AppInfo>> {
+    val cached = artistGroupingCache
+    if (cached != null && artistGroupingSource === allApps) return cached
+    val built = allApps.filter { !it.isHidden }
+        .flatMap { track -> splitArtists(track.artist).map { name -> name to track } }
+        .groupBy({ it.first }, { it.second })
+    artistGroupingSource = allApps
+    artistGroupingCache = built
+    return built
+}
+
 fun computeDisplayedAppsBase(
     searchQuery: String,
     allApps: List<AppInfo>,
@@ -399,9 +425,8 @@ fun computeDisplayedAppsBase(
     librarySortMode == "artist" -> {
         val yomiMap = prefs.getYomiMap()
         // M333: 共演表記（Feat. など）は分割し、曲を各アーティストに登録する
-        allApps.filter { !it.isHidden }
-            .flatMap { track -> splitArtists(track.artist).map { name -> name to track } }
-            .groupBy({ it.first }, { it.second })
+        // M376: 分割＋分類は全曲走査が重いので、曲一覧が変わらない間は分類結果を使い回す
+        artistGrouping(allApps)
             .entries
             .map { (name, artistTracks) ->
                 val first = artistTracks.first()
