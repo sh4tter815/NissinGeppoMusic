@@ -164,9 +164,27 @@ object ArtistInfoManager {
         null
     }
 
+    // 情報画像のデコード済みキャッシュ（M377）: 同じファイル（同じ更新時刻）は同じ Bitmap を返す。
+    // 毎回デコードし直すと、状態へ代入するたびに「変化」になって再描画・再実行のループになる
+    private val infoImageCache = object : LinkedHashMap<String, Pair<Long, Bitmap>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, Bitmap>>?): Boolean = size > 32
+    }
+
     private fun readCachedImage(context: Context, key: String): Bitmap? = try {
         val f = imageFile(context, key)
-        if (f.exists()) decodeDownsampled(f.readBytes()) else null
+        if (!f.exists()) {
+            null
+        } else {
+            val mtime = f.lastModified()
+            val hit = synchronized(infoImageCache) { infoImageCache[key] }
+            if (hit != null && hit.first == mtime) {
+                hit.second
+            } else {
+                val bmp = decodeDownsampled(f.readBytes())
+                if (bmp != null) synchronized(infoImageCache) { infoImageCache[key] = mtime to bmp }
+                bmp
+            }
+        }
     } catch (e: Exception) {
         null
     }
