@@ -1045,6 +1045,18 @@ DisposableEffect(overlayLifecycleOwner) {
                     applyImmediateBrowseFocus(browseFocus, context, t.albumArt)
                 }
                 delay(350)
+                // M377: 同じフォーカスへの落ち着き反映は1回だけ（再反映の繰り返しが取得ループになっていた）
+                val settleKey = browseFocus.infoSubject?.let { s ->
+                    when (s) {
+                        is InfoSubject.Artist -> "artist::" + s.name
+                        is InfoSubject.Album -> "album::" + s.name + "|" + s.artist
+                    }
+                } ?: ("track::" + t.packageName + "|" + t.filePath)
+                if (browseFocus.lastSettledFocusKey == settleKey) {
+                    browseFocus.infoLoading = false
+                    return@LaunchedEffect
+                }
+                browseFocus.lastSettledFocusKey = settleKey
                 val subj = browseFocus.infoSubject
                 if (subj != null) {
                     // アーティスト／アルバムにフォーカス中は、情報（画像・説明）を取得して差し替える（M289）
@@ -1079,6 +1091,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
             } else {
                 // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
+                browseFocus.lastSettledFocusKey = null
                 browseFocus.infoLoading = false
                 browseFocus.artwork = null
                 browseFocus.palette = null
