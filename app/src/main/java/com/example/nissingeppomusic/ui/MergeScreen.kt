@@ -1485,9 +1485,10 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
             }
         ) {
-        // 歌詞ブラウズ中は背面全体をぼかす（ブラウズ本体はBoxの外に出して鮮明に保つ）
+        // M367: 標準ブラウズでもPVと同じく背景（アートワーク）を見せるため、背面ぼかしは廃止した
+        // （暗さは歌詞側のベールと browseDim で従来どおり保つ）
         val browseBlurRadius by animateFloatAsState(
-            targetValue = if (isLyricsBrowsing && !browsePvMode) 22f else 0f,
+            targetValue = 0f,
             animationSpec = tween(durationMillis = 320),
             label = "browseBlur"
         )
@@ -1707,6 +1708,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     homeLyricWeight = homeLyricWeight,
                     isLocalPlayback = isLocalPlayback,
                     isLyricsBrowsing = isLyricsBrowsing,
+                    hideDiscs = isLyricsBrowsing && !browsePvMode,
                     isRackShownState = isRackShownState,
                     lyricsDisplayMode = lyricsDisplayMode,
                     lyricsEnFontFamily = lyricsEnFontFamily,
