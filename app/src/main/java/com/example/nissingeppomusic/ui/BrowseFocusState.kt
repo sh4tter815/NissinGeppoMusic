@@ -43,6 +43,9 @@ class BrowseFocusState {
     var pendingSettingsSearch by mutableStateOf<String?>(null)
     // アーティスト画像の取得が進んだ合図（M334。表示リストの再計算キーにして円盤アイコンへ反映する）
     var artistInfoVersion by mutableStateOf(0)
+
+    /** 円盤アイコンへ反映済みの情報画像の印（M373）: 同じ画像で版数を上げ続けないための記録 */
+    val appliedInfoImageStamps = mutableSetOf<String>()
 }
 
 /**
@@ -60,20 +63,17 @@ suspend fun applyImmediateBrowseFocus(focus: BrowseFocusState, context: Context,
                 is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
             }
         } ?: return
+        // M374: 背景（artwork／palette）はここでは触らない。背景はスクロールが落ち着いてから
+        // だけ更新する（即時反映するとチカチカするため）。ヘッダー用の情報だけ即時反映する
         focus.infoDesc = info.description
         focus.infoImage = info.image
         focus.infoFromCache = info.fromCache
         focus.infoFetchedAt = info.fetchedAt
-        val art = info.image ?: fallbackArt
-        focus.artwork = art
-        focus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
     } else {
         focus.infoDesc = null
         focus.infoImage = null
         focus.infoFromCache = false
         focus.infoFetchedAt = null
-        focus.artwork = fallbackArt
-        focus.palette = fallbackArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
     }
 }
 

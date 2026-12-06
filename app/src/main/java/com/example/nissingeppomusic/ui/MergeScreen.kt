@@ -1039,7 +1039,11 @@ DisposableEffect(overlayLifecycleOwner) {
             val t = browseFocus.track
             if (t != null) {
                 // キャッシュ済みの情報は、落ち着くのを待たずスクロール中でも即反映する（M353）
-                applyImmediateBrowseFocus(browseFocus, context, t.albumArt)
+                // M374: 曲（情報対象でないもの）は即時反映しない。背景がスクロール中ずっと入れ替わって
+                // チカチカするため、曲の背景は落ち着いてから（下の delay の後）だけ更新する
+                if (browseFocus.infoSubject != null) {
+                    applyImmediateBrowseFocus(browseFocus, context, t.albumArt)
+                }
                 delay(350)
                 val subj = browseFocus.infoSubject
                 if (subj != null) {
@@ -1055,7 +1059,11 @@ DisposableEffect(overlayLifecycleOwner) {
                     browseFocus.infoFromCache = info?.fromCache == true
                     browseFocus.infoFetchedAt = info?.fetchedAt
                     // アーティスト画像が取れたら、円盤アイコンへも反映させる（M334）
-                    if (subj is InfoSubject.Artist && info?.image != null) browseFocus.artistInfoVersion++
+                    // M373: 同じ画像では版数を上げない（上げ続けるとリスト再計算→フォーカス再実行の無限ループになる）
+                    if (subj is InfoSubject.Artist && info?.image != null) {
+                        val stamp = subj.name + "@" + (info.fetchedAt ?: 0L)
+                        if (browseFocus.appliedInfoImageStamps.add(stamp)) browseFocus.artistInfoVersion++
+                    }
                     val art = info?.image ?: t.albumArt
                     browseFocus.artwork = art
                     browseFocus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
