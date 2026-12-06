@@ -36,8 +36,15 @@ class AppPreferenceManager(private val context: Context) {
         prefs.edit().putStringSet("hidden_packages", current).apply()
     }
 
+    // 読み仮名マップのパース結果を使い回す（M379: 呼ばれるたびに JSON をパースし直さない。
+    // 保存内容が変わったら自動で読み直す）
+    @Volatile private var yomiMapCacheRaw: String? = null
+    @Volatile private var yomiMapCache: Map<String, String>? = null
+
     fun getYomiMap(): Map<String, String> {
         val jsonStr = prefs.getString("yomi_map_json", "{}") ?: "{}"
+        val cached = yomiMapCache
+        if (cached != null && yomiMapCacheRaw == jsonStr) return cached
         val map = mutableMapOf<String, String>()
         try {
             val jsonObj = JSONObject(jsonStr)
@@ -45,6 +52,8 @@ class AppPreferenceManager(private val context: Context) {
                 map[key] = jsonObj.getString(key)
             }
         } catch (_: Exception) {}
+        yomiMapCacheRaw = jsonStr
+        yomiMapCache = map
         return map
     }
 

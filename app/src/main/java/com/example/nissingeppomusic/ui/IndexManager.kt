@@ -348,7 +348,70 @@ private fun artistGrouping(allApps: List<AppInfo>): Map<String, List<AppInfo>> {
     return built
 }
 
+private data class DisplayedAppsCacheEntry(
+    val allApps: List<AppInfo>,
+    val yomiMap: Map<String, String>,
+    val playCounts: Map<String, Int>,
+    val lastPlayedMap: Map<String, Long>,
+    val artistStamp: Long,
+    val result: List<AppInfo>
+)
+
+// 一覧の組み立て結果のキャッシュ（M379）: 材料（曲一覧・読み仮名・再生履歴・アーティスト画像）が
+// 変わらない間は組み立て済みの結果をそのまま返し、スクロール中に再計算しない。
+// 材料が変わったら、その一覧だけ1回だけ組み立て直して再びキャッシュする
+private val displayedAppsCache = HashMap<String, DisplayedAppsCacheEntry>()
+
+private fun artistEntriesStamp(context: Context?, names: Set<String>, yomiMap: Map<String, String>): Long {
+    var h = yomiMap.hashCode().toLong()
+    if (context != null) {
+        for (name in names) {
+            h = h * 31 + ArtistInfoManager.artistImageStamp(context, name)
+        }
+    }
+    return h
+}
+
 fun computeDisplayedAppsBase(
+    searchQuery: String,
+    allApps: List<AppInfo>,
+    isHideMode: Boolean,
+    librarySortMode: String,
+    selectedAlbumFilter: String?,
+    selectedArtistFilter: String?,
+    playCounts: Map<String, Int>,
+    lastPlayedMap: Map<String, Long>,
+    prefs: AppPreferenceManager,
+    albumSortByTitle: Boolean = false,
+    context: Context? = null
+): List<AppInfo> {
+    val yomiMap = prefs.getYomiMap()
+    val key = "$isHideMode|$librarySortMode|$selectedAlbumFilter|$selectedArtistFilter|$albumSortByTitle|$searchQuery"
+    val stamp = if (librarySortMode == "artist" && !isHideMode && searchQuery.isBlank()) {
+        artistEntriesStamp(context, artistGrouping(allApps).keys, yomiMap)
+    } else {
+        0L
+    }
+    synchronized(displayedAppsCache) {
+        val e = displayedAppsCache[key]
+        if (e != null && e.allApps === allApps && e.yomiMap == yomiMap && e.playCounts == playCounts &&
+            e.lastPlayedMap == lastPlayedMap && e.artistStamp == stamp
+        ) {
+            return e.result
+        }
+    }
+    val result = computeDisplayedAppsBaseUncached(
+        searchQuery, allApps, isHideMode, librarySortMode, selectedAlbumFilter, selectedArtistFilter,
+        playCounts, lastPlayedMap, prefs, albumSortByTitle, context
+    )
+    synchronized(displayedAppsCache) {
+        if (displayedAppsCache.size > 48) displayedAppsCache.clear()
+        displayedAppsCache[key] = DisplayedAppsCacheEntry(allApps, yomiMap, playCounts, lastPlayedMap, stamp, result)
+    }
+    return result
+}
+
+private fun computeDisplayedAppsBaseUncached(
     searchQuery: String,
     allApps: List<AppInfo>,
     isHideMode: Boolean,
