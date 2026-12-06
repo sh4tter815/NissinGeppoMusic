@@ -3945,13 +3945,11 @@ fun LyricsBrowseOverlay(
                 .padding(start = (browseConfig.screenWidthDp * 0.15f + 8f).dp, bottom = 42.dp)
                 .zIndex(95f)
                 .size(52.dp)
-                .clip(CircleShape)
-                .background(if (showBrowseMenu) accentColor else Color(0xFF263238))
                 .pressScale()
                 .clickable { showBrowseMenu = !showBrowseMenu },
             contentAlignment = Alignment.Center
         ) {
-            LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
+            LucideIcon(LucideMenu, size = 26.dp, color = if (showBrowseMenu) accentColor else Color.White.copy(alpha = 0.85f))
         }
     }
     Column(
@@ -4298,13 +4296,11 @@ fun LyricsBrowseOverlay(
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(CircleShape)
-                    .background(if (showBrowseMenu) accentColor else Color(0xFF263238))
                     .pressScale()
                     .clickable { showBrowseMenu = !showBrowseMenu },
                 contentAlignment = Alignment.Center
             ) {
-                LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
+                LucideIcon(LucideMenu, size = 26.dp, color = if (showBrowseMenu) accentColor else Color.White.copy(alpha = 0.85f))
             }
             }
         }
