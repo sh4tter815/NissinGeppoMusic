@@ -1,7 +1,5 @@
 package com.example.nissingeppomusic.ui
 
-import android.content.Context
-import androidx.compose.ui.graphics.asImageBitmap
 import com.example.nissingeppomusic.data.ArtistInfoManager
 
 import android.graphics.Bitmap
