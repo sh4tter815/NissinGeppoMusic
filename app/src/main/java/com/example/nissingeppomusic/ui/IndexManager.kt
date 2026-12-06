@@ -227,14 +227,23 @@ private val ARTIST_SPLIT_REGEX = Regex(
  * アーティスト名を共演表記で分割する（M333）。
  * 「うたたP Feat. 初音ミク」→ [うたたP, 初音ミク] のように、
  * feat系・「・」「、」「,」「，」・「 & 」「 × 」「 / 」「 x 」で割って、それぞれを独立したアーティストとして扱う（M338 でカンマと x を追加）。
+ * 「じん（自然の敵P）」のような（）の別名表記は、本体名と別名の両方に登録する（M339）。
  * 曲情報の表示名は変えず、アーティスト一覧のグループ化と絞り込みだけに使う。
  */
+private val ARTIST_PAREN_REGEX = Regex("""[（(]([^（）()]*)[）)]""")
+
 fun splitArtists(artist: String): List<String> {
     if (artist.isBlank()) return emptyList()
-    val parts = artist.split(ARTIST_SPLIT_REGEX)
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-    return if (parts.isEmpty()) listOf(artist.trim()) else parts.distinct()
+    // M339: まず（）の別名を取り出してから本体を区切りで割る（（）の中の区切りで壊さないため）
+    val aliases = ARTIST_PAREN_REGEX.findAll(artist).map { it.groupValues[1] }.toList()
+    val basePart = ARTIST_PAREN_REGEX.replace(artist, " ")
+    val out = mutableListOf<String>()
+    out.addAll(basePart.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
+    for (alias in aliases) {
+        // （）内側も区切りで割って登録する
+        out.addAll(alias.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
+    }
+    return if (out.isEmpty()) listOf(artist.trim()) else out.distinct()
 }
 
 /**
