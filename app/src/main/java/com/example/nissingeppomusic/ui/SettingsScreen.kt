@@ -954,11 +954,15 @@ fun SettingsScreen(
     }
     val searchQueryState = remember { mutableStateOf("") }
     var searchQuery by searchQueryState
+    // 検索欄の開閉（M343: 常時表示をやめ、右上のボタンから出現式に）
+    val searchFieldOpenState = remember { mutableStateOf(false) }
+    var searchFieldOpen by searchFieldOpenState
     // ライブラリ検索の「設定を検索」から渡されたクエリを検索欄へ反映する（M304）
     LaunchedEffect(pendingSettingsSearch) {
         val q = pendingSettingsSearch
         if (q != null) {
             searchQuery = q
+            searchFieldOpen = true
             onPendingSettingsSearchConsumed()
         }
     }
@@ -1027,10 +1031,12 @@ fun SettingsScreen(
     var useCustomFont by remember { mutableStateOf(repo.prefManager.isUseCustomFont()) }
 
     // システム「戻る」キーを押した時、カテゴリ詳細画面なら設定トップに戻る
-    BackHandler(enabled = navPath.isNotEmpty() || searchQuery.isNotBlank()) {
+    BackHandler(enabled = navPath.isNotEmpty() || searchQuery.isNotBlank() || searchFieldOpen) {
         if (searchQuery.isNotBlank()) {
             searchQuery = ""
             focusId = null
+        } else if (searchFieldOpen) {
+            searchFieldOpen = false
         } else {
             startBackFlight()
             navigateAnimated { goBack() }
@@ -2067,6 +2073,7 @@ fun SettingsScreen(
                 searchDestSelState = searchDestSelState,
                 rightDiscStateState = rightDiscStateState,
                 searchQueryState = searchQueryState,
+                searchFieldOpenState = searchFieldOpenState,
                 onSearchInLibrary = onSearchInLibrary,
                 onExternalSearchForQuery = onExternalSearchForQuery,
                 showCacheDialogState = showCacheDialogState,
@@ -2099,6 +2106,7 @@ private fun SettingsMainBody(
     searchDestSelState: MutableState<Set<String>>,
     rightDiscStateState: MutableState<DiscCarouselState?>,
     searchQueryState: MutableState<String>,
+    searchFieldOpenState: MutableState<Boolean>,
     onSearchInLibrary: (String) -> Unit = {},
     onExternalSearchForQuery: (String, String) -> Unit = { _, _ -> },
     showCacheDialogState: MutableState<Boolean>,
@@ -2157,6 +2165,7 @@ private fun SettingsMainBody(
     var randomPoolSel by randomPoolSelState
     var rightDiscState by rightDiscStateState
     var searchQuery by searchQueryState
+    var searchFieldOpen by searchFieldOpenState
     // 行き先パネルを閉じたかどうか（M305。クエリが変わったら再表示する）
     var destPanelDismissed by remember { mutableStateOf(false) }
     var showCacheDialog by showCacheDialogState
@@ -2347,66 +2356,44 @@ key("disc-choices-${currentItem.id}") {
             Box(modifier = Modifier.weight(1f).fillMaxHeight())
         }
 
-        // --- 検索（文字だけ＋検索アイコン） ---
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = statusTopDp + 10.dp + headerOffY.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Row(
+        // --- 検索ボタン／検索欄（M343: ライブラリ・ホームと同じ出現式） ---
+        if (!searchFieldOpen) {
+            Box(
                 modifier = Modifier
-                    .width(320.dp)
-                    .height(48.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .padding(top = statusTopDp + 10.dp + headerOffY.dp, end = 20.dp),
+                contentAlignment = Alignment.TopEnd
             ) {
-                WhiteSearchIcon(size = 18.dp, color = Color.White.copy(alpha = 0.85f))
-                Spacer(modifier = Modifier.width(8.dp))
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        destPanelDismissed = false
-                        focusId = null
-                    },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Center
-                    ),
-                    cursorBrush = SolidColor(currentAccentColor),
-                    modifier = Modifier.weight(1f)
-                ) { innerTextField ->
-                    Box(contentAlignment = Alignment.Center) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                text = "設定を検索",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 14.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        innerTextField()
-                    }
-                }
-                if (searchQuery.isNotEmpty()) {
-                    LucideIcon(
-                        icon = LucideX,
-                        size = 16.dp,
-                        color = Color.White,
-                        modifier = Modifier
-                            .pressScale()
-                            .clickable {
-                                searchQuery = ""
-                                focusId = null
-                            }
-                            .padding(start = 8.dp)
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .pressScale()
+                        .clickable { searchFieldOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    WhiteSearchIcon(size = 20.dp, color = Color.White.copy(alpha = 0.9f))
                 }
             }
+        }
+        if (searchFieldOpen) {
+            SearchFieldHeader(
+                query = searchQuery,
+                onQueryChange = {
+                    searchQuery = it
+                    destPanelDismissed = false
+                    focusId = null
+                },
+                accentColor = currentAccentColor,
+                onClose = {
+                    searchFieldOpen = false
+                    searchQuery = ""
+                    focusId = null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 28.dp, top = statusTopDp + 4.dp + headerOffY.dp, end = 20.dp)
+                    .zIndex(260f)
+            )
         }
 
         // --- 検索の行き先パネル（M305: 共通部品。設定内／ライブラリ／外部から選べる） ---
@@ -2421,7 +2408,7 @@ key("disc-choices-${currentItem.id}") {
                 SearchDestinationPanel(
                     accentColor = currentAccentColor,
                     destinations = listOf(
-                        SearchDestination("local", "この設定内で検索"),
+                        SearchDestination("local", "アプリ内設定を検索"),
                         SearchDestination("library", "ライブラリで検索")
                     ) + searchExternalDestinations(searchDestSel),
                     onSelect = { kind ->
