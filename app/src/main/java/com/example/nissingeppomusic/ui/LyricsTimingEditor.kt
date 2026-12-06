@@ -47,7 +47,13 @@ import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.data.LyricWord
 import com.example.nissingeppomusic.data.LyricsManager
+import com.example.nissingeppomusic.ui.components.BlurDialog
+import com.example.nissingeppomusic.ui.components.BlurDialogTitle
+import com.example.nissingeppomusic.ui.components.LucideAudioWaveform
 import com.example.nissingeppomusic.ui.components.LucideCheck
+import com.example.nissingeppomusic.ui.components.LucideFileText
+import com.example.nissingeppomusic.ui.components.LucideListOrdered
+import com.example.nissingeppomusic.ui.components.LucideTimer
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucidePlay
 import com.example.nissingeppomusic.ui.components.LucideRotateCcw
@@ -132,7 +138,7 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
 
 /**
  * 歌詞のタイミング作成エディタ。
- * テキスト確認 → 行同期（タップで打刻）→ 単語同期（区切りごとにタップ）→ 保存先を選んで保存。
+ * テキスト確認 → タイミング（入る時に行同期／単語同期を選ぶ。単語だけでも可）→ プレビュー → 保存先を選んで保存。
  * 保存先はアプリ内（上書きキャッシュ）／ローカルファイル（音源と同じ場所の .lrc）／LRCLIB投稿。
  */
 @Composable
@@ -161,6 +167,9 @@ fun LyricsTimingEditor(
     onClose: () -> Unit
 ) {
     var phase by remember { mutableStateOf(0) }
+    // タイミングのモード（M383: 0=行同期、1=単語同期）と、モード選択ダイアログの表示状態
+    var timingMode by remember { mutableStateOf(0) }
+    var showModeDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf(sourceLines.joinToString("\n")) }
     var texts by remember { mutableStateOf(sourceLines) }
     // 既存の同期データが渡されていれば先読みする（行時刻は打刻済みに、単語は保存されていた
@@ -297,11 +306,24 @@ fun LyricsTimingEditor(
         onClose()
     }
 
+    // ページ遷移（M383）: テキストを離れる時は下書きを反映し、タイミングに入る時はモード選択ダイアログを出す
+    fun goToPhase(idx: Int) {
+        if (idx == phase) return
+        if (phase == 0 && idx != 0) applyTextDraft()
+        if (idx == 1) showModeDialog = true
+        phase = idx
+    }
+
     fun buildLines(): List<LyricLine> {
         val out = mutableListOf<LyricLine>()
-        val stampedIdx = stampedLineIndices()
-        for (li in stampedIdx) {
-            val lineStart = stamps[li] ?: continue
+        // M383: 行の時刻がある行だけでなく、単語の時刻だけがある行も対象にする
+        // （単語の先頭の時刻がそのまま行の開始になる）
+        val targetIdx = texts.indices.filter { li ->
+            stamps.getOrNull(li) != null || (wordStamps[li]?.any { it != null } == true)
+        }
+        fun startOf(li: Int): Long? = stamps.getOrNull(li) ?: wordStamps[li]?.firstOrNull { it != null }
+        for (li in targetIdx) {
+            val lineStart = startOf(li) ?: continue
             val segs = segmentsOf(li)
             val ws = wordStamps[li]
             val words = mutableListOf<LyricWord>()
@@ -326,7 +348,7 @@ fun LyricsTimingEditor(
                         words[wi] = words[wi].copy(startMs = words[wi - 1].startMs + 10L)
                     }
                 }
-                val nextLineStart = stampedIdx.filter { it > li }.minOrNull()?.let { stamps[it] }
+                val nextLineStart = targetIdx.filter { it > li }.minOrNull()?.let { startOf(it) }
                 for (wi in words.indices) {
                     val e = words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (words[wi].startMs + 3000L)
                     words[wi] = words[wi].copy(endMs = if (e > words[wi].startMs) e else words[wi].startMs + 1L)
@@ -381,13 +403,26 @@ fun LyricsTimingEditor(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row {
-            listOf("テキスト", "行", "単語", "プレビュー", "保存").forEachIndexed { idx, label ->
-                EditorChip(label, phase == idx, accentColor) {
-                    if (idx >= 1) applyTextDraft()
-                    phase = idx
+        // ページ切替（M383: ピルではなく、他画面と同じバー式＋アイコン付きに）
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val steps = listOf(
+                Triple("テキスト", LucideFileText, 0),
+                Triple("タイミング", LucideTimer, 1),
+                Triple("プレビュー", LucidePlay, 2),
+                Triple("保存", LucideCheck, 3)
+            )
+            steps.forEachIndexed { i, (label, icon, idx) ->
+                if (i > 0) {
+                    Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
                 }
-                Spacer(Modifier.width(8.dp))
+                Row(
+                    modifier = Modifier.pressScale().clickable { goToPhase(idx) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(icon, size = 18.dp, color = if (phase == idx) accentColor else Color.White.copy(alpha = 0.55f))
+                    Spacer(Modifier.width(6.dp))
+                    Text(label, color = if (phase == idx) accentColor else Color.White.copy(alpha = 0.55f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -398,7 +433,7 @@ fun LyricsTimingEditor(
             SmallButton("−5秒") { onSeek((currentPositionMs - 5000L).coerceAtLeast(0L)) }
             Spacer(Modifier.width(8.dp))
             Box(
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(999.dp)).background(accentColor)
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.30f))
                     .pressScale().clickable { onPlayPause() },
                 contentAlignment = Alignment.Center
             ) {
@@ -448,12 +483,22 @@ fun LyricsTimingEditor(
                     )
                 )
                 Spacer(Modifier.height(10.dp))
-                SmallButton("行同期へ進む") {
-                    applyTextDraft()
-                    phase = 1
+                SmallButton("タイミングへ進む") {
+                    goToPhase(1)
                 }
             }
             1 -> {
+                // タイミング（M383: 行／単語を1ページに統合。モードは入る時のダイアログで選ぶ）
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (timingMode == 0) "行同期" else "単語同期",
+                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    SmallButton("モード変更") { showModeDialog = true }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (timingMode == 0) {
                 // 打刻で現在の行が進んだら、一覧も追随してスクロールする
                 LaunchedEffect(curLine) {
                     if (texts.isNotEmpty()) {
@@ -574,11 +619,11 @@ fun LyricsTimingEditor(
                         }
                     }
                 }
-            }
-            2 -> {
-                val targets = stampedLineIndices()
+                } else {
+                // 単語同期は全行が対象（M383: 行の時刻が無くても、最初の単語が行頭になる）
+                val targets = texts.indices.toList()
                 if (targets.isEmpty()) {
-                    Text("先に行同期で時刻を打ってください", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+                    Text("歌詞のテキストがありません", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
                 } else {
                     val lineIdx = targets.getOrElse(wordLinePos.coerceIn(0, targets.size - 1)) { targets.last() }
                     val segs = segmentsOf(lineIdx)
@@ -771,12 +816,13 @@ fun LyricsTimingEditor(
                         Text("結合すると時刻は前の区切りのものを引き継ぎます。分割した後半は未打刻になります", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
                     }
                 }
+                }
             }
-            3 -> {
+            2 -> {
                 // プレビュー: 保存される内容（buildLines の結果）そのままを、再生位置でワイプ表示して確認する
                 val built = buildLines()
                 if (built.isEmpty()) {
-                    Text("先に行同期で時刻を打ってください", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
+                    Text("先にタイミングを打ってください", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
                 } else {
                     val pos = currentPositionMs
                     val curIdx = built.indexOfLast { it.timeMs <= pos }.let { if (it < 0) 0 else it }
@@ -826,9 +872,9 @@ fun LyricsTimingEditor(
             else -> {
                 val built = buildLines()
                 val wordLineCount = built.count { it.words.isNotEmpty() }
-                Text("行同期 ${built.size}行 ／ 単語同期 ${wordLineCount}行", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("タイミング ${built.size}行 ／ 単語同期 ${wordLineCount}行", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
-                Text("時刻を打たなかった行は保存されません。単語タグはアプリ内とローカル（拡張LRC）で使われ、LRCLIBには行同期だけが投稿されます", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text("行・単語どちらも打たなかった行は保存されません。単語だけ打った行は、先頭の単語の時刻が行の開始になります。単語タグはアプリ内とローカル（拡張LRC）で使われ、LRCLIBには行の時刻だけが投稿されます", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                 Spacer(Modifier.height(16.dp))
                 @Composable
                 fun destRow(label: String, note: String, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
@@ -902,6 +948,73 @@ fun LyricsTimingEditor(
                 }
                 Spacer(Modifier.height(12.dp))
                 SmallButton("閉じる") { closeEditor() }
+            }
+        }
+
+        // ページ送り（M383）: 画面下の戻る／次へ
+        Spacer(Modifier.height(14.dp))
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (phase > 0) {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.10f))
+                        .pressScale().clickable { goToPhase(phase - 1) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("戻る", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            if (phase < 3) {
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(accentColor)
+                        .pressScale().clickable { goToPhase(phase + 1) }
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LucideIcon(LucidePlay, size = 15.dp, color = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text("次へ", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // タイミングのモード選択（M383）: タイミングページに入る時に出す
+    if (showModeDialog) {
+        BlurDialog(onDismissRequest = { showModeDialog = false }) {
+            BlurDialogTitle(
+                text = "タイミングの種類",
+                fontFamily = uiFontFamily,
+                icon = LucideTimer,
+                onClose = { showModeDialog = false }
+            )
+            Spacer(Modifier.height(8.dp))
+            listOf(
+                Triple(0, "行同期", "行の開始をタップで打っていく"),
+                Triple(1, "単語同期", "単語ごとにタップ。行の開始は最初の単語で決まる")
+            ).forEach { (mode, label, note) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (timingMode == mode) accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f))
+                        .pressScale().clickable {
+                            timingMode = mode
+                            showModeDialog = false
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(if (mode == 0) LucideListOrdered else LucideAudioWaveform, size = 20.dp, color = Color.White)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(note, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
