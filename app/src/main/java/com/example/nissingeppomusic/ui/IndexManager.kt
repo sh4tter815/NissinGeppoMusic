@@ -362,6 +362,76 @@ private data class DisplayedAppsCacheEntry(
 // 材料が変わったら、その一覧だけ1回だけ組み立て直して再びキャッシュする
 private val displayedAppsCache = HashMap<String, DisplayedAppsCacheEntry>()
 
+// 索引まわりの計算（M385: ラベル・存在集合・頭文字集合は全部ここ。MergeScreen は保持だけ）
+private fun dayStartMs(t: Long): Long {
+    val c = java.util.Calendar.getInstance()
+    c.timeInMillis = t
+    c.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    c.set(java.util.Calendar.MINUTE, 0)
+    c.set(java.util.Calendar.SECOND, 0)
+    c.set(java.util.Calendar.MILLISECOND, 0)
+    return c.timeInMillis
+}
+
+private fun dateLabelOf(ts: Long, todayStart: Long, unknownLabel: String): String {
+    if (ts <= 0L) return unknownLabel
+    val days = Math.round((todayStart - dayStartMs(ts)).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
+    return when {
+        days <= 0 -> "今日"
+        days == 1 -> "昨日"
+        days in 2..6 -> "${days}日前"
+        days in 7..29 -> "1週間以上前"
+        else -> "1か月以上前"
+    }
+}
+
+val RECENT_INDEX_ORDER = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "未再生")
+
+class RecentIndexData(
+    val labelOf: Map<String, String>,
+    val presentLabels: Set<String>
+)
+
+fun computeRecentIndexData(allApps: List<AppInfo>, lastPlayedMap: Map<String, Long>): RecentIndexData {
+    val todayStart = dayStartMs(System.currentTimeMillis())
+    val labelOf = HashMap<String, String>()
+    for (app in allApps) {
+        labelOf[app.packageName] = dateLabelOf(lastPlayedMap[app.filePath] ?: 0L, todayStart, "未再生")
+    }
+    val presentLabels = buildSet {
+        for (app in allApps) {
+            if (app.isHidden) continue
+            add(labelOf[app.packageName] ?: "未再生")
+        }
+    }
+    return RecentIndexData(labelOf, presentLabels)
+}
+
+// 再生数モードの★段（再生数の五分位）
+fun computeUsageTierMap(allApps: List<AppInfo>, playCounts: Map<String, Int>): Map<String, Int> {
+    val used = allApps.filter { (playCounts[it.filePath] ?: 0) > 0 }
+        .sortedByDescending { playCounts[it.filePath] ?: 0 }
+    val n = used.size
+    val map = HashMap<String, Int>()
+    if (n > 0) {
+        used.forEachIndexed { rank, app ->
+            map[app.packageName] = 5 - minOf(4, (rank * 5) / n)
+        }
+    }
+    return map
+}
+
+// 索引ダイヤルに出す頭文字の存在集合
+fun computePresentInitials(allApps: List<AppInfo>): Set<String> {
+    return buildSet {
+        for (app in allApps) {
+            if (app.isHidden) continue
+            add(app.initialJapanese.ifBlank { "＃" })
+            if (app.initialEnglish.isNotBlank()) add(app.initialEnglish)
+        }
+    }
+}
+
 // 追加日モードの索引データ（M382: 計算はここに置き、MergeScreen には持たせない）
 val ADDED_INDEX_ORDER = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "不明")
 
@@ -371,31 +441,10 @@ class AddedIndexData(
 )
 
 fun computeAddedIndexData(allApps: List<AppInfo>): AddedIndexData {
-    fun dayStart(t: Long): Long {
-        val c = java.util.Calendar.getInstance()
-        c.timeInMillis = t
-        c.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        c.set(java.util.Calendar.MINUTE, 0)
-        c.set(java.util.Calendar.SECOND, 0)
-        c.set(java.util.Calendar.MILLISECOND, 0)
-        return c.timeInMillis
-    }
-    val todayStart = dayStart(System.currentTimeMillis())
+    val todayStart = dayStartMs(System.currentTimeMillis())
     val labelOf = HashMap<String, String>()
     for (app in allApps) {
-        val ts = app.dateAdded
-        labelOf[app.packageName] = if (ts <= 0L) {
-            "不明"
-        } else {
-            val days = Math.round((todayStart - dayStart(ts)).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
-            when {
-                days <= 0 -> "今日"
-                days == 1 -> "昨日"
-                days in 2..6 -> "${days}日前"
-                days in 7..29 -> "1週間以上前"
-                else -> "1か月以上前"
-            }
-        }
+        labelOf[app.packageName] = dateLabelOf(app.dateAdded, todayStart, "不明")
     }
     val presentLabels = buildSet {
         for (app in allApps) {
