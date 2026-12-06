@@ -2,6 +2,7 @@ package com.example.nissingeppomusic.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.example.nissingeppomusic.ui.LyricEffectsData
@@ -1902,5 +1903,35 @@ object LyricsManager {
             null
         }
     }
-}
 
+    /** 取得結果（M386）: lines が null のときは未発見。source は表示用の取得元 */
+    class LyricsFetchOutcome(val lines: List<LyricLine>?, val source: String)
+
+    /**
+     * 再生中の曲の歌詞取得（M386: MergeScreen の効果から切り出し）。
+     * 選曲直後は「前の曲の長さ」が残っていて誤照合の原因になるため、この曲の長さが
+     * 確定するまで最大2秒だけ待ってから取得する。
+     */
+    suspend fun fetchCurrentSongLyrics(
+        context: Context,
+        player: MusicPlayerManager,
+        songUri: String,
+        song: AppInfo?
+    ): LyricsFetchOutcome {
+        var waitedMs = 0
+        while (waitedMs < 2000 && !(player.durationSongUri == songUri && player.duration > 0L)) {
+            delay(100)
+            waitedMs += 100
+        }
+        val fetchDurationMs = if (player.durationSongUri == songUri) player.duration else 0L
+        val result = getSyncedLyrics(
+            context = context,
+            title = player.currentTitle,
+            artist = player.currentArtist,
+            album = player.currentAlbum,
+            durationMs = fetchDurationMs,
+            filePath = song?.filePath
+        )
+        return LyricsFetchOutcome(result, if (result != null) lastFetchSource else "")
+    }
+}

@@ -2,7 +2,15 @@ package com.example.nissingeppomusic.ui
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.ui.components.DiscEntry
+import com.example.nissingeppomusic.ui.components.DiscGlyph
+import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.WhiteFolderIcon
+import com.example.nissingeppomusic.ui.components.WhitePlusIcon
+import com.example.nissingeppomusic.ui.components.folderPseudoIcon
 
 /**
  * フォルダ画面の階層ナビゲーションと、動的フォルダ（ランキング／おすすめ）の計算（M169b/M170）。
@@ -251,4 +259,17 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
         if (folderCount > 0) "${trackCount}曲・フォルダ${folderCount}" else "${trackCount}曲"
     }
     else -> ""
+}
+
+/** 左円のフォルダ項目（DiscEntry）の組み立て（M386: MergeScreen から切り出し） */
+fun buildFolderEntries(entries: List<FolderNavEntry>, accentColor: Color): List<DiscEntry> {
+    return entries.map { e ->
+        val pseudoIcon = folderPseudoIcon(e.id)
+        when {
+            e.id == "NEW_FOLDER" -> DiscEntry(id = e.id, label = e.label, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
+            e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { DiscGlyph("back", accentColor) })
+            pseudoIcon != null -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(icon = pseudoIcon, size = 36.dp, color = Color.White) })
+            else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
+        }
+    }
 }
