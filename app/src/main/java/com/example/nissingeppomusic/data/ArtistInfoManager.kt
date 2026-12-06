@@ -251,6 +251,12 @@ object ArtistInfoManager {
         return if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
     }
 
+    /** アーティスト画像ファイルの更新時刻（M379: 一覧キャッシュの鮮度判定用。無ければ0） */
+    fun artistImageStamp(context: Context, name: String): Long {
+        val f = imageFile(context, keyOf("artist|$name"))
+        return if (f.exists()) f.lastModified() else 0L
+    }
+
     /** キャッシュ済みのアルバム情報（ネットワークに出ない。M353） */
     fun cachedAlbumInfo(context: Context, album: String, artist: String): Info? {
         if (album.isBlank()) return null
