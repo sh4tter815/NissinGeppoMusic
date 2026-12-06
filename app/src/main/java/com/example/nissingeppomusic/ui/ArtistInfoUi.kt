@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -146,16 +148,33 @@ fun ArtistInfoPopup(
         }
         Spacer(modifier = Modifier.height(12.dp))
         val scrollState = rememberScrollState()
-        Text(
-            text = if (description.isNullOrBlank()) "情報を取得できませんでした" else description,
-            color = Color.White.copy(alpha = 0.9f),
-            fontSize = 14.sp,
-            lineHeight = 22.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 320.dp)
-                .verticalScroll(scrollState)
-        )
+        if (description.isNullOrBlank() && browseFocus?.infoLoading == true) {
+            // キャッシュが無くて取得中は、ぐるぐる＋「取得中」を出す（M354）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "取得中",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 14.sp
+                )
+            }
+        } else {
+            Text(
+                text = if (description.isNullOrBlank()) "情報を取得できませんでした" else description,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 14.sp,
+                lineHeight = 22.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(scrollState)
+            )
+        }
     }
     if (pickerOpen && artistName != null) {
         ArtistImagePickerDialog(
