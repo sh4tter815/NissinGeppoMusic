@@ -3756,7 +3756,7 @@ fun LyricsBrowseOverlay(
                         .zIndex(95f)
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(accentColor)
+                        .background(Color.White.copy(alpha = 0.30f))
                         .pressScale()
                         .clickable {
                             // 移動しても歌詞ページは閉じない（閉じたいときは✕で閉じる）
@@ -3897,7 +3897,7 @@ fun LyricsBrowseOverlay(
                     .zIndex(95f)
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(accentColor)
+                    .background(Color.White.copy(alpha = 0.30f))
                     .pressScale()
                     .clickable {
                         // 止まっているときは、移動と同時に再生も始める
