@@ -3928,6 +3928,8 @@ fun LyricsBrowseOverlay(
             sampleRateHz = sampleRateHz,
             bitsPerSample = bitsPerSample,
             bitrateKbps = bitrateKbps,
+            status = SongHeaderStatus.NOW_PLAYING,
+            accentColor = accentColor,
             sourceApp = sourceApp,
             modifier = if (isLandscape) {
                 Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).zIndex(96f).padding(start = 12.dp, top = topPaddingDp + 104.dp)
