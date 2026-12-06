@@ -227,18 +227,24 @@ class LibrarySortState(mode: String, descending: Boolean) {
 }
 
 private val ARTIST_SPLIT_REGEX = Regex(
-    """\s*[・、,，]\s*|\s+(?:&|×|/|x)\s+|\s*\b(?:featuring\s+|feat\.?\s*|ft\.?\s*)""",
+    """\s*[・、,，]\s*|\s+(?:&|×|/|x|\+|＋)\s+|\s*\b(?:featuring\s+|feat\.?\s*|ft\.?\s*)""",
     RegexOption.IGNORE_CASE
 )
 
 /**
  * アーティスト名を共演表記で分割する（M333）。
  * 「うたたP Feat. 初音ミク」→ [うたたP, 初音ミク] のように、
- * feat系・「・」「、」「,」「，」・「 & 」「 × 」「 / 」「 x 」で割って、それぞれを独立したアーティストとして扱う（M338 でカンマと x を追加）。
+ * feat系・「・」「、」「,」「，」・「 & 」「 × 」「 / 」「 x 」で割って、それぞれを独立したアーティストとして扱う（M338 でカンマと x、M370 で + と ＋ を追加。空白なしの + は割らない）。
  * 「じん（自然の敵P）」のような（）の別名表記は、本体名と別名の両方に登録する（M339）。
  * 曲情報の表示名は変えず、アーティスト一覧のグループ化と絞り込みだけに使う。
  */
 private val ARTIST_PAREN_REGEX = Regex("""[（(]([^（）()]*)[）)]""")
+
+// 例外: そのまま区切りで割ると意味が変わる組み合わせ（M370）
+// 「鏡音リン・レン」を普通に割ると「鏡音リン」と「レン」になってしまうため、「鏡音レン」として扱う
+private val ARTIST_SPLIT_EXCEPTIONS = mapOf(
+    "鏡音リン・レン" to listOf("鏡音リン", "鏡音レン")
+)
 
 fun splitArtists(artist: String): List<String> {
     if (artist.isBlank()) return emptyList()
@@ -246,7 +252,12 @@ fun splitArtists(artist: String): List<String> {
     val aliases = ARTIST_PAREN_REGEX.findAll(artist).map { it.groupValues[1] }.toList()
     val basePart = ARTIST_PAREN_REGEX.replace(artist, " ")
     val out = mutableListOf<String>()
-    out.addAll(basePart.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
+    val exception = ARTIST_SPLIT_EXCEPTIONS[basePart.trim()]
+    if (exception != null) {
+        out.addAll(exception)
+    } else {
+        out.addAll(basePart.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
+    }
     for (alias in aliases) {
         // （）内側も区切りで割って登録する
         out.addAll(alias.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
@@ -261,6 +272,8 @@ fun splitArtists(artist: String): List<String> {
  */
 fun splitArtistGroups(artist: String): List<Pair<String, List<String>>> {
     if (artist.isBlank()) return emptyList()
+    // 例外表にあれば、その分け方をそのまま使う（M370）
+    ARTIST_SPLIT_EXCEPTIONS[artist.trim()]?.let { names -> return names.map { it to emptyList() } }
     // （）内をプレースホルダに置き換えてから本体を割り、（）が属していた区画へ別名として戻す
     val aliasByKey = mutableMapOf<String, String>()
     var n = 0
