@@ -200,6 +200,11 @@ object ArtistInfoManager {
         }
         if (imageUrl == null) imageUrl = deezerImageUrl(name)
 
+        // Wikipedia で説明が取れなければ、初音ミクWiki（atwiki）を引く（M336。ボカロP の収録が多い）
+        if (desc == null) {
+            desc = mikuWikiDescription(name)
+        }
+
         if (imageUrl != null) {
             // 画像を取り直し、キャッシュと異なれば差し替える
             val bytes = httpGetBytes(imageUrl)
@@ -255,6 +260,86 @@ object ArtistInfoManager {
 
     private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var prefetchStarted = false
+
+    // ---- 初音ミクWiki（atwiki）フォールバック（M336） ----
+
+    private fun httpGetText(urlString: String): String? {
+        return try {
+            val conn = URL(urlString).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("User-Agent", "NissinGeppoMusic")
+            if (conn.responseCode != 200) {
+                conn.disconnect()
+                return null
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            text
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** HTML をプレーンテキスト化する（ブロック要素の終わりで改行し、タグ除去＋実体参照を戻す） */
+    private fun htmlToText(html: String): String {
+        var t = html
+        t = Regex("<script[\\s\\S]*?</script>", RegexOption.IGNORE_CASE).replace(t, "")
+        t = Regex("<style[\\s\\S]*?</style>", RegexOption.IGNORE_CASE).replace(t, "")
+        t = Regex("<br[^>]*>|</p>|</div>|</li>|</tr>|</h[1-6]>|</section>", RegexOption.IGNORE_CASE).replace(t, "\n")
+        t = Regex("<[^>]+>").replace(t, "")
+        t = t.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+        t = Regex("&#(\\d+);").replace(t) { m -> (m.groupValues[1].toIntOrNull() ?: 0).toChar().toString() }
+        t = Regex("&#x([0-9a-fA-F]+);").replace(t) { m -> (m.groupValues[1].toIntOrNull(16) ?: 0).toChar().toString() }
+        return t.lines().joinToString("\n") { it.trim() }
+    }
+
+    /**
+     * 初音ミクWiki（w.atwiki.jp/hmiku）で作り手ページを探し、「特徴」欄を説明文として返す。
+     * 検索結果からタイトルが名前と完全一致するページだけを採用し、同名の曲ページ等は拾わない。
+     * 構造が変わって読めない場合は null（従来動作に戻る）。
+     */
+    private fun mikuWikiDescription(name: String): String? {
+        if (name.isBlank()) return null
+        val searchUrl = "https://w.atwiki.jp/hmiku/search?andor=and&keyword=" + URLEncoder.encode(name, "UTF-8")
+        val searchHtml = httpGetText(searchUrl) ?: return null
+        val anchorRegex = Regex(
+            "<a[^>]+href=\"(https://w\\.atwiki\\.jp/hmiku/pages/\\d+\\.html|/hmiku/pages/\\d+\\.html)\"[^>]*>(.*?)</a>",
+            RegexOption.DOT_MATCHES_ALL
+        )
+        var pageUrl: String? = null
+        for (m in anchorRegex.findAll(searchHtml)) {
+            val title = htmlToText(m.groupValues[2]).trim()
+            if (title == name) {
+                val href = m.groupValues[1]
+                pageUrl = if (href.startsWith("http")) href else "https://w.atwiki.jp" + href
+                break
+            }
+        }
+        val url = pageUrl ?: return null
+        val pageHtml = httpGetText(url) ?: return null
+        val lines = htmlToText(pageHtml).split("\n").map { it.trim() }
+        // 目次にも「特徴」が出るため、最後の出現（＝本文の見出し）を取る
+        val startIdx = lines.lastIndexOf("特徴")
+        if (startIdx < 0) return null
+        val stopHeads = setOf(
+            "リンク", "曲", "CD", "動画", "コメント", "目次", "関連タグ内の更新履歴",
+            "ミリオン達成状況", "ディスコグラフィ", "人物", "来歴", "関連項目", "外部リンク", "収録曲"
+        )
+        val sb = StringBuilder()
+        for (i in startIdx + 1 until lines.size) {
+            val ln = lines[i]
+            if (ln in stopHeads) break
+            if (ln.isBlank()) continue
+            if (sb.isNotEmpty()) sb.append("\n")
+            sb.append(ln)
+            if (sb.length > 500) break
+        }
+        val desc = sb.toString().trim().take(500)
+        return desc.ifBlank { null }
+    }
 
     fun prefetchArtistImages(context: Context, names: List<String>, onBatchDone: (() -> Unit)? = null) {
         synchronized(this) {
