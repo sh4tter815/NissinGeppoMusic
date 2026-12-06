@@ -220,6 +220,10 @@ class LibrarySortState(mode: String, descending: Boolean) {
     var pendingDiscRestore: String? = null
     var prevArtistFilter: String? = null
     var prevAlbumFilter: String? = null
+    // M365: 重い処理中の読み込み表示と、絞り込みを閉じる要求（先に表示を出してから実行する）
+    var busyVisible by mutableStateOf(false)
+    var filterClearKind: String? = null
+    var filterClearCount by mutableStateOf(0)
 }
 
 private val ARTIST_SPLIT_REGEX = Regex(
