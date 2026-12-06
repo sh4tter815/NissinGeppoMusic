@@ -436,6 +436,8 @@ fun BoxScope.LyricsBrowseChrome(
                 sampleRateHz = if (isLocalPlayback) musicPlayerManager.currentSampleRate else 0,
                 bitsPerSample = if (isLocalPlayback) musicPlayerManager.currentBitsPerSample else 0,
                 bitrateKbps = if (isLocalPlayback) musicPlayerManager.currentBitrateKbps else 0,
+                status = SongHeaderStatus.NOW_PLAYING,
+                accentColor = accentColor,
                 sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
                 modifier = if (chromeLandscape) {
                     Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).zIndex(300f).padding(start = 12.dp, top = topPaddingDp + 104.dp)

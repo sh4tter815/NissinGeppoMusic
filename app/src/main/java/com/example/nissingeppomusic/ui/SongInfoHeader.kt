@@ -73,6 +73,9 @@ fun SongInfoHeader(
     sampleRateHz: Int = 0,
     bitsPerSample: Int = 0,
     bitrateKbps: Int = 0,
+    // 選択中／再生中のステータス表示（M368。再生中画面のヘッダーでは使わない）
+    status: SongHeaderStatus = SongHeaderStatus.NONE,
+    accentColor: Color = Color(0xFFE53935),
     // 曲オプションダイアログ用: 右上ボタンを検索ではなく✕（閉じる）にする（M281）
     onCloseClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -144,33 +147,15 @@ fun SongInfoHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (bitrateKbps > 0) {
+                    if (bitrateKbps > 0 || status != SongHeaderStatus.NONE) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val specParts = buildList {
-                                if (sampleRateHz > 0) add(formatSampleRate(sampleRateHz))
-                                if (bitsPerSample > 0) add("${bitsPerSample}bit")
-                                add("${bitrateKbps}kbps")
-                            }
-                            Text(
-                                text = specParts.joinToString(" / "),
-                                color = Color.White.copy(alpha = 0.5f),
-                                fontSize = 10.sp,
-                                letterSpacing = 0.5.sp,
-                                maxLines = 1
-                            )
-                            if (sampleRateHz > 48000 || bitsPerSample >= 24) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Hi-Res",
-                                    color = Color(0xFFFFD54F),
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    modifier = Modifier.border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
+                        SongSpecLine(
+                            sampleRateHz = sampleRateHz,
+                            bitsPerSample = bitsPerSample,
+                            bitrateKbps = bitrateKbps,
+                            status = status,
+                            accentColor = accentColor
+                        )
                     }
                     if (sourceApp != null) {
                         Spacer(modifier = Modifier.height(4.dp))
@@ -220,6 +205,62 @@ fun SongInfoHeader(
                     color = Color.White.copy(alpha = 0.85f)
                 )
             }
+        }
+    }
+}
+
+/** ヘッダーに表示する曲のステータス（M368） */
+enum class SongHeaderStatus { NONE, SELECTED, NOW_PLAYING }
+
+/**
+ * スペック行の共通部品（M368）: サンプリングレート／ビット深度／ビットレート＋Hi-Res マークに、
+ * 選択中（▷ Selected）／再生中（▷ Now Playing）のステータスを添える。
+ * スペックが無い場合でも、ステータスだけなら行を出す。
+ */
+@Composable
+fun SongSpecLine(
+    sampleRateHz: Int,
+    bitsPerSample: Int,
+    bitrateKbps: Int,
+    status: SongHeaderStatus = SongHeaderStatus.NONE,
+    accentColor: Color = Color(0xFFE53935)
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (bitrateKbps > 0) {
+            val specParts = buildList {
+                if (sampleRateHz > 0) add(formatSampleRate(sampleRateHz))
+                if (bitsPerSample > 0) add("${bitsPerSample}bit")
+                add("${bitrateKbps}kbps")
+            }
+            Text(
+                text = specParts.joinToString(" / "),
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 10.sp,
+                letterSpacing = 0.5.sp,
+                maxLines = 1
+            )
+            if (sampleRateHz > 48000 || bitsPerSample >= 24) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Hi-Res",
+                    color = Color(0xFFFFD54F),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.border(1.dp, Color(0xFFFFD54F), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+        if (status != SongHeaderStatus.NONE) {
+            if (bitrateKbps > 0) Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = if (status == SongHeaderStatus.NOW_PLAYING) "▷ Now Playing" else "▷ Selected",
+                color = if (status == SongHeaderStatus.NOW_PLAYING) accentColor else Color.White.copy(alpha = 0.55f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                maxLines = 1
+            )
         }
     }
 }

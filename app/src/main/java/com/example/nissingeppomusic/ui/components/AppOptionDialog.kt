@@ -51,7 +51,8 @@ fun AppOptionDialog(
     onTogglePlaylist: (AppInfo, String) -> Unit = { _, _ -> },
     onCreatePlaylist: (AppInfo, String) -> Unit = { _, _ -> },
     onNavigateToAlbum: (AppInfo) -> Unit = {},
-    onNavigateToArtist: (AppInfo) -> Unit = {}
+    onNavigateToArtist: (AppInfo) -> Unit = {},
+    status: com.example.nissingeppomusic.ui.SongHeaderStatus = com.example.nissingeppomusic.ui.SongHeaderStatus.SELECTED
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -450,6 +451,7 @@ fun AppOptionDialog(
                     ),
                     isFavorite = favState,
                     accentGlow = true,
+                    status = status,
                     onFavoriteClick = { favState = !favState; onToggleFavorite(app) },
                     onCloseClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp)
