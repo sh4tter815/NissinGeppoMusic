@@ -1044,6 +1044,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 val subj = browseFocus.infoSubject
                 if (subj != null) {
                     // アーティスト／アルバムにフォーカス中は、情報（画像・説明）を取得して差し替える（M289）
+                    browseFocus.infoLoading = true
                     val info = when (subj) {
                         is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
                         is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
@@ -1055,7 +1056,9 @@ DisposableEffect(overlayLifecycleOwner) {
                     val art = info?.image ?: t.albumArt
                     browseFocus.artwork = art
                     browseFocus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                    browseFocus.infoLoading = false
                 } else {
+                    browseFocus.infoLoading = false
                     browseFocus.infoDesc = null
                     browseFocus.infoImage = null
                     browseFocus.artwork = t.albumArt
@@ -1063,6 +1066,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
             } else {
                 // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
+                browseFocus.infoLoading = false
                 browseFocus.artwork = null
                 browseFocus.palette = null
                 browseFocus.infoDesc = null
@@ -1074,12 +1078,17 @@ DisposableEffect(overlayLifecycleOwner) {
     LaunchedEffect(browseFocus.infoPopupOpen, browseFocus.infoSubject) {
         val subj = browseFocus.infoSubject
         if (browseFocus.infoPopupOpen && subj != null) {
-            val info = when (subj) {
-                is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
-                is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
+            browseFocus.infoLoading = true
+            try {
+                val info = when (subj) {
+                    is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
+                    is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
+                }
+                browseFocus.infoDesc = info?.description
+                browseFocus.infoImage = info?.image
+            } finally {
+                browseFocus.infoLoading = false
             }
-            browseFocus.infoDesc = info?.description
-            browseFocus.infoImage = info?.image
         }
     }
     fun snapDiscTo(state: DiscCarouselState, angle: Float) {
