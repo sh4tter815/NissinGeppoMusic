@@ -1,5 +1,5 @@
 {
- "version": 95,
+ "version": 96,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -2381,6 +2381,26 @@
    "desc": "曲ライブラリの更新や並び順、除外フォルダの設定です"
   },
   {
+   "id": "cache",
+   "label": "キャッシュ",
+   "cat": true,
+   "children": [
+    {
+     "item": "wifiPrecache"
+    },
+    {
+     "item": "restrictMobileData"
+    },
+    {
+     "item": "cacheInfo"
+    },
+    {
+     "item": "cacheLimit"
+    }
+   ],
+   "desc": "歌詞やアーティスト情報のキャッシュと、取得のしかたに関する設定です"
+  },
+  {
    "id": "security",
    "label": "セキュリティ",
    "cat": true,
@@ -2404,18 +2424,6 @@
     },
     {
      "item": "startupPage"
-    },
-    {
-     "item": "cacheInfo"
-    },
-    {
-     "item": "cacheLimit"
-    },
-    {
-     "item": "restrictMobileData"
-    },
-    {
-     "item": "wifiPrecache"
     },
     {
      "item": "backupExport"
@@ -2450,7 +2458,7 @@
      "desc": "電池の残量や時間帯に応じて演出を抑える設定です"
     }
    ],
-   "desc": "キャッシュ確認などの便利機能です"
+   "desc": "スリープタイマーなどの便利機能です"
   },
   {
    "id": "other",
