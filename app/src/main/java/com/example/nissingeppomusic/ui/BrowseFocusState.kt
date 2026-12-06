@@ -43,6 +43,9 @@ class BrowseFocusState {
     var pendingSettingsSearch by mutableStateOf<String?>(null)
     // アーティスト画像の取得が進んだ合図（M334。表示リストの再計算キーにして円盤アイコンへ反映する）
     var artistInfoVersion by mutableStateOf(0)
+
+    /** 円盤アイコンへ反映済みの情報画像の印（M373）: 同じ画像で版数を上げ続けないための記録 */
+    val appliedInfoImageStamps = mutableSetOf<String>()
 }
 
 /**
