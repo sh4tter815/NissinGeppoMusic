@@ -82,6 +82,13 @@ class VocalCancelProcessor : BaseAudioProcessor() {
     private var gainUpCoef = 0f
     private var aBandL = 0f
     private var aBandH = 0f
+    // 音量自動補正（M346）: キャンセルで落ちた音量を、元の音量感に寄せるための平滑化パワーと適用ゲイン
+    private var inPowSm = 0f
+    private var outPowSm = 0f
+    private var makeupGain = 1f
+    private var powCoef = 0f
+    private var makeupDownCoef = 0f
+    private var makeupUpCoef = 0f
     private var sampleRate = 48000f
     private var appliedBandL = -1f
     private var appliedBandH = -1f
@@ -105,6 +112,10 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         peakDecayCoef = Math.exp(-1.0 / (3.0 * sampleRate)).toFloat()
         gainDownCoef = (1.0 - Math.exp(-1.0 / (0.040 * sampleRate))).toFloat()
         gainUpCoef = (1.0 - Math.exp(-1.0 / (0.150 * sampleRate))).toFloat()
+        // 音量自動補正（M346）: パワー平滑 400ms／ゲイン下降 60ms（割れ防止に速く）／上昇 400ms（ポンピング防止に遅く）
+        powCoef = Math.exp(-1.0 / (0.400 * sampleRate)).toFloat()
+        makeupDownCoef = (1.0 - Math.exp(-1.0 / (0.060 * sampleRate))).toFloat()
+        makeupUpCoef = (1.0 - Math.exp(-1.0 / (0.400 * sampleRate))).toFloat()
         return format
     }
 
@@ -127,6 +138,9 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         tailEnv = 0f
         tailPeak = 0f
         tailGain = 1f
+        inPowSm = 0f
+        outPowSm = 0f
+        makeupGain = 1f
         GuideMelodyManager.reset()
     }
 
@@ -138,6 +152,9 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         tailEnv = 0f
         tailPeak = 0f
         tailGain = 1f
+        inPowSm = 0f
+        outPowSm = 0f
+        makeupGain = 1f
         GuideMelodyManager.reset()
     }
 
@@ -185,6 +202,9 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val mid = (l + r) * 0.5f
             val side = (l - r) * 0.5f
+            // 音量自動補正（M346）: 元の音のパワーを平滑化して覚える
+            val inPow = (l * l + r * r) * 0.5f
+            inPowSm = if (inPow > inPowSm) inPow else inPowSm * powCoef + inPow * (1f - powCoef)
             lpBandL += aBandL * (mid - lpBandL)
             lpBandH += aBandH * (mid - lpBandH)
             val below = lpBandL
@@ -217,8 +237,18 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             // サイド抑制（M328）: サイドの声帯域を (1 - sideSuppress) 倍にし、テール抑制も共用する
             val sideGainTotal = (1f + midFill) * (1f - sideSuppress) * tailGain
             val outSide = side + sideCore * (sideGainTotal - 1f)
-            val ol = (outMid + outSide).coerceIn(-1f, 1f)
-            val orr = (outMid - outSide).coerceIn(-1f, 1f)
+            // 音量自動補正（M346）: 処理後のパワーと元の比から目標ゲインを作り（最大 +8dB、音量が
+            // 上がる方向にだけ働く）、ゆっくり追随させてから掛ける。0.9 超はソフトに潰して割れを防ぐ
+            val rawL = outMid + outSide
+            val rawR = outMid - outSide
+            val outPow = (rawL * rawL + rawR * rawR) * 0.5f
+            outPowSm = if (outPow > outPowSm) outPow else outPowSm * powCoef + outPow * (1f - powCoef)
+            if (inPowSm > 1e-5f && outPowSm > 1e-8f) {
+                val target = (Math.sqrt((inPowSm / outPowSm).toDouble()).toFloat()).coerceIn(1f, 2.5f)
+                makeupGain += (target - makeupGain) * (if (target < makeupGain) makeupDownCoef else makeupUpCoef)
+            }
+            val ol = softClipKaraoke(rawL * makeupGain)
+            val orr = softClipKaraoke(rawR * makeupGain)
             if (isFloat) {
                 out.putFloat(ol); out.putFloat(orr)
             } else {
@@ -231,6 +261,13 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         inputBuffer.position(inputBuffer.limit())
         out.flip()
     }
+}
+
+/** 音量補正後のソフトクリップ（M346）: ±0.9 までは素通し、それ以上は 1.0 に漸近させて硬い割れを防ぐ */
+private fun softClipKaraoke(x: Float): Float = when {
+    x > 0.9f -> 0.9f + 0.1f * (1f - Math.exp(-((x - 0.9f) / 0.1f).toDouble()).toFloat())
+    x < -0.9f -> -0.9f - 0.1f * (1f - Math.exp(-((-x - 0.9f) / 0.1f).toDouble()).toFloat())
+    else -> x
 }
 
 /** カセットモードのライブ設定。 */
