@@ -3367,6 +3367,8 @@ private class LyricsMenuAction(
     val desc: String,
     val valueText: String? = null,
     val keepOpen: Boolean = false,
+    // オン／オフの選択肢は線アイコンではなく色付きスイッチで出す（M344）。null は通常のグリフ
+    val switchState: Boolean? = null,
     val run: () -> Unit
 )
 
@@ -4040,14 +4042,16 @@ fun LyricsBrowseOverlay(
                             glyph = "toggle",
                             desc = "翻訳をオンにします",
                             valueText = if (translationEnabled) "適用中" else null,
-                            keepOpen = true
+                            keepOpen = true,
+                            switchState = true
                         ) { if (!translationEnabled) onToggleTranslation() },
                         LyricsMenuAction(
                             label = "オフ",
                             glyph = "toggle",
                             desc = "翻訳をオフにします",
                             valueText = if (!translationEnabled) "適用中" else null,
-                            keepOpen = true
+                            keepOpen = true,
+                            switchState = false
                         ) { if (translationEnabled) onToggleTranslation() }
                     )
                 ),
@@ -4220,7 +4224,7 @@ fun LyricsBrowseOverlay(
                                     id = a.label,
                                     label = a.label,
                                     valueText = a.valueText,
-                                    icon = { DiscGlyph(a.glyph, accentColor) }
+                                    icon = { if (a.switchState != null) DiscMiniSwitch(on = a.switchState, accentColor = accentColor) else DiscGlyph(a.glyph, accentColor) }
                                 )
                             },
                             side = DiscSide.RIGHT,
@@ -4269,8 +4273,8 @@ fun LyricsBrowseOverlay(
                                     state = menuDiscState,
                                     isRight = false,
                                     radiusPx = 165f * menuDensity,
-                                    // 左円のドラッグ方向はフォルダ円盤と揃える（M300追加仕様: 現行メニューと逆向き）
-                                    isReverseScroll = { !AppPreferenceManager(toastCtx).isReverseScroll() },
+                                    // 左円のドラッグ方向（M344: M300で入れた反転が逆だったため、設定どおりの向きに戻す）
+                                    isReverseScroll = { AppPreferenceManager(toastCtx).isReverseScroll() },
                                     modifier = Modifier.fillMaxSize(),
                                     onHoldingChanged = { menuLeftHeld = it },
                                     discCenterXPx = -80f * menuDensity,
