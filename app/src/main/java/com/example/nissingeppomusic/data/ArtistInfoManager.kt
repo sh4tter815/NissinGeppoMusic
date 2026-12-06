@@ -26,7 +26,7 @@ import java.security.MessageDigest
  */
 object ArtistInfoManager {
 
-    data class Info(val image: Bitmap?, val description: String?)
+    data class Info(val image: Bitmap?, val description: String?, val fetchedAt: Long? = null, val fromCache: Boolean = false)
 
     private const val MAX_IMAGE_PX = 1000
 
@@ -128,17 +128,29 @@ object ArtistInfoManager {
         null
     }
 
-    private fun writeMeta(context: Context, key: String, desc: String?, imageUrl: String?) {
+    private fun writeMeta(context: Context, key: String, desc: String?, imageUrl: String?, preserveFetchedAt: Boolean = false) {
         try {
             val json = JSONObject()
             json.put("desc", desc ?: "")
             json.put("imageUrl", imageUrl ?: "")
+            val prev = readMeta(context, key)
             // 手動で選んだ画像の印は引き継ぐ（M340）
-            if (readMeta(context, key)?.optBoolean("imageManual") == true) json.put("imageManual", true)
+            if (prev?.optBoolean("imageManual") == true) json.put("imageManual", true)
+            // 取得日時（M355）。新しい取得でない書き直しでは、元の日時を引き継ぐ
+            val prevAt = prev?.optLong("fetchedAt")?.takeIf { it > 0 }
+            json.put("fetchedAt", if (preserveFetchedAt && prevAt != null) prevAt else System.currentTimeMillis())
             metaFile(context, key).writeText(json.toString(), Charsets.UTF_8)
         } catch (e: Exception) {
             // キャッシュ保存の失敗は無視する
         }
+    }
+
+    /** メタに記録された取得日時。記録が無い古いキャッシュはファイルの更新日時で代用する（M355） */
+    private fun metaFetchedAt(context: Context, key: String, meta: JSONObject?): Long? {
+        val recorded = meta?.optLong("fetchedAt")?.takeIf { it > 0 }
+        if (recorded != null) return recorded
+        val f = metaFile(context, key)
+        return try { if (f.exists()) f.lastModified().takeIf { it > 0 } else null } catch (e: Exception) { null }
     }
 
     private fun decodeDownsampled(bytes: ByteArray): Bitmap? = try {
@@ -218,17 +230,23 @@ object ArtistInfoManager {
         val meta = readMeta(context, key) ?: return null
         val desc = meta.optString("desc")?.takeIf { it.isNotBlank() }
         val image = readCachedImage(context, key)
-        return if (desc == null && image == null) null else Info(image, desc)
+        return if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
     }
 
     /** キャッシュ済みのアルバム情報（ネットワークに出ない。M353） */
     fun cachedAlbumInfo(context: Context, album: String, artist: String): Info? {
         if (album.isBlank()) return null
-        var desc = readMeta(context, keyOf("album|$album|$artist"))?.optString("desc")?.takeIf { it.isNotBlank() }
+        val albumKey = keyOf("album|$album|$artist")
+        val albumMeta = readMeta(context, albumKey)
+        var desc = albumMeta?.optString("desc")?.takeIf { it.isNotBlank() }
+        var at = metaFetchedAt(context, albumKey, albumMeta)
         if (desc == null && artist.isNotBlank()) {
-            desc = readMeta(context, keyOf("artist|$artist"))?.optString("desc")?.takeIf { it.isNotBlank() }
+            val artistKey = keyOf("artist|$artist")
+            val artistMeta = readMeta(context, artistKey)
+            desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
+            if (desc != null) at = metaFetchedAt(context, artistKey, artistMeta)
         }
-        return if (desc == null) null else Info(null, desc)
+        return if (desc == null) null else Info(null, desc, at, fromCache = true)
     }
 
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
@@ -241,12 +259,16 @@ object ArtistInfoManager {
 
         // モバイルデータ制限（M348）: 制限中は取り直さず、キャッシュだけを返す
         if (!NetworkGate.allowAuto(context)) {
-            return@withContext if (desc == null && image == null) null else Info(image, desc)
+            return@withContext if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
         }
 
+        var fresh = false
         val wikiJa = wikiSummary("ja", name)
         val wiki = wikiJa ?: wikiSummary("en", name)
-        if (wiki?.text != null) desc = wiki.text
+        if (wiki?.text != null) {
+            desc = wiki.text
+            fresh = true
+        }
         // 手動で画像を選んだ／外したアーティストは、自動の画像選びで上書きしない（M340）
         if (meta?.optBoolean("imageManual") == true) {
             imageUrl = meta.optString("imageUrl").takeIf { it.isNotBlank() }
@@ -267,6 +289,7 @@ object ArtistInfoManager {
         // Wikipedia で説明が取れなければ、初音ミクWiki（atwiki）を引く（M336。ボカロP の収録が多い）
         if (desc == null) {
             desc = mikuWikiDescription(name)
+            if (desc != null) fresh = true
         }
 
         if (imageUrl != null) {
@@ -275,6 +298,7 @@ object ArtistInfoManager {
             if (bytes != null) {
                 val bmp = decodeDownsampled(bytes)
                 if (bmp != null) {
+                    fresh = true
                     val cacheFile = imageFile(context, key)
                     val cachedHash = try {
                         if (cacheFile.exists()) bytesHash(cacheFile.readBytes()) else null
@@ -293,8 +317,10 @@ object ArtistInfoManager {
                 }
             }
         }
-        if (desc != null || imageUrl != null) writeMeta(context, key, desc, imageUrl)
-        if (desc == null && image == null) null else Info(image, desc)
+        if (desc != null || imageUrl != null) writeMeta(context, key, desc, imageUrl, preserveFetchedAt = !fresh)
+        if (desc == null && image == null) null
+        else if (fresh) Info(image, desc)
+        else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
     }
 
     /**
@@ -395,18 +421,30 @@ object ArtistInfoManager {
         val meta = readMeta(context, key)
         var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
         val netOk = NetworkGate.allowAuto(context)
+        var fresh = false
+        var cacheAt = metaFetchedAt(context, key, meta)
         val wiki = if (netOk) { wikiSummary("ja", album) ?: wikiSummary("en", album) } else null
-        if (wiki?.text != null) desc = wiki.text
+        if (wiki?.text != null) {
+            desc = wiki.text
+            fresh = true
+        }
         if (desc == null && artist.isNotBlank()) {
-            val artistMeta = readMeta(context, keyOf("artist|$artist"))
+            val artistKey = keyOf("artist|$artist")
+            val artistMeta = readMeta(context, artistKey)
             desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
+            if (desc != null) cacheAt = metaFetchedAt(context, artistKey, artistMeta)
             if (desc == null) {
                 val aw = if (netOk) { wikiSummary("ja", artist) ?: wikiSummary("en", artist) } else null
-                if (aw?.text != null) desc = aw.text
+                if (aw?.text != null) {
+                    desc = aw.text
+                    fresh = true
+                }
             }
         }
-        if (desc != null) writeMeta(context, key, desc, null)
-        if (desc == null) null else Info(null, desc)
+        if (desc != null) writeMeta(context, key, desc, null, preserveFetchedAt = !fresh)
+        if (desc == null) null
+        else if (fresh) Info(null, desc)
+        else Info(null, desc, cacheAt, fromCache = true)
     }
 
     // --- 先行取得（ライブラリ読み込み後、全アーティスト分を裏で貯める） ---
