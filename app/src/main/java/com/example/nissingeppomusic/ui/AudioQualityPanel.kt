@@ -94,6 +94,7 @@ fun AudioQualityPanel(
     vocalCancelMidBoost: Float,
     vocalSideSuppress: Float,
     guideMelodyEnabled: Boolean = false,
+    karaokeSurroundEnabled: Boolean = true,
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     keySemitones: Int,
@@ -123,6 +124,7 @@ fun AudioQualityPanel(
     onVocalCancelMidBoostChange: (Float) -> Unit,
     onVocalSideSuppressChange: (Float) -> Unit,
     onToggleGuideMelody: () -> Unit = {},
+    onToggleKaraokeSurround: () -> Unit = {},
     onVocalBandChange: (Float, Float) -> Unit,
     onKeyMinus: () -> Unit,
     onKeyPlus: () -> Unit,
@@ -255,6 +257,10 @@ fun AudioQualityPanel(
                         onVocalSideSuppressChange = onVocalSideSuppressChange,
                         guideMelodyEnabled = guideMelodyEnabled,
                         onToggleGuideMelody = onToggleGuideMelody,
+                        karaokeSurroundEnabled = karaokeSurroundEnabled,
+                        onToggleKaraokeSurround = onToggleKaraokeSurround,
+                        surroundLevel = surroundLevel,
+                        onSurroundLevelChange = onSurroundLevelChange,
                         vocalBandLowHz = vocalBandLowHz,
                         vocalBandHighHz = vocalBandHighHz,
                         onVocalBandChange = onVocalBandChange,
@@ -594,7 +600,11 @@ fun KaraokeCategoryControls(
     compact: Boolean = false,
     onOpenDetailSettings: (() -> Unit)? = null,
     guideMelodyEnabled: Boolean = false,
+    karaokeSurroundEnabled: Boolean = true,
     onToggleGuideMelody: () -> Unit = {},
+    onToggleKaraokeSurround: () -> Unit = {},
+    surroundLevel: Float = 0.5f,
+    onSurroundLevelChange: (Float) -> Unit = {},
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     onVocalBandChange: (Float, Float) -> Unit,
@@ -609,6 +619,8 @@ fun KaraokeCategoryControls(
 ) {
     EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
     if (!compact) {
+        EffectToggleRow("カラオケ時サラウンド", karaokeSurroundEnabled, accentColor, onToggleKaraokeSurround, desc = "ボーカルキャンセル中は、サラウンドを内部で自動オンにします（強さはサラウンドの「広がり」と共用）", icon = LucideVolume2)
+        EffectLevelSlider("広がり", surroundLevel, karaokeSurroundEnabled, onSurroundLevelChange, accentColor)
         EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
         EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
         EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
@@ -629,16 +641,4 @@ fun KaraokeCategoryControls(
         onSpeedMinus = onSpeedMinus,
         onSpeedPlus = onSpeedPlus
     )
-    if (compact && onOpenDetailSettings != null) {
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().pressScale().clickable { onOpenDetailSettings() }.padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            LucideIcon(LucideSettings, size = 18.dp, color = Color.White.copy(alpha = 0.9f))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("詳細設定", color = Color.White.copy(alpha = 0.9f), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-        }
-    }
 }
