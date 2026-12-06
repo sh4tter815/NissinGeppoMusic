@@ -82,7 +82,10 @@ object ArtistInfoManager {
     }
 
     /** Wikipedia の記事サマリ（画像URLと導入部）。記事が無い・両方空なら null */
-    private fun wikiSummary(lang: String, title: String): Pair<String?, String?>? {
+    /** Wikipedia の要約（画像URL・説明文・リダイレクト解決後の正式タイトル） */
+    private data class WikiSummary(val imageUrl: String?, val text: String?, val title: String?)
+
+    private fun wikiSummary(lang: String, title: String): WikiSummary? {
         val enc = URLEncoder.encode(title, "UTF-8")
         val url = "https://$lang.wikipedia.org/w/api.php?action=query&format=json&redirects=1" +
             "&prop=pageimages%7Cextracts&exintro=1&explaintext=1&pithumbsize=1000&titles=$enc"
@@ -95,7 +98,9 @@ object ArtistInfoManager {
         val img = page.optJSONObject("thumbnail")?.optString("source")?.takeIf { it.isNotBlank() }
         val ext = page.optString("extract")?.takeIf { it.isNotBlank() }
         if (img == null && ext == null) return null
-        return img to ext
+        // redirects=1 で引いているので、title は別名から飛んだ先の正式な記事名になる（M352）
+        val canonical = page.optString("title")?.takeIf { it.isNotBlank() }
+        return WikiSummary(img, ext, canonical)
     }
 
     /** Deezer のアーティスト画像URL（キー不要・画像のみ） */
@@ -219,15 +224,24 @@ object ArtistInfoManager {
             return@withContext if (desc == null && image == null) null else Info(image, desc)
         }
 
-        val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
-        if (wiki?.second != null) desc = wiki.second
+        val wikiJa = wikiSummary("ja", name)
+        val wiki = wikiJa ?: wikiSummary("en", name)
+        if (wiki?.text != null) desc = wiki.text
         // 手動で画像を選んだ／外したアーティストは、自動の画像選びで上書きしない（M340）
         if (meta?.optBoolean("imageManual") == true) {
             imageUrl = meta.optString("imageUrl").takeIf { it.isNotBlank() }
             if (imageUrl == null) image = null
         } else {
-            if (wiki?.first != null) imageUrl = wiki.first
+            if (wiki?.imageUrl != null) imageUrl = wiki.imageUrl
             if (imageUrl == null) imageUrl = deezerImageUrl(name)
+            if (imageUrl == null) {
+                // 別名義の受け皿: Wikipedia の正式タイトル（日→英の順）でも Deezer を引き直す（M352）
+                var aliasHit = deezerImageUrlTryingAliases(name, listOf(wiki?.title))
+                if (aliasHit == null && wikiJa != null) {
+                    aliasHit = deezerImageUrlTryingAliases(name, listOf(wikiSummary("en", name)?.title))
+                }
+                imageUrl = aliasHit
+            }
         }
 
         // Wikipedia で説明が取れなければ、初音ミクWiki（atwiki）を引く（M336。ボカロP の収録が多い）
@@ -261,6 +275,19 @@ object ArtistInfoManager {
         }
         if (desc != null || imageUrl != null) writeMeta(context, key, desc, imageUrl)
         if (desc == null && image == null) null else Info(image, desc)
+    }
+
+    /**
+     * Deezer 画像を別名で引き直す（M352）。Wikipedia の正式タイトルなどを順に試す。
+     * 例: ぽわぽわP では取れなくても、椎名もた／Shiina Mota なら取れる場合の受け皿。
+     * 完全一致の採用条件は deezerImageUrl と同じ。
+     */
+    private fun deezerImageUrlTryingAliases(name: String, aliases: List<String?>): String? {
+        for (alias in aliases) {
+            val a = alias?.takeIf { it.isNotBlank() && !it.equals(name, ignoreCase = true) } ?: continue
+            deezerImageUrl(a)?.let { return it }
+        }
+        return null
     }
 
     /** 画像の候補（Deezer の検索結果。アーティスト名と画像URL、M340） */
@@ -349,13 +376,13 @@ object ArtistInfoManager {
         var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
         val netOk = NetworkGate.allowAuto(context)
         val wiki = if (netOk) { wikiSummary("ja", album) ?: wikiSummary("en", album) } else null
-        if (wiki?.second != null) desc = wiki.second
+        if (wiki?.text != null) desc = wiki.text
         if (desc == null && artist.isNotBlank()) {
             val artistMeta = readMeta(context, keyOf("artist|$artist"))
             desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
             if (desc == null) {
                 val aw = if (netOk) { wikiSummary("ja", artist) ?: wikiSummary("en", artist) } else null
-                if (aw?.second != null) desc = aw.second
+                if (aw?.text != null) desc = aw.text
             }
         }
         if (desc != null) writeMeta(context, key, desc, null)
@@ -461,8 +488,9 @@ object ArtistInfoManager {
                 if (imageFile(appCtx, key).exists()) continue
                 try {
                     val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
-                    var imageUrl = wiki?.first
+                    var imageUrl = wiki?.imageUrl
                     if (imageUrl == null) imageUrl = deezerImageUrl(name)
+                    if (imageUrl == null) imageUrl = deezerImageUrlTryingAliases(name, listOf(wiki?.title))
                     if (imageUrl != null) {
                         val bytes = httpGetBytes(imageUrl)
                         if (bytes != null && decodeDownsampled(bytes) != null) {
@@ -474,8 +502,8 @@ object ArtistInfoManager {
                             }
                         }
                     }
-                    if (wiki?.second != null || imageUrl != null) {
-                        writeMeta(appCtx, key, wiki?.second, imageUrl)
+                    if (wiki?.text != null || imageUrl != null) {
+                        writeMeta(appCtx, key, wiki?.text, imageUrl)
                     }
                 } catch (e: Exception) {
                     // 1件の失敗で全体を止めない
