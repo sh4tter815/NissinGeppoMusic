@@ -1734,7 +1734,7 @@ private fun RackDiscLayer(
                     }
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(playAccent)
+                    .background(Color.White.copy(alpha = 0.30f))
                     .clickable { onPlayIndex(targetIdx) },
                 contentAlignment = Alignment.Center
             ) {
