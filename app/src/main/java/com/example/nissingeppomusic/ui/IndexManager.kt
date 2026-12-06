@@ -60,6 +60,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
@@ -323,6 +324,19 @@ fun splitArtistGroups(artist: String): List<Pair<String, List<String>>> {
 private var artistGroupingSource: List<AppInfo>? = null
 private var artistGroupingCache: Map<String, List<AppInfo>>? = null
 
+// アーティスト画像の ImageBitmap 包装キャッシュ（M377）: 再計算のたびに包み直すと項目が
+// 「別物」になり、フォーカス処理が再実行され続けるため、同じ Bitmap には同じ包装を返す
+private val artistIconBitmapCache = HashMap<String, Pair<Bitmap, ImageBitmap>>()
+
+private fun artistIconBitmap(name: String, bmp: Bitmap): ImageBitmap {
+    val hit = artistIconBitmapCache[name]
+    if (hit != null && hit.first === bmp) return hit.second
+    val wrapped = bmp.asImageBitmap()
+    if (artistIconBitmapCache.size > 512) artistIconBitmapCache.clear()
+    artistIconBitmapCache[name] = bmp to wrapped
+    return wrapped
+}
+
 private fun artistGrouping(allApps: List<AppInfo>): Map<String, List<AppInfo>> {
     val cached = artistGroupingCache
     if (cached != null && artistGroupingSource === allApps) return cached
@@ -442,7 +456,7 @@ fun computeDisplayedAppsBase(
                     initialEnglish = en,
                     customYomi = artistYomi,
                     albumArt = infoArt ?: first.albumArt,
-                    iconBitmap = infoArt?.asImageBitmap() ?: first.iconBitmap
+                    iconBitmap = infoArt?.let { artistIconBitmap(name, it) } ?: first.iconBitmap
                 )
             }
             // 頭文字の行順（あ→ん→A→Z）で昇順に並べ、左ホイールのインデックスと一致させる

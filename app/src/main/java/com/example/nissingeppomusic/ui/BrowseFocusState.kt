@@ -46,6 +46,9 @@ class BrowseFocusState {
 
     /** 円盤アイコンへ反映済みの情報画像の印（M373）: 同じ画像で版数を上げ続けないための記録 */
     val appliedInfoImageStamps = mutableSetOf<String>()
+
+    /** 落ち着き反映を済ませたフォーカスの印（M377）: 同じフォーカスへは再反映しない */
+    var lastSettledFocusKey: String? = null
 }
 
 /**
