@@ -615,7 +615,7 @@ fun LibraryFolderLayer(
                     icon = LucideX,
                     size = 14.dp,
                     color = Color.White,
-                    modifier = Modifier.clickable { selectedAlbumFilter = null }
+                    modifier = Modifier.clickable { librarySortState.filterClearKind = "album"; librarySortState.filterClearCount++ }
                 )
             }
         }
@@ -647,7 +647,7 @@ fun LibraryFolderLayer(
                     icon = LucideX,
                     size = 14.dp,
                     color = Color.White,
-                    modifier = Modifier.clickable { selectedArtistFilter = null }
+                    modifier = Modifier.clickable { librarySortState.filterClearKind = "artist"; librarySortState.filterClearCount++ }
                 )
             }
         }
