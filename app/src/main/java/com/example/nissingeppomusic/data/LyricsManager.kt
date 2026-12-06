@@ -528,6 +528,9 @@ object LyricsManager {
             return@withContext emptyList()
         }
 
+        // モバイルデータ制限（M348）: 制限中はネットワークへ出ず、キャッシュだけで返す
+        val netAllowed = NetworkGate.allowAuto(context)
+
         // 2) 端末内キャッシュ
         val cache = cacheFile(context, title, artist, album)
         if (cache.exists()) {
@@ -552,7 +555,7 @@ object LyricsManager {
                 // ないか一度だけ確認し、あればそちらへ差し替える。無いことを確認したら
                 // .nokrc マーカーを残し、次回からは確認しない
                 val noKrcFile = File(cache.absolutePath + ".nokrc")
-                if (!noKrcFile.exists() && title.isNotBlank()) {
+                if (netAllowed && !noKrcFile.exists() && title.isNotBlank()) {
                     val qTitle = title.replace(Regex("""^\\s*\\d{1,3}\\s*[.．、:：_\\-]\\s*"""), "").ifBlank { title }
                     val krcText = try {
                         fetchKugouKrc(qTitle, artist, durationMs)
@@ -587,6 +590,7 @@ object LyricsManager {
         }
 
         if (title.isBlank()) return@withContext null
+        if (!netAllowed) return@withContext null
 
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
 
@@ -1043,8 +1047,10 @@ object LyricsManager {
     )
 
     /** 曲名・アーティスト名で歌詞候補を検索する（LRCLIBとKugouの両方を当たる） */
-    suspend fun searchCandidates(title: String, artist: String): List<LyricCandidate> =
+    suspend fun searchCandidates(title: String, artist: String, context: Context): List<LyricCandidate> =
         withContext(Dispatchers.IO) {
+            // 手動検索はモバイルデータ制限の確認対象（M348）
+            if (!NetworkGate.confirmIfNeeded(context)) return@withContext emptyList()
             val results = mutableListOf<LyricCandidate>()
             fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
             try {
@@ -1169,10 +1175,11 @@ object LyricsManager {
     }
 
     /** 候補の歌詞本文（LRC）を取得する */
-    suspend fun fetchCandidateLrc(candidate: LyricCandidate): String? = withContext(Dispatchers.IO) {
+    suspend fun fetchCandidateLrc(candidate: LyricCandidate, context: Context): String? = withContext(Dispatchers.IO) {
         if (candidate.source == "LRCLIB") {
             return@withContext candidate.syncedLyrics?.takeIf { parseLrc(it).isNotEmpty() }
         }
+        if (!NetworkGate.confirmIfNeeded(context)) return@withContext null
         val hash = candidate.kugouHash ?: return@withContext null
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val durMs = if (candidate.durationSec > 0) candidate.durationSec * 1000L else 0L
@@ -1214,8 +1221,9 @@ object LyricsManager {
     }
 
     /** タグ検索の候補（Kugou）から文字同期つき歌詞（KRCテキスト）を復号して取得する。無ければ null */
-    suspend fun fetchCandidateKrc(candidate: LyricCandidate): String? = withContext(Dispatchers.IO) {
+    suspend fun fetchCandidateKrc(candidate: LyricCandidate, context: Context): String? = withContext(Dispatchers.IO) {
         if (candidate.source != "Kugou") return@withContext null
+        if (!NetworkGate.confirmIfNeeded(context)) return@withContext null
         val hash = candidate.kugouHash ?: return@withContext null
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val durMs = if (candidate.durationSec > 0) candidate.durationSec * 1000L else 0L
@@ -1749,6 +1757,7 @@ object LyricsManager {
                 // キャッシュが読めなければ翻訳し直す
             }
         }
+        if (!NetworkGate.allowAuto(context)) return@withContext MutableList(lines.size) { "" }
         val result = MutableList(lines.size) { "" }
         // 文が次の行へ続く間は、ひとまとまりで翻訳する（まとまりの訳は先頭の行にだけ付ける）
         val groups = translationGroups(lines)
