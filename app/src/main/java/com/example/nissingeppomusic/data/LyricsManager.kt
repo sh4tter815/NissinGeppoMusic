@@ -1047,6 +1047,71 @@ object LyricsManager {
     )
 
     /** 曲名・アーティスト名で歌詞候補を検索する（LRCLIBとKugouの両方を当たる） */
+    /**
+     * 先行キャッシュ用（M349）。ローカル歌詞・インスト指定・端末キャッシュのどれかがあれば
+     * 取得済みとして true を返す。無ければ取得を試みる。
+     * 見つからなかった曲は .miss マーカーに記録し、30日間は再検索を抑える。
+     * force=true（全体更新）ではマーカーを無視し、キャッシュがある曲も取り直す。
+     * 取り直しは新しい取得が成功した時だけ差し替え、失敗したら元のキャッシュに戻す。
+     */
+    suspend fun prefetchLyrics(
+        context: Context,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        filePath: String?,
+        force: Boolean = false
+    ): Boolean {
+        if (title.isBlank()) return false
+        if (localLrcFile(filePath) != null) return true
+        if (isInstrumentalOverride(context, title, artist, album)) return true
+        val cache = cacheFile(context, title, artist, album)
+        val missFile = File(cache.absolutePath + ".miss")
+        if (cache.exists() && !force) return true
+        if (!force && missFile.exists()) {
+            val age = System.currentTimeMillis() - missFile.lastModified()
+            if (age < 30L * 24 * 60 * 60 * 1000) return false
+        }
+        // 全体更新: 既存キャッシュを退避し、成功した時だけ差し替える
+        val bakFile = File(cache.absolutePath + ".warmbak")
+        val krcFile = File(cache.absolutePath + ".krc")
+        val krcBakFile = File(cache.absolutePath + ".krc.warmbak")
+        var backedUp = false
+        if (force && cache.exists()) {
+            try {
+                if (cache.renameTo(bakFile)) {
+                    if (krcFile.exists()) krcFile.renameTo(krcBakFile)
+                    backedUp = true
+                }
+            } catch (e: Exception) {
+                backedUp = false
+            }
+        }
+        val result = try {
+            getSyncedLyrics(context, title, artist, album, durationMs, filePath)
+        } catch (e: Exception) {
+            null
+        }
+        return if (result != null) {
+            try { bakFile.delete(); krcBakFile.delete() } catch (e: Exception) { }
+            try { missFile.delete() } catch (e: Exception) { }
+            true
+        } else {
+            if (backedUp) {
+                // 失敗したら元のキャッシュに戻す
+                try {
+                    if (!cache.exists() && bakFile.exists()) bakFile.renameTo(cache)
+                    if (!krcFile.exists() && krcBakFile.exists()) krcBakFile.renameTo(krcFile)
+                } catch (e: Exception) { }
+            } else if (NetworkGate.allowAuto(context)) {
+                // 制限で止められただけの時はマーカーを残さない（次回また試す）
+                try { missFile.writeText("1") } catch (e: Exception) { }
+            }
+            cache.exists()
+        }
+    }
+
     suspend fun searchCandidates(title: String, artist: String, context: Context): List<LyricCandidate> =
         withContext(Dispatchers.IO) {
             // 手動検索はモバイルデータ制限の確認対象（M348）
