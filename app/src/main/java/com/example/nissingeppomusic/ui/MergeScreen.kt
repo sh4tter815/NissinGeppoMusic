@@ -1254,6 +1254,26 @@ DisposableEffect(overlayLifecycleOwner) {
     val isCurrentFavorite = favoriteManager.isFavorite(currentFavoriteKey)
     // 中央バーストの状態（M215: 最大ラムダの捕捉を減らすため CenterBurstState に集約）
     val centerBursts = remember { CenterBurstState() }
+    // ソート変更を検出して中央バーストを出す（M375）。初回は前回値の記録だけして出さない
+    LaunchedEffect(librarySortState.mode, librarySortState.descending, librarySortState.albumByTitle) {
+        val st = centerBursts
+        if (!st.sortInit) {
+            st.sortInit = true
+            st.sortPrevMode = librarySortState.mode
+            st.sortPrevDesc = librarySortState.descending
+            st.sortPrevAlbumByTitle = librarySortState.albumByTitle
+        } else {
+            val kind = when {
+                librarySortState.mode != st.sortPrevMode -> "mode:" + librarySortState.mode
+                librarySortState.albumByTitle != st.sortPrevAlbumByTitle -> if (librarySortState.albumByTitle) "mode:albumTitle" else "mode:albumTrack"
+                else -> if (librarySortState.descending) "dir:desc" else "dir:asc"
+            }
+            st.sortPrevMode = librarySortState.mode
+            st.sortPrevDesc = librarySortState.descending
+            st.sortPrevAlbumByTitle = librarySortState.albumByTitle
+            st.sort = kind to (st.sort.second + 1)
+        }
+    }
     fun toggleFavorite() {
         val key = currentFavoriteKey ?: return
         centerBursts.favorited = favoriteManager.toggle(key, context, music.art)
@@ -2349,6 +2369,32 @@ DisposableEffect(overlayLifecycleOwner) {
                 "next" -> LucideSkipForward
                 "prev" -> LucideSkipBack
                 else -> LucidePlay
+            },
+            color = Color.White
+        )
+        // ソート変更のフィードバック（M375）: アイコン＋現在の並び順を中央にポンと出す
+        CenterBurstOverlay(
+            trigger = centerBursts.sort.second,
+            icon = when (centerBursts.sort.first) {
+                "mode:artist" -> LucideMic
+                "mode:album" -> LucideDisc
+                "mode:albumTrack" -> LucideListOrdered
+                "mode:usage" -> LucidePlay
+                "mode:recent" -> LucideTimer
+                "dir:desc" -> LucideArrowDown
+                "dir:asc" -> LucideArrowUp
+                else -> LucideListMusic
+            },
+            label = when (centerBursts.sort.first) {
+                "mode:artist" -> "アーティスト"
+                "mode:album" -> "アルバム"
+                "mode:albumTrack" -> "トラック順"
+                "mode:albumTitle" -> "曲名"
+                "mode:usage" -> "再生数順"
+                "mode:recent" -> "最近再生順"
+                "dir:desc" -> "降順"
+                "dir:asc" -> "昇順"
+                else -> "曲名"
             },
             color = Color.White
         )
