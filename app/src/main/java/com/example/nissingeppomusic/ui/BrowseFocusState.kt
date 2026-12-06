@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.ArtistInfoManager
 import kotlinx.coroutines.Dispatchers
@@ -98,5 +101,104 @@ fun requestArtistInfo(focus: BrowseFocusState, rawArtist: String) {
             focus.infoPopupOpen = true
         }
         else -> focus.artistChooser = groups
+    }
+}
+
+/**
+ * フォーカスの即時反映・落ち着き反映・情報ポップアップの効果（M386: MergeScreen から切り出し）。
+ * 取得はキャッシュだけ（M369）。取得自体は起動時・復帰時の差分更新（CacheWarmupManager）のみ。
+ */
+@Composable
+fun BrowseFocusEffects(
+    browseFocus: BrowseFocusState,
+    currentPage: Int,
+    context: Context
+) {
+    LaunchedEffect(browseFocus.track, currentPage) {
+        if (currentPage == 2 || currentPage == 3) {
+            val t = browseFocus.track
+            if (t != null) {
+                // キャッシュ済みの情報は、落ち着くのを待たずスクロール中でも即反映する（M353）
+                // M374: 曲（情報対象でないもの）は即時反映しない。背景がスクロール中ずっと入れ替わって
+                // チカチカするため、曲の背景は落ち着いてから（下の delay の後）だけ更新する
+                if (browseFocus.infoSubject != null) {
+                    applyImmediateBrowseFocus(browseFocus, context, t.albumArt)
+                }
+                delay(350)
+                // M377: 同じフォーカスへの落ち着き反映は1回だけ（再反映の繰り返しが取得ループになっていた）
+                val settleKey = browseFocus.infoSubject?.let { s ->
+                    when (s) {
+                        is InfoSubject.Artist -> "artist::" + s.name
+                        is InfoSubject.Album -> "album::" + s.name + "|" + s.artist
+                    }
+                } ?: ("track::" + t.packageName + "|" + t.filePath)
+                if (browseFocus.lastSettledFocusKey == settleKey) {
+                    browseFocus.infoLoading = false
+                    return@LaunchedEffect
+                }
+                browseFocus.lastSettledFocusKey = settleKey
+                val subj = browseFocus.infoSubject
+                if (subj != null) {
+                    // アーティスト／アルバムにフォーカス中は、情報（画像・説明）をキャッシュから差し替える（M289）
+                    browseFocus.infoLoading = true
+                    val info = when (subj) {
+                        is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
+                        is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
+                    }
+                    browseFocus.infoDesc = info?.description
+                    browseFocus.infoImage = info?.image
+                    browseFocus.infoFromCache = info?.fromCache == true
+                    browseFocus.infoFetchedAt = info?.fetchedAt
+                    // アーティスト画像が取れたら、円盤アイコンへも反映させる（M334）
+                    // M373: 同じ画像では版数を上げない（上げ続けるとリスト再計算→フォーカス再実行の無限ループになる）
+                    if (subj is InfoSubject.Artist && info?.image != null) {
+                        val stamp = subj.name + "@" + (info.fetchedAt ?: 0L)
+                        if (browseFocus.appliedInfoImageStamps.add(stamp)) browseFocus.artistInfoVersion++
+                    }
+                    val art = info?.image ?: t.albumArt
+                    browseFocus.artwork = art
+                    browseFocus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                    browseFocus.infoLoading = false
+                } else {
+                    browseFocus.infoLoading = false
+                    browseFocus.infoDesc = null
+                    browseFocus.infoImage = null
+                    browseFocus.infoFromCache = false
+                    browseFocus.infoFetchedAt = null
+                    browseFocus.artwork = t.albumArt
+                    browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                }
+            } else {
+                // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
+                browseFocus.lastSettledFocusKey = null
+                browseFocus.infoLoading = false
+                browseFocus.artwork = null
+                browseFocus.palette = null
+                browseFocus.infoDesc = null
+                browseFocus.infoImage = null
+                browseFocus.infoFromCache = false
+                browseFocus.infoFetchedAt = null
+            }
+        }
+    }
+    // 情報ポップアップを開いたときは、ページに関係なく説明・画像を表示する（M294）
+    // M369: ネットワーク取得はせず、キャッシュだけを使う（取得は起動時の差分更新のみ）
+    LaunchedEffect(browseFocus.infoPopupOpen, browseFocus.infoSubject) {
+        val subj = browseFocus.infoSubject
+        if (browseFocus.infoPopupOpen && subj != null) {
+            browseFocus.infoLoading = true
+            try {
+                val info = when (subj) {
+                    is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
+                    is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
+                }
+                browseFocus.infoDesc = info?.description
+                browseFocus.infoImage = info?.image
+                browseFocus.infoFromCache = info?.fromCache == true
+                browseFocus.infoFetchedAt = info?.fetchedAt
+            } finally {
+                browseFocus.infoLoading = false
+            }
+        }
     }
 }
