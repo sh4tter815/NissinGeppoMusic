@@ -1,6 +1,9 @@
 package com.example.nissingeppomusic.data
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.example.nissingeppomusic.ui.splitArtists
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +34,10 @@ object CacheWarmupManager {
 
     @Volatile
     private var running = false
+
+    /** 差分更新の進行表示（M369）: 更新している間だけ、画面上部のインジケーターに出す */
+    var statusText: String? by mutableStateOf(null)
+        private set
 
     private fun stateFile(context: Context) = File(context.filesDir, "cache_warmup.json")
 
@@ -68,6 +75,14 @@ object CacheWarmupManager {
     }
 
     private suspend fun runPass(context: Context) {
+        try {
+            runPassInternal(context)
+        } finally {
+            statusText = null
+        }
+    }
+
+    private suspend fun runPassInternal(context: Context) {
         val state = readState(context)
         val now = System.currentTimeMillis()
         val full = now - state.optLong("lastFullRefreshAt", 0L) >= FULL_REFRESH_INTERVAL_MS
@@ -78,32 +93,34 @@ object CacheWarmupManager {
         }
         if (tracks.isEmpty()) return
 
-        // アーティスト情報（分割名で集める）
+        // アーティスト情報（分割名で集める）: 取得が要る分だけ先に洗い出し、ある時だけ進行表示を出す（M369）
         val artistAttempts = state.optJSONObject("artistAttempts") ?: JSONObject()
         val artists = tracks.flatMap { splitArtists(it.artist) }.distinct()
-        for (name in artists) {
-            if (NetworkGate.isMetered(context)) return
-            if (full) {
+        val artistWork = artists.filter { name ->
+            full || (ArtistInfoManager.artistInfoCompleteness(context, name) < 2 &&
+                now - artistAttempts.optLong(name, 0L) >= ARTIST_RETRY_INTERVAL_MS)
+        }
+        if (artistWork.isNotEmpty()) {
+            statusText = "アーティストデータを更新中…"
+            for (name in artistWork) {
+                if (NetworkGate.isMetered(context)) return
                 ArtistInfoManager.fetchArtistInfo(context, name)
                 artistAttempts.put(name, System.currentTimeMillis())
                 delay(120)
-            } else if (ArtistInfoManager.artistInfoCompleteness(context, name) < 2) {
-                val lastTry = artistAttempts.optLong(name, 0L)
-                if (now - lastTry >= ARTIST_RETRY_INTERVAL_MS) {
-                    ArtistInfoManager.fetchArtistInfo(context, name)
-                    artistAttempts.put(name, System.currentTimeMillis())
-                    delay(120)
-                }
             }
         }
         state.put("artistAttempts", artistAttempts)
         writeState(context, state)
 
-        // 全曲の歌詞
-        for (t in tracks) {
-            if (NetworkGate.isMetered(context)) return
-            LyricsManager.prefetchLyrics(context, t.label, t.artist, t.album, 0L, t.filePath, force = full)
-            delay(150)
+        // 全曲の歌詞: 取得が要る曲だけを対象にする（M369）
+        val lyricsWork = tracks.filter { LyricsManager.lyricsNeedsFetch(context, it.label, it.artist, it.album, it.filePath, force = full) }
+        if (lyricsWork.isNotEmpty()) {
+            statusText = "歌詞データを更新中…"
+            for (t in lyricsWork) {
+                if (NetworkGate.isMetered(context)) return
+                LyricsManager.prefetchLyrics(context, t.label, t.artist, t.album, 0L, t.filePath, force = full)
+                delay(150)
+            }
         }
 
         if (full) {
