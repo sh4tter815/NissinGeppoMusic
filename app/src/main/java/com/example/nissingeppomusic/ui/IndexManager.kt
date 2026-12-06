@@ -1,5 +1,9 @@
 package com.example.nissingeppomusic.ui
 
+import android.content.Context
+import androidx.compose.ui.graphics.asImageBitmap
+import com.example.nissingeppomusic.data.ArtistInfoManager
+
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -216,6 +220,25 @@ class LibrarySortState(mode: String, descending: Boolean) {
     var albumByTitle by mutableStateOf(false)
 }
 
+private val ARTIST_SPLIT_REGEX = Regex(
+    """\s*[・、]\s*|\s+(?:&|×|/)\s+|\s*\b(?:featuring\s+|feat\.?\s*|ft\.?\s*)""",
+    RegexOption.IGNORE_CASE
+)
+
+/**
+ * アーティスト名を共演表記で分割する（M333）。
+ * 「うたたP Feat. 初音ミク」→ [うたたP, 初音ミク] のように、
+ * feat系・「・」「、」・「 & 」「 × 」「 / 」で割って、それぞれを独立したアーティストとして扱う。
+ * 曲情報の表示名は変えず、アーティスト一覧のグループ化と絞り込みだけに使う。
+ */
+fun splitArtists(artist: String): List<String> {
+    if (artist.isBlank()) return emptyList()
+    val parts = artist.split(ARTIST_SPLIT_REGEX)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+    return if (parts.isEmpty()) listOf(artist.trim()) else parts.distinct()
+}
+
 /**
  * ライブラリの並び替え・絞り込み（M198 で Main から集約）。
  * 並び替えモード／アルバム・アーティスト絞り込み／検索／非表示モードに応じて表示対象を作る。
@@ -231,7 +254,8 @@ fun computeDisplayedAppsBase(
     playCounts: Map<String, Int>,
     lastPlayedMap: Map<String, Long>,
     prefs: AppPreferenceManager,
-    albumSortByTitle: Boolean = false
+    albumSortByTitle: Boolean = false,
+    context: Context? = null
 ): List<AppInfo> {
     return when {
     isHideMode -> allApps.filter { it.isHidden }
@@ -260,7 +284,7 @@ fun computeDisplayedAppsBase(
     selectedArtistFilter != null -> {
         // アーティストの全曲をアルバムに関係なく五十音順に並べ、曲名の頭文字でインデックスする
         allApps
-            .filter { it.artist == selectedArtistFilter && !it.isHidden }
+            .filter { track -> !track.isHidden && splitArtists(track.artist).contains(selectedArtistFilter) }
             .map { track ->
                 // 頭文字は曲名基準に付け替える（通常の頭文字はアーティスト名基準のため）
                 val (jp, en) = initialsOfLabel(if (track.customYomi.isNotBlank()) track.customYomi else track.label)
@@ -310,20 +334,26 @@ fun computeDisplayedAppsBase(
     }
     librarySortMode == "artist" -> {
         val yomiMap = prefs.getYomiMap()
+        // M333: 共演表記（Feat. など）は分割し、曲を各アーティストに登録する
         allApps.filter { !it.isHidden }
-            .groupBy { it.artist }
-            .values
-            .map { artistTracks ->
+            .flatMap { track -> splitArtists(track.artist).map { name -> name to track } }
+            .groupBy({ it.first }, { it.second })
+            .entries
+            .map { (name, artistTracks) ->
                 val first = artistTracks.first()
                 // アーティスト名の読み仮名が登録されていれば、頭文字と並びは読み優先
-                val artistYomi = yomiMap["artist::" + first.artist] ?: ""
-                val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else first.artist)
+                val artistYomi = yomiMap["artist::" + name] ?: ""
+                val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else name)
+                // M334: 取得済みのアーティスト画像があれば、円盤のアイコンに使う
+                val infoArt = context?.let { ArtistInfoManager.cachedArtistImage(it, name) }
                 first.copy(
-                    label = first.artist,
-                    packageName = "artist::" + first.artist,
+                    label = name,
+                    packageName = "artist::" + name,
                     initialJapanese = jp,
                     initialEnglish = en,
-                    customYomi = artistYomi
+                    customYomi = artistYomi,
+                    albumArt = infoArt ?: first.albumArt,
+                    iconBitmap = infoArt?.asImageBitmap() ?: first.iconBitmap
                 )
             }
             // 頭文字の行順（あ→ん→A→Z）で昇順に並べ、左ホイールのインデックスと一致させる
