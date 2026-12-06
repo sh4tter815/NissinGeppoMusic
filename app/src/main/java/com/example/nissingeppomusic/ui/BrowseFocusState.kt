@@ -63,20 +63,17 @@ suspend fun applyImmediateBrowseFocus(focus: BrowseFocusState, context: Context,
                 is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
             }
         } ?: return
+        // M374: 背景（artwork／palette）はここでは触らない。背景はスクロールが落ち着いてから
+        // だけ更新する（即時反映するとチカチカするため）。ヘッダー用の情報だけ即時反映する
         focus.infoDesc = info.description
         focus.infoImage = info.image
         focus.infoFromCache = info.fromCache
         focus.infoFetchedAt = info.fetchedAt
-        val art = info.image ?: fallbackArt
-        focus.artwork = art
-        focus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
     } else {
         focus.infoDesc = null
         focus.infoImage = null
         focus.infoFromCache = false
         focus.infoFetchedAt = null
-        focus.artwork = fallbackArt
-        focus.palette = fallbackArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
     }
 }
 
