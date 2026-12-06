@@ -9,6 +9,7 @@ import androidx.core.view.WindowCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import com.example.nissingeppomusic.data.CacheWarmupManager
 import com.example.nissingeppomusic.ui.MergeScreen
 import com.example.nissingeppomusic.ui.NetworkConfirmHost
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
@@ -48,6 +49,12 @@ class MainActivity : ComponentActivity() {
                 NetworkConfirmHost()
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Wi-Fi 先行キャッシュ（M349）: 起動・復帰のたびに裏で差分取得する
+        CacheWarmupManager.onAppForeground(this)
     }
 
     override fun onNewIntent(intent: Intent) {
