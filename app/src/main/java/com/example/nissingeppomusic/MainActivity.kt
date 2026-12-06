@@ -6,7 +6,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import com.example.nissingeppomusic.ui.MergeScreen
+import com.example.nissingeppomusic.ui.NetworkConfirmHost
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -38,7 +42,11 @@ class MainActivity : ComponentActivity() {
         handleViewIntent(intent)
 
         setContent {
-            MergeScreen()
+            Box(Modifier.fillMaxSize()) {
+                MergeScreen()
+                // モバイルデータ取得の確認ポップアップ（M348）
+                NetworkConfirmHost()
+            }
         }
     }
 
