@@ -362,6 +362,50 @@ private data class DisplayedAppsCacheEntry(
 // 材料が変わったら、その一覧だけ1回だけ組み立て直して再びキャッシュする
 private val displayedAppsCache = HashMap<String, DisplayedAppsCacheEntry>()
 
+// 追加日モードの索引データ（M382: 計算はここに置き、MergeScreen には持たせない）
+val ADDED_INDEX_ORDER = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "不明")
+
+class AddedIndexData(
+    val labelOf: Map<String, String>,
+    val presentLabels: Set<String>
+)
+
+fun computeAddedIndexData(allApps: List<AppInfo>): AddedIndexData {
+    fun dayStart(t: Long): Long {
+        val c = java.util.Calendar.getInstance()
+        c.timeInMillis = t
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        c.set(java.util.Calendar.MINUTE, 0)
+        c.set(java.util.Calendar.SECOND, 0)
+        c.set(java.util.Calendar.MILLISECOND, 0)
+        return c.timeInMillis
+    }
+    val todayStart = dayStart(System.currentTimeMillis())
+    val labelOf = HashMap<String, String>()
+    for (app in allApps) {
+        val ts = app.dateAdded
+        labelOf[app.packageName] = if (ts <= 0L) {
+            "不明"
+        } else {
+            val days = Math.round((todayStart - dayStart(ts)).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
+            when {
+                days <= 0 -> "今日"
+                days == 1 -> "昨日"
+                days in 2..6 -> "${days}日前"
+                days in 7..29 -> "1週間以上前"
+                else -> "1か月以上前"
+            }
+        }
+    }
+    val presentLabels = buildSet {
+        for (app in allApps) {
+            if (app.isHidden) continue
+            add(labelOf[app.packageName] ?: "不明")
+        }
+    }
+    return AddedIndexData(labelOf, presentLabels)
+}
+
 private fun artistEntriesStamp(context: Context?, names: Set<String>, yomiMap: Map<String, String>): Long {
     var h = yomiMap.hashCode().toLong()
     if (context != null) {
