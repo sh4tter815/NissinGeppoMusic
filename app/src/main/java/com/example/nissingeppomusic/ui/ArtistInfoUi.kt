@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -163,9 +166,44 @@ fun ArtistInfoPopup(
                     fontSize = 14.sp
                 )
             }
+        } else if (!description.isNullOrBlank()) {
+            // キャッシュ由来の情報なら、最後の行に小さく取得日時を添える（M355）
+            val cacheNote = if (browseFocus?.infoFromCache == true) {
+                browseFocus?.infoFetchedAt?.let { formatCacheNote(it) }
+            } else null
+            if (cacheNote != null) {
+                val annotated = buildAnnotatedString {
+                    append(description)
+                    append("\n")
+                    withStyle(SpanStyle(fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f))) {
+                        append(cacheNote)
+                    }
+                }
+                Text(
+                    text = annotated,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(scrollState)
+                )
+            } else {
+                Text(
+                    text = description,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(scrollState)
+                )
+            }
         } else {
             Text(
-                text = if (description.isNullOrBlank()) "情報を取得できませんでした" else description,
+                text = "情報を取得できませんでした",
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 14.sp,
                 lineHeight = 22.sp,
@@ -362,4 +400,10 @@ private fun ArtistImagePickerDialog(
                 .padding(vertical = 4.dp)
         )
     }
+}
+
+/** キャッシュ注記（例: （2026年12月6日14時05分時点の情報））（M355） */
+private fun formatCacheNote(fetchedAt: Long): String {
+    val f = java.text.SimpleDateFormat("yyyy年M月d日H時mm分", java.util.Locale.JAPAN)
+    return "（" + f.format(java.util.Date(fetchedAt)) + "時点の情報）"
 }
