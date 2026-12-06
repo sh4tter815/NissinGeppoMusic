@@ -63,6 +63,7 @@ object PlaybackCore {
         EnhancerConfig.level = apm.getEnhancerLevel()
         SurroundConfig.enabled = apm.isSurroundEnabled()
         SurroundConfig.level = apm.getSurroundLevel()
+        SurroundConfig.karaokeAuto = apm.isKaraokeSurroundEnabled()
         AnalogAmpConfig.enabled = apm.isAnalogAmpEnabled()
         AnalogAmpConfig.level = apm.getAnalogAmpLevel()
         CassetteConfig.enabled = apm.isCassetteModeEnabled()
