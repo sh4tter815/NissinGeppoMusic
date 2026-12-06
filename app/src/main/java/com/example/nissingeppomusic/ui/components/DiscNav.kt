@@ -94,6 +94,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -1573,4 +1574,10 @@ fun DiscFolderItem(
             )
         }
     }
+}
+
+/** 円盤を指定角度へ即座に合わせる（M386: MergeScreen から切り出し） */
+fun snapDiscTo(scope: CoroutineScope, state: DiscCarouselState, angle: Float) {
+    state.rawRotation = angle
+    scope.launch { state.rotationAnim.snapTo(angle) }
 }
