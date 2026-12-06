@@ -464,7 +464,7 @@ fun LibraryFolderLayer(
                 accentColor = accentColor,
                 destinations = listOf(
                     SearchDestination("local", "このデバイス内で検索"),
-                    SearchDestination("settings", "設定を検索")
+                    SearchDestination("settings", "アプリ内設定を検索")
                 ) + searchExternalDestinations(searchDestSel),
                 onSelect = { kind ->
                     when (kind) {
