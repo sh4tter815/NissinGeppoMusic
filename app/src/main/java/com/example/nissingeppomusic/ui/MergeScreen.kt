@@ -1051,6 +1051,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     browseFocus.infoDesc = info?.description
                     browseFocus.infoImage = info?.image
+                    browseFocus.infoFromCache = info?.fromCache == true
+                    browseFocus.infoFetchedAt = info?.fetchedAt
                     // アーティスト画像が取れたら、円盤アイコンへも反映させる（M334）
                     if (subj is InfoSubject.Artist && info?.image != null) browseFocus.artistInfoVersion++
                     val art = info?.image ?: t.albumArt
@@ -1061,6 +1063,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     browseFocus.infoLoading = false
                     browseFocus.infoDesc = null
                     browseFocus.infoImage = null
+                    browseFocus.infoFromCache = false
+                    browseFocus.infoFetchedAt = null
                     browseFocus.artwork = t.albumArt
                     browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
                 }
@@ -1071,6 +1075,8 @@ DisposableEffect(overlayLifecycleOwner) {
                 browseFocus.palette = null
                 browseFocus.infoDesc = null
                 browseFocus.infoImage = null
+                browseFocus.infoFromCache = false
+                browseFocus.infoFetchedAt = null
             }
         }
     }
@@ -1086,6 +1092,8 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
                 browseFocus.infoDesc = info?.description
                 browseFocus.infoImage = info?.image
+                browseFocus.infoFromCache = info?.fromCache == true
+                browseFocus.infoFetchedAt = info?.fetchedAt
             } finally {
                 browseFocus.infoLoading = false
             }
