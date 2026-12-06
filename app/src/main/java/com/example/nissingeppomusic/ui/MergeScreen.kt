@@ -1298,18 +1298,36 @@ DisposableEffect(overlayLifecycleOwner) {
     val recentIndexOrder = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "未再生")
     val usageIndexActive = librarySortState.mode == "usage" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
     val recentIndexActive = librarySortState.mode == "recent" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
-    val indexItems: List<String> = when {
-        usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
-        recentIndexActive -> recentIndexOrder.filter { label -> allApps.any { !it.isHidden && (recentLabelOf[it.packageName] ?: "未再生") == label } }
-        else -> {
-            // 索引の英語行の表示と、該当する曲がない行の非表示（ランチャー版の索引仕様を移行）
-            val showEn = repo.prefManager.isIndexShowEnglish()
-            val base = if (showEn) INDEX_ITEMS else INDEX_ITEMS.filter { it[0].code > 128 }
-            if (!repo.prefManager.isIndexHideEmptyEnabled()) base else base.filter { c ->
-                allApps.any { app ->
-                    !app.isHidden && (app.initialJapanese.ifBlank { "＃" } == c || app.initialEnglish == c)
-                }
-            }.ifEmpty { base }
+    // 索引ダイヤルに出す文字の判定材料（M372）: 全曲を1回だけ走査して集合にしておく。
+    // 以前は文字ごとに allApps.any {} を回していたため、再コンポーズのたびに全件走査が走って更新が遅かった
+    val presentInitials = remember(allApps) {
+        buildSet {
+            for (app in allApps) {
+                if (app.isHidden) continue
+                add(app.initialJapanese.ifBlank { "＃" })
+                if (app.initialEnglish.isNotBlank()) add(app.initialEnglish)
+            }
+        }
+    }
+    val presentRecentLabels = remember(allApps, recentLabelOf) {
+        buildSet {
+            for (app in allApps) {
+                if (app.isHidden) continue
+                add(recentLabelOf[app.packageName] ?: "未再生")
+            }
+        }
+    }
+    val indexShowEnglish = repo.prefManager.isIndexShowEnglish()
+    val indexHideEmpty = repo.prefManager.isIndexHideEmptyEnabled()
+    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, presentInitials, presentRecentLabels, indexShowEnglish, indexHideEmpty) {
+        when {
+            usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
+            recentIndexActive -> recentIndexOrder.filter { it in presentRecentLabels }
+            else -> {
+                // 索引の英語行の表示と、該当する曲がない行の非表示（ランチャー版の索引仕様を移行）
+                val base = if (indexShowEnglish) INDEX_ITEMS else INDEX_ITEMS.filter { it[0].code > 128 }
+                if (!indexHideEmpty) base else base.filter { it in presentInitials }.ifEmpty { base }
+            }
         }
     }
     val indexGroupOf: (AppInfo) -> String = { app ->
