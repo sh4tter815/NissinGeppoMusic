@@ -1243,6 +1243,17 @@ DisposableEffect(overlayLifecycleOwner) {
     val lastPlayedMap: Map<String, Long> = remember(playHistoryVersion, allApps) { repo.prefManager.getLastPlayedMap() }
     // フォルダ画面用: 統合再生統計・お気に入り・歌詞の有無（M169b/M170）
     val trackPlayStats = remember(playCounts, lastPlayedMap, allApps) { aggregatedTrackStats(allApps, playCounts, lastPlayedMap) }
+    // 起動時に全並び順の一覧を裏で先に組み立ててキャッシュへ入れておく（M379）。
+    // スクロール中や並び替えの切り替え時は、キャッシュ済みの結果を返すだけにする
+    LaunchedEffect(allApps) {
+        if (allApps.isNotEmpty()) {
+            withContext(Dispatchers.Default) {
+                for (m in listOf("title", "artist", "album", "usage", "recent")) {
+                    computeDisplayedAppsBase("", allApps, false, m, null, null, playCounts, lastPlayedMap, repo.prefManager, false, context)
+                }
+            }
+        }
+    }
     var lyricsPresence by remember { mutableStateOf<Map<String, Triple<Boolean, Boolean, Boolean>>>(emptyMap()) }
     LaunchedEffect(allApps) {
         if (allApps.isNotEmpty()) {
