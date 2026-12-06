@@ -211,6 +211,26 @@ object ArtistInfoManager {
         return if (hasDesc && imageSatisfied) 2 else if (hasDesc || imageSatisfied) 1 else 0
     }
 
+    /** キャッシュ済みのアーティスト情報（ネットワークに出ない。スクロール中の即反映用、M353） */
+    fun cachedArtistInfo(context: Context, name: String): Info? {
+        if (name.isBlank()) return null
+        val key = keyOf("artist|$name")
+        val meta = readMeta(context, key) ?: return null
+        val desc = meta.optString("desc")?.takeIf { it.isNotBlank() }
+        val image = readCachedImage(context, key)
+        return if (desc == null && image == null) null else Info(image, desc)
+    }
+
+    /** キャッシュ済みのアルバム情報（ネットワークに出ない。M353） */
+    fun cachedAlbumInfo(context: Context, album: String, artist: String): Info? {
+        if (album.isBlank()) return null
+        var desc = readMeta(context, keyOf("album|$album|$artist"))?.optString("desc")?.takeIf { it.isNotBlank() }
+        if (desc == null && artist.isNotBlank()) {
+            desc = readMeta(context, keyOf("artist|$artist"))?.optString("desc")?.takeIf { it.isNotBlank() }
+        }
+        return if (desc == null) null else Info(null, desc)
+    }
+
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val key = keyOf("artist|$name")
