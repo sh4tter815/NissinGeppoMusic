@@ -1045,6 +1045,13 @@ class AppPreferenceManager(private val context: Context) {
         SurroundConfig.enabled = v
     }
 
+    fun isKaraokeSurroundEnabled(): Boolean = prefs.getBoolean("karaoke_surround", true)
+
+    fun setKaraokeSurroundEnabled(v: Boolean) {
+        prefs.edit().putBoolean("karaoke_surround", v).apply()
+        SurroundConfig.karaokeAuto = v
+    }
+
     fun getSurroundLevel(): Float = prefs.getFloat("surround_level", 0.5f)
 
     fun setSurroundLevel(v: Float) {
