@@ -1347,37 +1347,8 @@ DisposableEffect(overlayLifecycleOwner) {
         }
         map
     }
-    // 追加日モードの日付ラベル（M381: recentLabelOf と同じ区切りで、取り込み日時から作る）
-    val addedLabelOf: Map<String, String> = remember(allApps) {
-        fun dayStart(t: Long): Long {
-            val c = java.util.Calendar.getInstance()
-            c.timeInMillis = t
-            c.set(java.util.Calendar.HOUR_OF_DAY, 0)
-            c.set(java.util.Calendar.MINUTE, 0)
-            c.set(java.util.Calendar.SECOND, 0)
-            c.set(java.util.Calendar.MILLISECOND, 0)
-            return c.timeInMillis
-        }
-        val todayStart = dayStart(System.currentTimeMillis())
-        val map = HashMap<String, String>()
-        for (app in allApps) {
-            val ts = app.dateAdded
-            map[app.packageName] = if (ts <= 0L) {
-                "不明"
-            } else {
-                val days = Math.round((todayStart - dayStart(ts)).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
-                when {
-                    days <= 0 -> "今日"
-                    days == 1 -> "昨日"
-                    days in 2..6 -> "${days}日前"
-                    days in 7..29 -> "1週間以上前"
-                    else -> "1か月以上前"
-                }
-            }
-        }
-        map
-    }
-    val addedIndexOrder = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "不明")
+    // 追加日モードの索引データ（M382: 計算は IndexManager 側。ここは保持だけ）
+    val addedIndexData = remember(allApps) { computeAddedIndexData(allApps) }
     val recentIndexOrder = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "未再生")
     val usageIndexActive = librarySortState.mode == "usage" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
     val recentIndexActive = librarySortState.mode == "recent" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
@@ -1403,19 +1374,11 @@ DisposableEffect(overlayLifecycleOwner) {
     }
     val indexShowEnglish = repo.prefManager.isIndexShowEnglish()
     val indexHideEmpty = repo.prefManager.isIndexHideEmptyEnabled()
-    val presentAddedLabels = remember(allApps, addedLabelOf) {
-        buildSet {
-            for (app in allApps) {
-                if (app.isHidden) continue
-                add(addedLabelOf[app.packageName] ?: "不明")
-            }
-        }
-    }
-    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, addedIndexActive, presentInitials, presentRecentLabels, presentAddedLabels, indexShowEnglish, indexHideEmpty) {
+    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, addedIndexActive, presentInitials, presentRecentLabels, addedIndexData, indexShowEnglish, indexHideEmpty) {
         when {
             usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
             recentIndexActive -> recentIndexOrder.filter { it in presentRecentLabels }
-            addedIndexActive -> addedIndexOrder.filter { it in presentAddedLabels }
+            addedIndexActive -> ADDED_INDEX_ORDER.filter { it in addedIndexData.presentLabels }
             else -> {
                 // 索引の英語行の表示と、該当する曲がない行の非表示（ランチャー版の索引仕様を移行）
                 val base = if (indexShowEnglish) INDEX_ITEMS else INDEX_ITEMS.filter { it[0].code > 128 }
@@ -1427,7 +1390,7 @@ DisposableEffect(overlayLifecycleOwner) {
         when {
             usageIndexActive -> "★".repeat(usageTierOf[app.packageName] ?: 1)
             recentIndexActive -> recentLabelOf[app.packageName] ?: "未再生"
-            addedIndexActive -> addedLabelOf[app.packageName] ?: "不明"
+            addedIndexActive -> addedIndexData.labelOf[app.packageName] ?: "不明"
             else -> app.initialJapanese.ifBlank { "＃" }
         }
     }
@@ -1930,7 +1893,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         // M242: トラック順のときだけ反転しない（曲順そのまま）。曲名モードでは他の並びと同じく反転できる
                         if (librarySortState.descending && (selectedAlbumFilter == null || librarySortState.albumByTitle)) displayedAppsBase.reversed() else displayedAppsBase
                     }
-                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, addedIndexActive, usageTierOf, recentLabelOf, addedLabelOf, selectedAlbumFilter, librarySortState.albumByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || librarySortState.albumByTitle, groupOf = indexGroupOf) }
+                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, addedIndexActive, usageTierOf, recentLabelOf, addedIndexData, selectedAlbumFilter, librarySortState.albumByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || librarySortState.albumByTitle, groupOf = indexGroupOf) }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
                     LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortState.mode) {
                         val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || librarySortState.mode == "added" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
