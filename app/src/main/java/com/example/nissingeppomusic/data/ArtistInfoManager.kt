@@ -200,6 +200,11 @@ object ArtistInfoManager {
         var imageUrl = meta?.optString("imageUrl")?.takeIf { it.isNotBlank() }
         var image = readCachedImage(context, key)
 
+        // モバイルデータ制限（M348）: 制限中は取り直さず、キャッシュだけを返す
+        if (!NetworkGate.allowAuto(context)) {
+            return@withContext if (desc == null && image == null) null else Info(image, desc)
+        }
+
         val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
         if (wiki?.second != null) desc = wiki.second
         // 手動で画像を選んだ／外したアーティストは、自動の画像選びで上書きしない（M340）
@@ -248,8 +253,10 @@ object ArtistInfoManager {
     data class ImageCandidate(val name: String, val imageUrl: String)
 
     /** アーティスト画像の候補を検索する（M340。ポップアップの手動選択用） */
-    suspend fun fetchImageCandidates(name: String): List<ImageCandidate> = withContext(Dispatchers.IO) {
+    suspend fun fetchImageCandidates(name: String, context: Context): List<ImageCandidate> = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext emptyList()
+        // 手動の候補取得はモバイルデータ制限の確認対象（M348）
+        if (!NetworkGate.confirmIfNeeded(context)) return@withContext emptyList()
         val enc = URLEncoder.encode(name, "UTF-8")
         val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc&limit=25") ?: return@withContext emptyList()
         val arr = json.optJSONArray("data") ?: return@withContext emptyList()
@@ -273,7 +280,10 @@ object ArtistInfoManager {
      */
     suspend fun setArtistImage(context: Context, name: String, imageUrl: String?): Boolean = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext false
-        val bytes = if (imageUrl != null) httpGetBytes(imageUrl) ?: return@withContext false else null
+        val bytes = if (imageUrl != null) {
+            if (!NetworkGate.confirmIfNeeded(context)) return@withContext false
+            httpGetBytes(imageUrl) ?: return@withContext false
+        } else null
         applyManualImage(context, name, imageUrl, bytes)
     }
 
@@ -323,13 +333,14 @@ object ArtistInfoManager {
         val key = keyOf("album|$album|$artist")
         val meta = readMeta(context, key)
         var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
-        val wiki = wikiSummary("ja", album) ?: wikiSummary("en", album)
+        val netOk = NetworkGate.allowAuto(context)
+        val wiki = if (netOk) { wikiSummary("ja", album) ?: wikiSummary("en", album) } else null
         if (wiki?.second != null) desc = wiki.second
         if (desc == null && artist.isNotBlank()) {
             val artistMeta = readMeta(context, keyOf("artist|$artist"))
             desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
             if (desc == null) {
-                val aw = wikiSummary("ja", artist) ?: wikiSummary("en", artist)
+                val aw = if (netOk) { wikiSummary("ja", artist) ?: wikiSummary("en", artist) } else null
                 if (aw?.second != null) desc = aw.second
             }
         }
