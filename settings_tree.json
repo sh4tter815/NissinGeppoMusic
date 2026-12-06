@@ -1,5 +1,5 @@
 {
- "version": 93,
+ "version": 94,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1868,6 +1868,13 @@
    "glyph": "wallpaper",
    "type": "action",
    "action": "setLiveWallpaper"
+  },
+  "restrictMobileData": {
+   "label": "モバイルデータでの取得を制限",
+   "desc": "オンにすると、モバイルデータ接続中は歌詞・アーティスト情報・翻訳の自動取得を止めます。手動の取得（歌詞の再検索、アーティスト画像の候補、フォントのダウンロードなど）は、確認ポップアップを出してから実行します",
+   "glyph": "download",
+   "type": "toggle",
+   "bind": "restrictMobileData"
   }
  },
  "tree": [
@@ -2396,6 +2403,9 @@
     },
     {
      "item": "cacheLimit"
+    },
+    {
+     "item": "restrictMobileData"
     },
     {
      "item": "backupExport"
