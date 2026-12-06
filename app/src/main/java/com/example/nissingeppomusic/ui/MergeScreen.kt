@@ -1038,6 +1038,8 @@ DisposableEffect(overlayLifecycleOwner) {
         if (currentLauncherPage == 2 || currentLauncherPage == 3) {
             val t = browseFocus.track
             if (t != null) {
+                // キャッシュ済みの情報は、落ち着くのを待たずスクロール中でも即反映する（M353）
+                applyImmediateBrowseFocus(browseFocus, context, t.albumArt)
                 delay(350)
                 val subj = browseFocus.infoSubject
                 if (subj != null) {
