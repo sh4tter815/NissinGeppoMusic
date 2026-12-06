@@ -1,6 +1,7 @@
 package com.example.nissingeppomusic.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -454,37 +455,62 @@ fun AppOptionDialog(
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp)
                 )
                 if (hasTagArea) {
-                    Column(
+                    val tagScrollState = rememberScrollState()
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 102.dp)
+                            .padding(top = 102.dp)
                             .height(128.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // M236: タグ情報は2列グリッド（ラベル上・値下）で表示する
-                        tagInfo.chunked(2).forEach { rowItems ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                rowItems.forEach { (label, value) ->
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = label,
-                                            color = Color.White.copy(alpha = 0.45f),
-                                            fontSize = 10.sp,
-                                            fontFamily = fontFamily,
-                                            fontWeight = fontWeight
-                                        )
-                                        Text(
-                                            text = value,
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            fontSize = 11.5.sp,
-                                            fontFamily = fontFamily,
-                                            fontWeight = fontWeight
-                                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 20.dp, end = 20.dp)
+                                .verticalScroll(tagScrollState),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            // M236: タグ情報は2列グリッド（ラベル上・値下）で表示する。M350: 各項目にアイコンを添える
+                            tagInfo.chunked(2).forEach { rowItems ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    rowItems.forEach { (label, value) ->
+                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                            LucideIcon(tagIconFor(label), size = 14.dp, color = Color.White.copy(alpha = 0.55f))
+                                            Spacer(Modifier.width(7.dp))
+                                            Column {
+                                                Text(
+                                                    text = label,
+                                                    color = Color.White.copy(alpha = 0.45f),
+                                                    fontSize = 10.sp,
+                                                    fontFamily = fontFamily,
+                                                    fontWeight = fontWeight
+                                                )
+                                                Text(
+                                                    text = value,
+                                                    color = Color.White.copy(alpha = 0.92f),
+                                                    fontSize = 11.5.sp,
+                                                    fontFamily = fontFamily,
+                                                    fontWeight = fontWeight
+                                                )
+                                            }
+                                        }
                                     }
+                                    if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                                 }
-                                if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
+                        }
+                        // スクロールできることが分かるよう、左端にスクロールバーを出す（M350）
+                        val tagMax = tagScrollState.maxValue
+                        if (tagMax in 1 until Int.MAX_VALUE) {
+                            val boxHPx = 128f * density
+                            val thumbHPx = maxOf(boxHPx * boxHPx / (boxHPx + tagMax), 24f * density)
+                            val thumbYPx = (boxHPx - thumbHPx) * (tagScrollState.value.toFloat() / tagMax)
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = 5.dp, y = (thumbYPx / density).dp)
+                                    .width(3.dp)
+                                    .height((thumbHPx / density).dp)
+                                    .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
+                            )
                         }
                     }
                 }
@@ -505,6 +531,7 @@ fun AppOptionDialog(
                         gesturesEnabled = false,
                         stepAngle = 30f,
                         discCenterXDp = -80f,
+                        centerOffsetYDp = 45f,
                         focusedLabelOnly = true,
                         verticalRestLabel = true,
                         fadeLabelsOnScroll = false,
@@ -527,6 +554,7 @@ fun AppOptionDialog(
                         modifier = Modifier.fillMaxSize(),
                         state = actionDiscState,
                         stepAngle = 30f,
+                        centerOffsetYDp = 45f,
                         contentKey = focusIdx,
                         tapToApply = true,
                         accentSelectedLabel = true,
@@ -567,7 +595,7 @@ fun AppOptionDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 onHoldingChanged = { leftHeld = it },
                                 discCenterXPx = -80f * density,
-                                discCenterYPx = (if (hasTagArea) 122f else 190f) * density,
+                                discCenterYPx = (if (hasTagArea) 167f else 235f) * density,
                                 onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx; actionFocusIdx = 0; descFromAction = false }
                             )
                         }
@@ -579,6 +607,25 @@ fun AppOptionDialog(
         }
     }
 
+}
+
+// タグ情報の項目ラベルに対応するアイコン（M350）
+private fun tagIconFor(label: String): LucideDraw = when (label) {
+    "著者" -> LucideUser
+    "作曲者" -> LucideMusic
+    "作詞者" -> LucidePencil
+    "アルバムアーティスト" -> LucideUser
+    "ジャンル" -> LucideTag
+    "リリース年" -> LucideCalendar
+    "トラック" -> LucideListOrdered
+    "ディスク" -> LucideDisc
+    "形式" -> LucideFileText
+    "ビットレート" -> LucideGauge
+    "再生時間" -> LucideTimer
+    "サンプルレート" -> LucideAudioWaveform
+    "チャンネル" -> LucideVolume2
+    "ファイルサイズ" -> LucideBinary
+    else -> LucideTag
 }
 
 @Composable
