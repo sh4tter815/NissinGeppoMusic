@@ -1134,6 +1134,27 @@ DisposableEffect(overlayLifecycleOwner) {
             coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
         }
     }
+    // M365: 絞り込みを閉じる処理は重いので、先に読み込み表示を出してから実行する
+    LaunchedEffect(librarySortState.filterClearCount) {
+        if (librarySortState.filterClearCount == 0) return@LaunchedEffect
+        val kind = librarySortState.filterClearKind ?: return@LaunchedEffect
+        librarySortState.busyVisible = true
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        when (kind) {
+            "artist" -> selectedArtistFilter = null
+            "album" -> selectedAlbumFilter = null
+            "both" -> {
+                selectedArtistFilter = null
+                selectedAlbumFilter = null
+            }
+        }
+        librarySortState.filterClearKind = null
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        delay(60)
+        librarySortState.busyVisible = false
+    }
     // M242: アルバムを切り替えたら並びは既定のトラック順に戻す
     LaunchedEffect(selectedAlbumFilter) { librarySortState.albumByTitle = false }
     LaunchedEffect(folderNavEntries, folderPendingFocusId) {
@@ -2655,6 +2676,16 @@ DisposableEffect(overlayLifecycleOwner) {
                     artistName = (subj as? InfoSubject.Artist)?.name,
                     browseFocus = browseFocus
                 )
+            }
+        }
+
+        // M365: 重い処理中の読み込み表示（画面中央のぐるぐる）
+        if (librarySortState.busyVisible) {
+            Box(
+                modifier = Modifier.fillMaxSize().zIndex(400f),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(44.dp), strokeWidth = 3.dp)
             }
         }
 
