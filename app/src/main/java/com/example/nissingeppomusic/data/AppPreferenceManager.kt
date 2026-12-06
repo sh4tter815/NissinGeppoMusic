@@ -391,6 +391,10 @@ class AppPreferenceManager(private val context: Context) {
     fun isReverseScroll(): Boolean = prefs.getBoolean("reverse_scroll", false)
     fun setReverseScroll(reverse: Boolean) = prefs.edit().putBoolean("reverse_scroll", reverse).apply()
 
+    // モバイルデータでの取得制限（M348。既定オン: 自動取得を止め、手動取得は確認する）
+    fun isMobileDataRestricted(): Boolean = prefs.getBoolean("restrict_mobile_data", true)
+    fun setMobileDataRestricted(v: Boolean) = prefs.edit().putBoolean("restrict_mobile_data", v).apply()
+
     // ===== 追加設定（2026-11-23 一括追加分） =====
     // 円盤の慣性の強さ（フリックの飛び具合の倍率）
     fun getDiscInertia(): Float = prefs.getFloat("disc_inertia", 1.0f)

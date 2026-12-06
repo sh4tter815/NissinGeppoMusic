@@ -2876,7 +2876,7 @@ fun LyricTagSearchDialog(
                         searching = true
                         message = null
                         scope.launch {
-                            candidates = LyricsManager.searchCandidates(title.trim(), artist.trim())
+                            candidates = LyricsManager.searchCandidates(title.trim(), artist.trim(), context)
                             searching = false
                             searched = true
                         }
@@ -2942,14 +2942,14 @@ fun LyricTagSearchDialog(
                                         } else {
                                             applyingIndex = idx
                                             scope.launch {
-                                                val lrc = LyricsManager.fetchCandidateLrc(cand)
+                                                val lrc = LyricsManager.fetchCandidateLrc(cand, context)
                                                 applyingIndex = -1
                                                 if (lrc != null) {
                                                     LyricsManager.saveLyricsOverride(
                                                         context, currentTitle, currentArtist, currentAlbum, lrc
                                                     )
                                                     // Kugou候補は文字同期（KRC）も試し、取れたら文字タイミング付きで適用する
-                                                    val krc = if (cand.source == "Kugou") LyricsManager.fetchCandidateKrc(cand) else null
+                                                    val krc = if (cand.source == "Kugou") LyricsManager.fetchCandidateKrc(cand, context) else null
                                                     val appliedLines = if (krc != null) {
                                                         LyricsManager.saveKrcCache(context, currentTitle, currentArtist, currentAlbum, krc)
                                                         LyricsManager.parseKrc(krc).ifEmpty { LyricsManager.parseLrc(lrc) }
@@ -3017,7 +3017,7 @@ fun LyricTagSearchDialog(
                                         isCurrent = instApplied
                                     } else if (currentFp != null) {
                                         val lrcText = cand.syncedLyrics
-                                            ?: if (cand.source == "Kugou") LyricsManager.fetchCandidateLrc(cand) else null
+                                            ?: if (cand.source == "Kugou") LyricsManager.fetchCandidateLrc(cand, context) else null
                                         if (lrcText != null) {
                                             val fp = LyricsManager.parseLrc(lrcText)
                                                 .joinToString("\n") { it.text }.hashCode()

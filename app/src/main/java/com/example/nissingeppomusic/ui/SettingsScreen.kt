@@ -769,6 +769,7 @@ fun SettingsScreen(
     var clockBattery by remember { mutableStateOf(repo.prefManager.isClockShowBattery()) }
     var dateWareki by remember { mutableStateOf(repo.prefManager.isDateWareki()) }
     var keepScreenOn by remember { mutableStateOf(repo.prefManager.isKeepScreenOn()) }
+    var restrictMobileData by remember { mutableStateOf(repo.prefManager.isMobileDataRestricted()) }
     var pvTextColor by remember { mutableStateOf(repo.prefManager.getPvTextColor()) }
     var startupPage by remember { mutableStateOf(repo.prefManager.getStartupPage()) }
     var dialVisibility by remember { mutableStateOf(repo.prefManager.getDialVisibility()) }
@@ -1358,6 +1359,7 @@ fun SettingsScreen(
         "clockBattery" to Pair({ clockBattery }, { v: Boolean -> clockBattery = v; repo.prefManager.setClockShowBattery(v); onChanged() }),
         "dateWareki" to Pair({ dateWareki }, { v: Boolean -> dateWareki = v; repo.prefManager.setDateWareki(v); onChanged() }),
         "keepScreenOn" to Pair({ keepScreenOn }, { v: Boolean -> keepScreenOn = v; repo.prefManager.setKeepScreenOn(v); onChanged() }),
+        "restrictMobileData" to Pair({ restrictMobileData }, { v: Boolean -> restrictMobileData = v; repo.prefManager.setMobileDataRestricted(v); onChanged() }),
         "artworkEnabled" to Pair({ artworkVisible }, { v: Boolean -> artworkVisible = v; repo.prefManager.setArtworkEnabled(v); onChanged() }),
         "artworkOutline" to Pair({ artworkOutline }, { v: Boolean -> artworkOutline = v; repo.prefManager.setArtworkOutlineEnabled(v); onChanged() }),
         "powerSaveChargingExempt" to Pair({ powerSaveChargingExempt }, { v: Boolean -> powerSaveChargingExempt = v; repo.prefManager.setPowerSaveChargingExempt(v); onChanged() }),

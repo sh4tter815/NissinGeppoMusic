@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontFamily
 import com.example.nissingeppomusic.data.AppPreferenceManager
+import com.example.nissingeppomusic.data.NetworkGate
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -68,6 +69,8 @@ object FontDownloader {
             dir.mkdirs()
             val dest = File(dir, name)
             if (dest.exists()) return@withContext true
+            // フォントのダウンロードはモバイルデータ制限の確認対象（M348）
+            if (!NetworkGate.confirmIfNeeded(context)) return@withContext false
             val tmp = File(dir, "$name.tmp")
             val conn = URL(BASE_URL + name).openConnection() as HttpURLConnection
             conn.connectTimeout = 15000

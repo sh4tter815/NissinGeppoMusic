@@ -240,7 +240,7 @@ private fun ArtistImagePickerDialog(
     var candidates by remember { mutableStateOf<List<ArtistInfoManager.ImageCandidate>?>(null) }
     var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
     LaunchedEffect(artistName) {
-        val list = ArtistInfoManager.fetchImageCandidates(artistName)
+        val list = ArtistInfoManager.fetchImageCandidates(artistName, dialogContext)
         candidates = list
         for (c in list) {
             val bmp = withContext(Dispatchers.IO) { loadCandidateThumb(c.imageUrl) }
