@@ -14,6 +14,7 @@ data class AppInfo(
     val album: String = "",
     val filePath: String = "",
     val trackNumber: Int = 0,
+    val dateAdded: Long = 0L, // 端末に取り込んだ日時（ミリ秒。M381）
     val initialJapanese: String = "＃", // 「あ」「か」「さ」など
     val initialEnglish: String = "＃",   // "A", "B", "C" など
     val customYomi: String = "",

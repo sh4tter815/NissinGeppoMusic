@@ -9,12 +9,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -488,7 +490,9 @@ fun LibraryFolderLayer(
         }
     }
 
-    // --- 一覧ページ: 並び替えバー（ランチャーと同じ形式: 左=基準の巡回、右=昇順/降順） ---
+    // --- 一覧ページ: 並び替えバー（左=並び順ドロップダウン、右=昇順/降順） ---
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(currentLauncherPage) { sortMenuOpen = false }
     if (currentLauncherPage == 2 && !isHideMode) {
         Box(
             modifier = Modifier
@@ -496,9 +500,12 @@ fun LibraryFolderLayer(
                 .zIndex(150f),
             contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier.padding(top = headerTopDp + 66.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             Row(
                 modifier = Modifier
-                    .padding(top = headerTopDp + 66.dp)
                     .width(320.dp)
                     .height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -510,21 +517,8 @@ fun LibraryFolderLayer(
                         .fillMaxHeight()
                         .pressScale(0.96f)
                         .clickable {
-                            if (selectedAlbumFilter != null) {
-                                // M242: アルバム内では「トラック順 ⇄ 曲名」だけを切り替える（絞り込みは維持）
-                                librarySortState.albumByTitle = !librarySortState.albumByTitle
-                            } else {
-                                val modes = listOf("title", "artist", "album", "usage", "recent")
-                                val next = modes[(modes.indexOf(librarySortState.mode) + 1) % modes.size]
-                                if (next != librarySortState.mode) {
-                                    librarySortState.mode = next
-                                    selectedAlbumFilter = null
-                                    selectedArtistFilter = null
-                                    repo.prefManager.setLibrarySortMode(next)
-                                    AppRepository.invalidateCache()
-                                    refreshApps()
-                                }
-                            }
+                            // M381: 巡回はやめ、タップでドロップダウンを開閉する
+                            sortMenuOpen = !sortMenuOpen
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -534,6 +528,7 @@ fun LibraryFolderLayer(
                             selectedAlbumFilter != null -> LucideIcon(LucideListMusic, 16.dp, Color.White.copy(alpha = 0.85f))
                             librarySortState.mode == "artist" -> LucideIcon(LucideMic, 16.dp, Color.White.copy(alpha = 0.85f))
                             librarySortState.mode == "album" -> Box(modifier = Modifier.size(19.dp)) { DiscGlyph("disc", Color.White.copy(alpha = 0.85f)) }
+                            librarySortState.mode == "added" -> LucideIcon(LucideCalendar, 16.dp, Color.White.copy(alpha = 0.85f))
                             librarySortState.mode == "usage" -> LucideIcon(LucidePlay, 16.dp, Color.White.copy(alpha = 0.85f))
                             librarySortState.mode == "recent" -> LucideIcon(LucideTimer, 16.dp, Color.White.copy(alpha = 0.85f))
                             else -> LucideIcon(LucideListMusic, 16.dp, Color.White.copy(alpha = 0.85f))
@@ -545,6 +540,7 @@ fun LibraryFolderLayer(
                                 selectedAlbumFilter != null -> "曲名"
                                 librarySortState.mode == "artist" -> "アーティスト"
                                 librarySortState.mode == "album" -> "アルバム"
+                                librarySortState.mode == "added" -> "追加日"
                                 librarySortState.mode == "usage" -> "再生数順"
                                 librarySortState.mode == "recent" -> "最近再生順"
                                 else -> "曲名"
@@ -585,6 +581,82 @@ fun LibraryFolderLayer(
                         )
                     }
                 }
+            }
+            // 並び順ドロップダウン（M381）: バーの真下にスライドして出現し、タップで即ジャンプ
+            AnimatedVisibility(
+                visible = sortMenuOpen,
+                enter = slideInVertically(initialOffsetY = { -it / 2 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it / 2 }) + fadeOut()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(vertical = 6.dp)
+                ) {
+                    val itemIcon: @Composable (String, Color) -> Unit = { mode, c ->
+                        when (mode) {
+                            "artist" -> LucideIcon(LucideMic, 18.dp, c)
+                            "album" -> Box(modifier = Modifier.size(21.dp)) { DiscGlyph("disc", c) }
+                            "added" -> LucideIcon(LucideCalendar, 18.dp, c)
+                            "usage" -> LucideIcon(LucidePlay, 18.dp, c)
+                            "recent" -> LucideIcon(LucideTimer, 18.dp, c)
+                            "track" -> LucideIcon(LucideListOrdered, 18.dp, c)
+                            else -> LucideIcon(LucideListMusic, 18.dp, c)
+                        }
+                    }
+                    if (selectedAlbumFilter != null) {
+                        // アルバム内は「トラック順／曲名」の2択（M242 の切替をドロップダウン化）
+                        SortMenuRow(
+                            icon = { itemIcon("track", if (!librarySortState.albumByTitle) accentColor else Color.White.copy(alpha = 0.85f)) },
+                            label = "トラック順",
+                            selected = !librarySortState.albumByTitle,
+                            accentColor = accentColor
+                        ) {
+                            librarySortState.albumByTitle = false
+                            sortMenuOpen = false
+                        }
+                        SortMenuRow(
+                            icon = { itemIcon("title", if (librarySortState.albumByTitle) accentColor else Color.White.copy(alpha = 0.85f)) },
+                            label = "曲名",
+                            selected = librarySortState.albumByTitle,
+                            accentColor = accentColor
+                        ) {
+                            librarySortState.albumByTitle = true
+                            sortMenuOpen = false
+                        }
+                    } else {
+                        for ((mode, label) in listOf(
+                            "title" to "曲名",
+                            "artist" to "アーティスト",
+                            "album" to "アルバム",
+                            "added" to "追加日",
+                            "usage" to "再生数順",
+                            "recent" to "最近再生順"
+                        )) {
+                            val sel = librarySortState.mode == mode
+                            SortMenuRow(
+                                icon = { itemIcon(mode, if (sel) accentColor else Color.White.copy(alpha = 0.85f)) },
+                                label = label,
+                                selected = sel,
+                                accentColor = accentColor
+                            ) {
+                                if (mode != librarySortState.mode) {
+                                    librarySortState.mode = mode
+                                    selectedAlbumFilter = null
+                                    selectedArtistFilter = null
+                                    repo.prefManager.setLibrarySortMode(mode)
+                                    AppRepository.invalidateCache()
+                                    refreshApps()
+                                }
+                                sortMenuOpen = false
+                            }
+                        }
+                    }
+                }
+            }
             }
         }
     }
@@ -932,5 +1004,34 @@ fun LibraryFolderLayer(
         } else if (currentLauncherPage != 1) {
             changePageWithTransition(1)
         }
+    }
+}
+
+/** ソートドロップダウンの1行（M381） */
+@Composable
+private fun SortMenuRow(
+    icon: @Composable () -> Unit,
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .pressScale(0.98f)
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        icon()
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = label,
+            color = if (selected) accentColor else Color.White.copy(alpha = 0.85f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

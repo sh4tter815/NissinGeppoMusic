@@ -54,7 +54,8 @@ class MusicRepository(private val context: Context) {
         val filePath: String,
         val uriString: String,
         val dateModified: Long,
-        val track: Int = 0
+        val track: Int = 0,
+        val dateAdded: Long = 0L // 端末に取り込んだ日時（秒。MediaStore DATE_ADDED。M381）
     ) {
         /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
         fun artKey(): String = "track_$id"
@@ -241,7 +242,8 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DATA,
         MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.DATE_MODIFIED
+            MediaStore.Audio.Media.DATE_MODIFIED,
+            MediaStore.Audio.Media.DATE_ADDED
         )
         val selection = if (extraSelection == null) {
             "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -260,6 +262,7 @@ class MusicRepository(private val context: Context) {
                 val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -275,7 +278,8 @@ class MusicRepository(private val context: Context) {
                             filePath = cursor.getString(dataCol) ?: "",
                             uriString = ContentUris.withAppendedId(collection, id).toString(),
                             dateModified = cursor.getLong(dateCol),
-                            track = cursor.getInt(trackCol)
+                            track = cursor.getInt(trackCol),
+                            dateAdded = cursor.getLong(addedCol)
                         )
                     )
                 }
@@ -329,6 +333,7 @@ class MusicRepository(private val context: Context) {
                 album = rec.album,
                 filePath = rec.filePath,
                 trackNumber = rec.track,
+                dateAdded = rec.dateAdded * 1000L,
                 initialJapanese = japaneseInitial,
                 initialEnglish = englishInitial,
                 customYomi = customYomi,
@@ -369,6 +374,7 @@ class MusicRepository(private val context: Context) {
                     put("uri", r.uriString)
                     put("dateModified", r.dateModified)
                     put("track", r.track)
+                    put("dateAdded", r.dateAdded)
                 })
             }
             val root = JSONObject().apply {
@@ -399,7 +405,8 @@ class MusicRepository(private val context: Context) {
                         filePath = o.optString("path"),
                         uriString = o.optString("uri"),
                         dateModified = o.optLong("dateModified"),
-                        track = o.optInt("track")
+                        track = o.optInt("track"),
+                        dateAdded = o.optLong("dateAdded")
                     )
                 )
             }

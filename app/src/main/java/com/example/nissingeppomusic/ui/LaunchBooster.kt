@@ -33,6 +33,10 @@ class LaunchBooster {
     fun busyStart(label: String) { busyLabels.add(label) }
     fun busyEnd(label: String) { busyLabels.remove(label) }
 
+    /** 起動スキャンで追加・変更が判明した時に、一瞬だけ出す「最新情報に更新中」の表示状態（M380） */
+    var updateNoticeVisible by mutableStateOf(false)
+        private set
+
     /** 初回ロード: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える。
      *  M284: 差分スキャンは即時表示の完了を待たず、起動直後に並行して開始する
      *  （従来は即時表示側が全曲分のアートワーク読み込みを終えるまでスキャンが始まらず、
@@ -48,7 +52,18 @@ class LaunchBooster {
         scope.launch {
             busyStart("ライブラリを更新中…")
             try {
-                onFull(repo.getInstalledApps())
+                val saved = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
+                val full = repo.getInstalledApps()
+                // M380: 前回の保存分と比べて追加・変更があれば、新しい一覧を反映する時に
+                // 「ライブラリを最新情報に更新中…」を一瞬だけ出す（初回起動は saved が無いので出さない）
+                if (saved != null && hasLibraryChanges(saved, full)) {
+                    updateNoticeVisible = true
+                    launch {
+                        delay(1400)
+                        updateNoticeVisible = false
+                    }
+                }
+                onFull(full)
             } finally {
                 busyEnd("ライブラリを更新中…")
             }
@@ -59,6 +74,16 @@ class LaunchBooster {
                 onFast(fast)
             }
         }
+    }
+}
+
+/** 前回の保存分とスキャン結果の差分検知（M380）: 曲の増減と、タイトル／アーティスト／アルバムの変更を見る */
+private fun hasLibraryChanges(saved: List<AppInfo>, full: List<AppInfo>): Boolean {
+    if (saved.size != full.size) return true
+    val byPath = saved.associateBy { it.filePath }
+    return full.any { t ->
+        val s = byPath[t.filePath]
+        s == null || s.label != t.label || s.artist != t.artist || s.album != t.album
     }
 }
 

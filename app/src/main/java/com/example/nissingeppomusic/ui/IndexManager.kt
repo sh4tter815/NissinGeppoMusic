@@ -537,6 +537,11 @@ private fun computeDisplayedAppsBaseUncached(
         allApps.filter { !it.isHidden }
             .sortedWith(compareByDescending<AppInfo> { lastPlayedMap[it.filePath] ?: 0L }.thenBy { it.label.lowercase() })
     }
+    librarySortMode == "added" -> {
+        // 端末に取り込んだ日時が新しい順（M381）。日時が無い曲は末尾
+        allApps.filter { !it.isHidden }
+            .sortedWith(compareByDescending<AppInfo> { it.dateAdded }.thenBy { it.label.lowercase() })
+    }
     else -> allApps.filter { !it.isHidden }
 }
 }
