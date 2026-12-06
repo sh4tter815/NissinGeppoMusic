@@ -648,19 +648,9 @@ fun LyricsBrowseOverlayHost(
             isLyricsBrowsing = false
         },
         onOpenSearch = { showLyricSearch = true },
+        // M366: 「歌詞を再検索」ボタンは即リロードではなく、タグ検索ポップアップを開く
         onResearch = if (!activeLyricsLoading && activeLyricsLines == null) {
-            {
-                LyricsManager.invalidateCache(context, activeTitle, activeArtist, activeAlbum)
-                if (isLocalPlayback) {
-                    lyricsSongUri = null
-                    lyricsLines = null
-                    lyricsRefreshTick++
-                } else {
-                    music.lyricLines = emptyList()
-                    music.currentLineText = ""
-                    music.refreshLyrics()
-                }
-            }
+            { showLyricSearch = true }
         } else null,
         enFontFamily = lyricsEnFontFamily,
         uiFontFamily = currentFontFamily,
