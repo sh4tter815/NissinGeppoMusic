@@ -31,6 +31,8 @@ class BrowseFocusState {
     var infoSubject by mutableStateOf<InfoSubject?>(null)
     var infoImage by mutableStateOf<Bitmap?>(null)
     var infoDesc by mutableStateOf<String?>(null)
+    // 情報を取得中かどうか（M354。説明欄の「取得中」表示用）
+    var infoLoading by mutableStateOf(false)
     var infoPopupOpen by mutableStateOf(false)
     // ライブラリ検索から「設定を検索」で渡されるクエリ（M304。MergeScreen 経由で設定画面へ渡す）
     var pendingSettingsSearch by mutableStateOf<String?>(null)
