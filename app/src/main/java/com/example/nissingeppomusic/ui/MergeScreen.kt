@@ -2607,7 +2607,9 @@ DisposableEffect(overlayLifecycleOwner) {
                         is InfoSubject.Album -> subj.artist
                     },
                     description = browseFocus.infoDesc,
-                    onDismiss = { browseFocus.infoPopupOpen = false }
+                    onDismiss = { browseFocus.infoPopupOpen = false },
+                    artistName = (subj as? InfoSubject.Artist)?.name,
+                    browseFocus = browseFocus
                 )
             }
         }

@@ -103,10 +103,15 @@ object ArtistInfoManager {
         val enc = URLEncoder.encode(name, "UTF-8")
         val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc") ?: return null
         val arr = json.optJSONArray("data") ?: return null
-        if (arr.length() == 0) return null
-        val first = arr.optJSONObject(0) ?: return null
-        return first.optString("picture_xl").takeIf { it.isNotBlank() }
-            ?: first.optString("picture_big").takeIf { it.isNotBlank() }
+        // 名前が完全一致する候補だけを採用する（同名別人や別アーティストの画像を掴まないため、M340）
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            if (!item.optString("name").trim().equals(name.trim(), ignoreCase = true)) continue
+            val url = item.optString("picture_xl").takeIf { it.isNotBlank() }
+                ?: item.optString("picture_big").takeIf { it.isNotBlank() }
+            if (url != null) return url
+        }
+        return null
     }
 
     // --- キャッシュ読み書き ---
@@ -123,6 +128,8 @@ object ArtistInfoManager {
             val json = JSONObject()
             json.put("desc", desc ?: "")
             json.put("imageUrl", imageUrl ?: "")
+            // 手動で選んだ画像の印は引き継ぐ（M340）
+            if (readMeta(context, key)?.optBoolean("imageManual") == true) json.put("imageManual", true)
             metaFile(context, key).writeText(json.toString(), Charsets.UTF_8)
         } catch (e: Exception) {
             // キャッシュ保存の失敗は無視する
@@ -194,11 +201,15 @@ object ArtistInfoManager {
         var image = readCachedImage(context, key)
 
         val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
-        if (wiki != null) {
-            if (wiki.second != null) desc = wiki.second
-            if (wiki.first != null) imageUrl = wiki.first
+        if (wiki?.second != null) desc = wiki.second
+        // 手動で画像を選んだ／外したアーティストは、自動の画像選びで上書きしない（M340）
+        if (meta?.optBoolean("imageManual") == true) {
+            imageUrl = meta.optString("imageUrl").takeIf { it.isNotBlank() }
+            if (imageUrl == null) image = null
+        } else {
+            if (wiki?.first != null) imageUrl = wiki.first
+            if (imageUrl == null) imageUrl = deezerImageUrl(name)
         }
-        if (imageUrl == null) imageUrl = deezerImageUrl(name)
 
         // Wikipedia で説明が取れなければ、初音ミクWiki（atwiki）を引く（M336。ボカロP の収録が多い）
         if (desc == null) {
@@ -231,6 +242,76 @@ object ArtistInfoManager {
         }
         if (desc != null || imageUrl != null) writeMeta(context, key, desc, imageUrl)
         if (desc == null && image == null) null else Info(image, desc)
+    }
+
+    /** 画像の候補（Deezer の検索結果。アーティスト名と画像URL、M340） */
+    data class ImageCandidate(val name: String, val imageUrl: String)
+
+    /** アーティスト画像の候補を検索する（M340。ポップアップの手動選択用） */
+    suspend fun fetchImageCandidates(name: String): List<ImageCandidate> = withContext(Dispatchers.IO) {
+        if (name.isBlank()) return@withContext emptyList()
+        val enc = URLEncoder.encode(name, "UTF-8")
+        val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc&limit=25") ?: return@withContext emptyList()
+        val arr = json.optJSONArray("data") ?: return@withContext emptyList()
+        val out = mutableListOf<ImageCandidate>()
+        val seenUrls = mutableSetOf<String>()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val url = item.optString("picture_xl").takeIf { it.isNotBlank() }
+                ?: item.optString("picture_big").takeIf { it.isNotBlank() }
+                ?: continue
+            if (!seenUrls.add(url)) continue
+            out.add(ImageCandidate(item.optString("name"), url))
+            if (out.size >= 25) break
+        }
+        out
+    }
+
+    /**
+     * アーティスト画像を手動で固定する（M340）。imageUrl = null は「画像を使わない」。
+     * 以後の自動取得では上書きされない。成功したら true。
+     */
+    suspend fun setArtistImage(context: Context, name: String, imageUrl: String?): Boolean = withContext(Dispatchers.IO) {
+        if (name.isBlank()) return@withContext false
+        val bytes = if (imageUrl != null) httpGetBytes(imageUrl) ?: return@withContext false else null
+        applyManualImage(context, name, imageUrl, bytes)
+    }
+
+    /** 端末の画像ファイルからアーティスト画像を固定する（M340） */
+    suspend fun setArtistImageBytes(context: Context, name: String, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        if (name.isBlank()) return@withContext false
+        applyManualImage(context, name, null, bytes)
+    }
+
+    private fun applyManualImage(context: Context, name: String, imageUrl: String?, bytes: ByteArray?): Boolean {
+        val key = keyOf("artist|$name")
+        val cacheFile = imageFile(context, key)
+        if (bytes != null) {
+            if (decodeDownsampled(bytes) == null) return false
+            try {
+                cacheFile.writeBytes(bytes)
+            } catch (e: Exception) {
+                return false
+            }
+        } else {
+            try {
+                if (cacheFile.exists()) cacheFile.delete()
+            } catch (e: Exception) {
+                // 削除失敗時はメタ側の「画像なし」だけでも効かせる
+            }
+        }
+        val oldMeta = readMeta(context, key)
+        try {
+            val json = JSONObject()
+            json.put("desc", oldMeta?.optString("desc") ?: "")
+            json.put("imageUrl", imageUrl ?: "")
+            json.put("imageManual", true)
+            metaFile(context, key).writeText(json.toString(), Charsets.UTF_8)
+        } catch (e: Exception) {
+            return false
+        }
+        synchronized(discImageCache) { discImageCache.remove(name) }
+        return true
     }
 
     /**

@@ -2,14 +2,21 @@ package com.example.nissingeppomusic.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
@@ -35,6 +45,13 @@ import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideX
 import com.example.nissingeppomusic.ui.components.pressScale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * アーティスト画像の先行取得（M289）: ライブラリ読み込み後に一度だけ、
@@ -65,8 +82,17 @@ fun ArtistInfoPopup(
     title: String,
     subtitle: String,
     description: String?,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    artistName: String? = null,
+    browseFocus: BrowseFocusState? = null
 ) {
+    val popupContext = LocalContext.current
+    val popupScope = rememberCoroutineScope()
+    // 手動で画像を選び直したら、その場で表示も差し替える（M340）
+    var imageOverride by remember { mutableStateOf<Bitmap?>(null) }
+    var overrideSet by remember { mutableStateOf(false) }
+    val shownImage = if (overrideSet) imageOverride else image
+    var pickerOpen by remember { mutableStateOf(false) }
     BlurDialog(onDismissRequest = onDismiss) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Text(
@@ -94,16 +120,28 @@ fun ArtistInfoPopup(
                 fontSize = 13.sp
             )
         }
-        if (image != null) {
+        if (shownImage != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Image(
-                bitmap = image.asImageBitmap(),
+                bitmap = shownImage.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
                     .clip(RoundedCornerShape(12.dp))
+            )
+        }
+        if (artistName != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "画像を変更",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable { pickerOpen = true }
+                    .padding(vertical = 4.dp)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -117,6 +155,192 @@ fun ArtistInfoPopup(
                 .fillMaxWidth()
                 .heightIn(max = 320.dp)
                 .verticalScroll(scrollState)
+        )
+    }
+    if (pickerOpen && artistName != null) {
+        ArtistImagePickerDialog(
+            artistName = artistName,
+            onDismiss = { pickerOpen = false },
+            onPickedBytes = { bytes ->
+                popupScope.launch {
+                    val ok = ArtistInfoManager.setArtistImageBytes(popupContext, artistName, bytes)
+                    if (ok) {
+                        imageOverride = ArtistInfoManager.cachedArtistImage(popupContext, artistName)
+                        overrideSet = true
+                        browseFocus?.let { it.artistInfoVersion++ }
+                    }
+                    pickerOpen = false
+                }
+            },
+            onPicked = { url ->
+                popupScope.launch {
+                    val ok = ArtistInfoManager.setArtistImage(popupContext, artistName, url)
+                    if (ok) {
+                        imageOverride = if (url == null) null else ArtistInfoManager.cachedArtistImage(popupContext, artistName)
+                        overrideSet = true
+                        browseFocus?.let { it.artistInfoVersion++ }
+                    }
+                    pickerOpen = false
+                }
+            }
+        )
+    }
+}
+
+/** 候補サムネイルの読み込み（M340。UI 側の簡易ローダ） */
+private fun loadCandidateThumb(urlString: String): Bitmap? = try {
+    val conn = URL(urlString).openConnection() as HttpURLConnection
+    conn.requestMethod = "GET"
+    conn.connectTimeout = 8000
+    conn.readTimeout = 8000
+    conn.setRequestProperty("User-Agent", "NissinGeppoMusic")
+    if (conn.responseCode != 200) {
+        conn.disconnect()
+        null
+    } else {
+        val bytes = conn.inputStream.use { it.readBytes() }
+        conn.disconnect()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > 288 || bounds.outHeight / sample > 288) sample *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+} catch (e: Exception) {
+    null
+}
+
+/**
+ * アーティスト画像の候補ピッカー（M340）: Deezer の検索結果から選ぶ。
+ * 「画像を使わない」を選ぶと自動画像を外して曲のアートワーク表示に戻る。
+ */
+@Composable
+private fun ArtistImagePickerDialog(
+    artistName: String,
+    onDismiss: () -> Unit,
+    onPicked: (String?) -> Unit,
+    onPickedBytes: (ByteArray) -> Unit
+) {
+    val dialogContext = LocalContext.current
+    val dialogScope = rememberCoroutineScope()
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            dialogScope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    try {
+                        dialogContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (bytes != null) onPickedBytes(bytes)
+            }
+        }
+    }
+    var candidates by remember { mutableStateOf<List<ArtistInfoManager.ImageCandidate>?>(null) }
+    var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    LaunchedEffect(artistName) {
+        val list = ArtistInfoManager.fetchImageCandidates(artistName)
+        candidates = list
+        for (c in list) {
+            val bmp = withContext(Dispatchers.IO) { loadCandidateThumb(c.imageUrl) }
+            if (bmp != null) thumbs = thumbs + (c.imageUrl to bmp)
+        }
+    }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = "画像の候補",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            LucideIcon(
+                icon = LucideX,
+                size = 20.dp,
+                color = Color.White,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable { onDismiss() }
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        val list = candidates
+        if (list == null) {
+            Text(
+                text = "候補を取得中…",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp
+            )
+        } else if (list.isEmpty()) {
+            Text(
+                text = "候補が見つかりませんでした",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp)
+            ) {
+                items(list) { cand ->
+                    Column(
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .pressScale()
+                            .clickable { onPicked(cand.imageUrl) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(84.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        ) {
+                            val bmp = thumbs[cand.imageUrl]
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(84.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = cand.name,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "画像を使わない",
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            modifier = Modifier
+                .pressScale()
+                .clickable { onPicked(null) }
+                .padding(vertical = 4.dp)
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "端末の画像を選ぶ",
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 13.sp,
+            modifier = Modifier
+                .pressScale()
+                .clickable { fileLauncher.launch(arrayOf("image/*")) }
+                .padding(vertical = 4.dp)
         )
     }
 }
