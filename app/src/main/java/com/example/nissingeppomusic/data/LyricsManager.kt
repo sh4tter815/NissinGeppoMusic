@@ -1054,6 +1054,20 @@ object LyricsManager {
      * force=true（全体更新）ではマーカーを無視し、キャッシュがある曲も取り直す。
      * 取り直しは新しい取得が成功した時だけ差し替え、失敗したら元のキャッシュに戻す。
      */
+    /** 先行キャッシュで実際に取得が要るか（prefetchLyrics の早期リターン条件の写し。M369） */
+    fun lyricsNeedsFetch(context: Context, title: String, artist: String, album: String, filePath: String?, force: Boolean = false): Boolean {
+        if (title.isBlank()) return false
+        if (localLrcFile(filePath) != null) return false
+        if (isInstrumentalOverride(context, title, artist, album)) return false
+        val cache = cacheFile(context, title, artist, album)
+        if (cache.exists() && !force) return false
+        if (!force) {
+            val missFile = File(cache.absolutePath + ".miss")
+            if (missFile.exists() && System.currentTimeMillis() - missFile.lastModified() < 30L * 24 * 60 * 60 * 1000) return false
+        }
+        return true
+    }
+
     suspend fun prefetchLyrics(
         context: Context,
         title: String,

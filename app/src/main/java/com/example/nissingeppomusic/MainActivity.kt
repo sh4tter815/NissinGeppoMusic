@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.example.nissingeppomusic.data.CacheWarmupManager
 import com.example.nissingeppomusic.ui.MergeScreen
 import com.example.nissingeppomusic.ui.NetworkConfirmHost
+import com.example.nissingeppomusic.ui.WarmupIndicator
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -47,6 +48,8 @@ class MainActivity : ComponentActivity() {
                 MergeScreen()
                 // モバイルデータ取得の確認ポップアップ（M348）
                 NetworkConfirmHost()
+                // 起動時・復帰時の差分更新の進行表示（M369）
+                WarmupIndicator()
             }
         }
     }

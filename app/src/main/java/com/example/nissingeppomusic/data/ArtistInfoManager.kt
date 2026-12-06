@@ -249,6 +249,31 @@ object ArtistInfoManager {
         return if (desc == null) null else Info(null, desc, at, fromCache = true)
     }
 
+    /**
+     * Wikipedia の説明文の書き出し「名前（よみ、…）」から読み仮名を取り出し、
+     * 手動の読み仮名が未登録の場合だけ自動登録する（M371）。
+     * 記事の主語が本人でない場合（別記事を引いた場合）は登録しない。
+     */
+    private fun autoRegisterYomi(context: Context, name: String, wikiText: String) {
+        try {
+            val head = wikiText.take(80)
+            val open = head.indexOf('（')
+            if (open < 0) return
+            val close = head.indexOf('）', open)
+            if (close < 0) return
+            val before = head.substring(0, open).replace(" ", "").replace("　", "")
+            if (!before.contains(name.replace(" ", "").replace("　", ""))) return
+            val token = head.substring(open + 1, close).split('、', ',').firstOrNull()?.replace(" ", "")?.replace("　", "") ?: return
+            if (token.isEmpty() || !token.all { it in 'ぁ'..'ヶ' || it == 'ー' || it == '・' }) return
+            val yomi = token.map { ch -> if (ch in 'ァ'..'ヶ') (ch.code - 0x60).toChar() else ch }.joinToString("")
+            val apm = AppPreferenceManager(context)
+            val key = "artist::$name"
+            if (apm.getYomiMap()[key].isNullOrBlank()) apm.setYomi(key, yomi)
+        } catch (e: Exception) {
+            // 読み仮名の自動登録の失敗は、本体の取得に影響させない
+        }
+    }
+
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val key = keyOf("artist|$name")
@@ -269,6 +294,8 @@ object ArtistInfoManager {
             desc = wiki.text
             fresh = true
         }
+        // Wikipedia の書き出しに読み仮名があれば、未登録の場合だけ自動で登録する（M371）
+        wikiJa?.text?.let { autoRegisterYomi(context, name, it) }
         // 手動で画像を選んだ／外したアーティストは、自動の画像選びで上書きしない（M340）
         if (meta?.optBoolean("imageManual") == true) {
             imageUrl = meta.optString("imageUrl").takeIf { it.isNotBlank() }

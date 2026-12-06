@@ -1044,10 +1044,11 @@ DisposableEffect(overlayLifecycleOwner) {
                 val subj = browseFocus.infoSubject
                 if (subj != null) {
                     // アーティスト／アルバムにフォーカス中は、情報（画像・説明）を取得して差し替える（M289）
+                    // M369: フォーカス時の取得は廃止し、キャッシュだけを使う（取得は起動時の差分更新のみ）
                     browseFocus.infoLoading = true
                     val info = when (subj) {
-                        is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
-                        is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
+                        is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
+                        is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
                     }
                     browseFocus.infoDesc = info?.description
                     browseFocus.infoImage = info?.image
@@ -1080,15 +1081,16 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
     }
-    // 情報ポップアップを開いたときは、ページに関係なく説明・画像を取得する（M294）
+    // 情報ポップアップを開いたときは、ページに関係なく説明・画像を表示する（M294）
+    // M369: ネットワーク取得はせず、キャッシュだけを使う（取得は起動時の差分更新のみ）
     LaunchedEffect(browseFocus.infoPopupOpen, browseFocus.infoSubject) {
         val subj = browseFocus.infoSubject
         if (browseFocus.infoPopupOpen && subj != null) {
             browseFocus.infoLoading = true
             try {
                 val info = when (subj) {
-                    is InfoSubject.Artist -> ArtistInfoManager.fetchArtistInfo(context, subj.name)
-                    is InfoSubject.Album -> ArtistInfoManager.fetchAlbumInfo(context, subj.name, subj.artist)
+                    is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
+                    is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
                 }
                 browseFocus.infoDesc = info?.description
                 browseFocus.infoImage = info?.image
@@ -1251,7 +1253,7 @@ DisposableEffect(overlayLifecycleOwner) {
     }
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
-    ArtistInfoPrefetchEffect(allApps = allApps, context = context, onPrefetchDone = { browseFocus.artistInfoVersion++ })
+    // M369: アーティスト画像の先行取得は廃止。取得は起動時・復帰時の差分更新（CacheWarmupManager）だけに一本化
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.filePath] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.filePath] ?: 0 }
