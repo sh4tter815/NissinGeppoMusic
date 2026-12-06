@@ -310,7 +310,8 @@ fun MergeScreen() {
     }
 
     // ページ管理 (0: 設定, 1: ホーム, 2: アプリ一覧, 3: フォルダ)
-    var currentLauncherPage by remember { mutableIntStateOf(if (repo.prefManager.getStartupPage() == "last") repo.prefManager.getLastPage().coerceIn(0, 3) else 1) }
+    val currentPageState = remember { mutableIntStateOf(if (repo.prefManager.getStartupPage() == "last") repo.prefManager.getLastPage().coerceIn(0, 3) else 1) }
+    var currentLauncherPage by currentPageState
     LaunchedEffect(currentLauncherPage) { repo.prefManager.setLastPage(currentLauncherPage) }
 
     var accentHex by remember { mutableStateOf(repo.prefManager.getAccentColorHex()) }
@@ -833,7 +834,8 @@ DisposableEffect(overlayLifecycleOwner) {
     var isSearchActive by isSearchActiveState
 
     // ページ切り替え時の一時的引っ込みアニメーション用状態
-    var isTransitioning by remember { mutableStateOf(false) }
+    val transitionState = remember { mutableStateOf(false) }
+    var isTransitioning by transitionState
 
     var customBackgroundPath by remember { mutableStateOf(repo.prefManager.getCustomBackgroundPath()) }
 
@@ -902,7 +904,8 @@ DisposableEffect(overlayLifecycleOwner) {
 
     // フォルダ左円・フォルダ右円・一覧右円は共通部品（DiscCarousel）の状態で駆動する
     val folderDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 24f)
-    var folderSelectedIndex by remember { mutableIntStateOf(0) }
+    val folderSelectedIndexState = remember { mutableIntStateOf(0) }
+    var folderSelectedIndex by folderSelectedIndexState
     val folderAppDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 20f)
     val trackDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 20f)
     // 曲一覧・フォルダのハイライト連動（背景・ヘッダー）用の状態ホルダー（M218）
@@ -916,63 +919,28 @@ DisposableEffect(overlayLifecycleOwner) {
 
     // フォルダ画面の階層ナビ（M169b）: 左円の項目は階層（ルート=3カテゴリ／ランキング／おすすめ／Myプレイリスト）ごとに変わる
     var folderNavPath by remember { mutableStateOf<List<String>>(emptyList()) }
-    var folderPendingFocusId by remember { mutableStateOf<String?>(null) }
-    var rankingArtist by remember { mutableStateOf<String?>(null) }
+    val folderPendingFocusIdState = remember { mutableStateOf<String?>(null) }
+    var folderPendingFocusId by folderPendingFocusIdState
+    val rankingArtistState = remember { mutableStateOf<String?>(null) }
+    var rankingArtist by rankingArtistState
     val folderNavEntries = remember(folderNavPath, foldersMap) { buildFolderNavEntries(folderNavPath, foldersMap) }
-    LaunchedEffect(folderNavPath) {
-        folderSelectedIndex = 0
-        snapDiscTo(coroutineScope, folderDiscState, 0f)
-        rankingArtist = null
-    }
-    // ライブラリ: 並び替え/絞り込みが変わった時だけ先頭へ戻す（M190。ページ入場では戻さない）
-    // ただし絞り込みを閉じた時は先頭へ戻さず、元いた項目へ戻す（M341）
-    LaunchedEffect(librarySortState.mode, selectedAlbumFilter, selectedArtistFilter) {
-        val clearedPkg = when {
-            librarySortState.prevArtistFilter != null && selectedArtistFilter == null -> "artist::" + librarySortState.prevArtistFilter
-            librarySortState.prevAlbumFilter != null && selectedAlbumFilter == null -> "album::" + librarySortState.prevAlbumFilter
-            else -> null
-        }
-        librarySortState.prevArtistFilter = selectedArtistFilter
-        librarySortState.prevAlbumFilter = selectedAlbumFilter
-        if (clearedPkg != null) {
-            librarySortState.pendingDiscRestore = clearedPkg
-        } else {
-            trackDiscState.rawRotation = 0f
-            coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
-        }
-    }
-    // M365: 絞り込みを閉じる処理は重いので、先に読み込み表示を出してから実行する
-    LaunchedEffect(librarySortState.filterClearCount) {
-        if (librarySortState.filterClearCount == 0) return@LaunchedEffect
-        val kind = librarySortState.filterClearKind ?: return@LaunchedEffect
-        librarySortState.busyVisible = true
-        androidx.compose.runtime.withFrameNanos { }
-        androidx.compose.runtime.withFrameNanos { }
-        when (kind) {
-            "artist" -> selectedArtistFilter = null
-            "album" -> selectedAlbumFilter = null
-            "both" -> {
-                selectedArtistFilter = null
-                selectedAlbumFilter = null
-            }
-        }
-        librarySortState.filterClearKind = null
-        androidx.compose.runtime.withFrameNanos { }
-        androidx.compose.runtime.withFrameNanos { }
-        delay(60)
-        librarySortState.busyVisible = false
-    }
-    // M242: アルバムを切り替えたら並びは既定のトラック順に戻す
-    LaunchedEffect(selectedAlbumFilter) { librarySortState.albumByTitle = false }
-    LaunchedEffect(folderNavEntries, folderPendingFocusId) {
-        val pid = folderPendingFocusId ?: return@LaunchedEffect
-        val idx = folderNavEntries.indexOfFirst { it.id == pid }
-        if (idx >= 0) {
-            folderSelectedIndex = idx
-            snapDiscTo(coroutineScope, folderDiscState, (-idx * folderStepAngle).coerceIn(-((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f), 0f))
-            folderPendingFocusId = null
-        }
-    }
+    // フォルダ/並び替えまわりの効果は FolderNav 側（M387）。ここは呼び出しだけ
+    FolderNavEffects(
+        sortState = librarySortState,
+        selectedAlbumFilter = selectedAlbumFilter,
+        selectedArtistFilter = selectedArtistFilter,
+        albumFilterState = selectedAlbumFilterState,
+        artistFilterState = selectedArtistFilterState,
+        trackDiscState = trackDiscState,
+        scope = coroutineScope,
+        navPath = folderNavPath,
+        navEntries = folderNavEntries,
+        pendingFocusState = folderPendingFocusIdState,
+        selectedIndexState = folderSelectedIndexState,
+        folderDiscState = folderDiscState,
+        stepAngle = folderStepAngle,
+        rankingArtistState = rankingArtistState
+    )
     // フォルダ項目の組み立ては FolderNav 側（M386）
     val folderEntries = remember(folderNavEntries) { buildFolderEntries(folderNavEntries, accentColor) }
 
@@ -1155,34 +1123,17 @@ DisposableEffect(overlayLifecycleOwner) {
         lastHapticIndex = selectedIndex
     }
 
-    fun changePageWithTransition(targetPage: Int) {
-        // M282: 遷移の実行中に来たリクエストは捨てずに「最新の1件だけ」保持する。
-        // 捨てると、高速でダイヤルを回したときにダイヤルの表示だけ進んで実際のページが
-        // 追いつかず、両者がずれる（2026-12-05 実機報告）
-        if (isTransitioning) {
-            pageSwitchState.pendingPage = targetPage
-            return
-        }
-        if (currentLauncherPage == targetPage) return
-        coroutineScope.launch {
-            isHoldingLeft = false
-            isHoldingRight = false
-            isHoldingFolderWheel = false
-            isTransitioning = true
-            delay((220 / pageTransitionSpeed).toLong().coerceAtLeast(0L))
-            currentLauncherPage = targetPage
-            isSearchActive = false
-            searchQuery = ""
-            keyboardController?.hide()
-            delay(60)
-            isTransitioning = false
-            val pending = pageSwitchState.pendingPage
-            if (pending >= 0) {
-                pageSwitchState.pendingPage = -1
-                if (pending != currentLauncherPage) changePageWithTransition(pending)
-            }
-        }
-    }
+    // ページ遷移の実行は PageSwitchLayer 側（M387）。ここは配線だけ
+    fun changePageWithTransition(targetPage: Int) = requestPageChange(
+        scope = coroutineScope,
+        pageState = currentPageState,
+        transitionState = transitionState,
+        switchState = pageSwitchState,
+        targetPage = targetPage,
+        speed = pageTransitionSpeed,
+        clearHolds = { isHoldingLeft = false; isHoldingRight = false; isHoldingFolderWheel = false },
+        clearSearch = { isSearchActive = false; searchQuery = ""; keyboardController?.hide() }
+    )
 
     // M306fix: コピー先を指定して再生したときの遷移合図を拾う
     LaunchedEffect(pendingPlayPageJump) {

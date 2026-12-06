@@ -11,6 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.ui.components.BottomPageDial
 import com.example.nissingeppomusic.ui.components.PeekPageDial
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * ページ切り替えまわりの状態ホルダー（M216）。
@@ -210,6 +214,45 @@ fun BoxScope.PageSwitchLayer(
                 accentColor = accentColor,
                 modifier = dialModifier
             )
+        }
+    }
+}
+
+/**
+ * ページ遷移の実行（M387: MergeScreen から切り出し）。
+ * 遷移の実行中に来たリクエストは捨てずに「最新の1件だけ」保持する（M282）。
+ * 捨てると、高速でダイヤルを回したときにダイヤルの表示だけ進んで実際のページが
+ * 追いつかず、両者がずれる（2026-12-05 実機報告）
+ */
+fun requestPageChange(
+    scope: CoroutineScope,
+    pageState: MutableIntState,
+    transitionState: MutableState<Boolean>,
+    switchState: PageSwitchState,
+    targetPage: Int,
+    speed: Float,
+    clearHolds: () -> Unit,
+    clearSearch: () -> Unit
+) {
+    if (transitionState.value) {
+        switchState.pendingPage = targetPage
+        return
+    }
+    if (pageState.intValue == targetPage) return
+    scope.launch {
+        clearHolds()
+        transitionState.value = true
+        delay((220 / speed).toLong().coerceAtLeast(0L))
+        pageState.intValue = targetPage
+        clearSearch()
+        delay(60)
+        transitionState.value = false
+        val pending = switchState.pendingPage
+        if (pending >= 0) {
+            switchState.pendingPage = -1
+            if (pending != pageState.intValue) {
+                requestPageChange(scope, pageState, transitionState, switchState, pending, speed, clearHolds, clearSearch)
+            }
         }
     }
 }
