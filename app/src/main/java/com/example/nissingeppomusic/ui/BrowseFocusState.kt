@@ -4,7 +4,11 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.content.Context
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.ArtistInfoManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** アーティスト／アルバムへのフォーカス（M289。ArtistInfoManager が情報を取得する対象） */
 sealed interface InfoSubject {
@@ -32,4 +36,32 @@ class BrowseFocusState {
     var pendingSettingsSearch by mutableStateOf<String?>(null)
     // アーティスト画像の取得が進んだ合図（M334。表示リストの再計算キーにして円盤アイコンへ反映する）
     var artistInfoVersion by mutableStateOf(0)
+}
+
+/**
+ * スクロールを止めずに即反映する分（M353）。
+ * アーティスト／アルバムはキャッシュ済みの情報だけを使い（ネットワークに出ない）、
+ * 無ければ何もしない。通常の曲は端末内のアートワークなのでそのまま反映する。
+ * 取得が要る分は、従来どおりフォーカスが落ち着いてからの処理（MergeScreen 側）に任せる。
+ */
+suspend fun applyImmediateBrowseFocus(focus: BrowseFocusState, context: Context, fallbackArt: Bitmap?) {
+    val subj = focus.infoSubject
+    if (subj != null) {
+        val info = withContext(Dispatchers.IO) {
+            when (subj) {
+                is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
+                is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
+            }
+        } ?: return
+        focus.infoDesc = info.description
+        focus.infoImage = info.image
+        val art = info.image ?: fallbackArt
+        focus.artwork = art
+        focus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+    } else {
+        focus.infoDesc = null
+        focus.infoImage = null
+        focus.artwork = fallbackArt
+        focus.palette = fallbackArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+    }
 }
