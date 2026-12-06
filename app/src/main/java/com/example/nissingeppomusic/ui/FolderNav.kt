@@ -2,7 +2,15 @@ package com.example.nissingeppomusic.ui
 
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Bitmap
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.ui.graphics.Color
+import com.example.nissingeppomusic.ui.components.DiscCarouselState
+import com.example.nissingeppomusic.ui.components.snapDiscTo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.ui.components.DiscEntry
@@ -270,6 +278,82 @@ fun buildFolderEntries(entries: List<FolderNavEntry>, accentColor: Color): List<
             e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { DiscGlyph("back", accentColor) })
             pseudoIcon != null -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(icon = pseudoIcon, size = 36.dp, color = Color.White) })
             else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
+        }
+    }
+}
+
+/**
+ * フォルダ/並び替えまわりの効果（M387: MergeScreen から切り出し）。
+ * 絞り込み解除時の円盤位置の復帰・リセット、絞り込みクリアの実行、
+ * 階層移動時の選択リセット、保留中のフォーカス復帰、アルバム切替時の並び戻し。
+ */
+@Composable
+fun FolderNavEffects(
+    sortState: LibrarySortState,
+    selectedAlbumFilter: String?,
+    selectedArtistFilter: String?,
+    albumFilterState: MutableState<String?>,
+    artistFilterState: MutableState<String?>,
+    trackDiscState: DiscCarouselState,
+    scope: CoroutineScope,
+    navPath: List<String>,
+    navEntries: List<FolderNavEntry>,
+    pendingFocusState: MutableState<String?>,
+    selectedIndexState: MutableIntState,
+    folderDiscState: DiscCarouselState,
+    stepAngle: Float,
+    rankingArtistState: MutableState<String?>
+) {
+    LaunchedEffect(sortState.mode, selectedAlbumFilter, selectedArtistFilter) {
+        val clearedPkg = when {
+            sortState.prevArtistFilter != null && selectedArtistFilter == null -> "artist::" + sortState.prevArtistFilter
+            sortState.prevAlbumFilter != null && selectedAlbumFilter == null -> "album::" + sortState.prevAlbumFilter
+            else -> null
+        }
+        sortState.prevArtistFilter = selectedArtistFilter
+        sortState.prevAlbumFilter = selectedAlbumFilter
+        if (clearedPkg != null) {
+            sortState.pendingDiscRestore = clearedPkg
+        } else {
+            trackDiscState.rawRotation = 0f
+            scope.launch { trackDiscState.rotationAnim.snapTo(0f) }
+        }
+    }
+    // M365: 絞り込みを閉じる処理は重いので、先に読み込み表示を出してから実行する
+    LaunchedEffect(sortState.filterClearCount) {
+        if (sortState.filterClearCount == 0) return@LaunchedEffect
+        val kind = sortState.filterClearKind ?: return@LaunchedEffect
+        sortState.busyVisible = true
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        when (kind) {
+            "artist" -> artistFilterState.value = null
+            "album" -> albumFilterState.value = null
+            "both" -> {
+                artistFilterState.value = null
+                albumFilterState.value = null
+            }
+        }
+        sortState.filterClearKind = null
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        delay(60)
+        sortState.busyVisible = false
+    }
+    // M242: アルバムを切り替えたら並びは既定のトラック順に戻す
+    LaunchedEffect(selectedAlbumFilter) { sortState.albumByTitle = false }
+    LaunchedEffect(navPath) {
+        selectedIndexState.intValue = 0
+        snapDiscTo(scope, folderDiscState, 0f)
+        rankingArtistState.value = null
+    }
+    LaunchedEffect(navEntries, pendingFocusState.value) {
+        val pid = pendingFocusState.value ?: return@LaunchedEffect
+        val idx = navEntries.indexOfFirst { it.id == pid }
+        if (idx >= 0) {
+            selectedIndexState.intValue = idx
+            snapDiscTo(scope, folderDiscState, (-idx * stepAngle).coerceIn(-((navEntries.size - 1) * stepAngle).coerceAtLeast(0f), 0f))
+            pendingFocusState.value = null
         }
     }
 }
