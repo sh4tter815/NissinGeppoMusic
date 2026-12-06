@@ -146,6 +146,7 @@ fun HomePageSection(
     homeLyricWeight: FontWeight,
     isLocalPlayback: Boolean,
     isLyricsBrowsing: Boolean,
+    hideDiscs: Boolean = false,
     isRackShownState: MutableState<Boolean>,
     lyricsDisplayMode: String,
     lyricsEnFontFamily: FontFamily,
@@ -378,7 +379,7 @@ fun HomePageSection(
         label = "rackTiltFactor"
     )
 
-    if (rackChromeFade > 0.001f && !pvFullscreen) {
+    if (rackChromeFade > 0.001f && !pvFullscreen && !hideDiscs) {
         MusicSeekBarDisc(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                                                 alpha = rackChromeFade
@@ -406,6 +407,7 @@ fun HomePageSection(
         )
     }
 
+    if (!hideDiscs) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -439,6 +441,7 @@ fun HomePageSection(
                 changePageWithTransition(0)
             }
         )
+    }
     }
 
     // ラック表示中の上部クローム（M227）: ✕とリピート｜シャッフルバー。傾く円盤側には置かず、曲一覧のソートバーの見た目（背景なし）に揃える
