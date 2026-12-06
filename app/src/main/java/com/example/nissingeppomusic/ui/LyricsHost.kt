@@ -284,7 +284,7 @@ fun BoxScope.LyricsBrowseChrome(
     val navEndInsetDp = with(chromeDensity) {
         androidx.compose.foundation.layout.WindowInsets.navigationBars.getRight(chromeDensity, chromeLayoutDirection).toDp()
     }
-    // カラオケモード中は、タブの場所に「全体の歌詞を表示」（標準リストへ戻る。横画面では出さない）
+    // カラオケモード中は、タブの場所に「詳細設定」（音質ダイアログのカラオケカテゴリを開く。横画面では出さない、M360）
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
             modifier = Modifier
@@ -294,41 +294,51 @@ fun BoxScope.LyricsBrowseChrome(
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color(0xFF263238))
                 .pressScale()
-                .clickable { exitKaraokeMode() },
+                .clickable { onOpenKaraokeSettings() },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "全体の歌詞を表示",
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
-            )
+            ) {
+                LucideIcon(LucideSettings, size = 16.dp, color = Color.White)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "詳細設定",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
     // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）。没入中は標準・PVとも隠す
     if (isLyricsBrowsing && !karaokeMode && !browseFullscreen) {
         val pillContent: @androidx.compose.runtime.Composable () -> Unit = {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF263238))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(false to "標準", true to "PV").forEach { (pv, label) ->
+            // 背景なし・区切り線のバー式に統一（ヘッダーの3ボタンと同じ見た目、M361）
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                listOf(false to "標準", true to "PV").forEachIndexed { idx, (pv, label) ->
+                    if (idx > 0) {
+                        Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                    }
                     val selected = browsePvMode == pv
-                    Box(
+                    val tint = if (selected) accentColor else Color.White.copy(alpha = 0.55f)
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) accentColor else Color.Transparent)
+                            .pressScale()
                             .clickable { exitKaraokeMode(); browsePvMode = pv }
-                            .padding(horizontal = 22.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        LucideIcon(
+                            icon = if (pv) LucideClapperboard else LucideListMusic,
+                            size = 16.dp,
+                            color = tint
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = label,
-                            color = if (selected) Color.White else Color.White.copy(alpha = 0.7f),
+                            color = tint,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -361,13 +371,11 @@ fun BoxScope.LyricsBrowseChrome(
                 )
                 .zIndex(300f)
                 .size(52.dp)
-                .clip(CircleShape)
-                .background(if (karaokeMode) accentColor else Color(0xFF263238))
                 .pressScale()
                 .clickable { toggleKaraokeMode() },
             contentAlignment = Alignment.Center
         ) {
-            LucideIcon(LucideMic, size = 24.dp, color = Color.White)
+            LucideIcon(LucideMic, size = 26.dp, color = if (karaokeMode) accentColor else Color.White.copy(alpha = 0.85f))
         }
     }
 
@@ -441,13 +449,11 @@ fun BoxScope.LyricsBrowseChrome(
                 else Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp))
                 .zIndex(300f)
                 .size(52.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF263238))
                 .pressScale()
                 .clickable { onPvMenuOpen() },
             contentAlignment = Alignment.Center
         ) {
-            LucideIcon(LucideMenu, size = 24.dp, color = Color.White)
+            LucideIcon(LucideMenu, size = 26.dp, color = Color.White.copy(alpha = 0.85f))
         }
     }
 
