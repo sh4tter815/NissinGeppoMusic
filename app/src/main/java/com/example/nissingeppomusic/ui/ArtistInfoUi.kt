@@ -48,6 +48,7 @@ import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideUser
 import com.example.nissingeppomusic.ui.components.LucideX
 import com.example.nissingeppomusic.ui.components.pressScale
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -406,4 +407,88 @@ private fun ArtistImagePickerDialog(
 private fun formatCacheNote(fetchedAt: Long): String {
     val f = java.text.SimpleDateFormat("yyyy年M月d日H時mm分", java.util.Locale.JAPAN)
     return "（" + f.format(java.util.Date(fetchedAt)) + "時点の情報）"
+}
+
+/**
+ * 複数アーティストの候補選択（M363）: 画像＋名前（＋（）内の別名）のリストから、
+ * どちらの情報を見るか選ばせる。
+ */
+@Composable
+fun ArtistChooserDialog(
+    groups: List<Pair<String, List<String>>>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val chooserContext = LocalContext.current
+    val images = remember(groups) {
+        groups.associate { it.first to ArtistInfoManager.cachedArtistImage(chooserContext, it.first) }
+    }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = "アーティストを選ぶ",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            LucideIcon(
+                icon = LucideX,
+                size = 20.dp,
+                color = Color.White,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable { onDismiss() }
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        groups.forEach { (main, aliases) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale()
+                    .clickable { onSelect(main) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val bmp = images[main]
+                if (bmp != null) {
+                    Image(
+                        bitmap = bmp.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LucideIcon(icon = LucideUser, size = 24.dp, color = Color.White.copy(alpha = 0.6f))
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = main,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (aliases.isNotEmpty()) {
+                        Text(
+                            text = aliases.joinToString("・"),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

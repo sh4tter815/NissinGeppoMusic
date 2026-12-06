@@ -37,6 +37,8 @@ class BrowseFocusState {
     var infoFromCache by mutableStateOf(false)
     var infoFetchedAt by mutableStateOf<Long?>(null)
     var infoPopupOpen by mutableStateOf(false)
+    // 複数アーティストの候補（M363。null でない間は選択ダイアログを出す）
+    var artistChooser by mutableStateOf<List<Pair<String, List<String>>>?>(null)
     // ライブラリ検索から「設定を検索」で渡されるクエリ（M304。MergeScreen 経由で設定画面へ渡す）
     var pendingSettingsSearch by mutableStateOf<String?>(null)
     // アーティスト画像の取得が進んだ合図（M334。表示リストの再計算キーにして円盤アイコンへ反映する）
@@ -72,5 +74,26 @@ suspend fun applyImmediateBrowseFocus(focus: BrowseFocusState, context: Context,
         focus.infoFetchedAt = null
         focus.artwork = fallbackArt
         focus.palette = fallbackArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+    }
+}
+
+/**
+ * 曲のアーティスト情報を見せる入口（M363）。
+ * 分割して1人なら今までどおり即ポップアップ、複数なら候補の選択ダイアログを出す。
+ * ホーム／ライブラリ／フォルダの各ヘッダーから共通で使う。
+ */
+fun requestArtistInfo(focus: BrowseFocusState, rawArtist: String) {
+    if (rawArtist.isBlank()) return
+    val groups = splitArtistGroups(rawArtist)
+    when {
+        groups.isEmpty() -> {
+            focus.infoSubject = InfoSubject.Artist(rawArtist.trim())
+            focus.infoPopupOpen = true
+        }
+        groups.size == 1 -> {
+            focus.infoSubject = InfoSubject.Artist(groups[0].first)
+            focus.infoPopupOpen = true
+        }
+        else -> focus.artistChooser = groups
     }
 }

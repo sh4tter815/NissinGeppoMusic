@@ -437,7 +437,7 @@ fun AppOptionDialog(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.94f)
-                    .height(480.dp)
+                    .height(600.dp)
                     .clip(RoundedCornerShape(24.dp))
             ) {
                 SongInfoHeader(
@@ -531,7 +531,7 @@ fun AppOptionDialog(
                         gesturesEnabled = false,
                         stepAngle = 30f,
                         discCenterXDp = -80f,
-                        centerOffsetYDp = 45f,
+                        centerOffsetYDp = 95f,
                         focusedLabelOnly = true,
                         verticalRestLabel = true,
                         fadeLabelsOnScroll = false,
@@ -554,7 +554,7 @@ fun AppOptionDialog(
                         modifier = Modifier.fillMaxSize(),
                         state = actionDiscState,
                         stepAngle = 30f,
-                        centerOffsetYDp = 45f,
+                        centerOffsetYDp = 95f,
                         contentKey = focusIdx,
                         tapToApply = true,
                         accentSelectedLabel = true,
@@ -595,7 +595,7 @@ fun AppOptionDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 onHoldingChanged = { leftHeld = it },
                                 discCenterXPx = -80f * density,
-                                discCenterYPx = (if (hasTagArea) 167f else 235f) * density,
+                                discCenterYPx = (if (hasTagArea) 277f else 345f) * density,
                                 onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx; actionFocusIdx = 0; descFromAction = false }
                             )
                         }

@@ -251,6 +251,42 @@ fun splitArtists(artist: String): List<String> {
 }
 
 /**
+ * アーティストを「本人（メイン名＋（）内の別名）」の組で返す（M363）。
+ * 例: "wowaka （現実逃避P） Feat. 初音ミク" → [("wowaka", ["現実逃避P"]), ("初音ミク", [])]
+ * 情報ポップアップの候補選択に使う。分割の規則は splitArtists と同じ。
+ */
+fun splitArtistGroups(artist: String): List<Pair<String, List<String>>> {
+    if (artist.isBlank()) return emptyList()
+    // （）内をプレースホルダに置き換えてから本体を割り、（）が属していた区画へ別名として戻す
+    val aliasByKey = mutableMapOf<String, String>()
+    var n = 0
+    val marked = ARTIST_PAREN_REGEX.replace(artist) { m ->
+        val key = "\u0001" + (n++) + "\u0002"
+        aliasByKey[key] = m.groupValues[1]
+        key
+    }
+    val groups = mutableListOf<Pair<String, List<String>>>()
+    for (segment in marked.split(ARTIST_SPLIT_REGEX)) {
+        var main = segment
+        val segAliases = mutableListOf<String>()
+        for ((key, aliasText) in aliasByKey) {
+            if (main.contains(key)) {
+                segAliases.addAll(aliasText.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
+                main = main.replace(key, " ")
+            }
+        }
+        val mainName = main.trim()
+        if (mainName.isNotBlank()) {
+            groups.add(mainName to segAliases)
+        } else {
+            // 区画自体が（）だけだった場合は、別名をそれぞれ本人として扱う
+            segAliases.forEach { groups.add(it to emptyList()) }
+        }
+    }
+    return groups.distinctBy { it.first }
+}
+
+/**
  * ライブラリの並び替え・絞り込み（M198 で Main から集約）。
  * 並び替えモード／アルバム・アーティスト絞り込み／検索／非表示モードに応じて表示対象を作る。
  * 読み仮名マップは必要な分岐でのみ prefs から読む（Main にあった呼び出しをそのまま移した）。

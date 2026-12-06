@@ -11,6 +11,8 @@ import kotlin.math.exp
 object SurroundConfig {
     @Volatile var enabled: Boolean = false
     @Volatile var level: Float = 0.5f
+    /** カラオケ連動（M357）: ボーカルキャンセル中は、サラウンドのトグルとは別に内部で効かせる */
+    @Volatile var karaokeAuto: Boolean = true
 }
 
 /**
@@ -63,7 +65,7 @@ class SurroundProcessor : BaseAudioProcessor() {
         if (size == 0) return
         val out = replaceOutputBuffer(size)
         val format = inputAudioFormat
-        val active = SurroundConfig.enabled && !BitPerfectConfig.enabled && channelCount == 2
+        val active = (SurroundConfig.enabled || (SurroundConfig.karaokeAuto && VocalCancelConfig.enabled)) && !BitPerfectConfig.enabled && channelCount == 2
         if (!active) {
             out.put(inputBuffer)
             out.flip()
@@ -99,15 +101,26 @@ class SurroundProcessor : BaseAudioProcessor() {
             nl = (nl + cross * delayedR) * trim
             nr = (nr + cross * delayedL) * trim
             if (isFloat) {
-                out.putFloat(nl.coerceIn(-1f, 1f))
-                out.putFloat(nr.coerceIn(-1f, 1f))
+                out.putFloat(softClipSurround(nl))
+                out.putFloat(softClipSurround(nr))
             } else {
-                out.putShort((nl.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
-                out.putShort((nr.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+                out.putShort((softClipSurround(nl) * 32767f).toInt().toShort())
+                out.putShort((softClipSurround(nr) * 32767f).toInt().toShort())
             }
         }
         if (src.hasRemaining()) out.put(src)
         inputBuffer.position(inputBuffer.limit())
         out.flip()
     }
+}
+
+/**
+ * サラウンドの音割れ対策（M358）: Side を持ち上げるとピークがフルスケールを
+ * 超えやすく、従来のハードクリップが歪みの原因だった。±0.9 までは素通しし、
+ * 超えた分は 1.0 へ漸近させて滑らかに潰す（カラオケの softClipKaraoke と同じ方式）。
+ */
+private fun softClipSurround(x: Float): Float = when {
+    x > 0.9f -> 0.9f + 0.1f * (1f - Math.exp(-((x - 0.9f) / 0.1f).toDouble()).toFloat())
+    x < -0.9f -> -0.9f - 0.1f * (1f - Math.exp(-((-x - 0.9f) / 0.1f).toDouble()).toFloat())
+    else -> x
 }

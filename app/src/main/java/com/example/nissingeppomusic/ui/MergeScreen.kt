@@ -1673,10 +1673,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     animatedDisc2CenterX = animatedDisc2CenterX,
                     artworkViewerOpenState = artworkViewerOpenState,
                     onHeaderInfoClick = { artist ->
-                        if (artist.isNotBlank()) {
-                            browseFocus.infoSubject = InfoSubject.Artist(artist)
-                            browseFocus.infoPopupOpen = true
-                        }
+                        // M363: 複数アーティストは候補から選ばせる（分割前の名前で引かない）
+                        requestArtistInfo(browseFocus, artist)
                     },
                     disc1CenterY = disc1CenterY,
                     disc1RadiusDp = disc1RadiusDp,
@@ -2624,7 +2622,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         },
                         onSearchClick = { searchPanelOpen = true },
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
-                        onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else if (headerInfo.artist.isNotBlank()) ({ browseFocus.infoSubject = InfoSubject.Artist(headerInfo.artist); browseFocus.infoPopupOpen = true }) else null,
+                        onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else if (headerInfo.artist.isNotBlank()) ({ requestArtistInfo(browseFocus, headerInfo.artist) }) else null,
                         onArtworkClick = if (headerInfo.artwork != null) ({ browseViewerArt = headerInfo.artwork }) else null,
                         modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
@@ -2658,6 +2656,19 @@ DisposableEffect(overlayLifecycleOwner) {
                     browseFocus = browseFocus
                 )
             }
+        }
+
+        // 複数アーティストの候補選択（M363）
+        browseFocus.artistChooser?.let { groups ->
+            ArtistChooserDialog(
+                groups = groups,
+                onSelect = { name ->
+                    browseFocus.artistChooser = null
+                    browseFocus.infoSubject = InfoSubject.Artist(name)
+                    browseFocus.infoPopupOpen = true
+                },
+                onDismiss = { browseFocus.artistChooser = null }
+            )
         }
 
         // 音質（DSP帯域拡張）ダイアログ: 再生中に切り替えて聞き比べる用

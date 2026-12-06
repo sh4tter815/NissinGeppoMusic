@@ -27,6 +27,7 @@ class AudioQualityState(
     var vocalBandLowHz by mutableFloatStateOf(prefs.getVocalBandLowHz())
     var vocalBandHighHz by mutableFloatStateOf(prefs.getVocalBandHighHz())
     var guideMelodyEnabled by mutableStateOf(prefs.isGuideMelodyEnabled())
+    var karaokeSurroundEnabled by mutableStateOf(prefs.isKaraokeSurroundEnabled())
     var cassetteEnabled by mutableStateOf(prefs.isCassetteModeEnabled())
     var cassetteLevel by mutableFloatStateOf(prefs.getCassetteLevel())
     var vinylNoiseEnabled by mutableStateOf(prefs.isVinylNoiseEnabled())
@@ -56,6 +57,7 @@ class AudioQualityState(
         vocalBandLowHz = prefs.getVocalBandLowHz()
         vocalBandHighHz = prefs.getVocalBandHighHz()
         guideMelodyEnabled = prefs.isGuideMelodyEnabled()
+        karaokeSurroundEnabled = prefs.isKaraokeSurroundEnabled()
         cassetteEnabled = prefs.isCassetteModeEnabled()
         cassetteLevel = prefs.getCassetteLevel()
         pitch432Enabled = prefs.isPitch432Enabled()
@@ -191,6 +193,11 @@ class AudioQualityState(
     fun applyGuideMelodyEnabled(v: Boolean) {
         guideMelodyEnabled = v
         prefs.setGuideMelodyEnabled(v)
+    }
+
+    fun applyKaraokeSurroundEnabled(v: Boolean) {
+        karaokeSurroundEnabled = v
+        prefs.setKaraokeSurroundEnabled(v)
     }
 
     fun applyVocalBand(lowHz: Float, highHz: Float) {
