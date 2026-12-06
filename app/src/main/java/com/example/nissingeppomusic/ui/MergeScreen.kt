@@ -418,14 +418,8 @@ fun MergeScreen() {
     var lyricsPvFont by remember { mutableStateOf(repo.prefManager.getLyricsPvFont()) }
     val lyricsRefreshTickState = remember { mutableStateOf(0) }
     var lyricsRefreshTick by lyricsRefreshTickState
-    var artworkAccent by remember { mutableStateOf<Color?>(null) }
-    var artworkSub by remember { mutableStateOf<Color?>(null) }
-    var artworkThird by remember { mutableStateOf<Color?>(null) }
-    var artworkBackground by remember { mutableStateOf<Color?>(null) }
-    var wallpaperAccent by remember { mutableStateOf<Color?>(null) }
-    var wallpaperSub by remember { mutableStateOf<Color?>(null) }
-    var wallpaperThird by remember { mutableStateOf<Color?>(null) }
-    var wallpaperBackground by remember { mutableStateOf<Color?>(null) }
+    // パレットの状態はホルダーに集約（M386: BackgroundController の PaletteState）
+    val paletteState = remember { PaletteState() }
     // 主役判定: 他アプリのセッションが別の曲を再生中なら、そちらが主役。
     // ローカルが一時停止のまま残っていても引きずらない（曲名・歌詞・色・画像すべてこの判定で切り替える）
     val externalHasTrack = music.trackTitle.isNotBlank() &&
@@ -440,93 +434,28 @@ fun MergeScreen() {
     }
     val localInCharge = musicPlayerManager.currentSongUri != null &&
         (musicPlayerManager.isPlaying || (!externalSessionActive && !(lastActiveExternal && externalHasTrack)))
-    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
-        // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
-        val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
-        if (art != null) {
-            val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
-            artworkAccent = palette.primary
-            artworkSub = palette.secondary
-            artworkThird = palette.third
-            artworkBackground = palette.background
-        } else {
-            artworkAccent = null
-            artworkSub = null
-            artworkThird = null
-            artworkBackground = null
-        }
-    }
     var backgroundUpdateKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // 壁紙からのパレット抽出（配色を壁紙に合わせるONのとき）
-    LaunchedEffect(matchWallpaper, currentLauncherPage, backgroundUpdateKey) {
-        if (matchWallpaper) {
-            val path = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: repo.prefManager.getCustomBackgroundPath()
-            val palette = withContext(Dispatchers.Default) {
-                try {
-                    val bmp = android.graphics.BitmapFactory.decodeFile(path)
-                    if (bmp != null) {
-                        val small = android.graphics.Bitmap.createScaledBitmap(bmp, 48, 48, true)
-                        extractArtworkColors(small)
-                    } else null
-                } catch (e: Exception) {
-                    null
-                }
-            }
-            wallpaperAccent = palette?.primary
-            wallpaperSub = palette?.secondary
-            wallpaperThird = palette?.third
-            wallpaperBackground = palette?.background
-        } else {
-            wallpaperAccent = null
-            wallpaperSub = null
-            wallpaperThird = null
-            wallpaperBackground = null
-        }
-    }
-    // 抽出したパレットをランチャーへ共有する（段階①: 色の共有）
-    // 自分の「アートワークに合わせる」がOFFで accent が無くても、ランチャーの背景（単色など）が
-    // 色を使うので、アートワークがあれば色を抽出して送る。accent が無いときに送ると
-    // cleared 扱いでランチャー側のパレットが消えてしまうため、アートが無いときは何も送らない
-    LaunchedEffect(artworkAccent, artworkSub, artworkThird, artworkBackground, localInCharge, music.trackTitle, music.trackArtist, musicPlayerManager.currentAlbumArt, music.art) {
-        val trackKey = if (localInCharge) {
-            musicPlayerManager.currentTitle + "|" + musicPlayerManager.currentArtist
-        } else {
-            music.trackTitle + "|" + music.trackArtist
-        }
-        if (artworkAccent != null) {
-            sendPaletteToLauncher(context, artworkAccent, artworkSub, artworkThird, artworkBackground, trackKey)
-        } else {
-            val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
-            if (art != null && trackKey.isNotBlank() && trackKey != "|") {
-                val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
-                sendPaletteToLauncher(context, palette.primary, palette.secondary, palette.third, palette.background, trackKey)
-            }
-        }
-    }
-    // ランチャーへ渡すアートワーク（段階②: 画像の共有）。受け口を最新に保ち、読み取り許可も付ける
-    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, localInCharge) {
-        val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
-        CurrentArtworkHolder.bitmap = art
-        if (art != null) {
-            try {
-                context.grantUriPermission(
-                    "com.example.nissingeppolauncher",
-                    android.net.Uri.parse("content://com.example.nissingeppomusic.artwork/current"),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            } catch (e: Exception) {
-                // ランチャーが入っていない環境では何もしない
-            }
-        }
-    }
+    // パレット抽出・共有の効果は BackgroundController 側（M386）。ここは呼び出しだけ
+    PaletteEffects(
+        state = paletteState,
+        context = context,
+        prefManager = repo.prefManager,
+        currentPage = currentLauncherPage,
+        backgroundUpdateKey = backgroundUpdateKey,
+        matchArtwork = matchArtwork,
+        matchWallpaper = matchWallpaper,
+        localInCharge = localInCharge,
+        music = music,
+        musicPlayerManager = musicPlayerManager
+    )
     // 配色の優先順位（ランチャーと同一仕様）: 固定色があれば常にそれ。「自動」（空文字）ならアートワーク連動、
     // 取れなければ壁紙、それも無ければ既定の赤。コントラスト不足は白へ混ぜず明度だけを段階的に上げる
     val paletteAccent = when {
-        matchArtwork && artworkAccent != null -> artworkAccent
-        matchWallpaper && wallpaperAccent != null -> wallpaperAccent
+        matchArtwork && paletteState.artworkAccent != null -> paletteState.artworkAccent
+        matchWallpaper && paletteState.wallpaperAccent != null -> paletteState.wallpaperAccent
         else -> null
     }
-    val paletteBackground = if (matchArtwork && artworkAccent != null) artworkBackground else wallpaperBackground
+    val paletteBackground = if (matchArtwork && paletteState.artworkAccent != null) paletteState.artworkBackground else paletteState.wallpaperBackground
     val accentColor = if (accentHex.isNotEmpty()) {
         manualAccentColor
     } else if (paletteAccent != null) {
@@ -550,13 +479,13 @@ fun MergeScreen() {
     }
     // 第2色: 固定色 > アートワーク > 壁紙 > アクセントから55°回転して十分に離す
     val subColor = manualSubColor
-        ?: (if (matchArtwork) artworkSub else null)
-        ?: (if (matchWallpaper) wallpaperSub else null)
+        ?: (if (matchArtwork) paletteState.artworkSub else null)
+        ?: (if (matchWallpaper) paletteState.wallpaperSub else null)
         ?: ensureSubDistinct(accentColor, rotateHueColor(accentColor, 55f))
     // 第3色: 固定色 > アートワーク > 壁紙 > トライアド（120°/240°のうち第2色から遠い方）
     val thirdColor = manualThirdColor
-        ?: (if (matchArtwork) artworkThird else null)
-        ?: (if (matchWallpaper) wallpaperThird else null)
+        ?: (if (matchArtwork) paletteState.artworkThird else null)
+        ?: (if (matchWallpaper) paletteState.wallpaperThird else null)
         ?: run {
             val triA = rotateHueColor(accentColor, 120f)
             val triB = rotateHueColor(accentColor, 240f)
@@ -614,7 +543,8 @@ fun MergeScreen() {
     val browseMenuSignalState = remember { mutableIntStateOf(0) }
     // カラオケモード（歌詞ページ内）: ボーカルキャンセルのオンオフはトグル側に任せ、
     // モードの出入りでは自動で切り替えない（M332）
-    var karaokeMode by remember { mutableStateOf(false) }
+    val karaokeModeState = remember { mutableStateOf(false) }
+    var karaokeMode by karaokeModeState
     val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
     val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
     val karaokeVcEnabledState = remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
@@ -627,11 +557,7 @@ fun MergeScreen() {
     var karaokeKey by karaokeKeyState
     val karaokeSpeedState = remember { mutableStateOf(repo.prefManager.getPlaybackSpeed()) }
     var karaokeSpeed by karaokeSpeedState
-    fun exitKaraokeMode() {
-        if (karaokeMode) {
-            karaokeMode = false
-        }
-    }
+    fun exitKaraokeMode() = exitKaraokeModeState(karaokeModeState)
     LaunchedEffect(isLyricsBrowsing) {
         if (!isLyricsBrowsing) {
             browsePvMode = false
@@ -757,18 +683,11 @@ fun MergeScreen() {
     // 表示用の歌詞ソース: ローカル再生中は従来の取得フロー、そうでなければ外部セッション
     val isLocalPlayback = localInCharge
     fun toggleKaraokeMode() {
-        if (karaokeMode) {
-            exitKaraokeMode()
-        } else {
-            karaokeVcEnabledState.value = repo.prefManager.isVocalCancelEnabled()
-            guideMelodyState.value = repo.prefManager.isGuideMelodyEnabled()
-            karaokeVcLevel = repo.prefManager.getVocalCancelLevel()
-            karaokeKey = repo.prefManager.getKeySemitones()
-            karaokeSpeed = repo.prefManager.getPlaybackSpeed()
-            // 外部アプリ再生中はトーストを出さない（テロップ側のグレーアウト＋注意書きで伝える）
-            browsePvMode = false
-            karaokeMode = true
-        }
+        if (karaokeMode) exitKaraokeMode()
+        else enterKaraokeModeStates(
+            repo.prefManager, karaokeModeState, browsePvModeState,
+            karaokeVcEnabledState, guideMelodyState, karaokeVcLevelState, karaokeKeyState, karaokeSpeedState
+        )
     }
     val activeLyricsLines: List<LyricLine>? = if (isLocalPlayback) lyricsLines else music.lyricLines.takeIf { it.isNotEmpty() }
     val activePositionMs: Long = if (isLocalPlayback) musicPlayerManager.currentPosition else music.positionMs
@@ -846,27 +765,13 @@ DisposableEffect(overlayLifecycleOwner) {
             lyricsSource = ""
             lyricsNotFound = false
             val song = allApps.firstOrNull { it.packageName == uri }
-            // 選曲直後は「前の曲の長さ」が残っていて、それを使うと別曲・別バージョンの歌詞を
-            // 掴む誤照合の原因になる。この曲の長さが確定するまで最大2秒だけ待つ
-            var waitedMs = 0
-            while (waitedMs < 2000 && !(musicPlayerManager.durationSongUri == uri && musicPlayerManager.duration > 0L)) {
-                delay(100)
-                waitedMs += 100
-            }
-            val fetchDurationMs = if (musicPlayerManager.durationSongUri == uri) musicPlayerManager.duration else 0L
-            val result = LyricsManager.getSyncedLyrics(
-                context = context,
-                title = musicPlayerManager.currentTitle,
-                artist = musicPlayerManager.currentArtist,
-                album = musicPlayerManager.currentAlbum,
-                durationMs = fetchDurationMs,
-                filePath = song?.filePath
-            )
-            lyricsLines = result
-            lyricsSource = if (result != null) LyricsManager.lastFetchSource else ""
+            // 取得の待ち合わせと照合は LyricsManager 側（M386）
+            val outcome = LyricsManager.fetchCurrentSongLyrics(context, musicPlayerManager, uri, song)
+            lyricsLines = outcome.lines
+            lyricsSource = outcome.source
             lyricsSongUri = uri
-            lyricsNotFound = result == null
-            if (result == null) lyricsDisabledUri = uri else if (lyricsDisabledUri == uri) lyricsDisabledUri = null
+            lyricsNotFound = outcome.lines == null
+            if (outcome.lines == null) lyricsDisabledUri = uri else if (lyricsDisabledUri == uri) lyricsDisabledUri = null
             lyricsLoading = false
         }
     }
@@ -917,38 +822,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var searchPanelOpen by searchPanelOpenState
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
-    fun openExternalSearchForQuery(kind: String, rawQuery: String) {
-        val enc = Uri.encode(rawQuery.trim())
-        if (kind == "spotify") {
-            // spotify:search: スキームは現行の Spotify アプリが受け付けず無反応になるため、
-            // open.spotify.com のアプリリンクを Spotify 指名で開く（指名で開けなければ通常リンクで開く）
-            val url = "https://open.spotify.com/search/$enc"
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.spotify.music"))
-            } catch (e: Exception) {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (e2: Exception) { }
-            }
-            return
-        }
-        val uri = when (kind) {
-            "ytmusic" -> "https://music.youtube.com/search?q=$enc"
-            "youtube" -> "https://www.youtube.com/results?search_query=$enc"
-            "apple" -> "https://music.apple.com/jp/search?term=$enc"
-            "soundcloud" -> "https://soundcloud.com/search?q=$enc"
-            "niconico" -> "https://www.nicovideo.jp/search/$enc"
-            "amazon" -> "https://music.amazon.co.jp/search/$enc"
-            "linemusic" -> "https://music.line.me/webapp/search?query=$enc"
-            "awa" -> "https://s.awa.fm/search?q=$enc"
-            else -> null
-        } ?: return
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
-        } catch (e: Exception) { }
-    }
-
-    fun openExternalSearch(kind: String) = openExternalSearchForQuery(kind, searchQuery)
+    fun openExternalSearch(kind: String) = openExternalSearchForQuery(context, kind, searchQuery)
         // M242fix: 並び替え関連の状態はホルダーに集約（MergeScreen の捕捉ワード数対策）
         val librarySortState = remember { LibrarySortState(repo.prefManager.getLibrarySortMode(), repo.prefManager.getLibrarySortDescending()) }
         val selectedAlbumFilterState = remember { mutableStateOf<String?>(null) }
@@ -1034,98 +908,8 @@ DisposableEffect(overlayLifecycleOwner) {
     // 曲一覧・フォルダのハイライト連動（背景・ヘッダー）用の状態ホルダー（M218）
     val browseFocus = remember { BrowseFocusState() }
     // ハイライトが落ち着いてから、背景用のアートワークとパレットを差し替える（M218）
-    LaunchedEffect(browseFocus.track, currentLauncherPage) {
-        if (currentLauncherPage == 2 || currentLauncherPage == 3) {
-            val t = browseFocus.track
-            if (t != null) {
-                // キャッシュ済みの情報は、落ち着くのを待たずスクロール中でも即反映する（M353）
-                // M374: 曲（情報対象でないもの）は即時反映しない。背景がスクロール中ずっと入れ替わって
-                // チカチカするため、曲の背景は落ち着いてから（下の delay の後）だけ更新する
-                if (browseFocus.infoSubject != null) {
-                    applyImmediateBrowseFocus(browseFocus, context, t.albumArt)
-                }
-                delay(350)
-                // M377: 同じフォーカスへの落ち着き反映は1回だけ（再反映の繰り返しが取得ループになっていた）
-                val settleKey = browseFocus.infoSubject?.let { s ->
-                    when (s) {
-                        is InfoSubject.Artist -> "artist::" + s.name
-                        is InfoSubject.Album -> "album::" + s.name + "|" + s.artist
-                    }
-                } ?: ("track::" + t.packageName + "|" + t.filePath)
-                if (browseFocus.lastSettledFocusKey == settleKey) {
-                    browseFocus.infoLoading = false
-                    return@LaunchedEffect
-                }
-                browseFocus.lastSettledFocusKey = settleKey
-                val subj = browseFocus.infoSubject
-                if (subj != null) {
-                    // アーティスト／アルバムにフォーカス中は、情報（画像・説明）を取得して差し替える（M289）
-                    // M369: フォーカス時の取得は廃止し、キャッシュだけを使う（取得は起動時の差分更新のみ）
-                    browseFocus.infoLoading = true
-                    val info = when (subj) {
-                        is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
-                        is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
-                    }
-                    browseFocus.infoDesc = info?.description
-                    browseFocus.infoImage = info?.image
-                    browseFocus.infoFromCache = info?.fromCache == true
-                    browseFocus.infoFetchedAt = info?.fetchedAt
-                    // アーティスト画像が取れたら、円盤アイコンへも反映させる（M334）
-                    // M373: 同じ画像では版数を上げない（上げ続けるとリスト再計算→フォーカス再実行の無限ループになる）
-                    if (subj is InfoSubject.Artist && info?.image != null) {
-                        val stamp = subj.name + "@" + (info.fetchedAt ?: 0L)
-                        if (browseFocus.appliedInfoImageStamps.add(stamp)) browseFocus.artistInfoVersion++
-                    }
-                    val art = info?.image ?: t.albumArt
-                    browseFocus.artwork = art
-                    browseFocus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
-                    browseFocus.infoLoading = false
-                } else {
-                    browseFocus.infoLoading = false
-                    browseFocus.infoDesc = null
-                    browseFocus.infoImage = null
-                    browseFocus.infoFromCache = false
-                    browseFocus.infoFetchedAt = null
-                    browseFocus.artwork = t.albumArt
-                    browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
-                }
-            } else {
-                // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
-                browseFocus.lastSettledFocusKey = null
-                browseFocus.infoLoading = false
-                browseFocus.artwork = null
-                browseFocus.palette = null
-                browseFocus.infoDesc = null
-                browseFocus.infoImage = null
-                browseFocus.infoFromCache = false
-                browseFocus.infoFetchedAt = null
-            }
-        }
-    }
-    // 情報ポップアップを開いたときは、ページに関係なく説明・画像を表示する（M294）
-    // M369: ネットワーク取得はせず、キャッシュだけを使う（取得は起動時の差分更新のみ）
-    LaunchedEffect(browseFocus.infoPopupOpen, browseFocus.infoSubject) {
-        val subj = browseFocus.infoSubject
-        if (browseFocus.infoPopupOpen && subj != null) {
-            browseFocus.infoLoading = true
-            try {
-                val info = when (subj) {
-                    is InfoSubject.Artist -> ArtistInfoManager.cachedArtistInfo(context, subj.name)
-                    is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
-                }
-                browseFocus.infoDesc = info?.description
-                browseFocus.infoImage = info?.image
-                browseFocus.infoFromCache = info?.fromCache == true
-                browseFocus.infoFetchedAt = info?.fetchedAt
-            } finally {
-                browseFocus.infoLoading = false
-            }
-        }
-    }
-    fun snapDiscTo(state: DiscCarouselState, angle: Float) {
-        state.rawRotation = angle
-        coroutineScope.launch { state.rotationAnim.snapTo(angle) }
-    }
+    // フォーカスの即時反映・落ち着き反映・情報ポップアップの効果は BrowseFocusState 側（M386）
+    BrowseFocusEffects(browseFocus = browseFocus, currentPage = currentLauncherPage, context = context)
     val isHoldingFolderWheelState = remember { mutableStateOf(false) }
     var isHoldingFolderWheel by isHoldingFolderWheelState
     val folderStepAngle = 24f
@@ -1137,7 +921,7 @@ DisposableEffect(overlayLifecycleOwner) {
     val folderNavEntries = remember(folderNavPath, foldersMap) { buildFolderNavEntries(folderNavPath, foldersMap) }
     LaunchedEffect(folderNavPath) {
         folderSelectedIndex = 0
-        snapDiscTo(folderDiscState, 0f)
+        snapDiscTo(coroutineScope, folderDiscState, 0f)
         rankingArtist = null
     }
     // ライブラリ: 並び替え/絞り込みが変わった時だけ先頭へ戻す（M190。ページ入場では戻さない）
@@ -1185,21 +969,12 @@ DisposableEffect(overlayLifecycleOwner) {
         val idx = folderNavEntries.indexOfFirst { it.id == pid }
         if (idx >= 0) {
             folderSelectedIndex = idx
-            snapDiscTo(folderDiscState, (-idx * folderStepAngle).coerceIn(-((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f), 0f))
+            snapDiscTo(coroutineScope, folderDiscState, (-idx * folderStepAngle).coerceIn(-((folderNavEntries.size - 1) * folderStepAngle).coerceAtLeast(0f), 0f))
             folderPendingFocusId = null
         }
     }
-    val folderEntries = remember(folderNavEntries) {
-        folderNavEntries.map { e ->
-            val pseudoIcon = folderPseudoIcon(e.id)
-            when {
-                e.id == "NEW_FOLDER" -> DiscEntry(id = e.id, label = e.label, icon = { WhitePlusIcon(size = 36.dp, color = Color.White) })
-                e.id == "__back" -> DiscEntry(id = e.id, label = e.label, icon = { DiscGlyph("back", accentColor) })
-                pseudoIcon != null -> DiscEntry(id = e.id, label = e.label, icon = { LucideIcon(icon = pseudoIcon, size = 36.dp, color = Color.White) })
-                else -> DiscEntry(id = e.id, label = e.label, icon = { WhiteFolderIcon(size = 36.dp, color = Color.White) })
-            }
-        }
-    }
+    // フォルダ項目の組み立ては FolderNav 側（M386）
+    val folderEntries = remember(folderNavEntries) { buildFolderEntries(folderNavEntries, accentColor) }
 
     val selectedNavEntry = folderNavEntries.getOrNull(folderSelectedIndex)
     val selectedNavId = selectedNavEntry?.id
@@ -1306,78 +1081,23 @@ DisposableEffect(overlayLifecycleOwner) {
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
     // M369: アーティスト画像の先行取得は廃止。取得は起動時・復帰時の差分更新（CacheWarmupManager）だけに一本化
-    val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
-        val used = allApps.filter { (playCounts[it.filePath] ?: 0) > 0 }
-            .sortedByDescending { playCounts[it.filePath] ?: 0 }
-        val n = used.size
-        val map = HashMap<String, Int>()
-        if (n > 0) {
-            used.forEachIndexed { rank, app ->
-                map[app.packageName] = 5 - minOf(4, (rank * 5) / n)
-            }
-        }
-        map
-    }
-    val recentLabelOf: Map<String, String> = remember(lastPlayedMap, allApps) {
-        fun dayStart(t: Long): Long {
-            val c = java.util.Calendar.getInstance()
-            c.timeInMillis = t
-            c.set(java.util.Calendar.HOUR_OF_DAY, 0)
-            c.set(java.util.Calendar.MINUTE, 0)
-            c.set(java.util.Calendar.SECOND, 0)
-            c.set(java.util.Calendar.MILLISECOND, 0)
-            return c.timeInMillis
-        }
-        val todayStart = dayStart(System.currentTimeMillis())
-        val map = HashMap<String, String>()
-        for (app in allApps) {
-            val ts = lastPlayedMap[app.filePath] ?: 0L
-            map[app.packageName] = if (ts <= 0L) {
-                "未再生"
-            } else {
-                val days = Math.round((todayStart - dayStart(ts)).toDouble() / 86400000.0).toInt().coerceAtLeast(0)
-                when {
-                    days <= 0 -> "今日"
-                    days == 1 -> "昨日"
-                    days in 2..6 -> "${days}日前"
-                    days in 7..29 -> "1週間以上前"
-                    else -> "1か月以上前"
-                }
-            }
-        }
-        map
-    }
+    // 索引まわりのデータ（M385: 計算は全部 IndexManager 側。ここは保持だけ）
+    val usageTierOf: Map<String, Int> = remember(playCounts, allApps) { computeUsageTierMap(allApps, playCounts) }
+    val recentIndexData = remember(allApps, lastPlayedMap) { computeRecentIndexData(allApps, lastPlayedMap) }
     // 追加日モードの索引データ（M382: 計算は IndexManager 側。ここは保持だけ）
     val addedIndexData = remember(allApps) { computeAddedIndexData(allApps) }
-    val recentIndexOrder = listOf("今日", "昨日", "2日前", "3日前", "4日前", "5日前", "6日前", "1週間以上前", "1か月以上前", "未再生")
     val usageIndexActive = librarySortState.mode == "usage" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
     val recentIndexActive = librarySortState.mode == "recent" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
     val addedIndexActive = librarySortState.mode == "added" && searchQuery.isBlank() && !isHideMode && selectedAlbumFilter == null && selectedArtistFilter == null
     // 索引ダイヤルに出す文字の判定材料（M372）: 全曲を1回だけ走査して集合にしておく。
     // 以前は文字ごとに allApps.any {} を回していたため、再コンポーズのたびに全件走査が走って更新が遅かった
-    val presentInitials = remember(allApps) {
-        buildSet {
-            for (app in allApps) {
-                if (app.isHidden) continue
-                add(app.initialJapanese.ifBlank { "＃" })
-                if (app.initialEnglish.isNotBlank()) add(app.initialEnglish)
-            }
-        }
-    }
-    val presentRecentLabels = remember(allApps, recentLabelOf) {
-        buildSet {
-            for (app in allApps) {
-                if (app.isHidden) continue
-                add(recentLabelOf[app.packageName] ?: "未再生")
-            }
-        }
-    }
+    val presentInitials = remember(allApps) { computePresentInitials(allApps) }
     val indexShowEnglish = repo.prefManager.isIndexShowEnglish()
     val indexHideEmpty = repo.prefManager.isIndexHideEmptyEnabled()
-    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, addedIndexActive, presentInitials, presentRecentLabels, addedIndexData, indexShowEnglish, indexHideEmpty) {
+    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, addedIndexActive, presentInitials, recentIndexData, addedIndexData, indexShowEnglish, indexHideEmpty) {
         when {
             usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
-            recentIndexActive -> recentIndexOrder.filter { it in presentRecentLabels }
+            recentIndexActive -> RECENT_INDEX_ORDER.filter { it in recentIndexData.presentLabels }
             addedIndexActive -> ADDED_INDEX_ORDER.filter { it in addedIndexData.presentLabels }
             else -> {
                 // 索引の英語行の表示と、該当する曲がない行の非表示（ランチャー版の索引仕様を移行）
@@ -1389,7 +1109,7 @@ DisposableEffect(overlayLifecycleOwner) {
     val indexGroupOf: (AppInfo) -> String = { app ->
         when {
             usageIndexActive -> "★".repeat(usageTierOf[app.packageName] ?: 1)
-            recentIndexActive -> recentLabelOf[app.packageName] ?: "未再生"
+            recentIndexActive -> recentIndexData.labelOf[app.packageName] ?: "未再生"
             addedIndexActive -> addedIndexData.labelOf[app.packageName] ?: "不明"
             else -> app.initialJapanese.ifBlank { "＃" }
         }
@@ -1589,7 +1309,7 @@ DisposableEffect(overlayLifecycleOwner) {
             val browsePalette = if (browseBgActive) browseFocus.palette else null
             // 背景の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）
             val bgArtNow = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null
-            val bgColorNow = browsePalette?.background ?: artworkBackground
+            val bgColorNow = browsePalette?.background ?: paletteState.artworkBackground
             val bgAccentNow = browsePalette?.primary ?: effectiveAccent
             val bgSubNow = browsePalette?.secondary ?: effectiveSub
             val bgThirdNow = browsePalette?.third ?: effectiveThird
@@ -1893,7 +1613,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         // M242: トラック順のときだけ反転しない（曲順そのまま）。曲名モードでは他の並びと同じく反転できる
                         if (librarySortState.descending && (selectedAlbumFilter == null || librarySortState.albumByTitle)) displayedAppsBase.reversed() else displayedAppsBase
                     }
-                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, addedIndexActive, usageTierOf, recentLabelOf, addedIndexData, selectedAlbumFilter, librarySortState.albumByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || librarySortState.albumByTitle, groupOf = indexGroupOf) }
+                    val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, addedIndexActive, usageTierOf, recentIndexData, addedIndexData, selectedAlbumFilter, librarySortState.albumByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || librarySortState.albumByTitle, groupOf = indexGroupOf) }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
                     LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortState.mode) {
                         val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || librarySortState.mode == "added" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
@@ -1960,7 +1680,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 val rawTarget = -targetIndex * appDiscStepAngle
                                 val loopable = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || librarySortState.mode == "added" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
                                 val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
-                                snapDiscTo(trackDiscState, targetAngle)
+                                snapDiscTo(coroutineScope, trackDiscState, targetAngle)
                             }
                         }
                     }
@@ -1974,9 +1694,9 @@ DisposableEffect(overlayLifecycleOwner) {
                             val rawTarget = -targetIndex * appDiscStepAngle
                             val loopable = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || librarySortState.mode == "added" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
                             val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
-                            snapDiscTo(trackDiscState, targetAngle)
+                            snapDiscTo(coroutineScope, trackDiscState, targetAngle)
                         } else {
-                            snapDiscTo(trackDiscState, 0f)
+                            snapDiscTo(coroutineScope, trackDiscState, 0f)
                         }
                     }
                     // 検索で1件も見つからない時は、右円の位置にメッセージと閉じるボタンを出す（M307）
@@ -2244,7 +1964,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                             if (targetIndex != -1) {
                                 val targetAngle = (-targetIndex * appDiscStepAngle).coerceIn(-((folderDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
-                                snapDiscTo(folderAppDiscState, targetAngle)
+                                snapDiscTo(coroutineScope, folderAppDiscState, targetAngle)
                             }
                         }
                     }
@@ -2497,7 +2217,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 karaokeUnderlay = karaokeUnderlay,
                 underlayHaloDp = karaokeHalo,
                 artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
-                artworkBackground = artworkBackground,
+                paletteState.artworkBackground = paletteState.artworkBackground,
                 liquidEnabled = liquidBackground,
                 title = activeTitle,
                 artist = activeArtist,
