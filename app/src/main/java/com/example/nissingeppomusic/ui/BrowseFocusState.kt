@@ -33,6 +33,9 @@ class BrowseFocusState {
     var infoDesc by mutableStateOf<String?>(null)
     // 情報を取得中かどうか（M354。説明欄の「取得中」表示用）
     var infoLoading by mutableStateOf(false)
+    // 表示中の情報がキャッシュ由来かどうかと、その取得日時（M355。拡大ポップアップの注記用）
+    var infoFromCache by mutableStateOf(false)
+    var infoFetchedAt by mutableStateOf<Long?>(null)
     var infoPopupOpen by mutableStateOf(false)
     // ライブラリ検索から「設定を検索」で渡されるクエリ（M304。MergeScreen 経由で設定画面へ渡す）
     var pendingSettingsSearch by mutableStateOf<String?>(null)
@@ -57,12 +60,16 @@ suspend fun applyImmediateBrowseFocus(focus: BrowseFocusState, context: Context,
         } ?: return
         focus.infoDesc = info.description
         focus.infoImage = info.image
+        focus.infoFromCache = info.fromCache
+        focus.infoFetchedAt = info.fetchedAt
         val art = info.image ?: fallbackArt
         focus.artwork = art
         focus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
     } else {
         focus.infoDesc = null
         focus.infoImage = null
+        focus.infoFromCache = false
+        focus.infoFetchedAt = null
         focus.artwork = fallbackArt
         focus.palette = fallbackArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
     }
