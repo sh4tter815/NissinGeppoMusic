@@ -1048,6 +1048,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     browseFocus.infoDesc = info?.description
                     browseFocus.infoImage = info?.image
+                    // アーティスト画像が取れたら、円盤アイコンへも反映させる（M334）
+                    if (subj is InfoSubject.Artist && info?.image != null) browseFocus.artistInfoVersion++
                     val art = info?.image ?: t.albumArt
                     browseFocus.artwork = art
                     browseFocus.palette = art?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
@@ -1197,7 +1199,7 @@ DisposableEffect(overlayLifecycleOwner) {
     }
     // 歌詞キャッシュの事前取得（M173 を M198 で LaunchBooster 側へ集約）
     LyricsPrecacheEffect(allApps = allApps, context = context, booster = launchBooster)
-    ArtistInfoPrefetchEffect(allApps = allApps, context = context)
+    ArtistInfoPrefetchEffect(allApps = allApps, context = context, onPrefetchDone = { browseFocus.artistInfoVersion++ })
     val usageTierOf: Map<String, Int> = remember(playCounts, allApps) {
         val used = allApps.filter { (playCounts[it.filePath] ?: 0) > 0 }
             .sortedByDescending { playCounts[it.filePath] ?: 0 }
@@ -1754,8 +1756,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     )
 
-                                        val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, librarySortState.albumByTitle, yomiVersion, playCounts, lastPlayedMap) {
-                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager, librarySortState.albumByTitle)
+                                        val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, librarySortState.albumByTitle, yomiVersion, playCounts, lastPlayedMap, browseFocus.artistInfoVersion) {
+                                            computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager, librarySortState.albumByTitle, context)
                                         }
 
                     val displayedApps = remember(displayedAppsBase, librarySortState.descending, selectedAlbumFilter, librarySortState.albumByTitle) {
@@ -1822,7 +1824,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             val targetIndex = trackDiscItems.indexOfFirst { item ->
                                 when (item) {
                                     is DiscItem.IndexEntry -> item.char.equals(selectedIndexChar, ignoreCase = true)
-                                    is DiscItem.AppEntry -> (indexGroupOf(item.app) == selectedIndexChar) || (item.app.initialJapanese == selectedIndexChar) || (item.app.initialEnglish.equals(selectedIndexChar, ignoreCase = true))
+                                    is DiscItem.AppEntry -> (indexGroupOf(item.app) == selectedIndexChar) || (item.app.initialJapanese == selectedIndexChar)
                                 }
                             }
                             if (targetIndex != -1) {
@@ -2093,7 +2095,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             val targetIndex = folderDiscItems.indexOfFirst { item ->
                                 when (item) {
                                     is DiscItem.IndexEntry -> item.char.equals(char, ignoreCase = true)
-                                    is DiscItem.AppEntry -> (item.app.initialJapanese == char) || (item.app.initialEnglish.equals(char, ignoreCase = true))
+                                    is DiscItem.AppEntry -> (item.app.initialJapanese == char)
                                 }
                             }
                             if (targetIndex != -1) {
@@ -2837,7 +2839,8 @@ DisposableEffect(overlayLifecycleOwner) {
                 onNavigateToArtist = { targetApp ->
                     selectedAppForOption = null
                     if (targetApp.artist.isNotBlank()) {
-                        selectedArtistFilter = targetApp.artist
+                        // M333: 共演表記は先頭のアーティストへ移動する
+                        selectedArtistFilter = splitArtists(targetApp.artist).firstOrNull() ?: targetApp.artist
                         selectedAlbumFilter = null
                         searchQuery = ""
                         changePageWithTransition(2)

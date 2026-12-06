@@ -41,12 +41,17 @@ import com.example.nissingeppomusic.ui.components.pressScale
  * 全アーティスト分の画像を裏で取得してディスクキャッシュへ貯める。
  */
 @Composable
-fun ArtistInfoPrefetchEffect(allApps: List<AppInfo>, context: Context) {
+fun ArtistInfoPrefetchEffect(allApps: List<AppInfo>, context: Context, onPrefetchDone: () -> Unit = {}) {
     var done by remember { mutableStateOf(false) }
     LaunchedEffect(allApps) {
         if (allApps.isEmpty() || done) return@LaunchedEffect
         done = true
-        ArtistInfoManager.prefetchArtistImages(context, allApps.map { it.artist })
+        // M333: 分割後のアーティスト名で先行取得する（Feat. の相手側の画像も貯まる）
+        ArtistInfoManager.prefetchArtistImages(
+            context,
+            allApps.flatMap { splitArtists(it.artist) },
+            onBatchDone = onPrefetchDone
+        )
     }
 }
 

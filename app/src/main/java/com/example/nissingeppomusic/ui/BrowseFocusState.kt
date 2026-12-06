@@ -30,4 +30,6 @@ class BrowseFocusState {
     var infoPopupOpen by mutableStateOf(false)
     // ライブラリ検索から「設定を検索」で渡されるクエリ（M304。MergeScreen 経由で設定画面へ渡す）
     var pendingSettingsSearch by mutableStateOf<String?>(null)
+    // アーティスト画像の取得が進んだ合図（M334。表示リストの再計算キーにして円盤アイコンへ反映する）
+    var artistInfoVersion by mutableStateOf(0)
 }
