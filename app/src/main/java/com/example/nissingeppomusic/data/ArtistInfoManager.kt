@@ -192,6 +192,20 @@ object ArtistInfoManager {
      * アーティスト情報。Wikipedia を取り直し、画像も取り直してキャッシュと異なれば差し替える。
      * ネットワークが使えない時はキャッシュを返す。
      */
+    /**
+     * 先行キャッシュ用（M349）: 0=未取得 / 1=一部のみ（説明か画像のどちらかが欠けている） / 2=揃っている。
+     * 「画像を使わない」と手動で外したアーティストは、画像なしでも揃っている扱いにする。
+     */
+    fun artistInfoCompleteness(context: Context, name: String): Int {
+        if (name.isBlank()) return 0
+        val key = keyOf("artist|$name")
+        val meta = readMeta(context, key) ?: return 0
+        val hasDesc = !meta.optString("desc").isNullOrBlank()
+        val imageSatisfied = imageFile(context, key).exists() ||
+            (meta.optBoolean("imageManual") && meta.optString("imageUrl").isNullOrBlank())
+        return if (hasDesc && imageSatisfied) 2 else if (hasDesc || imageSatisfied) 1 else 0
+    }
+
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val key = keyOf("artist|$name")

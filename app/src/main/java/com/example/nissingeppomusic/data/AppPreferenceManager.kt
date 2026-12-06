@@ -395,6 +395,10 @@ class AppPreferenceManager(private val context: Context) {
     fun isMobileDataRestricted(): Boolean = prefs.getBoolean("restrict_mobile_data", true)
     fun setMobileDataRestricted(v: Boolean) = prefs.edit().putBoolean("restrict_mobile_data", v).apply()
 
+    // Wi-Fi 先行キャッシュ（M349。既定オン）
+    fun isWifiPrecacheEnabled(): Boolean = prefs.getBoolean("wifi_precache", true)
+    fun setWifiPrecacheEnabled(v: Boolean) = prefs.edit().putBoolean("wifi_precache", v).apply()
+
     // ===== 追加設定（2026-11-23 一括追加分） =====
     // 円盤の慣性の強さ（フリックの飛び具合の倍率）
     fun getDiscInertia(): Float = prefs.getFloat("disc_inertia", 1.0f)

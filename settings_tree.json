@@ -1,5 +1,5 @@
 {
- "version": 94,
+ "version": 95,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1875,6 +1875,13 @@
    "glyph": "download",
    "type": "toggle",
    "bind": "restrictMobileData"
+  },
+  "wifiPrecache": {
+   "label": "Wi-Fiで先行キャッシュ",
+   "desc": "Wi-Fi接続中にアプリを起動・復帰したとき、アーティスト情報と全曲の歌詞を裏で先に取得しておきます。スクロールや歌詞表示が速くなり、モバイルデータの節約にもなります。14日に1回、全体を取り直して最新化します（手動で選んだアーティスト画像は上書きしません）",
+   "glyph": "refresh-ccw",
+   "type": "toggle",
+   "bind": "wifiPrecache"
   }
  },
  "tree": [
@@ -2406,6 +2413,9 @@
     },
     {
      "item": "restrictMobileData"
+    },
+    {
+     "item": "wifiPrecache"
     },
     {
      "item": "backupExport"
