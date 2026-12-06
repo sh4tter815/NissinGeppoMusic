@@ -1099,9 +1099,21 @@ DisposableEffect(overlayLifecycleOwner) {
         rankingArtist = null
     }
     // ライブラリ: 並び替え/絞り込みが変わった時だけ先頭へ戻す（M190。ページ入場では戻さない）
+    // ただし絞り込みを閉じた時は先頭へ戻さず、元いた項目へ戻す（M341）
     LaunchedEffect(librarySortState.mode, selectedAlbumFilter, selectedArtistFilter) {
-        trackDiscState.rawRotation = 0f
-        coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
+        val clearedPkg = when {
+            librarySortState.prevArtistFilter != null && selectedArtistFilter == null -> "artist::" + librarySortState.prevArtistFilter
+            librarySortState.prevAlbumFilter != null && selectedAlbumFilter == null -> "album::" + librarySortState.prevAlbumFilter
+            else -> null
+        }
+        librarySortState.prevArtistFilter = selectedArtistFilter
+        librarySortState.prevAlbumFilter = selectedAlbumFilter
+        if (clearedPkg != null) {
+            librarySortState.pendingDiscRestore = clearedPkg
+        } else {
+            trackDiscState.rawRotation = 0f
+            coroutineScope.launch { trackDiscState.rotationAnim.snapTo(0f) }
+        }
     }
     // M242: アルバムを切り替えたら並びは既定のトラック順に戻す
     LaunchedEffect(selectedAlbumFilter) { librarySortState.albumByTitle = false }
@@ -1767,7 +1779,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     val trackDiscItems = remember(displayedApps, usageIndexActive, recentIndexActive, usageTierOf, recentLabelOf, selectedAlbumFilter, librarySortState.albumByTitle) { buildDiscItems(displayedApps, selectedAlbumFilter == null || librarySortState.albumByTitle, groupOf = indexGroupOf) }
                     // ハイライト中の曲を背景・ヘッダー連動用に報告する（M218。選択位置は DiscCarousel と同じ式で回転角から算出）
                     LaunchedEffect(trackDiscItems, isHideMode, searchQuery, librarySortState.mode) {
-                        val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent")
+                        val loopableNow = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
                         var revertJob: kotlinx.coroutines.Job? = null
                         var lastRot = Float.NaN
                         var lastSampleMs = 0L
@@ -1829,10 +1841,25 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                             if (targetIndex != -1) {
                                 val rawTarget = -targetIndex * appDiscStepAngle
-                                val loopable = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent")
+                                val loopable = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
                                 val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
                                 snapDiscTo(trackDiscState, targetAngle)
                             }
+                        }
+                    }
+                    // 絞り込みを閉じたら、元いたアーティスト／アルバム項目の位置へ戻る（M341）
+                    LaunchedEffect(trackDiscItems, selectedArtistFilter, selectedAlbumFilter) {
+                        val targetPkg = librarySortState.pendingDiscRestore ?: return@LaunchedEffect
+                        if (trackDiscItems.isEmpty()) return@LaunchedEffect
+                        val targetIndex = trackDiscItems.indexOfFirst { (it as? DiscItem.AppEntry)?.app?.packageName == targetPkg }
+                        librarySortState.pendingDiscRestore = null
+                        if (targetIndex >= 0) {
+                            val rawTarget = -targetIndex * appDiscStepAngle
+                            val loopable = !isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))
+                            val targetAngle = if (loopable) rawTarget else rawTarget.coerceIn(-((trackDiscItems.size - 1) * appDiscStepAngle).coerceAtLeast(0f), 0f)
+                            snapDiscTo(trackDiscState, targetAngle)
+                        } else {
+                            snapDiscTo(trackDiscState, 0f)
                         }
                     }
                     // 検索で1件も見つからない時は、右円の位置にメッセージと閉じるボタンを出す（M307）
@@ -1887,7 +1914,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         discRadiusDp = disc2RadiusDp,
                         stepAngle = appDiscStepAngle,
                         isRightDisc = true,
-                        isLoopable = (!isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent")),
+                        isLoopable = (!isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))),
                         fadeLabelsOnScroll = false,
                         state = trackDiscState,
                         onHoldingChanged = { isHoldingRight = it }
