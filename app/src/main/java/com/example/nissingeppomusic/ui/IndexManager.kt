@@ -219,14 +219,14 @@ class LibrarySortState(mode: String, descending: Boolean) {
 }
 
 private val ARTIST_SPLIT_REGEX = Regex(
-    """\s*[・、]\s*|\s+(?:&|×|/)\s+|\s*\b(?:featuring\s+|feat\.?\s*|ft\.?\s*)""",
+    """\s*[・、,，]\s*|\s+(?:&|×|/|x)\s+|\s*\b(?:featuring\s+|feat\.?\s*|ft\.?\s*)""",
     RegexOption.IGNORE_CASE
 )
 
 /**
  * アーティスト名を共演表記で分割する（M333）。
  * 「うたたP Feat. 初音ミク」→ [うたたP, 初音ミク] のように、
- * feat系・「・」「、」・「 & 」「 × 」「 / 」で割って、それぞれを独立したアーティストとして扱う。
+ * feat系・「・」「、」「,」「，」・「 & 」「 × 」「 / 」「 x 」で割って、それぞれを独立したアーティストとして扱う（M338 でカンマと x を追加）。
  * 曲情報の表示名は変えず、アーティスト一覧のグループ化と絞り込みだけに使う。
  */
 fun splitArtists(artist: String): List<String> {
