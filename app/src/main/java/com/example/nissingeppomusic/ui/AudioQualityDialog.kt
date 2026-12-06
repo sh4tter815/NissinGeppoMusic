@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +37,8 @@ fun AudioQualityDialog(
     onDismiss: () -> Unit,
     initialCategory: Int = 0
 ) {
+    // 開くたびに保存値を読み直す（M345: 歌詞ページ側で変えたカラオケ設定が、音質ページに反映されない問題の修正）
+    LaunchedEffect(Unit) { aq.reloadFromPrefs() }
     BlurDialog(onDismissRequest = onDismiss, modifier = Modifier.fillMaxHeight()) {
         // 画面上部に固定するヘッダー（タイトル＋✕）。下の内容だけがスクロールする
         // M228: タイトルはホームのヘッダーの曲名（左端=アートワーク右隣、上端=ヘッダー上端）、
