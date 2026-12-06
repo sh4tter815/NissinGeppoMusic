@@ -11,6 +11,7 @@ import com.example.nissingeppomusic.ui.components.DiscCarouselState
 import com.example.nissingeppomusic.ui.components.snapDiscTo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.ui.components.DiscEntry
