@@ -2542,7 +2542,6 @@ fun splitLyricUnits(text: String, protectTitle: String = ""): List<String> {
         idx = hit + title.length
     }
     if (idx < text.length) out.addAll(splitLyricUnitsRaw(text.substring(idx)))
-    if (idx == 0) out.addAll(splitLyricUnitsRaw(text))
     return out
 }
 
