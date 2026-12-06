@@ -1202,7 +1202,7 @@ DisposableEffect(overlayLifecycleOwner) {
         coroutineScope.launch {
             if (songUri.startsWith("ext|")) {
                 // 外部お気に入りの再生は FavoriteManager 側の集約関数で処理する（M253）
-                handleExtFavoriteTap(songUri, music, context) { kind, q -> openExternalSearchForQuery(kind, q) }
+                handleExtFavoriteTap(songUri, music, context) { kind, q -> openExternalSearchForQuery(context, kind, q) }
                 return@launch
             }
             val song = contextList.find { it.packageName == songUri }
@@ -1433,7 +1433,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 searchQuery = q
                                 changePageWithTransition(2)
                             },
-                            onExternalSearchForQuery = { k, q -> openExternalSearchForQuery(k, q) },
+                            onExternalSearchForQuery = { k, q -> openExternalSearchForQuery(context, k, q) },
                             onBack = {
                                 changePageWithTransition(1)
                             },
@@ -2217,7 +2217,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 karaokeUnderlay = karaokeUnderlay,
                 underlayHaloDp = karaokeHalo,
                 artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
-                paletteState.artworkBackground = paletteState.artworkBackground,
+                artworkBackground = paletteState.artworkBackground,
                 liquidEnabled = liquidBackground,
                 title = activeTitle,
                 artist = activeArtist,
