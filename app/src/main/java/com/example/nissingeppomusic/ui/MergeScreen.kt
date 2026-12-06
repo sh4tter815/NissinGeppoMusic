@@ -2650,6 +2650,15 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     SongInfoHeader(
                         info = headerInfo,
+                        status = when {
+                            infoSubj != null -> SongHeaderStatus.NONE
+                            bt != null -> {
+                                val btKey = if (bt.packageName.startsWith("artist::") || bt.packageName.startsWith("album::") || bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath
+                                if (currentFavoriteKey != null && btKey == currentFavoriteKey) SongHeaderStatus.NOW_PLAYING else SongHeaderStatus.SELECTED
+                            }
+                            else -> SongHeaderStatus.NOW_PLAYING
+                        },
+                        accentColor = accentColor,
                         isFavorite = if (bt != null) favoriteManager.isFavorite(if (bt.packageName.startsWith("artist::") || bt.packageName.startsWith("album::") || bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath) else isCurrentFavorite,
                         accentGlow = accentGlow,
                         onFavoriteClick = {
@@ -2901,6 +2910,7 @@ DisposableEffect(overlayLifecycleOwner) {
         selectedAppForOption?.let { app ->
             AppOptionDialog(
                 app = app,
+                status = if (currentFavoriteKey != null && (if (app.packageName.startsWith("ext|")) app.packageName else app.filePath) == currentFavoriteKey) SongHeaderStatus.NOW_PLAYING else SongHeaderStatus.SELECTED,
                 onDismiss = { selectedAppForOption = null },
                 onToggleFavorite = { targetApp ->
                     repo.setFavorite(targetApp.packageName, !targetApp.isFavorite)
