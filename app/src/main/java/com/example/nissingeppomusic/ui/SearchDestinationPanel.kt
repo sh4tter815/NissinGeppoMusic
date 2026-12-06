@@ -1,5 +1,8 @@
 package com.example.nissingeppomusic.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -106,4 +109,36 @@ fun SearchDestinationPanel(
             }
         }
     }
+}
+
+/** 外部サービスの検索結果をブラウザ／アプリで開く（M386: MergeScreen から切り出し） */
+fun openExternalSearchForQuery(context: Context, kind: String, rawQuery: String) {
+    val enc = Uri.encode(rawQuery.trim())
+    if (kind == "spotify") {
+        // spotify:search: スキームは現行の Spotify アプリが受け付けず無反応になるため、
+        // open.spotify.com のアプリリンクを Spotify 指名で開く（指名で開けなければ通常リンクで開く）
+        val url = "https://open.spotify.com/search/$enc"
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage("com.spotify.music"))
+        } catch (e: Exception) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e2: Exception) { }
+        }
+        return
+    }
+    val uri = when (kind) {
+        "ytmusic" -> "https://music.youtube.com/search?q=$enc"
+        "youtube" -> "https://www.youtube.com/results?search_query=$enc"
+        "apple" -> "https://music.apple.com/jp/search?term=$enc"
+        "soundcloud" -> "https://soundcloud.com/search?q=$enc"
+        "niconico" -> "https://www.nicovideo.jp/search/$enc"
+        "amazon" -> "https://music.amazon.co.jp/search/$enc"
+        "linemusic" -> "https://music.line.me/webapp/search?query=$enc"
+        "awa" -> "https://s.awa.fm/search?q=$enc"
+        else -> null
+    } ?: return
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+    } catch (e: Exception) { }
 }
