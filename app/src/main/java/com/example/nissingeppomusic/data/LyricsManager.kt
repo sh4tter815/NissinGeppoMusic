@@ -1835,6 +1835,14 @@ object LyricsManager {
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
     }
 
+    /** 歌詞キャッシュと付随ファイルをすべて消す（M423: ライブラリ削除に伴う掃除） */
+    fun deleteLyricsCacheFiles(context: Context, title: String, artist: String, album: String) {
+        val base = cacheFile(context, title, artist, album)
+        for (suffix in listOf("", ".krc", ".nokrc", ".ja5", ".miss", ".manual", ".warmbak", ".krc.warmbak")) {
+            try { File(base.absolutePath + suffix).delete() } catch (e: Exception) { }
+        }
+    }
+
     /** 歌詞の各行を日本語へ翻訳する（日本語を含む行は空文字＝訳なし）。結果はキャッシュする */
     // 冒頭のクレジット行（作詞・作曲など）は人名が誤訳されるので翻訳対象にしない
     private fun isCreditLine(text: String): Boolean {
