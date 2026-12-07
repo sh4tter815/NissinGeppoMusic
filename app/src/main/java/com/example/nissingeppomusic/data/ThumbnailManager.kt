@@ -496,10 +496,18 @@ private data class VocaPvs(val youtubeId: String, val nicoId: String, val nicoTh
 * VocaDB（ボカロ専門データベース。公式公開API・キー不要）で曲を検索し、
 * タイトルとアーティストが照合できたエントリを1件返す（M417）。
 * 複数候補がある場合は YouTube の原曲PVを持つものを優先する。通信に失敗したら例外。
+* 有名曲はカバーが検索上位を埋めて原曲が5件に入らないため、まず原曲（Original）だけで
+* 検索し、照合できなければ種別なしで探し直す（M417fix2。東京テディベアで実発生）。
 */
 private fun findVocaDbEntry(title: String, artist: String): JSONObject? {
+findVocaDbEntryFiltered(title, artist, "Original", 5)?.let { return it }
+return findVocaDbEntryFiltered(title, artist, null, 10)
+}
+
+private fun findVocaDbEntryFiltered(title: String, artist: String, songTypes: String?, maxResults: Int): JSONObject? {
 val q = URLEncoder.encode(title, "UTF-8")
-val url = "$VOCADB_BASE/songs?query=$q&fields=PVs,Artists&maxResults=5&nameMatchMode=Auto"
+val typePart = if (songTypes!= null) "&songTypes=$songTypes" else ""
+val url = "$VOCADB_BASE/songs?query=$q&fields=PVs,Artists&maxResults=$maxResults&nameMatchMode=Auto$typePart"
 val json = httpGetText(url)?: throw IllegalStateException("vocadb search failed")
 val items = JSONObject(json).optJSONArray("items")?: return null
 val titleNorm = normalize(title)
