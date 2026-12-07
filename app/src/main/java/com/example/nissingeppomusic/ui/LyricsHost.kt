@@ -287,30 +287,37 @@ fun BoxScope.LyricsBrowseChrome(
         androidx.compose.foundation.layout.WindowInsets.navigationBars.getRight(chromeDensity, chromeLayoutDirection).toDp()
     }
     // カラオケモード中は「詳細設定」（音質ダイアログのカラオケカテゴリを開く）。切り替えバーと被らないよう、バーの上に置く（M407）
+    // 中央寄せは横幅いっぱいの外箱で担保する（M411: ラップ幅の箱だと中心がズレて見えたため）
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .padding(bottom = bottomPaddingDp + 100.dp)
-                .zIndex(300f)
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFF263238))
-                .pressScale()
-                .clickable { onOpenKaraokeSettings() },
+                .zIndex(300f),
             contentAlignment = Alignment.Center
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFF263238))
+                    .pressScale()
+                    .clickable { onOpenKaraokeSettings() },
+                contentAlignment = Alignment.Center
             ) {
-                LucideIcon(LucideSettings, size = 16.dp, color = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "詳細設定",
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
+                ) {
+                    LucideIcon(LucideSettings, size = 16.dp, color = Color.White)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "詳細設定",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
     }
@@ -365,8 +372,9 @@ fun BoxScope.LyricsBrowseChrome(
                 contentAlignment = Alignment.TopCenter
             ) { pillContent() }
         } else {
+            // 横幅いっぱいの箱で中央に置く（M411: ラップ幅の箱だと中心がズレて見えたため）
             Box(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 48.dp).zIndex(300f),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = bottomPaddingDp + 48.dp).zIndex(300f),
                 contentAlignment = Alignment.Center
             ) { pillContent() }
         }
@@ -474,6 +482,8 @@ fun BoxScope.LyricsBrowseChrome(
                 topPaddingDp = topPaddingDp,
                 isFullscreen = browseFullscreen,
                 onToggleFullscreen = { browseFullscreen = !browseFullscreen },
+                landscapeMode = browseLandscape,
+                onToggleLandscape = { browseLandscape = !browseLandscape },
                 onClose = { isLyricsBrowsing = false },
                 showControls = !browseFullscreen,
                 controlsEnabled = isLocalPlayback,
@@ -850,7 +860,8 @@ fun LyricsBrowseLayer(
                     },
                     pvRuby = repo.prefManager.isPvRubyEnabled(),
                     pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled(),
-                    songTitle = activeTitle
+                    songTitle = activeTitle,
+                    songArtist = activeArtist
                 )
             }
         } else if (!karaokeMode) {
