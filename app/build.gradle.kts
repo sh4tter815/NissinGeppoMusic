@@ -71,6 +71,8 @@ dependencies {
     implementation("androidx.media3:media3-common:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.media:media:1.7.0")
+    // 読み仮名の推定（M405。IPADIC辞書同梱でオフライン動作）
+    implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
