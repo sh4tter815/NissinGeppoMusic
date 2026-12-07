@@ -22,7 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -39,7 +45,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.MusicPlayerManager
+import com.example.nissingeppomusic.data.MusicRepository
+import com.example.nissingeppomusic.data.ThumbnailManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
@@ -215,20 +224,139 @@ fun FolderDeleteDialog(
     }
 }
 
-/** アートワーク拡大表示ダイアログ */
+/**
+ * ヘッダーの画像ビューア（M429）: ジャケットと背景画像（MVサムネ）を切り替えて拡大表示し、
+ * それぞれ下の「変更」ボタンから差し替えられる。ジャケットの変更は端末の画像から選び、
+ * 背景画像の変更は候補ピッカー（ThumbPickerDialog）を開く
+ */
 @Composable
-fun ArtworkViewerDialog(artwork: Bitmap, onDismiss: () -> Unit) {
+fun ArtworkViewerDialog(
+    track: AppInfo,
+    artwork: Bitmap?,
+    onDismiss: () -> Unit,
+    onArtworkChanged: () -> Unit
+) {
+    val viewerContext = LocalContext.current
+    val viewerScope = rememberCoroutineScope()
+    var showingBg by remember { mutableStateOf(false) }
+    var jacket by remember { mutableStateOf(artwork) }
+    var bgImage by remember { mutableStateOf<Bitmap?>(null) }
+    var hasCustom by remember { mutableStateOf(false) }
+    var bgPickerOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(track.packageName) {
+        bgImage = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(viewerContext, track.label, track.artist) }
+        hasCustom = withContext(Dispatchers.IO) { MusicRepository(viewerContext).hasCustomArtwork(track.filePath, track.packageName) }
+    }
+    val jacketPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewerScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    MusicRepository(viewerContext).saveCustomArtwork(track.filePath, track.packageName, uri)
+                }
+                if (ok) {
+                    jacket = withContext(Dispatchers.IO) {
+                        MusicRepository(viewerContext).loadArtworkForTrack(track.filePath, track.packageName)
+                    } ?: jacket
+                    hasCustom = true
+                    onArtworkChanged()
+                }
+            }
+        }
+    }
     BlurDialog(onDismissRequest = onDismiss) {
-        Image(
-            bitmap = artwork.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
-                .align(Alignment.CenterHorizontally)
-                .clickable { onDismiss() }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            listOf(false to "ジャケット", true to "背景画像").forEach { (isBg, label) ->
+                val selected = showingBg == isBg
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
+                        .border(1.dp, Color.White.copy(alpha = if (selected) 0.5f else 0.25f), RoundedCornerShape(999.dp))
+                        .pressScale()
+                        .clickable { showingBg = isBg }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        val shownImage = if (showingBg) bgImage else jacket
+        if (shownImage != null) {
+            Image(
+                bitmap = shownImage.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (showingBg) 16f / 9f else 1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .align(Alignment.CenterHorizontally)
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxWidth().aspectRatio(if (showingBg) 16f / 9f else 1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (showingBg) "背景画像はまだ取得されていません" else "ジャケットがありません",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 13.sp
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        if (!showingBg) {
+            BlurDialogButtonRow(
+                confirmText = "変更",
+                onConfirm = { jacketPicker.launch(arrayOf("image/*")) },
+                dismissText = "閉じる",
+                onDismiss = onDismiss
+            )
+            if (hasCustom) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "自動取得に戻す",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .pressScale()
+                        .clickable {
+                            viewerScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    MusicRepository(viewerContext).deleteCustomArtwork(track.filePath, track.packageName)
+                                }
+                                jacket = withContext(Dispatchers.IO) {
+                                    MusicRepository(viewerContext).loadArtworkForTrack(track.filePath, track.packageName)
+                                }
+                                hasCustom = false
+                                onArtworkChanged()
+                            }
+                        }
+                        .padding(vertical = 4.dp)
+                )
+            }
+        } else {
+            BlurDialogButtonRow(
+                confirmText = "変更",
+                onConfirm = { bgPickerOpen = true },
+                dismissText = "閉じる",
+                onDismiss = onDismiss
+            )
+        }
+    }
+    if (bgPickerOpen) {
+        ThumbPickerDialog(
+            trackTitle = track.label,
+            trackArtist = track.artist,
+            onDismiss = { bgPickerOpen = false },
+            onApplied = {
+                bgPickerOpen = false
+                viewerScope.launch {
+                    bgImage = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(viewerContext, track.label, track.artist) }
+                }
+            }
         )
     }
 }
