@@ -41,6 +41,8 @@ fun enterKaraokeModeStates(
 class KaraokeSettingsState(prefs: AppPreferenceManager) {
     val karaokeVcLevelState = mutableStateOf(prefs.getVocalCancelLevel())
     val karaokeVcWidthState = mutableStateOf(prefs.getVocalCancelWidth())
+    val karaokeVcHighCutState = mutableStateOf(prefs.getVocalCancelHighCut())
+    val karaokeInterludeBypassState = mutableStateOf(prefs.isInterludeBypassEnabled())
     val karaokeVcEnabledState = mutableStateOf(prefs.isVocalCancelEnabled())
     val karaokeVcMidBoostState = mutableStateOf(prefs.getVocalCancelMidBoost())
     val karaokeBandLowState = mutableStateOf(prefs.getVocalBandLowHz())
