@@ -176,30 +176,38 @@ fun NameYomiDialog(
     kindLabel: String,
     currentYomi: String,
     onSave: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    confirmText: String = "保存"
 ) {
-    var yomi by remember { mutableStateOf(currentYomi) }
+    // 対象が切り替わったら入力欄を作り直す（M403: 連続登録で前の入力が残らないように）
+    var yomi by remember(name, currentYomi) { mutableStateOf(currentYomi) }
     // M243: 他のポップアップと同じ「ぼかし背景＋白文字」に統一
     BlurDialog(onDismissRequest = onDismiss) {
         BlurDialogTitle("$kindLabel の読み仮名", icon = LucideLanguages, onClose = onDismiss)
         Spacer(Modifier.height(12.dp))
         Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(
-            value = yomi,
-            onValueChange = { yomi = it },
-            singleLine = true,
-            placeholder = { Text("読み仮名（ひらがな）", color = Color.Gray) },
-            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Color.White,
-                unfocusedBorderColor = Color.Gray,
-                cursorColor = Color.White
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LucideIcon(if (kindLabel == "アルバム") LucideDisc else LucideUser, size = 16.dp, color = Color.White.copy(alpha = 0.7f))
+            Spacer(Modifier.width(4.dp))
+            Text(kindLabel, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Spacer(Modifier.width(10.dp))
+            OutlinedTextField(
+                value = yomi,
+                onValueChange = { yomi = it },
+                singleLine = true,
+                placeholder = { Text("読み仮名（ひらがな）", color = Color.Gray) },
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Gray,
+                    cursorColor = Color.White
+                ),
+                modifier = Modifier.weight(1f)
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             "並び替えと頭文字の判定に使います。空にして保存すると登録を消します。",
@@ -208,7 +216,79 @@ fun NameYomiDialog(
         )
         Spacer(Modifier.height(8.dp))
         BlurDialogButtonRow(
-            confirmText = "保存",
+            confirmText = confirmText,
+            onConfirm = { onSave(yomi) },
+            dismissText = "キャンセル",
+            onDismiss = onDismiss
+        )
+    }
+}
+
+/**
+ * 曲名の読み仮名登録ダイアログ（M403）。曲の長押しオプションと、読み仮名なしフォルダの
+ * 曲タップの両方から使う共通部品。先頭に曲情報ヘッダー（ホーム／ライブラリと同じもの）を出す
+ */
+@Composable
+fun TrackYomiDialog(
+    app: AppInfo,
+    currentYomi: String,
+    accentColor: Color = Color(0xFFE53935),
+    status: SongHeaderStatus = SongHeaderStatus.NONE,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+    confirmText: String = "保存"
+) {
+    // 対象が切り替わったら入力欄を作り直す（M403: 連続登録で前の入力が残らないように）
+    var yomi by remember(app.packageName, currentYomi) { mutableStateOf(currentYomi) }
+    BlurDialog(onDismissRequest = onDismiss) {
+        BlurDialogTitle("曲名 の読み仮名", icon = LucideLanguages, onClose = onDismiss)
+        Spacer(Modifier.height(12.dp))
+        SongInfoHeader(
+            info = SongHeaderInfo(
+                key = app.packageName,
+                artwork = app.albumArt,
+                title = app.label,
+                artist = app.artist,
+                album = app.album
+            ),
+            isFavorite = app.isFavorite,
+            accentGlow = true,
+            status = status,
+            accentColor = accentColor,
+            showButtons = false,
+            onFavoriteClick = {}
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LucideIcon(LucideMusic, size = 16.dp, color = Color.White.copy(alpha = 0.7f))
+            Spacer(Modifier.width(4.dp))
+            Text("曲名", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Spacer(Modifier.width(10.dp))
+            OutlinedTextField(
+                value = yomi,
+                onValueChange = { yomi = it },
+                singleLine = true,
+                placeholder = { Text("読み仮名（ひらがな）", color = Color.Gray) },
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Gray,
+                    cursorColor = Color.White
+                ),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "並び替えと頭文字の判定に使います。空にして保存すると登録を消します。",
+            fontSize = 12.sp,
+            color = Color.White.copy(alpha = 0.6f)
+        )
+        Spacer(Modifier.height(8.dp))
+        BlurDialogButtonRow(
+            confirmText = confirmText,
             onConfirm = { onSave(yomi) },
             dismissText = "キャンセル",
             onDismiss = onDismiss
