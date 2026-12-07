@@ -47,8 +47,12 @@ object VocalCancelConfig {
     @Volatile var level: Float = 0.7f
     /** 中域ブースト（M321）: 声を消した中域のサイド成分を持ち上げる量（0..1）。 */
     @Volatile var midBoost: Float = 0.5f
-    /** サイド抑制（M328）: サイドの声帯域を削る量（0..1）。フレーズ中の残響対策。 */
-    @Volatile var sideSuppress: Float = 0f
+    /** センター高域カット量（M409）: 声域より上のセンター成分を消す量（0..1）。 */
+    @Volatile var highCut: Float = 0.25f
+    /** 間奏バイパス（M409）: オンで、間奏中はカット系を外す。 */
+    @Volatile var interludeBypass: Boolean = false
+    /** 現在が間奏かどうか（InterludeBypassManager が再生位置と歌詞から判定して書く）。 */
+    @Volatile var inInterlude: Boolean = false
     /** カット帯域の下端・上端 Hz（M322、既定 300Hz〜3.4kHz）。センター幅の段と共用する。 */
     @Volatile var bandLowHz: Float = 300f
     @Volatile var bandHighHz: Float = 3400f
@@ -73,14 +77,10 @@ class VocalCancelProcessor : BaseAudioProcessor() {
     private var lpBandH = 0f
     private var lpSideBandL = 0f
     private var lpSideBandH = 0f
-    private var tailEnv = 0f
-    private var tailPeak = 0f
-    private var tailGain = 1f
-    private var envReleaseCoef = 0f
-    private var peakDecayCoef = 0f
-    private var gainDownCoef = 0f
-    private var gainUpCoef = 0f
     private var aBandL = 0f
+    // 間奏バイパス（M409）のフェード量（0=カット中、1=バイパス中）とサンプル単位の時定数係数
+    private var bypassAmt = 0f
+    private var bypassCoef = 0f
     private var aBandH = 0f
     // 音量自動補正（M346）: キャンセルで落ちた音量を、元の音量感に寄せるための平滑化パワーと適用ゲイン
     private var inPowSm = 0f
@@ -107,11 +107,8 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         appliedBandL = -1f
         appliedBandH = -1f
         refreshBandAlphas()
-        // テール抑制（M328）の時定数: エンベロープ解放 80ms／ピーク保持 3s／ゲイン下降 40ms／復帰 150ms
-        envReleaseCoef = Math.exp(-1.0 / (0.080 * sampleRate)).toFloat()
-        peakDecayCoef = Math.exp(-1.0 / (3.0 * sampleRate)).toFloat()
-        gainDownCoef = (1.0 - Math.exp(-1.0 / (0.040 * sampleRate))).toFloat()
-        gainUpCoef = (1.0 - Math.exp(-1.0 / (0.150 * sampleRate))).toFloat()
+        // 間奏バイパス（M409）のフェード時定数 40ms（約150msでほぼ完了）
+        bypassCoef = (1.0 - Math.exp(-1.0 / (0.040 * sampleRate))).toFloat()
         // 音量自動補正（M346）: パワー平滑 400ms／ゲイン下降 60ms（割れ防止に速く）／上昇 400ms（ポンピング防止に遅く）
         powCoef = Math.exp(-1.0 / (0.400 * sampleRate)).toFloat()
         makeupDownCoef = (1.0 - Math.exp(-1.0 / (0.060 * sampleRate))).toFloat()
@@ -135,9 +132,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         lpBandH = 0f
         lpSideBandL = 0f
         lpSideBandH = 0f
-        tailEnv = 0f
-        tailPeak = 0f
-        tailGain = 1f
         inPowSm = 0f
         outPowSm = 0f
         makeupGain = 1f
@@ -148,9 +142,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         lpBandH = 0f
         lpSideBandL = 0f
         lpSideBandH = 0f
-        tailEnv = 0f
-        tailPeak = 0f
-        tailGain = 1f
         inPowSm = 0f
         outPowSm = 0f
         makeupGain = 1f
@@ -177,23 +168,17 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
         val frames = size / frameSize
         val t = VocalCancelConfig.level.coerceIn(0f, 1f)
-        // レベル上限側の詰め（M308）: t^8 は 0.7 付近ではほぼ 0、1.0 で急に効く
-        val t2 = t * t
-        val t4 = t2 * t2
-        val t8 = t4 * t4
-        val coreKeep = 1f - t
-        // 高域は残す割合を増やして、スネアの抜けとキックのアタックを戻す（M308。M312で上限側をさらに緩和）
-        val highKeep = (1f - 0.3f * t) * (1f - 0.6f * t8)
+        // センター高域カット量（M409）: 声域より上のセンター成分を消す量。強さとは独立
+        val highCutBase = VocalCancelConfig.highCut.coerceIn(0f, 1f)
+        // 間奏バイパス（M409）: 間奏中はカット系を外す。入り切りはサンプル単位でフェードする
+        val bypassTarget = if (VocalCancelConfig.interludeBypass && VocalCancelConfig.inInterlude) 1f else 0f
         // 300Hz 以下（ベースとキックの帯域）はキャンセルを掛けず、そのまま出す（M316）。
         // 以前は 180〜300Hz 帯（warm）を上限側でほぼ 0 まで絞っていたため、ベースや
         // キックの胴の部分がごっそり消えて聞こえた。180Hz 以下も持ち上げをやめて等倍で通す
         // 声を消した中域（300Hz〜3.4kHz）の穴埋め（M321）: その帯域のサイド成分
         // （左右に広がったバッキングギター等）を少し持ち上げて、中域の痩せを補う。
         // センター成分には触らないので、声の消え具合は変わらない
-        val midFill = VocalCancelConfig.midBoost * t
-        val sideSuppress = VocalCancelConfig.sideSuppress.coerceIn(0f, 1f)
         refreshBandAlphas()
-        // ガイドメロディ（M330）: 消した音（mid − outMid）を解析側へ渡す
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
@@ -207,32 +192,17 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             val below = lpBandL
             val core = lpBandH - lpBandL
             val high = mid - lpBandH
-            // テール抑制（M328）: センターの声（core）のエンベロープと直近ピークの比を見て、
-            // 声が止んだ後の余韻の区間だけ tailGain を下げる（最大で半分まで）。
-            // 声が鳴っている間は 1 のまま触らない
-            val aCore = if (core >= 0f) core else -core
-            tailEnv = if (aCore > tailEnv) aCore else tailEnv * envReleaseCoef
-            val decayedPeak = tailPeak * peakDecayCoef
-            tailPeak = if (tailEnv > decayedPeak) tailEnv else decayedPeak
-            val tailTarget = when {
-                t <= 0.01f || tailPeak < 0.004f -> 1f
-                else -> {
-                    val r = tailEnv / tailPeak
-                    when {
-                        r >= 0.45f -> 1f
-                        r <= 0.15f -> 0.5f
-                        else -> 1f - 0.5f * (0.45f - r) / 0.30f
-                    }
-                }
-            }
-            tailGain += (tailTarget - tailGain) * (if (tailTarget < tailGain) gainDownCoef else gainUpCoef)
-            val outMid = below + core * coreKeep * tailGain + high * highKeep
+            // 間奏バイパスのフェードを1サンプル進め、カット量へ反映する（M409）
+            bypassAmt += (bypassTarget - bypassAmt) * bypassCoef
+            val cutScale = 1f - bypassAmt
+            val coreKeep = 1f - t * cutScale
+            val highKeep = 1f - highCutBase * cutScale
+            val midFill = VocalCancelConfig.midBoost * t * cutScale
+            val outMid = below + core * coreKeep + high * highKeep
             lpSideBandL += aBandL * (side - lpSideBandL)
             lpSideBandH += aBandH * (side - lpSideBandH)
             val sideCore = lpSideBandH - lpSideBandL
-            // サイド抑制（M328）: サイドの声帯域を (1 - sideSuppress) 倍にし、テール抑制も共用する
-            val sideGainTotal = (1f + midFill) * (1f - sideSuppress) * tailGain
-            val outSide = side + sideCore * (sideGainTotal - 1f)
+            val outSide = side + sideCore * midFill
             // 音量自動補正（M346）: 処理後のパワーと元の比から目標ゲインを作り（最大 +8dB、音量が
             // 上がる方向にだけ働く）、ゆっくり追随させてから掛ける。0.9 超はソフトに潰して割れを防ぐ
             val rawL = outMid + outSide
