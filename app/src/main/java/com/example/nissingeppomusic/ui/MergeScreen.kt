@@ -804,6 +804,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var selectedAppForOption by remember { mutableStateOf<AppInfo?>(null) }
     // アルバム／アーティストの読み仮名登録ダイアログの対象（packageName に "album::名前" / "artist::名前"、customYomi に現在の読みが入る）
     var nameYomiTarget by remember { mutableStateOf<AppInfo?>(null) }
+    val yomiEditState = remember { YomiEditState() }
     var yomiVersion by remember { mutableIntStateOf(0) }
 
     var showSettingsScreen by remember { mutableStateOf(false) }
@@ -1926,8 +1927,8 @@ DisposableEffect(overlayLifecycleOwner) {
                                                     selectedArtistFilter = app.packageName.removePrefix("artist::")
                                                     changePageWithTransition(2)
                                                 } else if (selectedNavId == "smart::noruby") {
-                                                    // 読み仮名なしフォルダではタップで読み仮名登録を開く（M231）
-                                                    nameYomiTarget = app
+                                                    // 読み仮名なしフォルダではタップで読み仮名登録を開く（M231。M403で連続登録に）
+                                                    yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
                                                 } else if (selectedNavId == "rank::artist") {
                                                     val name = app.packageName.removePrefix("artist::")
                                                     rankingArtist = if (rankingArtist == name) null else name
@@ -1939,8 +1940,12 @@ DisposableEffect(overlayLifecycleOwner) {
                                                     selectedAlbumFilter = app.packageName.removePrefix("album::")
                                                     changePageWithTransition(2)
                                                 } else if (selectedNavId == "smart::noruby") {
-                                                    nameYomiTarget = app
+                                                    yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
                                                 }
+                                            }
+                                            selectedNavId == "smart::noruby" -> {
+                                                // 読み仮名なしフォルダでは曲タップでも読み仮名登録を開く（M403）
+                                                yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
                                             }
                                             else -> onAppClick(app.packageName, discApps)
                                         }
@@ -2573,19 +2578,42 @@ DisposableEffect(overlayLifecycleOwner) {
             )
         }
 
-        // 3.5 アルバム／アーティストの読み仮名登録ダイアログ
-        nameYomiTarget?.let { target ->
-            NameYomiDialog(
-                name = target.label,
-                kindLabel = if (target.packageName.startsWith("album::")) "アルバム" else "アーティスト",
-                currentYomi = target.customYomi,
-                onSave = { yomi ->
-                    repo.setYomi(target.packageName, yomi)
-                    yomiVersion++
+        // 3.5 読み仮名登録ダイアログ（M403: 読み仮名なしフォルダでは連続登録、他は単発）
+        val yomiDialogTarget = if (yomiEditState.active) yomiEditState.current else nameYomiTarget
+        yomiDialogTarget?.let { target ->
+            val continuousYomi = yomiEditState.active
+            val yomiConfirmText = if (continuousYomi && yomiEditState.remaining > 0) "保存して次へ（残り${yomiEditState.remaining}件）" else "保存"
+            val saveYomi: (String) -> Unit = { yomi ->
+                repo.setYomi(target.packageName, yomi)
+                yomiVersion++
+                if (continuousYomi) {
+                    if (!yomiEditState.advance()) yomiEditState.clear()
+                } else {
                     nameYomiTarget = null
-                },
-                onDismiss = { nameYomiTarget = null }
-            )
+                }
+            }
+            val dismissYomi: () -> Unit = {
+                if (continuousYomi) yomiEditState.clear() else nameYomiTarget = null
+            }
+            if (!target.packageName.startsWith("artist::") && !target.packageName.startsWith("album::")) {
+                TrackYomiDialog(
+                    app = target,
+                    currentYomi = target.customYomi,
+                    accentColor = accentColor,
+                    onSave = saveYomi,
+                    onDismiss = dismissYomi,
+                    confirmText = yomiConfirmText
+                )
+            } else {
+                NameYomiDialog(
+                    name = target.label,
+                    kindLabel = if (target.packageName.startsWith("album::")) "アルバム" else "アーティスト",
+                    currentYomi = target.customYomi,
+                    onSave = saveYomi,
+                    onDismiss = dismissYomi,
+                    confirmText = yomiConfirmText
+                )
+            }
         }
 
         // 4. アプリ長押し設定ダイアログ
