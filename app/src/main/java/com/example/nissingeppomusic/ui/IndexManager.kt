@@ -260,10 +260,51 @@ private val splitArtistsCache = java.util.concurrent.ConcurrentHashMap<String, L
 
 fun splitArtists(artist: String): List<String> {
     splitArtistsCache[artist]?.let { return it }
-    val result = splitArtistsUncached(artist)
+    val raw = splitArtistsUncached(artist)
+    // 変種名（初音ミク Append／初音ミク Dark 等）は基底名へ寄せて同一アーティストとして扱う（M410）
+    val result = raw.map { baseArtistName(it) }.filter { it.isNotBlank() }.distinct().ifEmpty { raw }
     if (splitArtistsCache.size > 8192) splitArtistsCache.clear()
     splitArtistsCache[artist] = result
     return result
+}
+
+/** アーティスト名末尾の変種サフィックス（Append／Dark／Sweet 等）を落として基底名を返す（M410） */
+private val ARTIST_VARIANT_WORDS = setOf("append", "dark", "sweet", "solid", "soft", "vivid", "light", "power", "whisper")
+
+fun baseArtistName(name: String): String {
+    var n = name.trim().replace('　', ' ')
+    // 末尾の（）書きが変種だけの表記なら落とす
+    while (true) {
+        val m = Regex("""\s*[（(]([^（）()]*)[）)]\s*$""").find(n) ?: break
+        val parts = m.groupValues[1].trim().split(' ', '・', '/', '、', ',').filter { it.isNotBlank() }
+        if (parts.isNotEmpty() && parts.all { it.lowercase() in ARTIST_VARIANT_WORDS }) {
+            n = n.substring(0, m.range.first).trim()
+        } else break
+    }
+    // 末尾の変種トークンを落とす（空白区切り・直付けの両方。直付けは直前が小文字英字なら単語の一部とみて落とさない）
+    while (true) {
+        val tokens = n.split(' ').filter { it.isNotBlank() }
+        if (tokens.size >= 2 && tokens.last().lowercase() in ARTIST_VARIANT_WORDS) {
+            n = tokens.dropLast(1).joinToString(" ")
+            continue
+        }
+        val lower = n.lowercase()
+        val hit = ARTIST_VARIANT_WORDS.firstOrNull { w ->
+            lower.endsWith(w) && n.length > w.length && n[n.length - w.length - 1] !in 'a'..'z'
+        }
+        if (hit != null) {
+            n = n.dropLast(hit.length).trim()
+            continue
+        }
+        break
+    }
+    return if (n.isBlank()) name.trim() else n
+}
+
+/** 名前全体が変種表記だけ（Dark 等）かどうか。（）内の別名がこれだけの場合はアーティストとして登録しない */
+private fun isVariantOnlyName(name: String): Boolean {
+    val parts = name.split(' ', '　', '・', '/', '、', ',').filter { it.isNotBlank() }
+    return parts.isNotEmpty() && parts.all { it.lowercase() in ARTIST_VARIANT_WORDS }
 }
 
 private fun splitArtistsUncached(artist: String): List<String> {
@@ -279,8 +320,8 @@ private fun splitArtistsUncached(artist: String): List<String> {
         out.addAll(basePart.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
     }
     for (alias in aliases) {
-        // （）内側も区切りで割って登録する
-        out.addAll(alias.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() })
+        // （）内側も区切りで割って登録する。ただし変種だけの表記（（Dark）等）はアーティストとして登録しない（M410）
+        out.addAll(alias.split(ARTIST_SPLIT_REGEX).map { it.trim() }.filter { it.isNotBlank() && !isVariantOnlyName(it) })
     }
     return if (out.isEmpty()) listOf(artist.trim()) else out.distinct()
 }
