@@ -48,6 +48,14 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 6) {
+            // M424: VocaDBメタデータ（曲ID・英題・タグ・取得状態）
+            db.execSQL("ALTER TABLE tracks ADD COLUMN vocadbId INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN titleEn TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN vocadbTags TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN vocadbState INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN vocadbMissAt INTEGER NOT NULL DEFAULT 0")
+        }
         if (oldVersion < 5) {
             // M402: プレイリスト（従来のフォルダ）をテーブル化する
             db.exec_sql_playlists()
@@ -163,6 +171,11 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                     put("thumbMissAt", keep(r.thumbMissAt, ex?.thumbMissAt, 0L))
                     put("lyricsMissAt", keep(r.lyricsMissAt, ex?.lyricsMissAt, 0L))
                     put("nicoId", keep(r.nicoId, ex?.nicoId, ""))
+                    put("vocadbId", keep(r.vocadbId, ex?.vocadbId, 0))
+                    put("titleEn", keep(r.titleEn, ex?.titleEn, ""))
+                    put("vocadbTags", keep(r.vocadbTags, ex?.vocadbTags, ""))
+                    put("vocadbState", keep(r.vocadbState, ex?.vocadbState, 0))
+                    put("vocadbMissAt", keep(r.vocadbMissAt, ex?.vocadbMissAt, 0L))
                     put("playCount", keep(r.playCount, ex?.playCount, 0))
                     put("lastPlayedAt", keep(r.lastPlayedAt, ex?.lastPlayedAt, 0L))
                     put("lyricOffsetMs", keep(r.lyricOffsetMs, ex?.lyricOffsetMs, 0L))
@@ -239,6 +252,11 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             thumbMissAt = lng("thumbMissAt"),
             lyricsMissAt = lng("lyricsMissAt"),
             nicoId = str("nicoId"),
+            vocadbId = int("vocadbId"),
+            titleEn = str("titleEn"),
+            vocadbTags = str("vocadbTags"),
+            vocadbState = int("vocadbState"),
+            vocadbMissAt = lng("vocadbMissAt"),
             playCount = int("playCount"),
             lastPlayedAt = lng("lastPlayedAt"),
             lyricOffsetMs = lng("lyricOffsetMs"),
@@ -289,10 +307,17 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         db.update("tracks", cv, "id = ?", arrayOf(id.toString()))
     }
 
-    /** プレイリストから指定URIの曲を外す（M423: ライブラリ削除に伴う掃除） */
-    fun deletePlaylistTrack(uri: String) {
+    /** VocaDBメタデータだけを更新する（M424） */
+    fun updateVocadbInfo(id: Long, vocadbId: Int, titleEn: String, tags: String, state: Int, missAt: Long) {
         val db = writableDatabase
-        db.delete("playlist_tracks", "trackUri = ?", arrayOf(uri))
+        val cv = ContentValues().apply {
+            put("vocadbId", vocadbId)
+            put("titleEn", titleEn)
+            put("vocadbTags", tags)
+            put("vocadbState", state)
+            put("vocadbMissAt", missAt)
+        }
+        db.update("tracks", cv, "id = ?", arrayOf(id.toString()))
     }
 
     /** 歌詞の取得状態だけを更新する */
@@ -649,7 +674,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 5
+        private const val DB_VERSION = 6
     }
 }
 
@@ -679,6 +704,8 @@ private fun SQLiteDatabase.exec_sql_tracks() {
             "hiRes INTEGER NOT NULL DEFAULT 0, thumbState INTEGER NOT NULL DEFAULT 0, lyricsState INTEGER NOT NULL DEFAULT 0, " +
             "thumbMissAt INTEGER NOT NULL DEFAULT 0, lyricsMissAt INTEGER NOT NULL DEFAULT 0, nicoId TEXT NOT NULL DEFAULT '', " +
             "playCount INTEGER NOT NULL DEFAULT 0, lastPlayedAt INTEGER NOT NULL DEFAULT 0, lyricOffsetMs INTEGER NOT NULL DEFAULT 0, " +
-            "isFavorite INTEGER NOT NULL DEFAULT 0, isHidden INTEGER NOT NULL DEFAULT 0, searchAliases TEXT NOT NULL DEFAULT '')"
+            "isFavorite INTEGER NOT NULL DEFAULT 0, isHidden INTEGER NOT NULL DEFAULT 0, searchAliases TEXT NOT NULL DEFAULT '', " +
+            "vocadbId INTEGER NOT NULL DEFAULT 0, titleEn TEXT NOT NULL DEFAULT '', vocadbTags TEXT NOT NULL DEFAULT '', " +
+            "vocadbState INTEGER NOT NULL DEFAULT 0, vocadbMissAt INTEGER NOT NULL DEFAULT 0)"
     )
 }

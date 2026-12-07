@@ -82,6 +82,7 @@ fun HomeLyricsLayer(
     darkVeil: PvDarkVeilState? = null,
     // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
     songTitle: String = "",
+    songSubTitle: String = "",
     // タイトルコールのアーティスト名表示用（M418fix。ホームPV経路で渡し忘れていた）
     songArtist: String = ""
 ) {
@@ -156,7 +157,8 @@ fun HomeLyricsLayer(
                     pvInterludeArt = pvInterludeArt && !pvInterludeNow,
                     darkVeil = darkVeil,
                     songTitle = songTitle,
-                    songArtist = songArtist
+                    songArtist = songArtist,
+                    songSubTitle = songSubTitle
                 )
             }
             // 間奏アート（枠外・画面幅いっぱい）。縦位置は枠内アートと同じ（枠の上端＋枠高さの20%）
