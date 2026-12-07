@@ -2024,8 +2024,8 @@ DisposableEffect(overlayLifecycleOwner) {
             disc1CenterX = animatedDisc1CenterX, disc1CenterY = disc1CenterY, disc2CenterX = disc2CenterX, disc2CenterY = disc2CenterY,
             discOffsetY = rememberUpdatedState(discOffsetY), onDiscOffsetYChange = { discOffsetY = it },
             animatedDisc1CenterX = animatedDisc1CenterX, disc1RadiusDp = disc1RadiusDp, lyricsDiscDrop = pvDiscShiftY,
-            settings.tonearmScale =  rememberUpdatedState(settings.tonearmScale), onTonearmScaleChange = { settings.tonearmScale =  it },
-            settings.headerOffsetY =  rememberUpdatedState(settings.headerOffsetY), onHeaderOffsetYChange = { settings.headerOffsetY =  it }
+            tonearmScale = rememberUpdatedState(settings.tonearmScale), onTonearmScaleChange = { settings.tonearmScale =  it },
+            headerOffsetY = rememberUpdatedState(settings.headerOffsetY), onHeaderOffsetYChange = { settings.headerOffsetY =  it }
         )
 
 
