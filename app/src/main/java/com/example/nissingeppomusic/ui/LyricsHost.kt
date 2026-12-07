@@ -441,14 +441,15 @@ fun BoxScope.LyricsBrowseChrome(
                 accentColor = accentColor,
                 sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
                 modifier = if (chromeLandscape) {
-                    Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).zIndex(300f).padding(start = 12.dp, top = topPaddingDp + 104.dp)
+                    // 横画面も上部に全幅で出す（M415。左ペイン配置は廃止）
+                    Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 56.dp)
                 } else {
                     Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
                 }
             )
         }
         Box(
-            modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = (chromeConfig.screenWidthDp * 0.15f + 8f).dp, bottom = 42.dp)
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 42.dp)
                 else Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp))
                 .zIndex(300f)
                 .size(52.dp)
@@ -479,6 +480,9 @@ fun BoxScope.LyricsBrowseChrome(
                 artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
                 title = activeTitle,
                 artist = activeArtist,
+                album = activeAlbum,
+                isFavorite = isFavorite,
+                onFavoriteClick = onFavoriteClick,
                 topPaddingDp = topPaddingDp,
                 isFullscreen = browseFullscreen,
                 onToggleFullscreen = { browseFullscreen = !browseFullscreen },
