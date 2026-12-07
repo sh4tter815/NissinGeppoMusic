@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.example.nissingeppomusic.data.LyricLine
+import com.example.nissingeppomusic.data.AppInfo
 import androidx.compose.runtime.mutableIntStateOf
 
 /**
@@ -20,7 +21,8 @@ class LyricsBrowseState {
     val browseMenuSignalState = mutableIntStateOf(0)
     val showLyricSearchState = mutableStateOf(false)
     val artworkViewerOpenState = mutableStateOf(false)
-    var browseViewerArt by mutableStateOf<android.graphics.Bitmap?>(null)
+    // ヘッダーの画像ビューア（M429: ジャケット／背景画像の切り替え）の対象曲
+    var browseViewerTrack by mutableStateOf<AppInfo?>(null)
     var lyricsSource by mutableStateOf("")
     val lyricOffsetMsState = mutableStateOf(0L)
     var lyricsBrowseStartIndex by mutableIntStateOf(0)

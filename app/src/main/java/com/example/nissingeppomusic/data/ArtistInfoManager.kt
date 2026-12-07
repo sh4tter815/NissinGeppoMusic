@@ -18,7 +18,8 @@ import java.security.MessageDigest
 
 /**
  * アーティスト／アルバム情報の取得とキャッシュ（M289）。
- * 取得元は Wikipedia（日→英）の導入部テキストと画像 → 画像のみ Deezer → 無ければ null
+ * 説明文は Wikipedia（日→英）の導入部テキスト → 初音ミクWiki。画像は VocaDB → Wikipedia
+ * → Deezer → 無ければ null（M430）
  * （呼び出し側が従来のアートワークにフォールバックする）。
  * 画像と説明は filesDir/artist_info/ にディスクキャッシュする。
  * ハイライトが落ち着いた時の取得では Wikipedia を取り直し、画像も取り直して
@@ -754,7 +755,13 @@ object ArtistInfoManager {
                 if (imageFile(appCtx, key).exists()) continue
                 try {
                     val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
-                    var imageUrl = wiki?.imageUrl
+                    // 画像は VocaDB → Wikipedia → Deezer の順（M430。先行キャッシュ経路にも優先順位を適用する）
+                    var imageUrl = try {
+                        VocaDbManager.fetchArtistImageUrl(name)
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (imageUrl == null) imageUrl = wiki?.imageUrl
                     if (imageUrl == null) imageUrl = deezerImageUrl(name)
                     if (imageUrl == null) imageUrl = deezerImageUrlTryingAliases(name, listOf(wiki?.title))
                     if (imageUrl != null) {
