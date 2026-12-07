@@ -12,7 +12,6 @@ object SurroundConfig {
     @Volatile var enabled: Boolean = false
     @Volatile var level: Float = 0.5f
     /** カラオケ連動（M357）: ボーカルキャンセル中は、サラウンドのトグルとは別に内部で効かせる */
-    @Volatile var karaokeAuto: Boolean = true
 }
 
 /**
@@ -65,7 +64,7 @@ class SurroundProcessor : BaseAudioProcessor() {
         if (size == 0) return
         val out = replaceOutputBuffer(size)
         val format = inputAudioFormat
-        val active = (SurroundConfig.enabled || (SurroundConfig.karaokeAuto && VocalCancelConfig.enabled)) && !BitPerfectConfig.enabled && channelCount == 2
+        val active = SurroundConfig.enabled && !BitPerfectConfig.enabled && channelCount == 2
         if (!active) {
             out.put(inputBuffer)
             out.flip()
