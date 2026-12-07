@@ -1284,7 +1284,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                 },
                 darkVeil = pvDarkVeil,
-                songTitle = activeTitle
+                songTitle = activeTitle,
+                songArtist = activeArtist
             )
 
             // --- メインコンテンツ描画 (0: 設定, 1: ホーム, 2: アプリ一覧, 3: フォルダ) ---

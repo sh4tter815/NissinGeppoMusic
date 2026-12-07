@@ -266,8 +266,15 @@ fun pvLeadingCreditCount(lines: List<LyricLine>, songTitle: String): Int {
     var n = 0
     for (line in lines) {
         val t = line.text.trim()
-        val titleLine = songTitle.isNotBlank() && (t == songTitle || t.startsWith("$songTitle -") || t.startsWith("$songTitle／") || t.startsWith("$songTitle /"))
-        if (isPvCreditLine(t) || titleLine) n++ else break
+        // 曲名だけの行: 完全一致のほか、ファイル側の曲名に「(Remix)」等の接尾辞が付いて
+        // 歌詞側が短い場合（歌詞側が曲名の前方一致）もタイトル行とみなす（M418fix）
+        val titleLine = songTitle.isNotBlank() && (t == songTitle || t.startsWith("$songTitle -") || t.startsWith("$songTitle／") || t.startsWith("$songTitle /") || (t.length >= 2 && songTitle.startsWith(t)))
+        // クレジットらしい形: 「- 名前」のダッシュ行と、括弧で囲まれたローマ字だけの行も
+        // 冒頭に限ってクレジット扱いにする（M418fix。例: 「- 稲葉曇」「( inaba comori )」）
+        val dashCredit = t.startsWith("- ") || t.startsWith("− ") || t.startsWith("– ")
+        val parenLatinCredit = ((t.startsWith("(") && t.endsWith(")")) || (t.startsWith("（") && t.endsWith("）"))) &&
+            t.any { it in 'a'..'z' || it in 'A'..'Z' } && t.none { it in 'ぁ'..'ゖ' || it in 'ァ'..'ヶ' || it in '一'..'鿿' }
+        if (isPvCreditLine(t) || titleLine || dashCredit || parenLatinCredit) n++ else break
     }
     return if (n >= lines.size) 0 else n
 }
@@ -755,6 +762,8 @@ fun PvLyricLine(
     effectKind: Int = 0,
     bold: Boolean = true,
     bigText: Boolean = false,
+    // タイトルコール用: 行分割をせず、幅に合わせて縮小して1行で出す（M418fix）
+    singleLine: Boolean = false,
     lineDurationMs: Long = Long.MAX_VALUE,
     screenWidthDp: Float,
     exiting: Boolean,
@@ -1012,12 +1021,14 @@ fun PvLyricLine(
         }
         fixed
     }
+    // タイトルコール用（M418fix）: 曲名は極力1行で出すため、分割した行を1行に戻す
+    val rowsDisp = if (singleLine) listOf(chunks) else rows
     fun rowEm(row: List<String>): Float = row.sumOf { chunkEm(it).toDouble() }.toFloat() + gapEm * (row.size - 1).coerceAtLeast(0)
     // ユニットごとの英字フォント適用フラグ。半角でも英字・数字を含むユニットだけを英字フォントにし、
     // 記号だけのユニット（() 等）は直前のユニットの扱いに合わせる（先頭にある場合は直後を見る）。
     // 日本語の文中で半角記号が英字フォントになってしまうのを防ぐ
     val unitEnFlags: List<Boolean> = if (enFontFamily == null) emptyList() else {
-        val flat = rows.flatten().flatMap { renderUnitsOf(it) }
+        val flat = rowsDisp.flatten().flatMap { renderUnitsOf(it) }
         // -1 = 記号のみ（未定）, 0 = 日本語フォント, 1 = 英字フォント
         val state = IntArray(flat.size) { idx ->
             val u = flat[idx]
@@ -1042,11 +1053,11 @@ fun PvLyricLine(
         }
         state.map { it == 1 }
     }
-    val longestRowEm = rows.maxOf { rowEm(it) }.coerceAtLeast(1f)
+    val longestRowEm = rowsDisp.maxOf { rowEm(it) }.coerceAtLeast(1f)
     // 行ごとの大きさを均等に: どの行も「枠いっぱいに広がるサイズ」を基本にし、短い行だけ高さ上限で止める
     val heightCapBase = when {
-        rows.size >= 3 -> 40f
-        rows.size == 2 -> 52f
+        rowsDisp.size >= 3 -> 40f
+        rowsDisp.size == 2 -> 52f
         else -> 64f
     }
     val heightCap = if (bigText) heightCapBase * 1.8f else heightCapBase
@@ -1402,7 +1413,7 @@ fun PvLyricLine(
         var prevUnitGi = -1
         var prevCharFactor = 1f
         var inParen = startsInParen
-        rows.forEachIndexed { rowIdx, rowChunks ->
+        rowsDisp.forEachIndexed { rowIdx, rowChunks ->
         val unitsInRow = rowChunks.sumOf { renderUnitsOf(it).size }
         var rowUnitIdx = 0
         // 同じ1文字が3つ以上連続する並び（超超超…など）を行単位で先に検出しておく。
@@ -1567,7 +1578,7 @@ fun PvLyricLine(
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
-            modifier = if (rowIdx > 0) Modifier.padding(start = row2Indent, top = (if ((0 until rowIdx).any { rd -> rows[rd].any { c -> STRETCH_VERTICAL_WORDS.any { w -> c.contains(w) } } }) (stretchAnim.value * fitSize * 0.45f).dp else 0.dp)) else Modifier
+            modifier = if (rowIdx > 0) Modifier.padding(start = row2Indent, top = (if ((0 until rowIdx).any { rd -> rowsDisp[rd].any { c -> STRETCH_VERTICAL_WORDS.any { w -> c.contains(w) } } }) (stretchAnim.value * fitSize * 0.45f).dp else 0.dp)) else Modifier
         ) {
             rowChunks.forEachIndexed { posInRow, chunk ->
                 if (posInRow > 0 && latinDominant) {
@@ -3070,6 +3081,8 @@ fun LyricsPvLayer(
     // クレジット行の有無に関わらずタイトルコールを出す
     val pvIntroEndMs = remember(lines, pvCreditCount) { lines.getOrNull(pvCreditCount)?.timeMs ?: 0L }
     val pvIntroZone = pvIntroEndMs >= 2000L && pvPos < pvIntroEndMs
+    // タイトルコール自体は約5秒で消し、残りの前奏は間奏アートだけにする（M418fix）
+    val pvTitleZone = pvIntroZone && pvPos < 5000L
     var pvTitleCall by remember { mutableStateOf(false) }
     var pvTitleExiting by remember { mutableStateOf(false) }
     val pvCallSubAlpha = remember { Animatable(0f) }
@@ -3077,8 +3090,8 @@ fun LyricsPvLayer(
         pvTitleCall = false
         pvTitleExiting = false
     }
-    LaunchedEffect(pvIntroZone) {
-        if (pvIntroZone) {
+    LaunchedEffect(pvTitleZone) {
+        if (pvTitleZone) {
             pvTitleExiting = false
             pvTitleCall = true
         } else if (pvTitleCall) {
@@ -3108,6 +3121,7 @@ fun LyricsPvLayer(
                     accentColor = accentColor,
                     screenWidthDp = screenWidthDp,
                     bigText = bigText,
+                    singleLine = true,
                     exiting = pvTitleExiting,
                     effectKind = Math.floorMod(Math.floorMod(songTitle.hashCode(), 997), 8),
                     lineDurationMs = pvIntroEndMs,
@@ -4499,6 +4513,8 @@ fun LyricsFullscreenOverlay(
         // クレジット行の有無に関わらずタイトルコールを出す
         val fsIntroEndMs = remember(fsLines, fsCreditCount) { fsLines.getOrNull(fsCreditCount)?.timeMs ?: 0L }
         val fsIntroZone = fsIntroEndMs >= 2000L && fsPos < fsIntroEndMs
+        // タイトルコール自体は約5秒で消し、残りの前奏は間奏アートだけにする（M418fix）
+        val fsTitleZone = fsIntroZone && fsPos < 5000L
         var fsTitleCall by remember { mutableStateOf(false) }
         var fsTitleExiting by remember { mutableStateOf(false) }
         val fsCallSubAlpha = remember { Animatable(0f) }
@@ -4506,8 +4522,8 @@ fun LyricsFullscreenOverlay(
             fsTitleCall = false
             fsTitleExiting = false
         }
-        LaunchedEffect(fsIntroZone) {
-            if (fsIntroZone) {
+        LaunchedEffect(fsTitleZone) {
+            if (fsTitleZone) {
                 fsTitleExiting = false
                 fsTitleCall = true
             } else if (fsTitleCall) {
@@ -4642,6 +4658,7 @@ fun LyricsFullscreenOverlay(
                                 accentColor = accentColor,
                                 screenWidthDp = fsContentWidth,
                                 bigText = true,
+                                singleLine = true,
                                 exiting = fsTitleExiting,
                                 effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
                                 lineDurationMs = fsIntroEndMs,

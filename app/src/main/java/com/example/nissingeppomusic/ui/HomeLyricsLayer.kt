@@ -80,7 +80,9 @@ fun HomeLyricsLayer(
     // 「暗」の暗転を画面全体ベールへ回すための受け渡し状態（M292）
     darkVeil: PvDarkVeilState? = null,
     // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
-    songTitle: String = ""
+    songTitle: String = "",
+    // タイトルコールのアーティスト名表示用（M418fix。ホームPV経路で渡し忘れていた）
+    songArtist: String = ""
 ) {
     // ラック表示でPVを隠すときは、ぱっと消さずフェードで消す（M295）
     val rackFade by animateFloatAsState(
@@ -103,7 +105,14 @@ fun HomeLyricsLayer(
             val pvCur278 = pvLines.getOrNull(pvIndex278)
             val pvNext278 = pvLines.getOrNull(pvIndex278 + 1)
             val pvThreshold278 = remember(pvLines) { lyricInterludeThresholdMs(pvLines) }
-            val pvInterludeNow = when {
+            // 前奏・クレジット区間も間奏扱いにして、枠外の広いアートに切り替える（M418fix。
+            // LyricsPvLayer 側の判定と揃え、間奏アートが枠内に出たり枠外に出たりしないようにする）
+            val pvCredit278 = remember(pvLines, songTitle) { pvLeadingCreditCount(pvLines, songTitle) }
+            val pvIntroEnd278 = pvLines.getOrNull(pvCredit278)?.timeMs ?: 0L
+            val pvIntroZone278 = pvIntroEnd278 >= 2000L && pvPos278 < pvIntroEnd278
+            val pvInCredit278 = pvCredit278 > 0 && pvIndex278 < pvCredit278
+            val pvInterludeNow = pvIntroZone278 || pvInCredit278 || when {
+                pvCur278?.let { isNoteOnlyLyricLine(it.text) } == true -> true // 〈♪〉マーカー行は間奏（M411）
                 pvCur278 == null -> pvIndex278 < 0 && (pvLines.firstOrNull()?.let { it.timeMs > 5000L } ?: false)
                 pvNext278 == null -> (pvPos278 - pvCur278.timeMs) > 15000
                 else -> (pvNext278.timeMs - pvCur278.timeMs) > pvThreshold278 && (pvPos278 - pvCur278.timeMs) > 10000
@@ -145,7 +154,8 @@ fun HomeLyricsLayer(
                     },
                     pvInterludeArt = pvInterludeArt && !pvInterludeNow,
                     darkVeil = darkVeil,
-                    songTitle = songTitle
+                    songTitle = songTitle,
+                    songArtist = songArtist
                 )
             }
             // 間奏アート（枠外・画面幅いっぱい）。縦位置は枠内アートと同じ（枠の上端＋枠高さの20%）
