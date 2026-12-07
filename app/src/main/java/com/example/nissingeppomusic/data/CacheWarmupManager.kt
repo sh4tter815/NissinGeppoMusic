@@ -101,8 +101,8 @@ object CacheWarmupManager {
                 now - artistAttempts.optLong(name, 0L) >= ARTIST_RETRY_INTERVAL_MS)
         }
         if (artistWork.isNotEmpty()) {
-            statusText = "アーティストデータを更新中…"
-            for (name in artistWork) {
+            for ((i, name) in artistWork.withIndex()) {
+                statusText = "アーティストデータを更新中…（${i + 1}/${artistWork.size}）"
                 if (NetworkGate.isMetered(context)) return
                 ArtistInfoManager.fetchArtistInfo(context, name)
                 artistAttempts.put(name, System.currentTimeMillis())
@@ -115,8 +115,8 @@ object CacheWarmupManager {
         // 全曲の歌詞: 取得が要る曲だけを対象にする（M369）
         val lyricsWork = tracks.filter { LyricsManager.lyricsNeedsFetch(context, it.label, it.artist, it.album, it.filePath, force = full) }
         if (lyricsWork.isNotEmpty()) {
-            statusText = "歌詞データを更新中…"
-            for (t in lyricsWork) {
+            for ((i, t) in lyricsWork.withIndex()) {
+                statusText = "歌詞データを更新中…（${i + 1}/${lyricsWork.size}）"
                 if (NetworkGate.isMetered(context)) return
                 LyricsManager.prefetchLyrics(context, t.label, t.artist, t.album, 0L, t.filePath, force = full)
                 delay(150)
@@ -127,8 +127,8 @@ object CacheWarmupManager {
         // MusicBrainz の 1リクエスト/秒の制限に合わせて、曲ごとの間隔を空ける
         val thumbWork = tracks.filter { ThumbnailManager.thumbnailNeedsFetch(context, it.label, it.artist, force = full) }
         if (thumbWork.isNotEmpty()) {
-            statusText = "サムネイルを取得中…"
-            for (t in thumbWork) {
+            for ((i, t) in thumbWork.withIndex()) {
+                statusText = "サムネイルを取得中…（${i + 1}/${thumbWork.size}）"
                 if (NetworkGate.isMetered(context)) return
                 try {
                     ThumbnailManager.fetchThumbnail(context, t.label, t.artist)
