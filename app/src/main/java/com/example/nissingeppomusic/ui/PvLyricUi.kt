@@ -264,17 +264,29 @@ fun isPvCreditLine(text: String): Boolean {
  */
 fun pvLeadingCreditCount(lines: List<LyricLine>, songTitle: String): Int {
     var n = 0
+    // 曲名が複数行に分かれて書かれている場合（例: 1行目「…(feat.」＋2行目「初音ミク) - 作者」）に
+    // 対応するため、冒頭行を連結しながら曲名と照合する（M428。空白の有無は無視する）
+    var joinedTitle = ""
+    val titleNorm = songTitle.replace(" ", "").replace("　", "")
     for (line in lines) {
         val t = line.text.trim()
         // 曲名だけの行: 完全一致のほか、ファイル側の曲名に「(Remix)」等の接尾辞が付いて
-        // 歌詞側が短い場合（歌詞側が曲名の前方一致）もタイトル行とみなす（M418fix）
-        val titleLine = songTitle.isNotBlank() && (t == songTitle || t.startsWith("$songTitle -") || t.startsWith("$songTitle／") || t.startsWith("$songTitle /") || (t.length >= 2 && songTitle.startsWith(t)))
+        // 歌詞側が短い場合（歌詞側が曲名の前方一致）もタイトル行とみなす（M418fix）。
+        // 連結した冒頭が曲名の前方一致、またはこの行で曲名が完結して後ろにアーティスト表記が
+        // 続く形（連結側が曲名を前方に含む）もタイトル行とみなす（M428）
+        val joinedNorm = (joinedTitle + t).replace(" ", "").replace("　", "")
+        val joinedTitleLine = titleNorm.isNotEmpty() && joinedNorm.length >= 2 &&
+            (titleNorm.startsWith(joinedNorm) || joinedNorm.startsWith(titleNorm))
+        val titleLine = joinedTitleLine || (songTitle.isNotBlank() && (t == songTitle || t.startsWith("$songTitle -") || t.startsWith("$songTitle／") || t.startsWith("$songTitle /") || (t.length >= 2 && songTitle.startsWith(t))))
         // クレジットらしい形: 「- 名前」のダッシュ行と、括弧で囲まれたローマ字だけの行も
         // 冒頭に限ってクレジット扱いにする（M418fix。例: 「- 稲葉曇」「( inaba comori )」）
         val dashCredit = t.startsWith("- ") || t.startsWith("− ") || t.startsWith("– ")
         val parenLatinCredit = ((t.startsWith("(") && t.endsWith(")")) || (t.startsWith("（") && t.endsWith("）"))) &&
             t.any { it in 'a'..'z' || it in 'A'..'Z' } && t.none { it in 'ぁ'..'ゖ' || it in 'ァ'..'ヶ' || it in '一'..'鿿' }
-        if (isPvCreditLine(t) || titleLine || dashCredit || parenLatinCredit) n++ else break
+        if (isPvCreditLine(t) || titleLine || dashCredit || parenLatinCredit) {
+            if (titleLine) joinedTitle += t
+            n++
+        } else break
     }
     return if (n >= lines.size) 0 else n
 }
