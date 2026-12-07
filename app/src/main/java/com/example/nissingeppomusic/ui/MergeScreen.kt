@@ -2609,6 +2609,12 @@ DisposableEffect(overlayLifecycleOwner) {
                     repo.setHidden(targetApp.packageName, willHide)
                     refreshApps()
                 },
+                onRemoveFromLibrary = { targetApp ->
+                    coroutineScope.launch {
+                        repo.removeFromLibrary(targetApp)
+                        refreshApps()
+                    }
+                },
                 playlists = foldersMap.entries.map { (id, v) -> id to v.first },
                 containingPlaylistIds = foldersMap.filterValues { app.packageName in it.second }.keys,
                 onTogglePlaylist = { targetApp, fid ->
