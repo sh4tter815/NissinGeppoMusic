@@ -6,6 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.example.nissingeppomusic.ui.components.DiscCarouselState
 import com.example.nissingeppomusic.ui.components.snapDiscTo
@@ -357,5 +360,31 @@ fun FolderNavEffects(
             snapDiscTo(scope, folderDiscState, (-idx * stepAngle).coerceIn(-((navEntries.size - 1) * stepAngle).coerceAtLeast(0f), 0f))
             pendingFocusState.value = null
         }
+    }
+}
+
+/**
+ * 読み仮名の連続登録の状態ホルダー（M403）。MergeScreen の最大ラムダの捕捉を増やさないため、
+     * 対象リストのスナップショットと現在位置をここに集約する
+     */
+class YomiEditState {
+    var queue by mutableStateOf<List<AppInfo>>(emptyList())
+    var index by mutableStateOf(0)
+    val active: Boolean get() = index < queue.size
+    val current: AppInfo? get() = queue.getOrNull(index)
+    /** 現在の対象を保存した後に残っている件数 */
+    val remaining: Int get() = (queue.size - index - 1).coerceAtLeast(0)
+    fun start(list: List<AppInfo>, first: AppInfo) {
+        queue = list
+        index = list.indexOfFirst { it.packageName == first.packageName }.coerceAtLeast(0)
+    }
+    /** 次へ進む。まだ続きがあれば true */
+    fun advance(): Boolean {
+        index++
+        return index < queue.size
+    }
+    fun clear() {
+        queue = emptyList()
+        index = 0
     }
 }
