@@ -89,6 +89,37 @@ object VocaDbManager {
         return fallback
     }
 
+    /**
+     * アーティスト名で VocaDB を検索し、照合できたアーティストのメイン画像URL（原寸）を返す（M426）。
+     * 無ければ null。通信に失敗したら例外。名前の照合は正規化した完全一致（別名義リストも見る）
+     */
+    fun fetchArtistImageUrl(artistName: String): String? {
+        val q = URLEncoder.encode(artistName, "UTF-8")
+        val url = "$VOCADB_BASE/artists?query=$q&fields=MainPicture,Names&maxResults=10&nameMatchMode=Auto"
+        val json = httpGetText(url) ?: throw IllegalStateException("vocadb artist search failed")
+        val items = JSONObject(json).optJSONArray("items") ?: return null
+        val target = normalize(artistName)
+        if (target.isEmpty()) return null
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val names = mutableListOf(item.optString("defaultName"))
+            val namesArr = item.optJSONArray("names")
+            if (namesArr != null) {
+                for (j in 0 until namesArr.length()) {
+                    namesArr.optJSONObject(j)?.optString("value")?.let { names.add(it) }
+                }
+            }
+            item.optString("additionalNames").split(",").forEach { names.add(it.trim()) }
+            if (names.none { normalize(it) == target }) continue
+            val pic = item.optJSONObject("mainPicture") ?: continue
+            val original = pic.optString("urlOriginal")
+            if (original.isNotBlank()) return original
+            val thumb = pic.optString("urlThumb")
+            if (thumb.isNotBlank()) return thumb
+        }
+        return null
+    }
+
     private fun findEntry(title: String, artist: String, songTypes: String?, maxResults: Int): JSONObject? {
         val q = URLEncoder.encode(title, "UTF-8")
         val typePart = if (songTypes != null) "&songTypes=$songTypes" else ""
