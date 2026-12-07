@@ -141,7 +141,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         inPowSm = 0f
         outPowSm = 0f
         makeupGain = 1f
-        GuideMelodyManager.reset()
     }
 
     override fun onReset() {
@@ -155,7 +154,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         inPowSm = 0f
         outPowSm = 0f
         makeupGain = 1f
-        GuideMelodyManager.reset()
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -196,7 +194,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         val sideSuppress = VocalCancelConfig.sideSuppress.coerceIn(0f, 1f)
         refreshBandAlphas()
         // ガイドメロディ（M330）: 消した音（mid − outMid）を解析側へ渡す
-        val guideBuf = if (GuideMelodyConfig.enabled) FloatArray(frames) else null
         for (f in 0 until frames) {
             val l = if (isFloat) src.getFloat() else src.getShort() / 32768f
             val r = if (isFloat) src.getFloat() else src.getShort() / 32768f
@@ -230,7 +227,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
             }
             tailGain += (tailTarget - tailGain) * (if (tailTarget < tailGain) gainDownCoef else gainUpCoef)
             val outMid = below + core * coreKeep * tailGain + high * highKeep
-            guideBuf?.set(f, mid - outMid)
             lpSideBandL += aBandL * (side - lpSideBandL)
             lpSideBandH += aBandH * (side - lpSideBandH)
             val sideCore = lpSideBandH - lpSideBandL
@@ -256,7 +252,6 @@ class VocalCancelProcessor : BaseAudioProcessor() {
                 out.putShort((orr * 32767f).toInt().toShort())
             }
         }
-        if (guideBuf != null) GuideMelodyManager.onRemovedSamples(guideBuf, frames, format.sampleRate)
         if (src.hasRemaining()) out.put(src)
         inputBuffer.position(inputBuffer.limit())
         out.flip()

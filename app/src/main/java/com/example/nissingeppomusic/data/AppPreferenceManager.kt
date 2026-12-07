@@ -944,14 +944,6 @@ class AppPreferenceManager(private val context: Context) {
 
     fun getVocalSideSuppress(): Float = prefs.getFloat("vocal_side_suppress", 0f)
 
-    // ガイドメロディ表示（M330）
-    fun isGuideMelodyEnabled(): Boolean = prefs.getBoolean("guide_melody", false)
-    fun setGuideMelodyEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean("guide_melody", enabled).apply()
-        GuideMelodyConfig.enabled = enabled
-        if (!enabled) GuideMelodyManager.reset()
-    }
-
     fun setVocalSideSuppress(v: Float) {
         prefs.edit().putFloat("vocal_side_suppress", v).apply()
         VocalCancelConfig.sideSuppress = v
@@ -1052,13 +1044,6 @@ class AppPreferenceManager(private val context: Context) {
     fun setSurroundEnabled(v: Boolean) {
         prefs.edit().putBoolean("surround", v).apply()
         SurroundConfig.enabled = v
-    }
-
-    fun isKaraokeSurroundEnabled(): Boolean = prefs.getBoolean("karaoke_surround", true)
-
-    fun setKaraokeSurroundEnabled(v: Boolean) {
-        prefs.edit().putBoolean("karaoke_surround", v).apply()
-        SurroundConfig.karaokeAuto = v
     }
 
     fun getSurroundLevel(): Float = prefs.getFloat("surround_level", 0.5f)
