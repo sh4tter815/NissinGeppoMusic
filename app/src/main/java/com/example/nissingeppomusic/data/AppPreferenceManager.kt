@@ -448,8 +448,6 @@ class AppPreferenceManager(private val context: Context) {
     fun setPvTopOffsetDp(v: Float) = prefs.edit().putFloat("pv_top_offset", v).apply()
     fun getPvTextColor(): String = prefs.getString("pv_text_color", "white") ?: "white"
     fun setPvTextColor(v: String) = prefs.edit().putString("pv_text_color", v).apply()
-    fun isPvRubyEnabled(): Boolean = prefs.getBoolean("pv_ruby_enabled", true)
-    fun setPvRubyEnabled(v: Boolean) = prefs.edit().putBoolean("pv_ruby_enabled", v).apply()
     fun isPvInterludeArtEnabled(): Boolean = prefs.getBoolean("pv_interlude_art", true)
     fun setPvInterludeArtEnabled(v: Boolean) = prefs.edit().putBoolean("pv_interlude_art", v).apply()
     // 液体: 速さ倍率 / 濃さ倍率

@@ -1268,7 +1268,6 @@ DisposableEffect(overlayLifecycleOwner) {
                 pvTopOffset = pvTopOffset,
                 pvFontScale = settings.pvFontScale,
                 pvTextColorMode = settings.pvTextColorMode,
-                pvRuby = settings.pvRuby,
                 pvInterludeArt = settings.pvInterludeArt,
                 disc3d = settings.disc3d,
                 discTiltX = discTiltX,
@@ -1331,7 +1330,6 @@ DisposableEffect(overlayLifecycleOwner) {
                                 settings.pvFontScale =  repo.prefManager.getPvFontScale()
                                 pvTopOffset = repo.prefManager.getPvTopOffsetDp()
                                 settings.pvTextColorMode =  repo.prefManager.getPvTextColor()
-                                settings.pvRuby =  repo.prefManager.isPvRubyEnabled()
                                 settings.pvInterludeArt =  repo.prefManager.isPvInterludeArtEnabled()
                                 lyricsMasterEnabled = repo.prefManager.isLyricsEnabled()
                                 settings.keepScreenOnPref =  repo.prefManager.isKeepScreenOn()
@@ -2094,7 +2092,6 @@ DisposableEffect(overlayLifecycleOwner) {
                     "black" -> Color.Black
                     else -> Color.White
                 },
-                pvRuby = settings.pvRuby,
                 pvInterludeArt = settings.pvInterludeArt
             )
         }

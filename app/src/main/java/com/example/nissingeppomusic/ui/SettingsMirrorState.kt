@@ -30,7 +30,6 @@ class SettingsMirrorState(prefs: AppPreferenceManager) {
     val pvTopOffsetState = mutableFloatStateOf(prefs.getPvTopOffsetDp())
     var headerOffsetY by mutableFloatStateOf(prefs.getHeaderOffsetY())
     var pvTextColorMode by mutableStateOf(prefs.getPvTextColor())
-    var pvRuby by mutableStateOf(prefs.isPvRubyEnabled())
     var pvInterludeArt by mutableStateOf(prefs.isPvInterludeArtEnabled())
     val lyricsMasterEnabledState = mutableStateOf(prefs.isLyricsEnabled())
     var keepScreenOnPref by mutableStateOf(prefs.isKeepScreenOn())
