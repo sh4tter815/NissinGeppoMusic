@@ -1888,12 +1888,12 @@ DisposableEffect(overlayLifecycleOwner) {
                                     // アーティスト／アルバムに止まったら、その情報を表示する（M289）
                                     revertJob?.cancel()
                                     browseFocus.infoSubject = folderInfoSubject
-                                    if (browseFocus.track != app) browseFocus.track = app
+                                    if (browseFocus.track?.packageName != app.packageName) browseFocus.track = app
                                 } else if (app != null && (app.filePath.isNotBlank() || app.packageName.startsWith("ext|"))) {
                                     revertJob?.cancel()
                                     browseFocus.infoSubject = null
                                     browseFocus.infoPopupOpen = false
-                                    if (browseFocus.track != app) browseFocus.track = app
+                                    if (browseFocus.track?.packageName != app.packageName) browseFocus.track = app
                                 } else if (browseFocus.track != null && revertJob?.isActive != true) {
                                     // フォルダ等の曲でない項目に止まったら、少し待って再生中の曲へ戻す（M223）
                                     revertJob = launch {
