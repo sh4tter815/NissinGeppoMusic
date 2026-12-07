@@ -2932,7 +2932,27 @@ fun LyricTagSearchDialog(
                     Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = {
-                            // 外したら「歌詞なし」にする（自動取得に戻すと、間違った歌詞がまた付いてしまうため）
+                            // 設定された歌詞を外すだけ（指定を解除して未設定に戻す。
+                            // 自動取得に戻っても、M412で別アーティストの歌詞は自動では付かなくなった）
+                            LyricsManager.clearLyricsOverride(context, currentTitle, currentArtist, currentAlbum)
+                            hasOverride = false
+                            instApplied = false
+                            onCleared()
+                            onDismiss()
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        LucideIcon(LucideX, size = 16.dp, color = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text("設定された歌詞を外す", fontFamily = LocalLauncherFontFamily.current)
+                    }
+                }
+                if (!instApplied) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            // インスト曲として設定する（この曲は歌詞不要。以後は自動取得も走らない）
                             LyricsManager.removeLyricsToNone(context, currentTitle, currentArtist, currentAlbum)
                             hasOverride = true
                             instApplied = true
@@ -2942,9 +2962,9 @@ fun LyricTagSearchDialog(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        LucideIcon(LucideX, size = 16.dp, color = Color.White)
+                        LucideIcon(LucideMusic, size = 16.dp, color = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("歌詞を外す（歌詞なしにする）", fontFamily = LocalLauncherFontFamily.current)
+                        Text("インスト曲として設定（歌詞不要）", fontFamily = LocalLauncherFontFamily.current)
                     }
                 }
                 message?.let {
