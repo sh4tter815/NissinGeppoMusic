@@ -208,6 +208,40 @@ object CacheWarmupManager {
                     }
                 }
             }
+            // M417: ニコニコ由来のサムネイル（幅400以下）を、VocaDB等の発見経路で
+            // YouTube 高画質に差し替えられないか初回だけ探す
+            val vocaUpgrade = try {
+                libraryDb.getMetaValue("vocadb_upgrade_v1") != "1"
+            } catch (e: Exception) {
+                false
+            }
+            if (vocaUpgrade) {
+                var upgradeCompleted = true
+                val upgradeTargets = records.filter { r ->
+                    r.nicoId.isNotBlank() && ThumbnailManager.thumbFileForId(context, r.id).exists() &&
+                        ThumbnailManager.thumbWidthForId(context, r.id) in 1..400
+                }
+                for ((i, r) in upgradeTargets.withIndex()) {
+                    statusText = "サムネイルを高画質化中…（${i + 1}/${upgradeTargets.size}）"
+                    if (NetworkGate.isMetered(context)) {
+                        upgradeCompleted = false
+                        break
+                    }
+                    try {
+                        ThumbnailManager.upgradeThumbViaDiscovery(context, r.id, r.title, r.artist)
+                    } catch (e: Exception) {
+                        // 1曲の失敗で残りを止めない
+                    }
+                    delay(1100)
+                }
+                if (upgradeCompleted) {
+                    try {
+                        libraryDb.setMetaValue("vocadb_upgrade_v1", "1")
+                    } catch (e: Exception) {
+                        // フラグが書けなくても高画質化自体は進める
+                    }
+                }
+            }
             val thumbWork = records.filter { r ->
                 if (r.thumbState == 3) {
                     // アートワーク代用（M416）は自動取得の対象外
