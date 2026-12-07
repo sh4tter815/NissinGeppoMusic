@@ -33,13 +33,13 @@ fun TopLoadingPill(text: String?) {
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(Color.Black.copy(alpha = 0.55f))
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
         if (text != null) {
             Spacer(modifier = Modifier.width(8.dp))
-            Text(text = text, color = Color.White, fontSize = 12.sp, fontFamily = AppFontHolder.uiFamily)
+            Text(text = text, color = Color.White, fontSize = 11.sp, fontFamily = AppFontHolder.uiFamily)
         }
     }
 }
@@ -53,7 +53,7 @@ fun TopLoadingPill(text: String?) {
 fun WarmupIndicator() {
     val text = CacheWarmupManager.statusText ?: return
     Box(modifier = Modifier.fillMaxSize().zIndex(500f), contentAlignment = Alignment.TopCenter) {
-        Box(modifier = Modifier.statusBarsPadding().padding(top = 10.dp)) {
+        Box(modifier = Modifier.statusBarsPadding().padding(top = 6.dp)) {
             TopLoadingPill(text)
         }
     }

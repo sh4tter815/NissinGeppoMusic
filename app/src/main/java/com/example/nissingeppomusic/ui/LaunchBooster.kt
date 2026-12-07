@@ -32,6 +32,11 @@ class LaunchBooster {
 
     fun busyStart(label: String) { busyLabels.add(label) }
     fun busyEnd(label: String) { busyLabels.remove(label) }
+    /** 進行表示用: 表示中ラベルの文言を差し替える（M396） */
+    fun busyUpdate(oldLabel: String, newLabel: String) {
+        val i = busyLabels.indexOf(oldLabel)
+        if (i >= 0) busyLabels[i] = newLabel
+    }
 
     /** 起動スキャンで追加・変更が判明した時に、一瞬だけ出す「最新情報に更新中」の表示状態（M380） */
     var updateNoticeVisible by mutableStateOf(false)
@@ -99,18 +104,26 @@ LaunchedEffect(allApps) {
     if (allApps.isEmpty() || done) return@LaunchedEffect
     done = true
     val targets = allApps.distinctBy { it.label + "\u0001" + it.artist + "\u0001" + it.album }
-    booster.busyStart("歌詞データを読み込み中…")
+    // 取得が要る曲だけを先に数える（進み具合を出すため。M396）
+    val work = targets.filter { t ->
+        val fp = t.filePath.ifEmpty { t.packageName }
+        val hasLocal = fp.startsWith("/") && java.io.File(fp.substringBeforeLast('.') + ".lrc").exists()
+        !hasLocal && !LyricsManager.hasLyricsCache(context, t.label, t.artist, t.album)
+    }
+    if (work.isEmpty()) return@LaunchedEffect
+    var label = "歌詞データを読み込み中…（0/${work.size}）"
+    booster.busyStart(label)
     try {
-        for (t in targets) {
+        for ((i, t) in work.withIndex()) {
+            val next = "歌詞データを読み込み中…（${i + 1}/${work.size}）"
+            booster.busyUpdate(label, next)
+            label = next
             val fp = t.filePath.ifEmpty { t.packageName }
-            val hasLocal = fp.startsWith("/") && java.io.File(fp.substringBeforeLast('.') + ".lrc").exists()
-            if (hasLocal) continue
-            if (LyricsManager.hasLyricsCache(context, t.label, t.artist, t.album)) continue
             LyricsManager.getSyncedLyrics(context, t.label, t.artist, t.album, 0L, fp)
             delay(300)
         }
     } finally {
-        booster.busyEnd("歌詞データを読み込み中…")
+        booster.busyEnd(label)
     }
 }
 }
