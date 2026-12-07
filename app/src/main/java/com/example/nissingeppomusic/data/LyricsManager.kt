@@ -644,8 +644,11 @@ object LyricsManager {
         val getJson = httpGetJson(getUrl)
         val wantJapanese = containsJapanese(title) || containsJapanese(artist)
         val synced = getJson?.optLyricsString("syncedLyrics")
+        // /api/get の照合結果も、アーティストが前方一致しないものは採用しない（M412）
+        val getArtist = getJson?.optString("artistName", "") ?: ""
+        val getArtistOk = artist.isBlank() || getArtist.isBlank() || artistNameMatches(getArtist, artist)
         // 日本語の曲なのに日本語を含まない歌詞（ローマ字・翻訳など）は別バージョンとみなして採用しない
-        if (synced != null && (!wantJapanese || containsJapanese(synced))) {
+        if (synced != null && getArtistOk && (!wantJapanese || containsJapanese(synced))) {
             val parsed = parseLrc(synced)
             if (parsed.isNotEmpty()) {
                 try {
@@ -701,8 +704,9 @@ object LyricsManager {
             val titleOnlyUrl = "https://lrclib.net/api/search?track_name=${enc(queryTitle)}"
             consider(httpGetJsonArray(titleOnlyUrl), requireCloseDuration = true)
         }
-        // アーティスト不一致だけが理由でKRCを保留している間は、LRCLIB側もアーティスト一致の候補だけを採用する
-        val chosen = if (pendingKrc != null && pendingStrict) bestArtistText else (bestArtistText ?: bestText)
+        // 自動適用はアーティスト前方一致の候補だけ（M412）。アーティスト指定がある曲では、
+        // 一致候補が無ければ何も付けない（別アーティストの歌詞を掴まないため）
+        val chosen = if (artist.isNotBlank()) bestArtistText else (bestArtistText ?: bestText)
         if (chosen != null) {
             val parsed = parseLrc(chosen)
             if (parsed.isNotEmpty()) {
@@ -716,9 +720,10 @@ object LyricsManager {
             }
         }
 
-        // 保留していたKRC: LRCLIBにアーティスト一致の歌詞が無かったので、ここで採用する
+        // 保留していたKRC: LRCLIBにアーティスト一致の歌詞が無かったので、ここで採用する。
+        // ただしアーティスト不一致のKRCは自動適用しない（M412）
         val pk = pendingKrc
-        if (pk != null) {
+        if (pk != null && (artist.isBlank() || lastKugouKrcArtistMatched)) {
             val (krcText, krcLines) = pk
             try {
                 cache.writeText(linesToLrc(krcLines), Charsets.UTF_8)
@@ -813,8 +818,10 @@ object LyricsManager {
             }
             matched.add(Triple(id, diff, artistNameMatches(artistNames.toString(), artist)))
         }
-        // アーティストが一致する候補を最優先し、その中で長さが近い順に試す
+        // アーティストが一致する候補の中で、長さが近い順に試す。
+        // 自動適用はアーティスト前方一致が必須（M412）: 一致候補が無ければ見送る
         val artistMatchedSongs = matched.filter { it.third }
+        if (artist.isNotBlank() && artistMatchedSongs.isEmpty()) return null
         val songPool = if (artistMatchedSongs.isNotEmpty()) artistMatchedSongs else matched
         val orderedMatched = songPool.sortedBy { it.second }
 
@@ -875,8 +882,10 @@ object LyricsManager {
             for (e in extra) if (seen.add(e.first)) hashes.add(e)
         }
         if (hashes.isEmpty()) return null
-        // 同名曲が大量にある場合に別アーティストの版を掴まないよう、アーティストが一致する候補を優先する
+        // 同名曲が大量にある場合に別アーティストの版を掴まないよう、アーティストが一致する候補だけを使う。
+        // 自動適用はアーティスト前方一致が必須（M412）: 一致候補が無ければ見送る
         val artistPool = hashes.filter { it.third }
+        if (artist.isNotBlank() && artistPool.isEmpty()) return null
         var pool = if (artistPool.isNotEmpty()) artistPool else hashes
         // 長さが大きく違う候補（別バージョン・別曲）は除外する。ただし全滅する場合は元の候補に戻す
         if (durationMs > 0) {
@@ -976,8 +985,10 @@ object LyricsManager {
             for (e in extra) if (seen.add(e.first)) hashes.add(e)
         }
         if (hashes.isEmpty()) return null
-        // 同名曲が大量にある場合に別アーティストの版を掴まないよう、アーティストが一致する候補を優先する
+        // 同名曲が大量にある場合に別アーティストの版を掴まないよう、アーティストが一致する候補だけを使う。
+        // 自動適用はアーティスト前方一致が必須（M412）: 一致候補が無ければ見送る
         val artistPool = hashes.filter { it.third }
+        if (artist.isNotBlank() && artistPool.isEmpty()) return null
         var pool = if (artistPool.isNotEmpty()) artistPool else hashes
         // 長さが大きく違う候補（別バージョン・別曲）は除外する。ただし全滅する場合は元の候補に戻す
         if (durationMs > 0) {
