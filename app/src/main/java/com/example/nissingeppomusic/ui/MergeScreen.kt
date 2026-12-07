@@ -2045,19 +2045,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     .zIndex(300f),
                 contentAlignment = Alignment.TopCenter
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(color = accentColor, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    val busyLabel = launchBooster.busyLabel
-                    if (busyLabel != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = busyLabel,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 12.sp,
-                            fontFamily = LocalLauncherFontFamily.current
-                        )
-                    }
-                }
+                // 表示は共通ピルに統一（M389: 差分更新の表示と同じ部品・見た目・フォント）
+                TopLoadingPill(launchBooster.busyLabel)
             }
         }
 
