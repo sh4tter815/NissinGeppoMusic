@@ -152,7 +152,7 @@ object CacheWarmupManager {
 
         // MVサムネイル（M359。M400でDB管理へ）: 取得状態はDB（thumbState／thumbMissAt）で管理し、
         // 未取得と「未発見から30日経過した分」だけを対象にする。旧MD5キーのファイルは楽曲IDへ付け替える。
-        // 取得元はニコニコ→MusicBrainz の順（ThumbnailManager側）。間隔は MusicBrainz の制限に合わせる
+        // 取得元は MusicBrainz→ニコニコ の順（ThumbnailManager側。M414で画質優先に戻した）。間隔は MusicBrainz の制限に合わせる
         if (libraryDb != null && records.isNotEmpty()) {
             val nowMs = System.currentTimeMillis()
             val migratedMiss = HashMap<Long, Long>()
@@ -169,11 +169,17 @@ object CacheWarmupManager {
                     }
                 }
             }
+            // M414: ニコニコ導入前に「未発見」になった曲は、初回だけ30日を待たずに探し直す
+            val nicoRecheck = try {
+                libraryDb.getMetaValue("nico_recheck_v1") != "1"
+            } catch (e: Exception) {
+                false
+            }
             val thumbWork = records.filter { r ->
                 if (ThumbnailManager.thumbFileForId(context, r.id).exists()) {
                     false
                 } else {
-                    val missAt = migratedMiss[r.id] ?: if (r.thumbState == 2) r.thumbMissAt else 0L
+                    val missAt = if (nicoRecheck) 0L else (migratedMiss[r.id] ?: if (r.thumbState == 2) r.thumbMissAt else 0L)
                     !(missAt > 0L && nowMs - missAt < 30L * 24 * 60 * 60 * 1000)
                 }
             }
@@ -187,6 +193,13 @@ object CacheWarmupManager {
                         // 1曲の失敗で残りを止めない
                     }
                     delay(1100)
+                }
+            }
+            if (nicoRecheck) {
+                try {
+                    libraryDb.setMetaValue("nico_recheck_v1", "1")
+                } catch (e: Exception) {
+                    // 書けなくても次回また探し直すだけ
                 }
             }
         }
