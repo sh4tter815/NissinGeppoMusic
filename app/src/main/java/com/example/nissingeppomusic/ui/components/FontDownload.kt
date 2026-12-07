@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontFamily
@@ -95,6 +97,11 @@ object FontDownloader {
     }
 }
 
+/** 解決済み UI フォントの共有ホルダー（M389）。MergeScreen の外（MainActivity 側の上部ピルなど）からも選択フォントを参照するための置き場で、rememberAppFontFamilies が解決のたびに最新化する */
+object AppFontHolder {
+    var uiFamily: FontFamily by mutableStateOf(FontFamily.Default)
+}
+
 /** 解決済みのフォント一式（UI／歌詞／歌詞英字） */
 class AppFontFamilies(
     val ui: FontFamily,
@@ -134,5 +141,7 @@ fun rememberAppFontFamilies(
     val lyrics = parseFontFamily(lyricsPvFont, if (lyricsPvFont == "custom") customFontPath else null)
     val enChoice = prefs.getLyricsEnFont()
     val en = if (enChoice == "same") lyrics else parseFontFamily(enChoice, if (enChoice == "custom") prefs.getLyricsEnCustomFontPath() else null)
+    // MergeScreen の外の表示でも選択フォントが効くよう、解決結果を共有ホルダーへ出す（M389）
+    SideEffect { AppFontHolder.uiFamily = ui }
     return AppFontFamilies(ui, lyrics, en)
 }

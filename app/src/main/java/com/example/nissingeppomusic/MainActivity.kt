@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import com.example.nissingeppomusic.data.CacheWarmupManager
 import com.example.nissingeppomusic.ui.MergeScreen
 import com.example.nissingeppomusic.ui.NetworkConfirmHost
-import com.example.nissingeppomusic.ui.WarmupIndicator
+import com.example.nissingeppomusic.ui.components.WarmupIndicator
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
 import kotlinx.coroutines.flow.MutableStateFlow
 
