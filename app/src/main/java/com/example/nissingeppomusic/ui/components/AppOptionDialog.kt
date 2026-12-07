@@ -533,7 +533,7 @@ fun AppOptionDialog(
                         gesturesEnabled = false,
                         stepAngle = 30f,
                         discCenterXDp = -80f,
-                        centerOffsetYDp = 95f,
+                        centerOffsetYDp = 10f,
                         focusedLabelOnly = true,
                         verticalRestLabel = true,
                         fadeLabelsOnScroll = false,
@@ -556,7 +556,7 @@ fun AppOptionDialog(
                         modifier = Modifier.fillMaxSize(),
                         state = actionDiscState,
                         stepAngle = 30f,
-                        centerOffsetYDp = 95f,
+                        centerOffsetYDp = 10f,
                         contentKey = focusIdx,
                         tapToApply = true,
                         accentSelectedLabel = true,
@@ -597,7 +597,7 @@ fun AppOptionDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 onHoldingChanged = { leftHeld = it },
                                 discCenterXPx = -80f * density,
-                                discCenterYPx = (if (hasTagArea) 277f else 345f) * density,
+                                discCenterYPx = (if (hasTagArea) 192f else 260f) * density,
                                 onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx; actionFocusIdx = 0; descFromAction = false }
                             )
                         }
