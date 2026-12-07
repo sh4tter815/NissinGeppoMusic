@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.widthIn
@@ -3714,10 +3716,11 @@ fun LyricsBrowseOverlay(
             return acc - fracPart * ((stepDp(baseIdx) + stepDp(baseIdx + 1)) / 2f) + focusSpread
         }
         val browseWidthDp = maxWidth.value
-        // 横画面ではリストを中央の帯（左30%〜右81.5%）に寄せ、左ペインと右端のボタン列を空ける
+        // 横画面も「上部に共通ヘッダー＋下に歌詞」の全幅レイアウトに統一する（M415）。
+        // 右端のボタン列（✕／没入／横画面）の分だけ右を空ける。没入中は歌詞だけを全幅に出す
         val isLandscapeList = browseWidthDp > maxHeight.value
-        val listLeftDp = if (isLandscapeList) browseWidthDp * 0.30f else 40f
-        val listRightDp = if (isLandscapeList) browseWidthDp * 0.815f else browseWidthDp
+        val listLeftDp = 40f
+        val listRightDp = if (isLandscapeList && !isFullscreen) browseWidthDp - 96f else browseWidthDp
         val firstIdx = maxOf(0, floor(virtualPos - 7f).toInt())
         val lastIdx = minOf(lines.size - 1, ceil(virtualPos + 7f).toInt())
         for (idx in firstIdx..lastIdx) {
@@ -3867,12 +3870,12 @@ fun LyricsBrowseOverlay(
                 }
             }
         }
-        if (isLandscapeList && lines.isNotEmpty()) {
-            // 横画面: 「移動」ボタンは右端のボタン列（✕／没入／横画面の下）に固定し、選択中の行へ移動する
+        if (isLandscapeList && !isFullscreen && lines.isNotEmpty()) {
+            // 横画面: 「移動」ボタンは右端のボタン列の左に固定し、選択中の行へ移動する
             Box(
                 modifier = Modifier
                     .offset(
-                        x = (browseWidthDp * 0.80f - 21f).dp,
+                        x = (browseWidthDp - 88f).dp,
                         y = (centerYDp - 21f).dp
                     )
                     .zIndex(95f)
@@ -3913,7 +3916,8 @@ fun LyricsBrowseOverlay(
             accentColor = accentColor,
             sourceApp = sourceApp,
             modifier = if (isLandscape) {
-                Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).zIndex(96f).padding(start = 12.dp, top = topPaddingDp + 104.dp)
+                // 横画面も上部に全幅で出す（M415。左ペイン配置は廃止）
+                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 56.dp)
             } else {
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
             }
@@ -4915,6 +4919,10 @@ fun KaraokeTelopOverlay(
     artwork: Bitmap? = null,
     title: String = "",
     artist: String = "",
+    // 自前の共通ヘッダー用（M415。土台ページのヘッダーが歌詞表示中は隠れるため、テロップ側で描く）
+    album: String = "",
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
     topPaddingDp: Dp = 0.dp,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
@@ -4945,28 +4953,35 @@ fun KaraokeTelopOverlay(
     onSpeedChange: (Float) -> Unit = {}
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // 横画面では複数行（標準）と同じレイアウトにする: 左ペイン＋右の帯＋右端のボタン列
+        // 横画面も標準と同じレイアウトに統一する（M415）: 上部に共通ヘッダー、下に歌詞、右端にボタン列
         val isLandscape = maxWidth > maxHeight
         // 暗幕は敷かない（M407: テロップも歌詞ページの明るさに揃える）
-        // ヘッダーは標準側の共通ヘッダー（SongInfoHeader、M251）に任せる。
-        // テロップ独自の曲情報は二重表示になるため M255 で削除した
-        // 操作系（キー／スピード／ボーカルキャンセル）: 画面下部に常駐させる。
+        // 横画面の操作ポップアップの開閉（M415。回転で状態がずれないよう無条件に持つ）
+        var telopOptionsOpen by remember { mutableStateOf(false) }
+        // ヘッダーはテロップ側が共通ヘッダーで描く（M415。土台ページのヘッダーは歌詞表示中は隠れる。
+        // M255 で消したテロップ独自表示とは別物で、共通部品そのものを使う）
+        if (showControls && title.isNotBlank()) {
+            SongInfoHeader(
+                info = SongHeaderInfo(
+                    key = "karaoke:" + title + "|" + artist,
+                    artwork = artwork,
+                    title = title,
+                    artist = artist,
+                    album = album
+                ),
+                isFavorite = isFavorite,
+                accentGlow = accentGlow,
+                onFavoriteClick = onFavoriteClick,
+                status = SongHeaderStatus.NOW_PLAYING,
+                accentColor = accentColor,
+                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f)
+                    .padding(start = 28.dp, top = topPaddingDp + if (isLandscape) 16.dp else 48.dp, end = 56.dp)
+            )
+        }
+        // 操作系（キー／スピード／ボーカルキャンセル）の本体（M415）。
+        // 縦画面は画面下部に常駐させ、横画面は左下ボタンからのポップアップと共用する。
         // 外部アプリ再生中はグレーアウトして操作不可にし、注意書きを上に被せる（トーストは使わない）
-        if (showControls) {
-            Column(
-                modifier = if (isLandscape) {
-                    // 横画面: 操作系も右の帯の中に収める（下のピルに被らない高さ）
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .padding(start = maxWidth * 0.30f + 8.dp, end = maxWidth * 0.185f, bottom = 104.dp)
-                } else {
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(start = 24.dp, end = 24.dp, bottom = 196.dp)
-                }
-            ) {
+        val telopControlsContent: @Composable ColumnScope.() -> Unit = {
                 if (!controlsEnabled) {
                     Text(
                         text = "外部アプリの再生中は使用できません",
@@ -5007,6 +5022,34 @@ fun KaraokeTelopOverlay(
                         onSpeedMinus = { onSpeedChange((Math.round((speed - 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) },
                         onSpeedPlus = { onSpeedChange((Math.round((speed + 0.05f) * 100) / 100f).coerceIn(0.5f, 1.5f)) }
                     )
+                }
+        }
+        if (showControls) {
+            if (isLandscape) {
+                // 横画面（M415）: 操作系は常駐させず、左下のボタンからポップアップで開く
+                Box(
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 42.dp)
+                        .zIndex(96f).size(52.dp).pressScale()
+                        .clickable { telopOptionsOpen = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LucideIcon(LucideSlidersHorizontal, size = 26.dp, color = Color.White.copy(alpha = 0.85f))
+                }
+                if (telopOptionsOpen) {
+                    BlurDialog(onDismissRequest = { telopOptionsOpen = false }) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            telopControlsContent()
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, bottom = 196.dp)
+                ) {
+                    telopControlsContent()
                 }
             }
         }
@@ -5086,7 +5129,7 @@ fun KaraokeTelopOverlay(
         val curIdx = lines.indexOfLast { it.timeMs <= pos }
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
-        val widthDp = if (isLandscape) maxWidth.value * 0.515f else maxWidth.value
+        val widthDp = if (isLandscape) maxWidth.value - 128f else maxWidth.value
         val topLine: LyricLine?
         val bottomLine: LyricLine?
         when {
@@ -5096,12 +5139,12 @@ fun KaraokeTelopOverlay(
         }
         Column(
             modifier = if (isLandscape) {
-                // 横画面: テロップは右の帯（左30%〜右81.5%）の中に出し、上下スロットの左右ずらしは維持。
-                // 操作系とピルの分だけ表示中心を上へ寄せる
+                // 横画面（M415）: テロップは全幅に出し、上下スロットの左右ずらしは維持。
+                // 右端のボタン列と左下の操作ボタンの分だけ余白を取り、表示中心を少し上へ寄せる
                 Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxWidth()
-                    .padding(start = maxWidth * 0.30f + 8.dp, end = maxWidth * 0.185f, bottom = 180.dp)
+                    .padding(start = 32.dp, end = 96.dp, bottom = 96.dp)
             } else {
                 Modifier
                     .align(Alignment.CenterStart)
