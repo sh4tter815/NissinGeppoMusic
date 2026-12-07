@@ -1958,7 +1958,7 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = insets.calculateTopPadding() + 6.dp + if (CacheWarmupManager.statusText != null) 36.dp else 0.dp)
+                    .padding(top = insets.calculateTopPadding() + 6.dp + if (CacheWarmupManager.statusText != null) 29.dp else 0.dp)
                     .zIndex(300f),
                 contentAlignment = Alignment.TopCenter
             ) {
