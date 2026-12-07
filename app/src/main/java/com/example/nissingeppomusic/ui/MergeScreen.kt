@@ -626,7 +626,7 @@ fun MergeScreen() {
         if (karaokeMode) exitKaraokeMode()
         else enterKaraokeModeStates(
             repo.prefManager, karaokeModeState, lyricsUi.browsePvModeState,
-            karaokeSettings.karaokeVcEnabledState, karaokeSettings.guideMelodyState, karaokeSettings.karaokeVcLevelState, karaokeSettings.karaokeKeyState, karaokeSettings.karaokeSpeedState
+            karaokeSettings.karaokeVcEnabledState, karaokeSettings.karaokeVcLevelState, karaokeSettings.karaokeKeyState, karaokeSettings.karaokeSpeedState
         )
     }
     val activeLyricsLines: List<LyricLine>? = if (isLocalPlayback) lyricsLines else music.lyricLines.takeIf { it.isNotEmpty() }
@@ -2706,7 +2706,6 @@ DisposableEffect(overlayLifecycleOwner) {
                         karaokeVcLevelState = karaokeSettings.karaokeVcLevelState,
                         karaokeVcWidthState = karaokeSettings.karaokeVcWidthState,
                         karaokeVcEnabledState = karaokeSettings.karaokeVcEnabledState,
-                        guideMelodyState = karaokeSettings.guideMelodyState,
                         karaokeVcMidBoostState = karaokeSettings.karaokeVcMidBoostState,
                         onOpenKaraokeSettings = { audioQualityInitialCategory = 3; showAudioQualityDialog = true },
                         karaokeBandLowState = karaokeSettings.karaokeBandLowState,
