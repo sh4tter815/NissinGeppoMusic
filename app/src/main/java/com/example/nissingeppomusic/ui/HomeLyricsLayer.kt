@@ -1,5 +1,6 @@
 package com.example.nissingeppomusic.ui
 
+import com.example.nissingeppomusic.data.isNoteOnlyLyricLine
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
