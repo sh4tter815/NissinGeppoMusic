@@ -1,6 +1,7 @@
 package com.example.nissingeppomusic.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +12,8 @@ import androidx.compose.ui.graphics.Color
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.data.CurrentArtworkHolder
 import com.example.nissingeppomusic.data.MusicPlayerManager
+import com.example.nissingeppomusic.data.NetworkGate
+import com.example.nissingeppomusic.data.ThumbnailManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,6 +31,8 @@ class PaletteState {
     var wallpaperSub by mutableStateOf<Color?>(null)
     var wallpaperThird by mutableStateOf<Color?>(null)
     var wallpaperBackground by mutableStateOf<Color?>(null)
+    // YouTube サムネ背景（M359）: 再生中の曲のサムネイル
+    var currentThumbnail by mutableStateOf<Bitmap?>(null)
 }
 
 @Composable
@@ -41,11 +46,13 @@ fun PaletteEffects(
     matchWallpaper: Boolean,
     localInCharge: Boolean,
     music: MusicController,
-    musicPlayerManager: MusicPlayerManager
+    musicPlayerManager: MusicPlayerManager,
+    bgMode: String
 ) {
-    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork) {
+    LaunchedEffect(musicPlayerManager.currentAlbumArt, music.art, matchArtwork, bgMode, state.currentThumbnail) {
         // 抽出対象は「いま再生している側」のアートワーク（ローカル再生中はローカル、それ以外は外部セッション）
-        val art = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
+        // YouTube サムネ背景（M359）のときは、サムネがあればそちらからパレットを作る
+        val art = if (bgMode == "youtube" && state.currentThumbnail != null) state.currentThumbnail else if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
         if (art != null) {
             val palette = withContext(Dispatchers.Default) { extractArtworkColors(art) }
             state.artworkAccent = palette.primary
@@ -58,6 +65,27 @@ fun PaletteEffects(
             state.artworkThird = null
             state.artworkBackground = null
         }
+    }
+    // YouTube サムネ背景（M359）: 再生中の曲のサムネイルをキャッシュから用意する。
+    // 無い場合は Wi-Fi 時（自動取得が許される回線）のときだけその場で取得する。通常は起動時の
+    // 先行キャッシュ（CacheWarmupManager）が用意する
+    LaunchedEffect(bgMode, localInCharge, musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, music.trackTitle, music.trackArtist) {
+        if (bgMode != "youtube") {
+            state.currentThumbnail = null
+            return@LaunchedEffect
+        }
+        val title = if (localInCharge) musicPlayerManager.currentTitle else music.trackTitle
+        val artist = if (localInCharge) musicPlayerManager.currentArtist else music.trackArtist
+        if (title.isBlank()) {
+            state.currentThumbnail = null
+            return@LaunchedEffect
+        }
+        var thumb = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(context, title, artist) }
+        if (thumb == null && NetworkGate.allowAuto(context)) {
+            withContext(Dispatchers.IO) { ThumbnailManager.fetchThumbnail(context, title, artist) }
+            thumb = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(context, title, artist) }
+        }
+        state.currentThumbnail = thumb
     }
     // 壁紙からのパレット抽出（配色を壁紙に合わせるONのとき）
     LaunchedEffect(matchWallpaper, currentPage, backgroundUpdateKey) {

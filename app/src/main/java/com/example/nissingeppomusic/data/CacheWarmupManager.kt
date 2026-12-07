@@ -123,6 +123,22 @@ object CacheWarmupManager {
             }
         }
 
+        // YouTube サムネイル（M359）: 背景モードで使う分を先行取得する。
+        // MusicBrainz の 1リクエスト/秒の制限に合わせて、曲ごとの間隔を空ける
+        val thumbWork = tracks.filter { ThumbnailManager.thumbnailNeedsFetch(context, it.label, it.artist, force = full) }
+        if (thumbWork.isNotEmpty()) {
+            statusText = "サムネイルを取得中…"
+            for (t in thumbWork) {
+                if (NetworkGate.isMetered(context)) return
+                try {
+                    ThumbnailManager.fetchThumbnail(context, t.label, t.artist)
+                } catch (e: Exception) {
+                    // 1曲の失敗で残りを止めない
+                }
+                delay(1100)
+            }
+        }
+
         if (full) {
             state.put("lastFullRefreshAt", System.currentTimeMillis())
             writeState(context, state)

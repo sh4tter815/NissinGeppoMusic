@@ -447,7 +447,8 @@ fun MergeScreen() {
         matchWallpaper = matchWallpaper,
         localInCharge = localInCharge,
         music = music,
-        musicPlayerManager = musicPlayerManager
+        musicPlayerManager = musicPlayerManager,
+        bgMode = bgMode
     )
     // 配色の優先順位（ランチャーと同一仕様）: 固定色があれば常にそれ。「自動」（空文字）ならアートワーク連動、
     // 取れなければ壁紙、それも無ければ既定の赤。コントラスト不足は白へ混ぜず明度だけを段階的に上げる
@@ -912,7 +913,7 @@ DisposableEffect(overlayLifecycleOwner) {
     val browseFocus = remember { BrowseFocusState() }
     // ハイライトが落ち着いてから、背景用のアートワークとパレットを差し替える（M218）
     // フォーカスの即時反映・落ち着き反映・情報ポップアップの効果は BrowseFocusState 側（M386）
-    BrowseFocusEffects(browseFocus = browseFocus, currentPage = currentLauncherPage, context = context)
+    BrowseFocusEffects(browseFocus = browseFocus, currentPage = currentLauncherPage, context = context, bgMode = bgMode)
     val isHoldingFolderWheelState = remember { mutableStateOf(false) }
     var isHoldingFolderWheel by isHoldingFolderWheelState
     val folderStepAngle = 24f
@@ -1256,17 +1257,18 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         ) {
             // 曲一覧・フォルダではハイライト中の曲の背景に切り替える（M218）
-            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.track != null && browseFocus.artwork != null
-            val browsePalette = if (browseBgActive) browseFocus.palette else null
+            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.track != null && (browseFocus.artwork != null || (bgMode == "youtube" && browseFocus.thumbnail != null))
+            val browsePalette = if (browseBgActive) (if (bgMode == "youtube") browseFocus.thumbnailPalette ?: browseFocus.palette else browseFocus.palette) else null
             // 背景の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）
-            val bgArtNow = if (browseBgActive) browseFocus.artwork else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt) else null
+            val playingArtNow = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
+            val bgArtNow = if (browseBgActive) (if (bgMode == "youtube") browseFocus.thumbnail ?: browseFocus.artwork else browseFocus.artwork) else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (bgMode == "youtube") paletteState.currentThumbnail ?: playingArtNow else playingArtNow) else null
             val bgColorNow = browsePalette?.background ?: paletteState.artworkBackground
             val bgAccentNow = browsePalette?.primary ?: effectiveAccent
             val bgSubNow = browsePalette?.secondary ?: effectiveSub
             val bgThirdNow = browsePalette?.third ?: effectiveThird
             BackgroundDissolveEffect(browseFocus.dissolve, bgArtNow, bgColorNow, bgAccentNow, bgSubNow, bgThirdNow)
             val dissolve = browseFocus.dissolve
-            val bgStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork" -> "raw"; else -> "solid" }
+            val bgStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork", "youtube" -> "raw"; else -> "solid" }
             val bgStatic = isLyricsBrowsing || pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying)
             val bgPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath
             if (dissolve.hasPrev && dissolve.fade.value < 1f) {
