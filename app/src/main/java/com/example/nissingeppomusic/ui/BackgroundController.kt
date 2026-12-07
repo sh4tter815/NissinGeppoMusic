@@ -69,7 +69,7 @@ fun PaletteEffects(
     // YouTube サムネ背景（M359）: 再生中の曲のサムネイルをキャッシュから用意する。
     // 無い場合は Wi-Fi 時（自動取得が許される回線）のときだけその場で取得する。通常は起動時の
     // 先行キャッシュ（CacheWarmupManager）が用意する
-    LaunchedEffect(bgMode, localInCharge, musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, music.trackTitle, music.trackArtist) {
+    LaunchedEffect(bgMode, localInCharge, musicPlayerManager.currentTitle, musicPlayerManager.currentArtist, music.trackTitle, music.trackArtist, ThumbnailManager.thumbRevision) {
         if (bgMode != "youtube") {
             state.currentThumbnail = null
             return@LaunchedEffect
