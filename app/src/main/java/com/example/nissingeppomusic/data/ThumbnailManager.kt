@@ -358,6 +358,23 @@ thumbRevision++
 return true
 }
 
+/** 選曲時の格上げを試した楽曲ID（同一セッションで同じ曲を繰り返し探さない。M420） */
+private val focusUpgradeTried = mutableSetOf<Long>()
+
+/**
+* 選曲時のサムネイル格上げ（M420）: 低画質（幅400以下）のキャッシュがある曲だけ、
+* セッション中に1回だけ発見経路（VocaDB等）で高画質化を試す。差し替えたら true。
+* 一括の高画質化パス（CacheWarmupManager）を待たず、今選んだ曲から先に上げるための経路。
+*/
+suspend fun upgradeThumbOnFocus(context: Context, title: String, artist: String): Boolean {
+val id = resolveId(context, title, artist)?: return false
+synchronized(focusUpgradeTried) {
+if (!focusUpgradeTried.add(id)) return false
+}
+if (thumbWidthForId(context, id) !in 1..400) return false
+return upgradeThumbViaDiscovery(context, id, title, artist)
+}
+
 /**
 * アートワークで代用する指定（M416）: サムネイルファイルを消し、DBに thumbState=3 を記録する。
 * 以後は自動取得の対象から外れる。候補ピッカーで候補を選べばいつでもサムネイルへ戻せる。
