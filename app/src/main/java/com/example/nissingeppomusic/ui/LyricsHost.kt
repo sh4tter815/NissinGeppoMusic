@@ -781,6 +781,7 @@ fun LyricsBrowseLayer(
     activeOffsetMs: Long,
     activePositionMs: Long,
     activeTitle: String,
+    activeTitleEn: String = "",
     activeTranslations: List<String>?,
     context: android.content.Context,
     coroutineScope: kotlinx.coroutines.CoroutineScope,
@@ -864,7 +865,8 @@ fun LyricsBrowseLayer(
                     },
                     pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled(),
                     songTitle = activeTitle,
-                    songArtist = activeArtist
+                    songArtist = activeArtist,
+                    songSubTitle = activeTitleEn
                 )
             }
         } else if (!karaokeMode) {
