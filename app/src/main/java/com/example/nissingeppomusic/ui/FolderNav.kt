@@ -182,12 +182,13 @@ fun smartFolderTracks(
     else -> emptyList()
 }
 
-/** 読み仮名の登録が必要か（M231）: 未登録で、冒頭が「かな・英字」以外（漢字・記号・数字など）の名前だけ対象 */
+/** 読み仮名の登録が必要か（M231、M395で改訂）: 未登録で、冒頭（括弧・引用符を飛ばした先）が「かな・英字・数字」以外（漢字・括弧以外の記号など）の名前だけ対象 */
 fun needsYomiRegistration(name: String, registeredYomi: String): Boolean {
     if (registeredYomi.isNotBlank()) return false
-    val c = name.trimStart().firstOrNull() ?: return false
+    val c = firstIndexChar(name) ?: return false
     return !(c in '\u3041'..'\u3096' || c in '\u30A1'..'\u30F6' || c == '\u30FC' ||
-        c in 'a'..'z' || c in 'A'..'Z' || c in '\uFF41'..'\uFF5A' || c in '\uFF21'..'\uFF3A')
+        c in 'a'..'z' || c in 'A'..'Z' || c in '\uFF41'..'\uFF5A' || c in '\uFF21'..'\uFF3A' ||
+        c in '0'..'9' || c in '\uFF10'..'\uFF19')
 }
 
 /** 読み仮名なしフォルダに混ぜるアーティスト・アルバム項目（M231）: 未登録で登録が必要な名前だけを項目化する */
