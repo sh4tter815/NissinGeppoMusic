@@ -105,6 +105,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.nissingeppomusic.data.CacheWarmupManager
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.data.ArtistInfoManager
@@ -150,6 +151,11 @@ fun MergeScreen() {
     var allApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     // 起動高速化まわり（M173 を M198 で LaunchBooster に集約）
     val launchBooster = remember { LaunchBooster() }
+    val settings = remember { SettingsMirrorState(repo.prefManager) }
+    val lyricsUi = remember { LyricsBrowseState() }
+    val karaokeSettings = remember { KaraokeSettingsState(repo.prefManager) }
+    val folderEdit = remember { FolderEditState() }
+    val searchUi = remember { SearchUiState() }
     var favoriteApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var foldersMap by remember { mutableStateOf(repo.prefManager.getFoldersMap()) }
 
@@ -314,30 +320,20 @@ fun MergeScreen() {
     var currentLauncherPage by currentPageState
     LaunchedEffect(currentLauncherPage) { repo.prefManager.setLastPage(currentLauncherPage) }
 
-    var accentHex by remember { mutableStateOf(repo.prefManager.getAccentColorHex()) }
-    val manualAccentColor = remember(accentHex) { parseHexColor(accentHex) }
-    var subHex by remember { mutableStateOf(repo.prefManager.getSubColorHex()) }
-    val manualSubColor = remember(subHex) { if (subHex.isEmpty()) null else parseHexColor(subHex) }
-    var thirdHex by remember { mutableStateOf(repo.prefManager.getThirdColorHex()) }
-    val manualThirdColor = remember(thirdHex) { if (thirdHex.isEmpty()) null else parseHexColor(thirdHex) }
-    var matchWallpaper by remember { mutableStateOf(repo.prefManager.isMatchWallpaperColor()) }
+    val manualAccentColor = remember(settings.accentHex) { parseHexColor(settings.accentHex) }
+    val manualSubColor = remember(settings.subHex) { if (settings.subHex.isEmpty()) null else parseHexColor(settings.subHex) }
+    val manualThirdColor = remember(settings.thirdHex) { if (settings.thirdHex.isEmpty()) null else parseHexColor(settings.thirdHex) }
 
     // アートワーク連動カラー: 設定でONのとき、再生中の曲のアートワークから
     // アクセント色（前景）と背景色を抽出してテーマカラーにする
-    var matchArtwork by remember { mutableStateOf(repo.prefManager.isMatchArtworkColor()) }
-    var bgMode by remember { mutableStateOf(repo.prefManager.getBackgroundMode()) }
     // 背景にアートワークを使うモードか（壁紙モード以外）。単色/ぼかしは WallpaperBackground 側の style で切り替える
-    val useArtworkBg = bgMode != "wallpaper"
-    var bgOverlay by remember { mutableStateOf(repo.prefManager.getBackgroundOverlay()) }
-    var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
-    var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
-    var disc3dTilt by remember { mutableStateOf(repo.prefManager.isDisc3dTiltEnabled()) }
+    val useArtworkBg = settings.bgMode != "wallpaper"
     // 傾き連動の現在値（ローパス済み）。graphicsLayer の中でのみ読むので再コンポーズは走らない
     val discTiltX = remember { mutableFloatStateOf(0f) }
     val discTiltY = remember { mutableFloatStateOf(0f) }
     // 設定ページ(0)でも止めない: 設定のプレビュー円盤も同じ傾き値で描くため
-    DisposableEffect(disc3d, disc3dTilt, currentLauncherPage) {
-        if (!disc3d || !disc3dTilt || currentLauncherPage !in 0..3) {
+    DisposableEffect(settings.disc3d, settings.disc3dTilt, currentLauncherPage) {
+        if (!settings.disc3d || !settings.disc3dTilt || currentLauncherPage !in 0..3) {
             discTiltX.value = 0f
             discTiltY.value = 0f
             return@DisposableEffect onDispose { }
@@ -358,45 +354,20 @@ fun MergeScreen() {
         sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
         onDispose { sm.unregisterListener(listener) }
     }
-    var liquidBackground by remember { mutableStateOf(repo.prefManager.isLiquidBackgroundEnabled()) }
-    var liquidSpeed by remember { mutableFloatStateOf(repo.prefManager.getLiquidSpeed()) }
-    var liquidAlpha by remember { mutableFloatStateOf(repo.prefManager.getLiquidAlpha()) }
-    var wallpaperBlur by remember { mutableFloatStateOf(repo.prefManager.getWallpaperBlurDp()) }
-    var pvFontScale by remember { mutableFloatStateOf(repo.prefManager.getPvFontScale()) }
-    val pvTopOffsetState = remember { mutableFloatStateOf(repo.prefManager.getPvTopOffsetDp()) }
-    var pvTopOffset by pvTopOffsetState
-    var headerOffsetY by remember { mutableFloatStateOf(repo.prefManager.getHeaderOffsetY()) }
-    val headerTopDp = topPaddingDp + headerOffsetY.dp
-    var pvTextColorMode by remember { mutableStateOf(repo.prefManager.getPvTextColor()) }
-    var pvRuby by remember { mutableStateOf(repo.prefManager.isPvRubyEnabled()) }
-    var pvInterludeArt by remember { mutableStateOf(repo.prefManager.isPvInterludeArtEnabled()) }
-    val lyricsMasterEnabledState = remember { mutableStateOf(repo.prefManager.isLyricsEnabled()) }
-    var lyricsMasterEnabled by lyricsMasterEnabledState
-    var keepScreenOnPref by remember { mutableStateOf(repo.prefManager.isKeepScreenOn()) }
+    var pvTopOffset by settings.pvTopOffsetState
+    val headerTopDp = topPaddingDp + settings.headerOffsetY.dp
+    var lyricsMasterEnabled by settings.lyricsMasterEnabledState
     // ページ切り替えまわりの状態（M216 で PageSwitchState に集約）
     val pageSwitchState = remember { PageSwitchState(repo.prefManager.getDialVisibility()) }
-    var pageTransitionSpeed by remember { mutableFloatStateOf(repo.prefManager.getPageTransitionSpeed()) }
-    var dateDisplayMode by remember { mutableStateOf(repo.prefManager.getDateDisplayMode()) }
-    var clockSeconds by remember { mutableStateOf(repo.prefManager.isClockShowSeconds()) }
-    var clock12h by remember { mutableStateOf(repo.prefManager.isClock12h()) }
-    var clockBattery by remember { mutableStateOf(repo.prefManager.isClockShowBattery()) }
-    var dateWareki by remember { mutableStateOf(repo.prefManager.isDateWareki()) }
-    var clockOffsetX by remember { mutableFloatStateOf(repo.prefManager.getClockOffsetXDp()) }
-    var clockOffsetY by remember { mutableFloatStateOf(repo.prefManager.getClockOffsetYDp()) }
-    val pvOffsetXState = remember { mutableFloatStateOf(repo.prefManager.getPvOffsetXDp()) }
-    var pvOffsetX by pvOffsetXState
-    val discOffsetYState = remember { mutableFloatStateOf(repo.prefManager.getDiscOffsetY()) }
-    var discOffsetY by discOffsetYState
+    var pvOffsetX by settings.pvOffsetXState
+    var discOffsetY by settings.discOffsetYState
     val layoutEditModeState = remember { mutableStateOf(false) }
     var layoutEditMode by layoutEditModeState
-    var pvWidthDp by remember { mutableFloatStateOf(repo.prefManager.getPvWidth()) }
-    var pvHeightDp by remember { mutableFloatStateOf(repo.prefManager.getPvHeight()) }
-    val pvEffWidth = if (pvWidthDp.isNaN()) screenWidthDp - 56f else pvWidthDp
-    val pvEffHeight = if (pvHeightDp.isNaN()) 200f else pvHeightDp
-    var tonearmScale by remember { mutableFloatStateOf(repo.prefManager.getTonearmScale()) }
+    val pvEffWidth = if (settings.pvWidthDp.isNaN()) screenWidthDp - 56f else settings.pvWidthDp
+    val pvEffHeight = if (settings.pvHeightDp.isNaN()) 200f else settings.pvHeightDp
 
-    LaunchedEffect(keepScreenOnPref, musicPlayerManager.isPlaying) {
-        view.keepScreenOn = keepScreenOnPref && musicPlayerManager.isPlaying
+    LaunchedEffect(settings.keepScreenOnPref, musicPlayerManager.isPlaying) {
+        view.keepScreenOn = settings.keepScreenOnPref && musicPlayerManager.isPlaying
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -414,9 +385,7 @@ fun MergeScreen() {
             layoutEditMode = true
         }
     }
-    var lyricsDisplayMode by remember { mutableStateOf(repo.prefManager.getLyricsDisplayMode()) }
-    val lyricsPvMode = lyricsDisplayMode == "video"
-    var lyricsPvFont by remember { mutableStateOf(repo.prefManager.getLyricsPvFont()) }
+    val lyricsPvMode = settings.lyricsDisplayMode == "video"
     val lyricsRefreshTickState = remember { mutableStateOf(0) }
     var lyricsRefreshTick by lyricsRefreshTickState
     // パレットの状態はホルダーに集約（M386: BackgroundController の PaletteState）
@@ -443,22 +412,22 @@ fun MergeScreen() {
         prefManager = repo.prefManager,
         currentPage = currentLauncherPage,
         backgroundUpdateKey = backgroundUpdateKey,
-        matchArtwork = matchArtwork,
-        matchWallpaper = matchWallpaper,
+        matchArtwork = settings.matchArtwork,
+        matchWallpaper = settings.matchWallpaper,
         localInCharge = localInCharge,
         music = music,
         musicPlayerManager = musicPlayerManager,
-        bgMode = bgMode
+        bgMode = settings.bgMode
     )
     // 配色の優先順位（ランチャーと同一仕様）: 固定色があれば常にそれ。「自動」（空文字）ならアートワーク連動、
     // 取れなければ壁紙、それも無ければ既定の赤。コントラスト不足は白へ混ぜず明度だけを段階的に上げる
     val paletteAccent = when {
-        matchArtwork && paletteState.artworkAccent != null -> paletteState.artworkAccent
-        matchWallpaper && paletteState.wallpaperAccent != null -> paletteState.wallpaperAccent
+        settings.matchArtwork && paletteState.artworkAccent != null -> paletteState.artworkAccent
+        settings.matchWallpaper && paletteState.wallpaperAccent != null -> paletteState.wallpaperAccent
         else -> null
     }
-    val paletteBackground = if (matchArtwork && paletteState.artworkAccent != null) paletteState.artworkBackground else paletteState.wallpaperBackground
-    val accentColor = if (accentHex.isNotEmpty()) {
+    val paletteBackground = if (settings.matchArtwork && paletteState.artworkAccent != null) paletteState.artworkBackground else paletteState.wallpaperBackground
+    val accentColor = if (settings.accentHex.isNotEmpty()) {
         manualAccentColor
     } else if (paletteAccent != null) {
         val extracted = paletteAccent!!
@@ -481,13 +450,13 @@ fun MergeScreen() {
     }
     // 第2色: 固定色 > アートワーク > 壁紙 > アクセントから55°回転して十分に離す
     val subColor = manualSubColor
-        ?: (if (matchArtwork) paletteState.artworkSub else null)
-        ?: (if (matchWallpaper) paletteState.wallpaperSub else null)
+        ?: (if (settings.matchArtwork) paletteState.artworkSub else null)
+        ?: (if (settings.matchWallpaper) paletteState.wallpaperSub else null)
         ?: ensureSubDistinct(accentColor, rotateHueColor(accentColor, 55f))
     // 第3色: 固定色 > アートワーク > 壁紙 > トライアド（120°/240°のうち第2色から遠い方）
     val thirdColor = manualThirdColor
-        ?: (if (matchArtwork) paletteState.artworkThird else null)
-        ?: (if (matchWallpaper) paletteState.wallpaperThird else null)
+        ?: (if (settings.matchArtwork) paletteState.artworkThird else null)
+        ?: (if (settings.matchWallpaper) paletteState.wallpaperThird else null)
         ?: run {
             val triA = rotateHueColor(accentColor, 120f)
             val triB = rotateHueColor(accentColor, 240f)
@@ -528,37 +497,21 @@ fun MergeScreen() {
     var isRackShown by isRackShownState
 
     // 歌詞ブラウズ（画面上部を長押し→歌詞全文をラック式にステップスクロール→離すとその行へジャンプ）
-    val isLyricsBrowsingState = remember { mutableStateOf(false) }
-    val timingEditorOpenState = remember { mutableStateOf(false) }
     val activePositionProvider: () -> Long = { if (localInCharge) musicPlayerManager.currentPosition else music.positionMs }
-    var isLyricsBrowsing by isLyricsBrowsingState
+    var isLyricsBrowsing by lyricsUi.isLyricsBrowsingState
     // 歌詞フルスクリーン（横画面）: PVモードではPVだけ、1行/複数行モードでは曲名などと一緒に表示
-    var pvFullscreen by remember { mutableStateOf(false) }
     // 歌詞ページ内: PV表示モードとフルスクリーン（横画面）の状態。歌詞ページを閉じたら戻す
-    val browsePvModeState = remember { mutableStateOf(false) }
-    var browsePvMode by browsePvModeState
-    val browseFullscreenState = remember { mutableStateOf(false) }
-    var browseFullscreen by browseFullscreenState
-    val browseLandscapeState = remember { mutableStateOf(false) }
-    var browseLandscape by browseLandscapeState
+    var browsePvMode by lyricsUi.browsePvModeState
+    var browseFullscreen by lyricsUi.browseFullscreenState
+    var browseLandscape by lyricsUi.browseLandscapeState
     // PV側の☰から標準側のメニューを開くための信号（増えるたびにメニューを開く）
-    val browseMenuSignalState = remember { mutableIntStateOf(0) }
     // カラオケモード（歌詞ページ内）: ボーカルキャンセルのオンオフはトグル側に任せ、
     // モードの出入りでは自動で切り替えない（M332）
     val karaokeModeState = remember { mutableStateOf(false) }
     var karaokeMode by karaokeModeState
-    val karaokeVcLevelState = remember { mutableStateOf(repo.prefManager.getVocalCancelLevel()) }
-    val karaokeVcWidthState = remember { mutableStateOf(repo.prefManager.getVocalCancelWidth()) }
-    val karaokeVcEnabledState = remember { mutableStateOf(repo.prefManager.isVocalCancelEnabled()) }
-    val guideMelodyState = remember { mutableStateOf(repo.prefManager.isGuideMelodyEnabled()) }
-    val karaokeVcMidBoostState = remember { mutableStateOf(repo.prefManager.getVocalCancelMidBoost()) }
-    val karaokeBandLowState = remember { mutableStateOf(repo.prefManager.getVocalBandLowHz()) }
-    val karaokeBandHighState = remember { mutableStateOf(repo.prefManager.getVocalBandHighHz()) }
-    var karaokeVcLevel by karaokeVcLevelState
-    val karaokeKeyState = remember { mutableStateOf(repo.prefManager.getKeySemitones()) }
-    var karaokeKey by karaokeKeyState
-    val karaokeSpeedState = remember { mutableStateOf(repo.prefManager.getPlaybackSpeed()) }
-    var karaokeSpeed by karaokeSpeedState
+    var karaokeVcLevel by karaokeSettings.karaokeVcLevelState
+    var karaokeKey by karaokeSettings.karaokeKeyState
+    var karaokeSpeed by karaokeSettings.karaokeSpeedState
     fun exitKaraokeMode() = exitKaraokeModeState(karaokeModeState)
     LaunchedEffect(isLyricsBrowsing) {
         if (!isLyricsBrowsing) {
@@ -567,7 +520,7 @@ fun MergeScreen() {
             browseLandscape = false
             // メニュー表示信号は使い切り: 閉じるときに戻さないと、次に開いた瞬間に
             // 前回の信号（>0）でメニューが自動で開いてしまう
-            browseMenuSignalState.intValue = 0
+            lyricsUi.browseMenuSignalState.intValue = 0
             exitKaraokeMode()
         }
     }
@@ -588,13 +541,9 @@ fun MergeScreen() {
     // アプリ内アップデート: 起動時に新ビルドを確認する（6時間に1回まで）
     var updateInfo by remember { mutableStateOf<UpdateChecker.LatestRelease?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    val showLyricSearchState = remember { mutableStateOf(false) }
-    var showLyricSearch by showLyricSearchState
-    val artworkViewerOpenState = remember { mutableStateOf(false) }
+    var showLyricSearch by lyricsUi.showLyricSearchState
     // ライブラリ／フォルダのヘッダーのアートワーク拡大用（M294）
-    var browseViewerArt by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var artworkViewerOpen by artworkViewerOpenState
-    var lyricsSource by remember { mutableStateOf("") }
+    var artworkViewerOpen by lyricsUi.artworkViewerOpenState
     LaunchedEffect(Unit) {
         val info = UpdateChecker.checkIfDue(context)
         if (info != null) {
@@ -607,16 +556,15 @@ fun MergeScreen() {
         LyricEffectsData.init(context)
     }
     val pvActivity = LocalContext.current as? android.app.Activity
-    LaunchedEffect(pvFullscreen, browseLandscape) {
-        pvActivity?.requestedOrientation = if (pvFullscreen || browseLandscape) {
+    LaunchedEffect(lyricsUi.pvFullscreen, browseLandscape) {
+        pvActivity?.requestedOrientation = if (lyricsUi.pvFullscreen || browseLandscape) {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
     // 曲ごとの歌詞タイミング補正（ミリ秒）と、その調整パネルの表示状態
-    val lyricOffsetMsState = remember { mutableStateOf(0L) }
-    var lyricOffsetMs by lyricOffsetMsState
+    var lyricOffsetMs by lyricsUi.lyricOffsetMsState
     // 再生履歴の記録（再生数・最終再生日時を独自に保持する）
     var playHistoryVersion by remember { mutableIntStateOf(0) }
     var lastRecordedPlayKey by remember { mutableStateOf<String?>(null) }
@@ -636,33 +584,23 @@ fun MergeScreen() {
             musicPlayerManager.currentTitle, musicPlayerManager.currentArtist
         )
     }
-    var lyricsBrowseStartIndex by remember { mutableIntStateOf(0) }
 
     // 歌詞モード（ボタンだけ先に用意。歌詞ページは後で作る）
-    var showLyrics by remember { mutableStateOf(true) }
 
     // 同期歌詞: 歌詞モードONの間、再生中の曲の同期歌詞を取得して現在の1行を表示する
-    val lyricsLinesState = remember { mutableStateOf<List<LyricLine>?>(null) }
-    var lyricsLines by lyricsLinesState
-    val lyricsSongUriState = remember { mutableStateOf<String?>(null) }
-    var lyricsSongUri by lyricsSongUriState
-    var lyricsLoading by remember { mutableStateOf(false) }
-    var lyricsNotFound by remember { mutableStateOf(false) }
+    var lyricsLines by lyricsUi.lyricsLinesState
+    var lyricsSongUri by lyricsUi.lyricsSongUriState
     // 歌詞が見つからなかった曲は、その曲の間だけ歌詞表示をオフにする（曲が変われば自動で再検索）
-    var lyricsDisabledUri by remember { mutableStateOf<String?>(null) }
-    var notFoundMsgVisible by remember { mutableStateOf(false) }
     // 歌詞の対訳（洋楽向け）: 歌詞ブラウズ内のボタンでON/OFFする
-    var lyricTranslations by remember { mutableStateOf<List<String>?>(null) }
-    val translationEnabledState = remember { mutableStateOf(false) }
-    var translationEnabled by translationEnabledState
+    var translationEnabled by lyricsUi.translationEnabledState
     LaunchedEffect(Unit) {
         translationEnabled = repo.prefManager.isLyricTranslationEnabled()
     }
     LaunchedEffect(lyricsLines, translationEnabled) {
-        lyricTranslations = null
+        lyricsUi.lyricTranslations =  null
         val lines = lyricsLines
         if (translationEnabled && lines != null && lines.isNotEmpty()) {
-            lyricTranslations = LyricsManager.translateToJapanese(
+            lyricsUi.lyricTranslations =  LyricsManager.translateToJapanese(
                 context,
                 musicPlayerManager.currentTitle,
                 musicPlayerManager.currentArtist,
@@ -687,24 +625,22 @@ fun MergeScreen() {
     fun toggleKaraokeMode() {
         if (karaokeMode) exitKaraokeMode()
         else enterKaraokeModeStates(
-            repo.prefManager, karaokeModeState, browsePvModeState,
-            karaokeVcEnabledState, guideMelodyState, karaokeVcLevelState, karaokeKeyState, karaokeSpeedState
+            repo.prefManager, karaokeModeState, lyricsUi.browsePvModeState,
+            karaokeSettings.karaokeVcEnabledState, karaokeSettings.guideMelodyState, karaokeSettings.karaokeVcLevelState, karaokeSettings.karaokeKeyState, karaokeSettings.karaokeSpeedState
         )
     }
     val activeLyricsLines: List<LyricLine>? = if (isLocalPlayback) lyricsLines else music.lyricLines.takeIf { it.isNotEmpty() }
     val activePositionMs: Long = if (isLocalPlayback) musicPlayerManager.currentPosition else music.positionMs
     val activeOffsetMs: Long = if (isLocalPlayback) lyricOffsetMs else music.lyricOffsetMs
-    val activeLyricsSource: String = if (isLocalPlayback) lyricsSource else music.lyricsSource
-    val activeLyricsLoading: Boolean = if (isLocalPlayback) lyricsLoading else music.lyricsLoading
-    val activeTranslations: List<String>? = if (isLocalPlayback) lyricTranslations else music.translations
+    val activeLyricsSource: String = if (isLocalPlayback) lyricsUi.lyricsSource else music.lyricsSource
+    val activeLyricsLoading: Boolean = if (isLocalPlayback) lyricsUi.lyricsLoading else music.lyricsLoading
+    val activeTranslations: List<String>? = if (isLocalPlayback) lyricsUi.lyricTranslations else music.translations
     val activeTitle: String = if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle
     val activeArtist: String = if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist
     val activeAlbum: String = if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum
     val activeDurationMs: Long = if (isLocalPlayback) musicPlayerManager.duration else music.durationMs
     // 歌詞ブラウズのメニュー用トグル状態（ランチャー版ブラウズのフル機能に必要）
-    val karaokeUnderlayState = remember { mutableStateOf(repo.prefManager.isKaraokeUnderlayEnabled()) }
-    var karaokeUnderlay by karaokeUnderlayState
-    var karaokeHalo by remember { mutableFloatStateOf(repo.prefManager.getKaraokeUnderlayHalo()) }
+    var karaokeUnderlay by karaokeSettings.karaokeUnderlayState
     val pvEnabledState = remember { mutableStateOf(repo.prefManager.isPvEnabled()) }
     var pvEnabled by pvEnabledState
     val lyricsBoldUiState = remember { mutableStateOf(repo.prefManager.isLyricsBold()) }
@@ -752,29 +688,29 @@ DisposableEffect(overlayLifecycleOwner) {
         onDispose { overlayLifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(lyricsDisabledUri) {
-        if (lyricsDisabledUri != null) {
-            notFoundMsgVisible = true
+    LaunchedEffect(lyricsUi.lyricsDisabledUri) {
+        if (lyricsUi.lyricsDisabledUri != null) {
+            lyricsUi.notFoundMsgVisible =  true
             delay(4000)
-            notFoundMsgVisible = false
+            lyricsUi.notFoundMsgVisible =  false
         }
     }
-    LaunchedEffect(showLyrics, musicPlayerManager.currentSongUri, lyricsRefreshTick) {
+    LaunchedEffect(lyricsUi.showLyrics, musicPlayerManager.currentSongUri, lyricsRefreshTick) {
         val uri = musicPlayerManager.currentSongUri
-        if (showLyrics && uri != null && uri != lyricsSongUri) {
-            lyricsLoading = true
+        if (lyricsUi.showLyrics && uri != null && uri != lyricsSongUri) {
+            lyricsUi.lyricsLoading =  true
             lyricsLines = null // 前の曲の歌詞が残らないよう、取得開始で即クリア
-            lyricsSource = ""
-            lyricsNotFound = false
+            lyricsUi.lyricsSource =  ""
+            lyricsUi.lyricsNotFound =  false
             val song = allApps.firstOrNull { it.packageName == uri }
             // 取得の待ち合わせと照合は LyricsManager 側（M386）
             val outcome = LyricsManager.fetchCurrentSongLyrics(context, musicPlayerManager, uri, song)
             lyricsLines = outcome.lines
-            lyricsSource = outcome.source
+            lyricsUi.lyricsSource =  outcome.source
             lyricsSongUri = uri
-            lyricsNotFound = outcome.lines == null
-            if (outcome.lines == null) lyricsDisabledUri = uri else if (lyricsDisabledUri == uri) lyricsDisabledUri = null
-            lyricsLoading = false
+            lyricsUi.lyricsNotFound =  outcome.lines == null
+            if (outcome.lines == null) lyricsUi.lyricsDisabledUri =  uri else if (lyricsUi.lyricsDisabledUri == uri) lyricsUi.lyricsDisabledUri =  null
+            lyricsUi.lyricsLoading =  false
         }
     }
 
@@ -782,25 +718,23 @@ DisposableEffect(overlayLifecycleOwner) {
     var showIndexTutorial by remember { mutableStateOf(false) }
     var showHideTutorial by remember { mutableStateOf(false) }
 
-    var searchDestSel by remember { mutableStateOf(repo.prefManager.getSearchDestinations()) }
-    val searchDestJumpKeyState = remember { mutableStateOf(0) }
-    var searchDestJumpKey by searchDestJumpKeyState
+    var searchDestJumpKey by searchUi.searchDestJumpKeyState
     // ページが切り替わるたびにアクセントカラー等を自動再読込
     LaunchedEffect(currentLauncherPage) {
-        accentHex = repo.prefManager.getAccentColorHex()
-        searchDestSel = repo.prefManager.getSearchDestinations()
-        subHex = repo.prefManager.getSubColorHex()
-        thirdHex = repo.prefManager.getThirdColorHex()
-        matchArtwork = repo.prefManager.isMatchArtworkColor()
-        bgMode = repo.prefManager.getBackgroundMode()
-        bgOverlay = repo.prefManager.getBackgroundOverlay()
-        matchWallpaper = repo.prefManager.isMatchWallpaperColor()
-        homeDiscLayout = repo.prefManager.getHomeDiscLayout()
-        disc3d = repo.prefManager.isDisc3dEnabled()
-        disc3dTilt = repo.prefManager.isDisc3dTiltEnabled()
-        liquidBackground = repo.prefManager.isLiquidBackgroundEnabled()
-        lyricsDisplayMode = repo.prefManager.getLyricsDisplayMode()
-        lyricsPvFont = repo.prefManager.getLyricsPvFont()
+        settings.accentHex =  repo.prefManager.getAccentColorHex()
+        settings.searchDestSel =  repo.prefManager.getSearchDestinations()
+        settings.subHex =  repo.prefManager.getSubColorHex()
+        settings.thirdHex =  repo.prefManager.getThirdColorHex()
+        settings.matchArtwork =  repo.prefManager.isMatchArtworkColor()
+        settings.bgMode =  repo.prefManager.getBackgroundMode()
+        settings.bgOverlay =  repo.prefManager.getBackgroundOverlay()
+        settings.matchWallpaper =  repo.prefManager.isMatchWallpaperColor()
+        settings.homeDiscLayout =  repo.prefManager.getHomeDiscLayout()
+        settings.disc3d =  repo.prefManager.isDisc3dEnabled()
+        settings.disc3dTilt =  repo.prefManager.isDisc3dTiltEnabled()
+        settings.liquidBackground =  repo.prefManager.isLiquidBackgroundEnabled()
+        settings.lyricsDisplayMode =  repo.prefManager.getLyricsDisplayMode()
+        settings.lyricsPvFont =  repo.prefManager.getLyricsPvFont()
         discDropOnPv = repo.prefManager.isDiscDropOnPvEnabled()
         aq.reloadFromPrefs()
         musicPlayerManager.applyPlaybackTuning()
@@ -817,11 +751,9 @@ DisposableEffect(overlayLifecycleOwner) {
         }
     }
 
-    val searchQueryState = remember { mutableStateOf("") }
 
-    var searchQuery by searchQueryState
-    val searchPanelOpenState = remember { mutableStateOf(false) }
-    var searchPanelOpen by searchPanelOpenState
+    var searchQuery by searchUi.searchQueryState
+    var searchPanelOpen by searchUi.searchPanelOpenState
     LaunchedEffect(currentLauncherPage) { if (currentLauncherPage != 2) searchPanelOpen = false }
     // 検索の行き先: 外部サービスの検索へクエリを渡す
     fun openExternalSearch(kind: String) = openExternalSearchForQuery(context, kind, searchQuery)
@@ -831,14 +763,12 @@ DisposableEffect(overlayLifecycleOwner) {
         var selectedAlbumFilter by selectedAlbumFilterState
         val selectedArtistFilterState = remember { mutableStateOf<String?>(null) }
         var selectedArtistFilter by selectedArtistFilterState
-    val isSearchActiveState = remember { mutableStateOf(false) }
-    var isSearchActive by isSearchActiveState
+    var isSearchActive by searchUi.isSearchActiveState
 
     // ページ切り替え時の一時的引っ込みアニメーション用状態
     val transitionState = remember { mutableStateOf(false) }
     var isTransitioning by transitionState
 
-    var customBackgroundPath by remember { mutableStateOf(repo.prefManager.getCustomBackgroundPath()) }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -857,7 +787,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 }
                 val path = destFile.absolutePath
                 repo.prefManager.setCustomBackgroundPath(path)
-                customBackgroundPath = path
+                settings.customBackgroundPath =  path
             } catch (_: Exception) {}
         }
     }
@@ -870,34 +800,24 @@ DisposableEffect(overlayLifecycleOwner) {
     var showSettingsScreen by remember { mutableStateOf(false) }
 
     // --- フォルダ管理状態 (Page 2 用) ---
-    var showFolderAppSelectDialog by remember { mutableStateOf(false) }
-    var showNewFolderDialog by remember { mutableStateOf(false) }
-    val showDeleteFolderDialogState = remember { mutableStateOf(false) }
-    var showDeleteFolderDialog by showDeleteFolderDialogState
-    val showPlaylistReorderDialogState = remember { mutableStateOf(false) }
-    var showPlaylistReorderDialog by showPlaylistReorderDialogState
+    var showDeleteFolderDialog by folderEdit.showDeleteFolderDialogState
+    var showPlaylistReorderDialog by folderEdit.showPlaylistReorderDialogState
 
-    val isEditingFolderState = remember { mutableStateOf(false) }
 
-    var isEditingFolder by isEditingFolderState
-    val editingFolderNameInputState = remember { mutableStateOf("") }
-    var editingFolderNameInput by editingFolderNameInputState
-    val editingSelectedPackagesState = remember { mutableStateOf<Set<String>>(emptySet()) }
-    var editingSelectedPackages by editingSelectedPackagesState
+    var isEditingFolder by folderEdit.isEditingFolderState
+    var editingFolderNameInput by folderEdit.editingFolderNameInputState
+    var editingSelectedPackages by folderEdit.editingSelectedPackagesState
 
-    val isHideModeState = remember { mutableStateOf(false) }
 
-    var isHideMode by isHideModeState
-    val showPasscodeDialogState = remember { mutableStateOf(false) }
-    var showPasscodeDialog by showPasscodeDialogState
+    var isHideMode by folderEdit.isHideModeState
+    var showPasscodeDialog by folderEdit.showPasscodeDialogState
     val indexTapCountState = remember { mutableIntStateOf(0) }
     var indexTapCount by indexTapCountState
     val lastIndexTapMsState = remember { mutableLongStateOf(0L) }
     var lastIndexTapMs by lastIndexTapMsState
 
-    val newFolderNameInputState = remember { mutableStateOf("") }
 
-    var newFolderNameInput by newFolderNameInputState
+    var newFolderNameInput by folderEdit.newFolderNameInputState
 
     val folderList = remember(foldersMap) {
         foldersMap.map { (id, pair) -> Pair(id, pair.first) }
@@ -913,7 +833,7 @@ DisposableEffect(overlayLifecycleOwner) {
     val browseFocus = remember { BrowseFocusState() }
     // ハイライトが落ち着いてから、背景用のアートワークとパレットを差し替える（M218）
     // フォーカスの即時反映・落ち着き反映・情報ポップアップの効果は BrowseFocusState 側（M386）
-    BrowseFocusEffects(browseFocus = browseFocus, currentPage = currentLauncherPage, context = context, bgMode = bgMode)
+    BrowseFocusEffects(browseFocus = browseFocus, currentPage = currentLauncherPage, context = context, bgMode = settings.bgMode)
     val isHoldingFolderWheelState = remember { mutableStateOf(false) }
     var isHoldingFolderWheel by isHoldingFolderWheelState
     val folderStepAngle = 24f
@@ -963,14 +883,14 @@ DisposableEffect(overlayLifecycleOwner) {
     val disc1CenterXHome = 15f // ホーム画面ではさらに右へ寄せてジャケットを見やすく
     // レイアウト設定: 大きめ（常時）／従来（常時）／自動（再生中だけ大きめ、停止すると引っ込む）
     val isBigDiscLayout = currentLauncherPage == 1 &&
-        (homeDiscLayout == "artwork" || (homeDiscLayout == "auto" && musicPlayerManager.isPlaying))
+        (settings.homeDiscLayout == "artwork" || (settings.homeDiscLayout == "auto" && musicPlayerManager.isPlaying))
     val activeDisc1CenterX = if (isBigDiscLayout) disc1CenterXHome else disc1CenterXNormal
     // PV表示中は左右の円盤を少し下げて、上の歌詞文字と被らないようにする
     val pvDiscShiftY by animateFloatAsState(
         targetValue = when {
             !discDropOnPv -> 0f
-            lyricsDisplayMode == "multi" && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLines != null -> 120f
-            lyricsPvMode && showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLines != null -> 80f
+            settings.lyricsDisplayMode == "multi" && lyricsUi.showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLines != null -> 120f
+            lyricsPvMode && lyricsUi.showLyrics && lyricsMasterEnabled && currentLauncherPage == 1 && !isLyricsBrowsing && activeLyricsLines != null -> 80f
             else -> 0f
         },
         animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
@@ -1131,7 +1051,7 @@ DisposableEffect(overlayLifecycleOwner) {
         transitionState = transitionState,
         switchState = pageSwitchState,
         targetPage = targetPage,
-        speed = pageTransitionSpeed,
+        speed = settings.pageTransitionSpeed,
         clearHolds = { isHoldingLeft = false; isHoldingRight = false; isHoldingFolderWheel = false },
         clearSearch = { isSearchActive = false; searchQuery = ""; keyboardController?.hide() }
     )
@@ -1198,12 +1118,9 @@ DisposableEffect(overlayLifecycleOwner) {
     val appDiscLetterSpacing = repo.prefManager.getAppDiscLetterSpacingSp()
     val appDiscStepAngle = repo.prefManager.getAppDiscStepAngle()
 
-    var fontChoice by remember { mutableStateOf(repo.prefManager.getFontChoice()) }
-    var customFontPath by remember { mutableStateOf(repo.prefManager.getCustomFontPath()) }
-    var useCustomFont by remember { mutableStateOf(repo.prefManager.isUseCustomFont()) }
 
     // フォントのダウンロードと解決（M178 の Main 側処理を M198 で FontDownload 側のホルダーに集約）
-    val fontFamilies = rememberAppFontFamilies(context, repo.prefManager, fontChoice, customFontPath, useCustomFont, lyricsPvFont)
+    val fontFamilies = rememberAppFontFamilies(context, repo.prefManager, settings.fontChoice, settings.customFontPath, settings.useCustomFont, settings.lyricsPvFont)
     val currentFontFamily = fontFamilies.ui
 
     // 歌詞フォント（ブラウズ表示をルートBoxの外へ出すため、本体レベルで用意する）
@@ -1257,20 +1174,20 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         ) {
             // 曲一覧・フォルダではハイライト中の曲の背景に切り替える（M218）
-            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.track != null && (browseFocus.artwork != null || (bgMode == "youtube" && browseFocus.thumbnail != null))
-            val browsePalette = if (browseBgActive) (if (bgMode == "youtube") browseFocus.thumbnailPalette ?: browseFocus.palette else browseFocus.palette) else null
+            val browseBgActive = (currentLauncherPage == 2 || currentLauncherPage == 3) && browseFocus.track != null && (browseFocus.artwork != null || (settings.bgMode == "youtube" && browseFocus.thumbnail != null))
+            val browsePalette = if (browseBgActive) (if (settings.bgMode == "youtube") browseFocus.thumbnailPalette ?: browseFocus.palette else browseFocus.palette) else null
             // 背景の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）
             val playingArtNow = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
-            val bgArtNow = if (browseBgActive) (if (bgMode == "youtube") browseFocus.thumbnail ?: browseFocus.artwork else browseFocus.artwork) else if (useArtworkBg || bgOverlay == "artwork" || bgOverlay == "blur") (if (bgMode == "youtube") paletteState.currentThumbnail ?: playingArtNow else playingArtNow) else null
+            val bgArtNow = if (browseBgActive) (if (settings.bgMode == "youtube") browseFocus.thumbnail ?: browseFocus.artwork else browseFocus.artwork) else if (useArtworkBg || settings.bgOverlay == "artwork" || settings.bgOverlay == "blur") (if (settings.bgMode == "youtube") paletteState.currentThumbnail ?: playingArtNow else playingArtNow) else null
             val bgColorNow = browsePalette?.background ?: paletteState.artworkBackground
             val bgAccentNow = browsePalette?.primary ?: effectiveAccent
             val bgSubNow = browsePalette?.secondary ?: effectiveSub
             val bgThirdNow = browsePalette?.third ?: effectiveThird
             BackgroundDissolveEffect(browseFocus.dissolve, bgArtNow, bgColorNow, bgAccentNow, bgSubNow, bgThirdNow)
             val dissolve = browseFocus.dissolve
-            val bgStyle = when (bgMode) { "artwork_blur" -> "blur"; "artwork", "youtube" -> "raw"; else -> "solid" }
-            val bgStatic = isLyricsBrowsing || pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying)
-            val bgPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: customBackgroundPath
+            val bgStyle = when (settings.bgMode) { "artwork_blur" -> "blur"; "artwork", "youtube" -> "raw"; else -> "solid" }
+            val bgStatic = isLyricsBrowsing || lyricsUi.pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying)
+            val bgPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: settings.customBackgroundPath
             if (dissolve.hasPrev && dissolve.fade.value < 1f) {
                 WallpaperBackground(
                     modifier = Modifier.zIndex(-2f),
@@ -1280,15 +1197,15 @@ DisposableEffect(overlayLifecycleOwner) {
                     currentAlbumArt = dissolve.prevArt,
                     dynamicBackground = dissolve.prevBg,
                     artworkBackgroundStyle = bgStyle,
-                    overlayMode = bgOverlay,
-                    liquidEnabled = liquidBackground,
+                    overlayMode = settings.bgOverlay,
+                    liquidEnabled = settings.liquidBackground,
                     liquidAccent = dissolve.prevAccent,
                     liquidSub = dissolve.prevSub,
                     liquidThird = dissolve.prevThird,
                     staticMode = bgStatic,
-                    liquidSpeed = liquidSpeed,
-                    liquidAlphaMul = liquidAlpha,
-                    wallpaperBlurDp = wallpaperBlur
+                    liquidSpeed = settings.liquidSpeed,
+                    liquidAlphaMul = settings.liquidAlpha,
+                    wallpaperBlurDp = settings.wallpaperBlur
                 )
             }
             WallpaperBackground(
@@ -1299,15 +1216,15 @@ DisposableEffect(overlayLifecycleOwner) {
                 currentAlbumArt = if (dissolve.initialized) dissolve.displayedArt else bgArtNow,
                 dynamicBackground = if (dissolve.initialized) dissolve.displayedBg else bgColorNow,
                 artworkBackgroundStyle = bgStyle,
-                overlayMode = bgOverlay,
-                liquidEnabled = liquidBackground,
+                overlayMode = settings.bgOverlay,
+                liquidEnabled = settings.liquidBackground,
                 liquidAccent = if (dissolve.initialized) dissolve.displayedAccent else bgAccentNow,
                 liquidSub = if (dissolve.initialized) dissolve.displayedSub else bgSubNow,
                 liquidThird = if (dissolve.initialized) dissolve.displayedThird else bgThirdNow,
                 staticMode = bgStatic,
-                liquidSpeed = liquidSpeed,
-                liquidAlphaMul = liquidAlpha,
-                wallpaperBlurDp = wallpaperBlur
+                liquidSpeed = settings.liquidSpeed,
+                liquidAlphaMul = settings.liquidAlpha,
+                wallpaperBlurDp = settings.wallpaperBlur
             )
 
             val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()
@@ -1317,19 +1234,19 @@ DisposableEffect(overlayLifecycleOwner) {
             HomeLyricsLayer(
                 partsEntry = pvPartsEntry,
                 lyricsPvMode = lyricsPvMode,
-                showLyrics = showLyrics,
+                showLyrics = lyricsUi.showLyrics,
                 lyricsMasterEnabled = lyricsMasterEnabled,
                 currentPage = currentLauncherPage,
                 isLyricsBrowsing = isLyricsBrowsing,
                 isRackShown = isRackShown,
-                lyricsDisplayMode = lyricsDisplayMode,
+                lyricsDisplayMode = settings.lyricsDisplayMode,
                 lines = activeLyricsLines,
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
                 lyricsLoading = activeLyricsLoading,
                 translations = activeTranslations,
                 translationEnabled = translationEnabled,
-                notFoundMsgVisible = notFoundMsgVisible,
+                notFoundMsgVisible = lyricsUi.notFoundMsgVisible,
                 lyricsBold = lyricsBold,
                 boldScope = boldScope,
                 fontFamily = lyricsFontFamily,
@@ -1344,15 +1261,15 @@ DisposableEffect(overlayLifecycleOwner) {
                 pvEffWidth = pvEffWidth,
                 pvEffHeight = pvEffHeight,
                 pvTopOffset = pvTopOffset,
-                pvFontScale = pvFontScale,
-                pvTextColorMode = pvTextColorMode,
-                pvRuby = pvRuby,
-                pvInterludeArt = pvInterludeArt,
-                disc3d = disc3d,
+                pvFontScale = settings.pvFontScale,
+                pvTextColorMode = settings.pvTextColorMode,
+                pvRuby = settings.pvRuby,
+                pvInterludeArt = settings.pvInterludeArt,
+                disc3d = settings.disc3d,
                 discTiltX = discTiltX,
                 discTiltY = discTiltY,
                 karaokeUnderlay = karaokeUnderlay,
-                karaokeHalo = karaokeHalo,
+                karaokeHalo = karaokeSettings.karaokeHalo,
                 screenWidthDp = screenWidthDp,
                 topPaddingDp = topPaddingDp,
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
@@ -1391,44 +1308,44 @@ DisposableEffect(overlayLifecycleOwner) {
                                 changePageWithTransition(1)
                             },
                             onChanged = {
-                                accentHex = repo.prefManager.getAccentColorHex()
-        searchDestSel = repo.prefManager.getSearchDestinations()
-                                customBackgroundPath = repo.prefManager.getCustomBackgroundPath()
+                                settings.accentHex =  repo.prefManager.getAccentColorHex()
+        settings.searchDestSel =  repo.prefManager.getSearchDestinations()
+                                settings.customBackgroundPath =  repo.prefManager.getCustomBackgroundPath()
                                 backgroundUpdateKey = System.currentTimeMillis()
-                                customFontPath = repo.prefManager.getCustomFontPath()
-                                useCustomFont = repo.prefManager.isUseCustomFont()
-                                fontChoice = repo.prefManager.getFontChoice()
-                                liquidBackground = repo.prefManager.isLiquidBackgroundEnabled()
-                                bgMode = repo.prefManager.getBackgroundMode()
-                                bgOverlay = repo.prefManager.getBackgroundOverlay()
-                                matchArtwork = repo.prefManager.isMatchArtworkColor()
-                                matchWallpaper = repo.prefManager.isMatchWallpaperColor()
-                                liquidSpeed = repo.prefManager.getLiquidSpeed()
-                                liquidAlpha = repo.prefManager.getLiquidAlpha()
-                                wallpaperBlur = repo.prefManager.getWallpaperBlurDp()
-                                pvFontScale = repo.prefManager.getPvFontScale()
+                                settings.customFontPath =  repo.prefManager.getCustomFontPath()
+                                settings.useCustomFont =  repo.prefManager.isUseCustomFont()
+                                settings.fontChoice =  repo.prefManager.getFontChoice()
+                                settings.liquidBackground =  repo.prefManager.isLiquidBackgroundEnabled()
+                                settings.bgMode =  repo.prefManager.getBackgroundMode()
+                                settings.bgOverlay =  repo.prefManager.getBackgroundOverlay()
+                                settings.matchArtwork =  repo.prefManager.isMatchArtworkColor()
+                                settings.matchWallpaper =  repo.prefManager.isMatchWallpaperColor()
+                                settings.liquidSpeed =  repo.prefManager.getLiquidSpeed()
+                                settings.liquidAlpha =  repo.prefManager.getLiquidAlpha()
+                                settings.wallpaperBlur =  repo.prefManager.getWallpaperBlurDp()
+                                settings.pvFontScale =  repo.prefManager.getPvFontScale()
                                 pvTopOffset = repo.prefManager.getPvTopOffsetDp()
-                                pvTextColorMode = repo.prefManager.getPvTextColor()
-                                pvRuby = repo.prefManager.isPvRubyEnabled()
-                                pvInterludeArt = repo.prefManager.isPvInterludeArtEnabled()
+                                settings.pvTextColorMode =  repo.prefManager.getPvTextColor()
+                                settings.pvRuby =  repo.prefManager.isPvRubyEnabled()
+                                settings.pvInterludeArt =  repo.prefManager.isPvInterludeArtEnabled()
                                 lyricsMasterEnabled = repo.prefManager.isLyricsEnabled()
-                                keepScreenOnPref = repo.prefManager.isKeepScreenOn()
+                                settings.keepScreenOnPref =  repo.prefManager.isKeepScreenOn()
                                 pageSwitchState.dialVisibility = repo.prefManager.getDialVisibility()
-                                pageTransitionSpeed = repo.prefManager.getPageTransitionSpeed()
-                                dateDisplayMode = repo.prefManager.getDateDisplayMode()
-                                clockSeconds = repo.prefManager.isClockShowSeconds()
-                                clock12h = repo.prefManager.isClock12h()
-                                clockBattery = repo.prefManager.isClockShowBattery()
-                                dateWareki = repo.prefManager.isDateWareki()
-                                clockOffsetX = repo.prefManager.getClockOffsetXDp()
-                                clockOffsetY = repo.prefManager.getClockOffsetYDp()
+                                settings.pageTransitionSpeed =  repo.prefManager.getPageTransitionSpeed()
+                                settings.dateDisplayMode =  repo.prefManager.getDateDisplayMode()
+                                settings.clockSeconds =  repo.prefManager.isClockShowSeconds()
+                                settings.clock12h =  repo.prefManager.isClock12h()
+                                settings.clockBattery =  repo.prefManager.isClockShowBattery()
+                                settings.dateWareki =  repo.prefManager.isDateWareki()
+                                settings.clockOffsetX =  repo.prefManager.getClockOffsetXDp()
+                                settings.clockOffsetY =  repo.prefManager.getClockOffsetYDp()
                                 pvOffsetX = repo.prefManager.getPvOffsetXDp()
                             },
                             onAppsUpdated = {
                                 refreshApps()
                             },
                             accentColor = accentColor,
-                            disc3d = disc3d,
+                            disc3d = settings.disc3d,
                             tiltX = discTiltX,
                             tiltY = discTiltY
                         )
@@ -1443,7 +1360,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     activeTranslations = activeTranslations,
                     animatedDisc1CenterX = animatedDisc1CenterX,
                     animatedDisc2CenterX = animatedDisc2CenterX,
-                    artworkViewerOpenState = artworkViewerOpenState,
+                    artworkViewerOpenState = lyricsUi.artworkViewerOpenState,
                     onHeaderInfoClick = { artist ->
                         // M363: 複数アーティストは候補から選ばせる（分割前の名前で引かない）
                         requestArtistInfo(browseFocus, artist)
@@ -1452,7 +1369,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     disc1RadiusDp = disc1RadiusDp,
                     disc2CenterY = disc2CenterY,
                     disc2RadiusDp = disc2RadiusDp,
-                    disc3d = disc3d,
+                    disc3d = settings.disc3d,
                     discTiltX = discTiltX,
                     discTiltY = discTiltY,
                     homeLyricWeight = homeLyricWeight,
@@ -1460,18 +1377,18 @@ DisposableEffect(overlayLifecycleOwner) {
                     isLyricsBrowsing = isLyricsBrowsing,
                     hideDiscs = isLyricsBrowsing && !browsePvMode,
                     isRackShownState = isRackShownState,
-                    lyricsDisplayMode = lyricsDisplayMode,
+                    lyricsDisplayMode = settings.lyricsDisplayMode,
                     lyricsEnFontFamily = lyricsEnFontFamily,
                     lyricsFontFamily = lyricsFontFamily,
-                    lyricsNotFound = lyricsNotFound,
+                    lyricsNotFound = lyricsUi.lyricsNotFound,
                     music = music,
                     musicPlayerManager = musicPlayerManager,
-                    notFoundMsgVisible = notFoundMsgVisible,
-                    pvFullscreen = pvFullscreen,
+                    notFoundMsgVisible = lyricsUi.notFoundMsgVisible,
+                    pvFullscreen = lyricsUi.pvFullscreen,
                     repo = repo,
                     screenHeightDp = screenHeightDp,
                     screenWidthDp = screenWidthDp,
-                    showLyrics = showLyrics,
+                    showLyrics = lyricsUi.showLyrics,
                     subColor = subColor,
                     thirdColor = thirdColor,
                     topPaddingDp = topPaddingDp,
@@ -1482,10 +1399,10 @@ DisposableEffect(overlayLifecycleOwner) {
                         val lines = activeLyricsLines
                         if (lines == null) {
                             // 歌詞が取得できていないときは「歌詞なし」ページを開く（再検索ボタン付き）
-                            lyricsBrowseStartIndex = 0
+                            lyricsUi.lyricsBrowseStartIndex =  0
                             isLyricsBrowsing = true
                         } else {
-                            lyricsBrowseStartIndex = lines.indexOfLast {
+                            lyricsUi.lyricsBrowseStartIndex =  lines.indexOfLast {
                                 it.timeMs <= activePositionMs + activeOffsetMs
                             }.coerceAtLeast(0)
                             isLyricsBrowsing = true
@@ -1504,7 +1421,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             music.currentLineText = ""
                             music.refreshLyrics()
                         }
-                        showLyrics = true
+                        lyricsUi.showLyrics =  true
                     },
                     effectsActive = !repo.prefManager.isBitPerfectEnabled() && (repo.prefManager.isNormalizeEnabled() || repo.prefManager.isCompressorEnabled() || repo.prefManager.isEnhancerEnabled() || repo.prefManager.isBandwidthExtensionEnabled() || repo.prefManager.isSurroundEnabled() || repo.prefManager.isAnalogAmpEnabled() || repo.prefManager.isCassetteModeEnabled() || repo.prefManager.isVinylNoiseEnabled() || repo.prefManager.isPitch432Enabled() || repo.prefManager.isVocalCancelEnabled()),
                     onAudioQualityClick = { audioQualityInitialCategory = 0; showAudioQualityDialog = true },
@@ -1529,7 +1446,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                if (disc3d) {
+                                if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     rotationX = 27f + discTiltX.value
                                     rotationY = discTiltY.value
@@ -1692,7 +1609,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         itemCount = trackDiscItems.size,
                         modifier = Modifier.fillMaxSize()
                             .graphicsLayer {
-                                if (disc3d) {
+                                if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     rotationX = 27f + discTiltX.value
                                     rotationY = discTiltY.value
@@ -1723,7 +1640,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 letterSpacingSp = appDiscLetterSpacing,
                                 accentColor = accentColor,
                                 selectedPackages = null,
-                                iconTilt3d = disc3d,
+                                iconTilt3d = settings.disc3d,
                                 isFocused = isSelected,
                                 onAppClick = { app ->
                                     if (isSelected) {
@@ -1761,7 +1678,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                if (disc3d) {
+                                if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     rotationX = 27f + discTiltX.value
                                     rotationY = discTiltY.value
@@ -1795,7 +1712,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             accentColor = accentColor,
                             modifier = Modifier.fillMaxSize()
                             .graphicsLayer {
-                                if (disc3d) {
+                                if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     rotationX = 27f + discTiltX.value
                                     rotationY = discTiltY.value
@@ -1926,7 +1843,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         itemCount = folderDiscItems.size,
                         modifier = Modifier.fillMaxSize()
                             .graphicsLayer {
-                                if (disc3d) {
+                                if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
                                     rotationX = 27f + discTiltX.value
                                     rotationY = discTiltY.value
@@ -1958,7 +1875,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 letterSpacingSp = appDiscLetterSpacing,
                                 accentColor = accentColor,
                                 selectedPackages = if (isEditingFolder) editingSelectedPackages else null,
-                                iconTilt3d = disc3d,
+                                iconTilt3d = settings.disc3d,
                                 isFocused = isSelected,
                                 onAppClick = { app ->
                                     if (isSelected) {
@@ -1982,7 +1899,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                             }
                                             app.packageName == "NEW_FOLDER" -> {
                                                 // 新規作成は階層移動せず、作成ポップアップを開く（M274）
-                                                showNewFolderDialog = true
+                                                folderEdit.showNewFolderDialog =  true
                                             }
                                             app.packageName.startsWith("folder::") -> {
                                                 // フォルダの中から子フォルダを開くときは階層を1段深くする（入れ子、M274）
@@ -2041,7 +1958,7 @@ DisposableEffect(overlayLifecycleOwner) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = insets.calculateTopPadding() + 6.dp)
+                    .padding(top = insets.calculateTopPadding() + 6.dp + if (CacheWarmupManager.statusText != null) 36.dp else 0.dp)
                     .zIndex(300f),
                 contentAlignment = Alignment.TopCenter
             ) {
@@ -2101,14 +2018,14 @@ DisposableEffect(overlayLifecycleOwner) {
             topPaddingDp = topPaddingDp, headerTopDp = headerTopDp, screenWidthDp = screenWidthDp,
             pvOffset = rememberUpdatedState(pvOffsetX), onPvOffsetChange = { pvOffsetX = it },
             pvTop = rememberUpdatedState(pvTopOffset), onPvTopChange = { pvTopOffset = it },
-            pvWidth = rememberUpdatedState(pvWidthDp), onPvWidthChange = { pvWidthDp = it },
-            pvHeight = rememberUpdatedState(pvHeightDp), onPvHeightChange = { pvHeightDp = it },
+            pvWidth = rememberUpdatedState(settings.pvWidthDp), onPvWidthChange = { settings.pvWidthDp =  it },
+            pvHeight = rememberUpdatedState(settings.pvHeightDp), onPvHeightChange = { settings.pvHeightDp =  it },
             pvEffWidth = pvEffWidth, pvEffHeight = pvEffHeight,
             disc1CenterX = animatedDisc1CenterX, disc1CenterY = disc1CenterY, disc2CenterX = disc2CenterX, disc2CenterY = disc2CenterY,
             discOffsetY = rememberUpdatedState(discOffsetY), onDiscOffsetYChange = { discOffsetY = it },
             animatedDisc1CenterX = animatedDisc1CenterX, disc1RadiusDp = disc1RadiusDp, lyricsDiscDrop = pvDiscShiftY,
-            tonearmScale = rememberUpdatedState(tonearmScale), onTonearmScaleChange = { tonearmScale = it },
-            headerOffsetY = rememberUpdatedState(headerOffsetY), onHeaderOffsetYChange = { headerOffsetY = it }
+            settings.tonearmScale =  rememberUpdatedState(settings.tonearmScale), onTonearmScaleChange = { settings.tonearmScale =  it },
+            settings.headerOffsetY =  rememberUpdatedState(settings.headerOffsetY), onHeaderOffsetYChange = { settings.headerOffsetY =  it }
         )
 
 
@@ -2124,12 +2041,12 @@ DisposableEffect(overlayLifecycleOwner) {
             currentPage = currentLauncherPage,
             isRackShown = isRackShown,
             isLyricsBrowsing = isLyricsBrowsing,
-            pvFullscreen = pvFullscreen,
+            pvFullscreen = lyricsUi.pvFullscreen,
             pageSwitchStyle = repo.prefManager.getPageSwitchStyle(),
             accentColor = accentColor,
             accentGlow = accentGlow,
             bottomPaddingDp = bottomPaddingDp,
-            disc3d = disc3d,
+            disc3d = settings.disc3d,
             discTiltX = discTiltX,
             discTiltY = discTiltY,
             onPageSelected = { stop -> changePageWithTransition(stop) }
@@ -2141,39 +2058,39 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
-        if (pvFullscreen && currentLauncherPage == 1) {
+        if (lyricsUi.pvFullscreen && currentLauncherPage == 1) {
             LyricsFullscreenOverlay(
                 lines = activeLyricsLines,
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
-                displayMode = lyricsDisplayMode,
+                displayMode = settings.lyricsDisplayMode,
                 bold = lyricsBold && boldScope != "home",
                 fontFamily = lyricsFontFamily,
                 enFontFamily = lyricsEnFontFamily,
                 partsEntry = pvPartsEntry,
-                pvTilt3d = disc3d,
+                pvTilt3d = settings.disc3d,
                 lyricWeight = pagesLyricWeight,
                 accentColor = accentColor,
                 subColor = effectiveSub,
                 thirdColor = effectiveThird,
                 karaokeUnderlay = karaokeUnderlay,
-                underlayHaloDp = karaokeHalo,
+                underlayHaloDp = karaokeSettings.karaokeHalo,
                 artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
                 artworkBackground = paletteState.artworkBackground,
-                liquidEnabled = liquidBackground,
+                liquidEnabled = settings.liquidBackground,
                 title = activeTitle,
                 artist = activeArtist,
                 album = activeAlbum,
-                onClose = { pvFullscreen = false },
+                onClose = { lyricsUi.pvFullscreen =  false },
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
-                pvFontScale = pvFontScale,
-                pvBaseColor = when (pvTextColorMode) {
+                pvFontScale = settings.pvFontScale,
+                pvBaseColor = when (settings.pvTextColorMode) {
                     "accent" -> effectiveAccent
                     "black" -> Color.Black
                     else -> Color.White
                 },
-                pvRuby = pvRuby,
-                pvInterludeArt = pvInterludeArt
+                pvRuby = settings.pvRuby,
+                pvInterludeArt = settings.pvInterludeArt
             )
         }
 
@@ -2199,11 +2116,11 @@ DisposableEffect(overlayLifecycleOwner) {
             foldersMap = foldersMap,
             selectedFolderId = selectedFolderId,
             selectedFolderName = selectedFolderName,
-            searchDestSel = searchDestSel,
+            searchDestSel = settings.searchDestSel,
             refreshApps = refreshApps,
             onFolderEntryActivate = { id ->
                 if (id == "NEW_FOLDER") {
-                    showNewFolderDialog = true
+                    folderEdit.showNewFolderDialog =  true
                 } else {
                     val prevPath = folderNavPath
                     folderNavPath = folderNavTransition(prevPath, id)
@@ -2253,27 +2170,27 @@ DisposableEffect(overlayLifecycleOwner) {
                     openExternalSearch(k)
                 }
             },
-            searchQueryState = searchQueryState,
-            searchPanelOpenState = searchPanelOpenState,
+            searchQueryState = searchUi.searchQueryState,
+            searchPanelOpenState = searchUi.searchPanelOpenState,
             librarySortState = librarySortState,
             selectedAlbumFilterState = selectedAlbumFilterState,
             selectedArtistFilterState = selectedArtistFilterState,
-            isSearchActiveState = isSearchActiveState,
-            searchDestJumpKeyState = searchDestJumpKeyState,
+            isSearchActiveState = searchUi.isSearchActiveState,
+            searchDestJumpKeyState = searchUi.searchDestJumpKeyState,
             onSearchInSettings = { q ->
                 browseFocus.pendingSettingsSearch = q
                 changePageWithTransition(0)
             },
-            showDeleteFolderDialogState = showDeleteFolderDialogState,
-            showPlaylistReorderDialogState = showPlaylistReorderDialogState,
-            isEditingFolderState = isEditingFolderState,
-            editingFolderNameInputState = editingFolderNameInputState,
-            editingSelectedPackagesState = editingSelectedPackagesState,
-            isHideModeState = isHideModeState,
-            showPasscodeDialogState = showPasscodeDialogState,
+            showDeleteFolderDialogState = folderEdit.showDeleteFolderDialogState,
+            showPlaylistReorderDialogState = folderEdit.showPlaylistReorderDialogState,
+            isEditingFolderState = folderEdit.isEditingFolderState,
+            editingFolderNameInputState = folderEdit.editingFolderNameInputState,
+            editingSelectedPackagesState = folderEdit.editingSelectedPackagesState,
+            isHideModeState = folderEdit.isHideModeState,
+            showPasscodeDialogState = folderEdit.showPasscodeDialogState,
             indexTapCountState = indexTapCountState,
             lastIndexTapMsState = lastIndexTapMsState,
-            newFolderNameInputState = newFolderNameInputState,
+            newFolderNameInputState = folderEdit.newFolderNameInputState,
             isHoldingFolderWheelState = isHoldingFolderWheelState,
             isHoldingLeftState = isHoldingLeftState,
         )
@@ -2422,7 +2339,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         onSearchClick = { searchPanelOpen = true },
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
                         onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else if (headerInfo.artist.isNotBlank()) ({ requestArtistInfo(browseFocus, headerInfo.artist) }) else null,
-                        onArtworkClick = if (headerInfo.artwork != null) ({ browseViewerArt = headerInfo.artwork }) else null,
+                        onArtworkClick = if (headerInfo.artwork != null) ({ lyricsUi.browseViewerArt =  headerInfo.artwork }) else null,
                         modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
                 }
@@ -2431,8 +2348,8 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // ライブラリ／フォルダのヘッダーのアートワーク拡大（M294）
-        browseViewerArt?.let { art ->
-            ArtworkViewerDialog(artwork = art, onDismiss = { browseViewerArt = null })
+        lyricsUi.browseViewerArt?.let { art ->
+            ArtworkViewerDialog(artwork = art, onDismiss = { lyricsUi.browseViewerArt =  null })
         }
 
         // アーティスト／アルバム情報のポップアップ（M289）
@@ -2510,22 +2427,22 @@ DisposableEffect(overlayLifecycleOwner) {
                 onApply = { applied, source ->
                     if (isLocalPlayback) {
                         lyricsLines = applied
-                        lyricsSource = source
+                        lyricsUi.lyricsSource =  source
                         lyricsSongUri = musicPlayerManager.currentSongUri
-                        if (lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsDisabledUri = null
+                        if (lyricsUi.lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsUi.lyricsDisabledUri =  null
                     } else {
                         music.lyricLines = applied
                         music.lyricsSource = source
                     }
-                    showLyrics = true
+                    lyricsUi.showLyrics =  true
                 },
                 onCleared = {
                     if (isLocalPlayback) {
                         lyricsLines = null
                         lyricsSongUri = null
-                        lyricsSource = ""
-                        lyricsNotFound = false
-                        if (lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsDisabledUri = null
+                        lyricsUi.lyricsSource =  ""
+                        lyricsUi.lyricsNotFound =  false
+                        if (lyricsUi.lyricsDisabledUri == musicPlayerManager.currentSongUri) lyricsUi.lyricsDisabledUri =  null
                         lyricsRefreshTick++
                     } else {
                         music.lyricLines = emptyList()
@@ -2607,7 +2524,7 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // 2.7 新規フォルダ作成ポップアップ（M274）: フォルダを開いているときはその中への入れ子作成になる
-        if (showNewFolderDialog) {
+        if (folderEdit.showNewFolderDialog) {
             NewFolderDialog(
                 name = newFolderNameInput,
                 onNameChange = { newFolderNameInput = it },
@@ -2624,19 +2541,19 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     refreshApps()
                     newFolderNameInput = ""
-                    showNewFolderDialog = false
+                    folderEdit.showNewFolderDialog =  false
                 },
-                onDismiss = { showNewFolderDialog = false }
+                onDismiss = { folderEdit.showNewFolderDialog =  false }
             )
         }
 
         // 3. フォルダ内アプリ選択モーダル
-        if (showFolderAppSelectDialog && selectedFolderId != null) {
+        if (folderEdit.showFolderAppSelectDialog && selectedFolderId != null) {
             FolderAppSelectDialog(
                 folderName = selectedFolderName,
                 allApps = allApps,
                 selectedPackages = foldersMap[selectedFolderId]?.second ?: emptyList(),
-                onDismiss = { showFolderAppSelectDialog = false },
+                onDismiss = { folderEdit.showFolderAppSelectDialog =  false },
                 onSave = { updatedPackages ->
                     repo.prefManager.saveFolder(selectedFolderId, selectedFolderName, updatedPackages)
                     refreshApps()
@@ -2739,18 +2656,18 @@ DisposableEffect(overlayLifecycleOwner) {
                     // 歌詞ブラウズ中: 本体とクローム（別ファイルの層に切り出し）
                     LyricsBrowseLayer(
                         isLyricsBrowsing = isLyricsBrowsing,
-                        isLyricsBrowsingState = isLyricsBrowsingState,
-                        browseFullscreenState = browseFullscreenState,
+                        isLyricsBrowsingState = lyricsUi.isLyricsBrowsingState,
+                        browseFullscreenState = lyricsUi.browseFullscreenState,
                         pvEnabledState = pvEnabledState,
-                        lyricsMasterEnabledState = lyricsMasterEnabledState,
-                        karaokeUnderlayState = karaokeUnderlayState,
+                        lyricsMasterEnabledState = settings.lyricsMasterEnabledState,
+                        karaokeUnderlayState = karaokeSettings.karaokeUnderlayState,
                         lyricsBoldUiState = lyricsBoldUiState,
                         boldScopeUiState = boldScopeUiState,
-                        lyricOffsetMsState = lyricOffsetMsState,
-                        translationEnabledState = translationEnabledState,
-                        lyricsSongUriState = lyricsSongUriState,
-                        lyricsLinesState = lyricsLinesState,
-                        showLyricSearchState = showLyricSearchState,
+                        lyricOffsetMsState = lyricsUi.lyricOffsetMsState,
+                        translationEnabledState = lyricsUi.translationEnabledState,
+                        lyricsSongUriState = lyricsUi.lyricsSongUriState,
+                        lyricsLinesState = lyricsUi.lyricsLinesState,
+                        showLyricSearchState = lyricsUi.showLyricSearchState,
                         lyricsRefreshTickState = lyricsRefreshTickState,
                         isLocalPlayback = isLocalPlayback,
                         accentColor = accentColor,
@@ -2770,8 +2687,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         currentFontFamily = currentFontFamily,
                         effectiveSub = effectiveSub,
                         effectiveThird = effectiveThird,
-                        karaokeHalo = karaokeHalo,
-                        lyricsBrowseStartIndex = lyricsBrowseStartIndex,
+                        karaokeHalo = karaokeSettings.karaokeHalo,
+                        lyricsBrowseStartIndex = lyricsUi.lyricsBrowseStartIndex,
                         lyricsEnFontFamily = lyricsEnFontFamily,
                         lyricsFontFamily = lyricsFontFamily,
                         music = music,
@@ -2781,27 +2698,27 @@ DisposableEffect(overlayLifecycleOwner) {
                         subColor = subColor,
                         thirdColor = thirdColor,
                         topPaddingDp = topPaddingDp,
-                        browseMenuSignalState = browseMenuSignalState,
-                        timingEditorOpenState = timingEditorOpenState,
+                        browseMenuSignalState = lyricsUi.browseMenuSignalState,
+                        timingEditorOpenState = lyricsUi.timingEditorOpenState,
                         positionProvider = activePositionProvider,
-                        browsePvModeState = browsePvModeState,
-                        browseLandscapeState = browseLandscapeState,
-                        karaokeVcLevelState = karaokeVcLevelState,
-                        karaokeVcWidthState = karaokeVcWidthState,
-                        karaokeVcEnabledState = karaokeVcEnabledState,
-                        guideMelodyState = guideMelodyState,
-                        karaokeVcMidBoostState = karaokeVcMidBoostState,
+                        browsePvModeState = lyricsUi.browsePvModeState,
+                        browseLandscapeState = lyricsUi.browseLandscapeState,
+                        karaokeVcLevelState = karaokeSettings.karaokeVcLevelState,
+                        karaokeVcWidthState = karaokeSettings.karaokeVcWidthState,
+                        karaokeVcEnabledState = karaokeSettings.karaokeVcEnabledState,
+                        guideMelodyState = karaokeSettings.guideMelodyState,
+                        karaokeVcMidBoostState = karaokeSettings.karaokeVcMidBoostState,
                         onOpenKaraokeSettings = { audioQualityInitialCategory = 3; showAudioQualityDialog = true },
-                        karaokeBandLowState = karaokeBandLowState,
-                        karaokeBandHighState = karaokeBandHighState,
-                        karaokeKeyState = karaokeKeyState,
-                        karaokeSpeedState = karaokeSpeedState,
+                        karaokeBandLowState = karaokeSettings.karaokeBandLowState,
+                        karaokeBandHighState = karaokeSettings.karaokeBandHighState,
+                        karaokeKeyState = karaokeSettings.karaokeKeyState,
+                        karaokeSpeedState = karaokeSettings.karaokeSpeedState,
                         karaokeMode = karaokeMode,
                         karaokeUnderlay = karaokeUnderlay,
                         bottomPaddingDp = bottomPaddingDp,
                         exitKaraokeMode = { exitKaraokeMode() },
                         toggleKaraokeMode = { toggleKaraokeMode() },
-                        onPvMenuOpen = { browsePvMode = false; browseMenuSignalState.intValue++ },
+                        onPvMenuOpen = { browsePvMode = false; lyricsUi.browseMenuSignalState.intValue++ },
                         isFavorite = isCurrentFavorite,
                         onFavoriteClick = { toggleFavorite() }
                     )
