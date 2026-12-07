@@ -212,8 +212,9 @@ object CacheWarmupManager {
             // YouTube 高画質に差し替えられないか初回だけ探す
             // M417fix: 対象条件の nicoId 保存済み必須を外す（DB化前に取得した曲は nicoId が
             // 空で漏れていた）。幅400以下は実質ニコニコ由来だけなので幅だけで判定し、v2で再実行する
+            // M417fix2: VocaDB検索の原曲優先化に合わせて v3 で再実行する
             val vocaUpgrade = try {
-                libraryDb.getMetaValue("vocadb_upgrade_v2") != "1"
+                libraryDb.getMetaValue("vocadb_upgrade_v3") != "1"
             } catch (e: Exception) {
                 false
             }
@@ -238,7 +239,7 @@ object CacheWarmupManager {
                 }
                 if (upgradeCompleted) {
                     try {
-                        libraryDb.setMetaValue("vocadb_upgrade_v2", "1")
+                        libraryDb.setMetaValue("vocadb_upgrade_v3", "1")
                     } catch (e: Exception) {
                         // フラグが書けなくても高画質化自体は進める
                     }
