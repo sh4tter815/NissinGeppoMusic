@@ -121,27 +121,141 @@ object ArtistInfoManager {
 
     // --- キャッシュ読み書き ---
 
-    private fun readMeta(context: Context, key: String): JSONObject? = try {
-        val f = metaFile(context, key)
-        if (f.exists()) JSONObject(f.readText(Charsets.UTF_8)) else null
-    } catch (e: Exception) {
-        null
+    // ---------------- メタ情報（M399: リレーショナルDBの artists / albums テーブルが正本） ----------------
+
+    @Volatile
+    private var metaMigrated = false
+
+    private fun libraryDb(context: Context): LibraryDatabase = LibraryDatabase(context.applicationContext)
+
+    /** DBの1件分を、従来のメタJSONと同じ形に組み立てる（呼び出し側の読み方を変えないため） */
+    private fun metaJson(meta: LibraryDatabase.InfoMeta?): JSONObject? {
+        if (meta == null) return null
+        val json = JSONObject()
+        json.put("desc", meta.desc)
+        json.put("imageUrl", meta.imageUrl)
+        if (meta.imageManual) json.put("imageManual", true)
+        val at = maxOf(meta.descFetchedAt, meta.imageFetchedAt)
+        if (at > 0) json.put("fetchedAt", at)
+        return json
     }
 
-    private fun writeMeta(context: Context, key: String, desc: String?, imageUrl: String?, preserveFetchedAt: Boolean = false) {
+    private fun readArtistMeta(context: Context, name: String): JSONObject? {
+        ensureMetaMigrated(context)
+        return try { metaJson(libraryDb(context).readArtistInfo(name)) } catch (e: Exception) { null }
+    }
+
+    private fun readAlbumMeta(context: Context, album: String, artist: String): JSONObject? {
+        ensureMetaMigrated(context)
+        return try { metaJson(libraryDb(context).readAlbumInfo(album, artist)) } catch (e: Exception) { null }
+    }
+
+    private fun writeArtistMeta(context: Context, name: String, desc: String?, imageUrl: String?, preserveFetchedAt: Boolean = false) {
         try {
-            val json = JSONObject()
-            json.put("desc", desc ?: "")
-            json.put("imageUrl", imageUrl ?: "")
-            val prev = readMeta(context, key)
-            // 手動で選んだ画像の印は引き継ぐ（M340）
-            if (prev?.optBoolean("imageManual") == true) json.put("imageManual", true)
+            ensureMetaMigrated(context)
+            val db = libraryDb(context)
+            val prev = db.readArtistInfo(name)
+            val now = System.currentTimeMillis()
             // 取得日時（M355）。新しい取得でない書き直しでは、元の日時を引き継ぐ
-            val prevAt = prev?.optLong("fetchedAt")?.takeIf { it > 0 }
-            json.put("fetchedAt", if (preserveFetchedAt && prevAt != null) prevAt else System.currentTimeMillis())
-            metaFile(context, key).writeText(json.toString(), Charsets.UTF_8)
+            val prevAt = maxOf(prev?.descFetchedAt ?: 0L, prev?.imageFetchedAt ?: 0L).takeIf { it > 0 }
+            val at = if (preserveFetchedAt && prevAt != null) prevAt else now
+            db.writeArtistInfo(
+                name,
+                LibraryDatabase.InfoMeta(
+                    desc = desc ?: "",
+                    imageUrl = imageUrl ?: "",
+                    // 手動で選んだ画像の印は引き継ぐ（M340）
+                    imageManual = prev?.imageManual == true,
+                    descFetchedAt = at,
+                    imageFetchedAt = at
+                ),
+                imagePath = imageFile(context, keyOf("artist|$name")).takeIf { it.exists() }?.absolutePath
+            )
         } catch (e: Exception) {
             // キャッシュ保存の失敗は無視する
+        }
+    }
+
+    private fun writeAlbumMeta(context: Context, album: String, artist: String, desc: String?, imageUrl: String?, preserveFetchedAt: Boolean = false) {
+        try {
+            ensureMetaMigrated(context)
+            val db = libraryDb(context)
+            val prev = db.readAlbumInfo(album, artist)
+            val now = System.currentTimeMillis()
+            val prevAt = maxOf(prev?.descFetchedAt ?: 0L, prev?.imageFetchedAt ?: 0L).takeIf { it > 0 }
+            val at = if (preserveFetchedAt && prevAt != null) prevAt else now
+            db.writeAlbumInfo(
+                album, artist,
+                LibraryDatabase.InfoMeta(
+                    desc = desc ?: "",
+                    imageUrl = imageUrl ?: "",
+                    imageManual = prev?.imageManual == true,
+                    descFetchedAt = at,
+                    imageFetchedAt = at
+                ),
+                imagePath = imageFile(context, keyOf("album|$album|$artist")).takeIf { it.exists() }?.absolutePath
+            )
+        } catch (e: Exception) {
+            // キャッシュ保存の失敗は無視する
+        }
+    }
+
+    /**
+     * 旧メタファイル（artist_info/<キー>.json）からDBへの移行（M399、初回だけ）。
+     * キー（MD5）から名前は逆算できないので、DBに登録済みの名前からキーを計算して照合する。
+     * 移行後も旧ファイルは安全網として残し、画像ファイルは今まで通り使う。
+     */
+    private fun ensureMetaMigrated(context: Context) {
+        if (metaMigrated) return
+        synchronized(this) {
+            if (metaMigrated) return
+            try {
+                val db = libraryDb(context)
+                if (db.getMetaValue("artist_meta_migrated") == "1") {
+                    metaMigrated = true
+                    return
+                }
+                for (name in db.artistNames()) {
+                    val key = keyOf("artist|$name")
+                    val f = metaFile(context, key)
+                    if (!f.exists()) continue
+                    val json = try { JSONObject(f.readText(Charsets.UTF_8)) } catch (e: Exception) { null } ?: continue
+                    val at = json.optLong("fetchedAt").takeIf { it > 0 } ?: f.lastModified()
+                    db.writeArtistInfo(
+                        name,
+                        LibraryDatabase.InfoMeta(
+                            desc = json.optString("desc") ?: "",
+                            imageUrl = json.optString("imageUrl") ?: "",
+                            imageManual = json.optBoolean("imageManual"),
+                            descFetchedAt = at,
+                            imageFetchedAt = at
+                        ),
+                        imagePath = imageFile(context, key).takeIf { it.exists() }?.absolutePath
+                    )
+                }
+                for ((album, artist) in db.albumPairs()) {
+                    val key = keyOf("album|$album|$artist")
+                    val f = metaFile(context, key)
+                    if (!f.exists()) continue
+                    val json = try { JSONObject(f.readText(Charsets.UTF_8)) } catch (e: Exception) { null } ?: continue
+                    val at = json.optLong("fetchedAt").takeIf { it > 0 } ?: f.lastModified()
+                    db.writeAlbumInfo(
+                        album, artist,
+                        LibraryDatabase.InfoMeta(
+                            desc = json.optString("desc") ?: "",
+                            imageUrl = json.optString("imageUrl") ?: "",
+                            imageManual = json.optBoolean("imageManual"),
+                            descFetchedAt = at,
+                            imageFetchedAt = at
+                        ),
+                        imagePath = imageFile(context, key).takeIf { it.exists() }?.absolutePath
+                    )
+                }
+                db.setMetaValue("artist_meta_migrated", "1")
+            } catch (e: Exception) {
+                // 移行に失敗したら次回また試す
+            }
+            metaMigrated = true
         }
     }
 
@@ -234,7 +348,7 @@ object ArtistInfoManager {
     fun artistInfoCompleteness(context: Context, name: String): Int {
         if (name.isBlank()) return 0
         val key = keyOf("artist|$name")
-        val meta = readMeta(context, key) ?: return 0
+        val meta = readArtistMeta(context, name) ?: return 0
         val hasDesc = !meta.optString("desc").isNullOrBlank()
         val imageSatisfied = imageFile(context, key).exists() ||
             (meta.optBoolean("imageManual") && meta.optString("imageUrl").isNullOrBlank())
@@ -245,7 +359,7 @@ object ArtistInfoManager {
     fun cachedArtistInfo(context: Context, name: String): Info? {
         if (name.isBlank()) return null
         val key = keyOf("artist|$name")
-        val meta = readMeta(context, key) ?: return null
+        val meta = readArtistMeta(context, name) ?: return null
         val desc = meta.optString("desc")?.takeIf { it.isNotBlank() }
         val image = readCachedImage(context, key)
         return if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
@@ -261,12 +375,12 @@ object ArtistInfoManager {
     fun cachedAlbumInfo(context: Context, album: String, artist: String): Info? {
         if (album.isBlank()) return null
         val albumKey = keyOf("album|$album|$artist")
-        val albumMeta = readMeta(context, albumKey)
+        val albumMeta = readAlbumMeta(context, album, artist)
         var desc = albumMeta?.optString("desc")?.takeIf { it.isNotBlank() }
         var at = metaFetchedAt(context, albumKey, albumMeta)
         if (desc == null && artist.isNotBlank()) {
             val artistKey = keyOf("artist|$artist")
-            val artistMeta = readMeta(context, artistKey)
+            val artistMeta = readArtistMeta(context, artist)
             desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
             if (desc != null) at = metaFetchedAt(context, artistKey, artistMeta)
         }
@@ -301,7 +415,7 @@ object ArtistInfoManager {
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val key = keyOf("artist|$name")
-        val meta = readMeta(context, key)
+        val meta = readArtistMeta(context, name)
         var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
         var imageUrl = meta?.optString("imageUrl")?.takeIf { it.isNotBlank() }
         var image = readCachedImage(context, key)
@@ -368,7 +482,7 @@ object ArtistInfoManager {
                 }
             }
         }
-        if (desc != null || imageUrl != null) writeMeta(context, key, desc, imageUrl, preserveFetchedAt = !fresh)
+        if (desc != null || imageUrl != null) writeArtistMeta(context, name, desc, imageUrl, preserveFetchedAt = !fresh)
         if (desc == null && image == null) null
         else if (fresh) Info(image, desc)
         else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
@@ -448,13 +562,20 @@ object ArtistInfoManager {
                 // 削除失敗時はメタ側の「画像なし」だけでも効かせる
             }
         }
-        val oldMeta = readMeta(context, key)
+        val oldMeta = readArtistMeta(context, name)
         try {
-            val json = JSONObject()
-            json.put("desc", oldMeta?.optString("desc") ?: "")
-            json.put("imageUrl", imageUrl ?: "")
-            json.put("imageManual", true)
-            metaFile(context, key).writeText(json.toString(), Charsets.UTF_8)
+            val now = System.currentTimeMillis()
+            libraryDb(context).writeArtistInfo(
+                name,
+                LibraryDatabase.InfoMeta(
+                    desc = oldMeta?.optString("desc") ?: "",
+                    imageUrl = imageUrl ?: "",
+                    imageManual = true,
+                    descFetchedAt = now,
+                    imageFetchedAt = now
+                ),
+                imagePath = cacheFile.takeIf { it.exists() }?.absolutePath ?: ""
+            )
         } catch (e: Exception) {
             return false
         }
@@ -469,7 +590,7 @@ object ArtistInfoManager {
     suspend fun fetchAlbumInfo(context: Context, album: String, artist: String): Info? = withContext(Dispatchers.IO) {
         if (album.isBlank()) return@withContext null
         val key = keyOf("album|$album|$artist")
-        val meta = readMeta(context, key)
+        val meta = readAlbumMeta(context, album, artist)
         var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
         val netOk = NetworkGate.allowAuto(context)
         var fresh = false
@@ -481,7 +602,7 @@ object ArtistInfoManager {
         }
         if (desc == null && artist.isNotBlank()) {
             val artistKey = keyOf("artist|$artist")
-            val artistMeta = readMeta(context, artistKey)
+            val artistMeta = readArtistMeta(context, artist)
             desc = artistMeta?.optString("desc")?.takeIf { it.isNotBlank() }
             if (desc != null) cacheAt = metaFetchedAt(context, artistKey, artistMeta)
             if (desc == null) {
@@ -492,7 +613,7 @@ object ArtistInfoManager {
                 }
             }
         }
-        if (desc != null) writeMeta(context, key, desc, null, preserveFetchedAt = !fresh)
+        if (desc != null) writeAlbumMeta(context, album, artist, desc, null, preserveFetchedAt = !fresh)
         if (desc == null) null
         else if (fresh) Info(null, desc)
         else Info(null, desc, cacheAt, fromCache = true)
@@ -612,7 +733,7 @@ object ArtistInfoManager {
                         }
                     }
                     if (wiki?.text != null || imageUrl != null) {
-                        writeMeta(appCtx, key, wiki?.text, imageUrl)
+                        writeArtistMeta(appCtx, name, wiki?.text, imageUrl)
                     }
                 } catch (e: Exception) {
                     // 1件の失敗で全体を止めない
