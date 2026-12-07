@@ -3051,8 +3051,9 @@ fun LyricsPvLayer(
     darkVeil: PvDarkVeilState? = null,
     // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
     songTitle: String = "",
-    // クレジットスキップ時のタイトルコール用（M411）
-    songArtist: String = ""
+    // タイトルコール用（M411。M418で前奏全般に一般化し、英題サブタイトルを追加）
+    songArtist: String = "",
+    songSubTitle: String = ""
 ) {
     val pvPos = positionMs + lyricOffsetMs
     val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
@@ -3063,7 +3064,76 @@ fun LyricsPvLayer(
     // 冒頭クレジット行の区間は歌詞として出さず、間奏アート＋タイトルコールにする（M411）
     val pvCreditCount = remember(lines, songTitle) { pvLeadingCreditCount(lines, songTitle) }
     val pvInCreditZone = pvCreditCount > 0 && pvIndex < pvCreditCount
-    val pvInterlude = pvInCreditZone || when {
+    // 前奏区間（M418）: 開始から最初のクレジットでない行まで。その長さが2秒以上あれば、
+    // クレジット行の有無に関わらずタイトルコールを出す
+    val pvIntroEndMs = remember(lines, pvCreditCount) { lines.getOrNull(pvCreditCount)?.timeMs ?: 0L }
+    val pvIntroZone = pvIntroEndMs >= 2000L && pvPos < pvIntroEndMs
+    var pvTitleCall by remember { mutableStateOf(false) }
+    var pvTitleExiting by remember { mutableStateOf(false) }
+    val pvCallSubAlpha = remember { Animatable(0f) }
+    LaunchedEffect(lines) {
+        pvTitleCall = false
+        pvTitleExiting = false
+    }
+    LaunchedEffect(pvIntroZone) {
+        if (pvIntroZone) {
+            pvTitleExiting = false
+            pvTitleCall = true
+        } else if (pvTitleCall) {
+            pvTitleExiting = true
+            delay(750)
+            pvTitleCall = false
+            pvTitleExiting = false
+        }
+    }
+    LaunchedEffect(pvTitleCall, pvTitleExiting) {
+        pvCallSubAlpha.animateTo(if (pvTitleCall && !pvTitleExiting) 1f else 0f, animationSpec = tween(durationMillis = 600))
+    }
+    // タイトルコールの本体（M418）: 曲名は通常のPV行と同じ文字バラバラアニメで出し、
+    // アーティスト名と英題は下に小さくフェードで出す。前奏中は pvIndex>=0 のブロック内と、
+    // 最初の行が来る前（pvIndex<0）ではブロック外の両方から呼ばれる
+    val pvTitleCallContent: @Composable () -> Unit = {
+        if (pvTitleCall && songTitle.isNotBlank()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp + (64f * stageScale).dp, start = 32.dp, end = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PvLyricLine(
+                    bold = bold,
+                    text = songTitle,
+                    baseSeed = Math.floorMod(songTitle.hashCode(), 997),
+                    fontFamily = fontFamily,
+                    accentColor = accentColor,
+                    screenWidthDp = screenWidthDp,
+                    bigText = bigText,
+                    exiting = pvTitleExiting,
+                    effectKind = Math.floorMod(Math.floorMod(songTitle.hashCode(), 997), 8),
+                    lineDurationMs = pvIntroEndMs,
+                    lineStartMs = 0L,
+                    enFontFamily = enFontFamily,
+                    camFlow = Math.floorMod(Math.floorMod(songTitle.hashCode(), 997), 7),
+                    tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = "",
+                    modifier = Modifier
+                )
+                if (songArtist.isNotBlank() || songSubTitle.isNotBlank()) {
+                    Column(
+                        modifier = Modifier.graphicsLayer { alpha = pvCallSubAlpha.value },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (songArtist.isNotBlank()) {
+                            Spacer(modifier = Modifier.height((8f * stageScale).dp))
+                            Text(text = songArtist, color = Color.White.copy(alpha = 0.75f), fontSize = (16f * stageScale).sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (songSubTitle.isNotBlank()) {
+                            Spacer(modifier = Modifier.height((4f * stageScale).dp))
+                            Text(text = songSubTitle, color = Color.White.copy(alpha = 0.6f), fontSize = (13f * stageScale).sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val pvInterlude = pvIntroZone || pvInCreditZone || when {
         pvCurLine == null -> pvIndex < 0 && (lines.firstOrNull()?.let { it.timeMs > 5000L } ?: false) // 前奏（最初の行まで5秒を超える場合）も間奏アートを出す
         pvCurLine?.let { isNoteOnlyLyricLine(it.text) } == true -> true // 〈♪〉マーカー行は間奏（M411）
         pvNextLine == null -> (pvPos - pvCurLine.timeMs) > 15000
@@ -3243,19 +3313,8 @@ fun LyricsPvLayer(
         }
         if (pvDisplayIndex == -2) {
             if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height((230f * stageScale).dp))
-            // クレジット区間はタイトルコール（曲名を大きく、アーティスト名を小さく）を重ねる（M411）
-            if (pvInCreditZone && songTitle.isNotBlank()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp + (64f * stageScale).dp, start = 32.dp, end = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(text = songTitle, color = Color.White, fontSize = (30f * stageScale).sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (songArtist.isNotBlank()) {
-                        Spacer(modifier = Modifier.height((8f * stageScale).dp))
-                        Text(text = songArtist, color = Color.White.copy(alpha = 0.75f), fontSize = (16f * stageScale).sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            // 前奏区間はタイトルコールを重ねる（M418。本体は pvTitleCallContent）
+            pvTitleCallContent()
             // スキップ表示は Main 側の最前面オーバーレイに移設した（円盤レイヤーにタップを奪われないため）
         }
         // 対訳: PVの3行目として、現在の行の日本語訳を小さく出す
@@ -3287,6 +3346,11 @@ fun LyricsPvLayer(
                 PvAmbientEffect(kind = ambKind, modifier = Modifier.fillMaxSize())
             }
         }
+    }
+    // 最初の行がまだ来ていない前奏（pvIndex<0）では上のブロック自体が組まれないため、
+    // タイトルコールはここでも出す（M418）
+    if (pvIndex < 0) {
+        pvTitleCallContent()
     }
 }
 
@@ -4360,7 +4424,9 @@ fun LyricsFullscreenOverlay(
     liquidAlphaMul: Float = 1f,
     // 歌詞ページの横画面レイアウト用: 歌詞の表示領域を画面の左右の割合で絞る（0〜1は全画面＝従来どおり）
     contentLeftFraction: Float = 0f,
-    contentRightFraction: Float = 1f
+    contentRightFraction: Float = 1f,
+    // タイトルコールの英題サブタイトル（M418。データはVocaDB展開便で供給する）
+    subTitle: String = ""
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().zIndex(96f)) {
         val fsWidth = maxWidth.value
@@ -4425,6 +4491,31 @@ fun LyricsFullscreenOverlay(
         // 冒頭クレジット行の区間は PV（video）側でスキップしてタイトルコールを出す（M411）
         val fsCreditCount = remember(fsLines, title) { pvLeadingCreditCount(fsLines, title) }
         val fsInCreditZone = fsCreditCount > 0 && fsIndex < fsCreditCount
+        // 前奏区間（M418）: 開始から最初のクレジットでない行まで。2秒以上あれば
+        // クレジット行の有無に関わらずタイトルコールを出す
+        val fsIntroEndMs = remember(fsLines, fsCreditCount) { fsLines.getOrNull(fsCreditCount)?.timeMs ?: 0L }
+        val fsIntroZone = fsIntroEndMs >= 2000L && fsPos < fsIntroEndMs
+        var fsTitleCall by remember { mutableStateOf(false) }
+        var fsTitleExiting by remember { mutableStateOf(false) }
+        val fsCallSubAlpha = remember { Animatable(0f) }
+        LaunchedEffect(fsLines) {
+            fsTitleCall = false
+            fsTitleExiting = false
+        }
+        LaunchedEffect(fsIntroZone) {
+            if (fsIntroZone) {
+                fsTitleExiting = false
+                fsTitleCall = true
+            } else if (fsTitleCall) {
+                fsTitleExiting = true
+                delay(750)
+                fsTitleCall = false
+                fsTitleExiting = false
+            }
+        }
+        LaunchedEffect(fsTitleCall, fsTitleExiting) {
+            fsCallSubAlpha.animateTo(if (fsTitleCall && !fsTitleExiting) 1f else 0f, animationSpec = tween(durationMillis = 600))
+        }
         val fsInterlude = when {
             fsCurLine == null -> fsIndex < 0 && (fsLines.firstOrNull()?.let { it.timeMs > 5000L } ?: false) // 前奏（最初の行まで5秒を超える場合）も間奏アートを出す
             fsCurLine?.let { isNoteOnlyLyricLine(it.text) } == true -> true // 〈♪〉マーカー行は間奏（M411）
@@ -4433,7 +4524,7 @@ fun LyricsFullscreenOverlay(
         }
         if (displayMode == "video") {
             // PVだけを中央に
-            val fsDisplayIndex = if (fsInterlude || fsInCreditZone) -2 else fsIndex
+            val fsDisplayIndex = if (fsInterlude || fsInCreditZone || fsIntroZone) -2 else fsIndex
             if (fsIndex >= 0) {
                 var fsCurrent by remember { mutableStateOf<Pair<Int, String>?>(null) }
                 var fsExiting by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -4529,23 +4620,52 @@ fun LyricsFullscreenOverlay(
                     }
                 }
                 if (fsDisplayIndex == -2) {
-                    if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(start = fsPadStart + 60.dp, end = fsPadEnd + 60.dp, top = 60.dp, bottom = 60.dp))
-                    // クレジット区間はタイトルコールを重ねる（M411）
-                    if (fsInCreditZone && title.isNotBlank()) {
+                    // 間奏アートの線は画面の両端まで伸ばす（M418。左右の余白で止めない）
+                    if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(top = 60.dp, bottom = 60.dp))
+                    // 前奏区間はタイトルコールを重ねる（M418）: 曲名は通常のPV行と同じ
+                    // 文字バラバラアニメで出し、アーティスト名と英題は下に小さくフェードで出す
+                    if (fsTitleCall && title.isNotBlank()) {
                         Column(
                             modifier = Modifier.fillMaxSize().padding(start = fsPadStart + 60.dp, end = fsPadEnd + 60.dp, top = 60.dp, bottom = 60.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(text = title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (artist.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(text = artist, color = Color.White.copy(alpha = 0.75f), fontSize = 20.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            PvLyricLine(
+                                bold = bold,
+                                text = title,
+                                baseSeed = Math.floorMod(title.hashCode(), 997),
+                                fontFamily = fontFamily,
+                                accentColor = accentColor,
+                                screenWidthDp = fsContentWidth,
+                                bigText = true,
+                                exiting = fsTitleExiting,
+                                effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
+                                lineDurationMs = fsIntroEndMs,
+                                lineStartMs = 0L,
+                                enFontFamily = enFontFamily,
+                                camFlow = Math.floorMod(Math.floorMod(title.hashCode(), 997), 7),
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = "",
+                                modifier = Modifier
+                            )
+                            if (artist.isNotBlank() || subTitle.isNotBlank()) {
+                                Column(
+                                    modifier = Modifier.graphicsLayer { alpha = fsCallSubAlpha.value },
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (artist.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text(text = artist, color = Color.White.copy(alpha = 0.75f), fontSize = 20.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (subTitle.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(text = subTitle, color = Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                     }
-                    val fsSkipTarget = (if (fsInCreditZone) fsLines.getOrNull(fsCreditCount) else fsNextLine)?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
-                    val fsSkipLabel = if (fsInCreditZone) "クレジットをスキップ▷" else if (fsCurLine == null) "前奏をスキップ▷" else "間奏をスキップ▷"
+                    val fsSkipTarget = (if (fsInCreditZone || fsIntroZone) fsLines.getOrNull(fsCreditCount) else fsNextLine)?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
+                    val fsSkipLabel = if ((fsInCreditZone || fsIntroZone) && fsCreditCount > 0) "クレジットをスキップ▷" else if (fsCurLine == null || fsIntroZone) "前奏をスキップ▷" else "間奏をスキップ▷"
                     if (fsSkipTarget != null) {
                         Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
                             PvSkipInterludeText(fsSkipLabel, fontFamily) { onSeek(fsSkipTarget) }
