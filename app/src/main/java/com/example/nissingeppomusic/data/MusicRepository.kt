@@ -25,6 +25,9 @@ typealias AppRepository = MusicRepository
 class MusicRepository(private val context: Context) {
     val prefManager = AppPreferenceManager(context)
 
+    // リレーショナルDB（M398: ライブラリの永続化先。旧JSONと併記する移行期間を経て本命になる）
+    private val libraryDb by lazy { LibraryDatabase(context.applicationContext) }
+
     // 起動時のアート補完（ヒール）をリスト表示の裏で回すためのスコープ
     private val healScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var healTargetRecords: List<TrackRecord>? = null
@@ -44,23 +47,7 @@ class MusicRepository(private val context: Context) {
         }
     }
 
-    /** 永続化できる曲メタデータ（Bitmapは含まない） */
-    private data class TrackRecord(
-        val id: Long,
-        val title: String,
-        val artist: String,
-        val album: String,
-        val albumId: Long,
-        val filePath: String,
-        val uriString: String,
-        val dateModified: Long,
-        val track: Int = 0,
-        val dateAdded: Long = 0L // 端末に取り込んだ日時（秒。MediaStore DATE_ADDED。M381）
-    ) {
-        /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
-        fun artKey(): String = "track_$id"
-        fun memKey(): Long = id
-    }
+    // 曲メタデータの型は data/TrackRecord.kt（M398で独立ファイル化）
 
     suspend fun getInstalledApps(): List<AppInfo> = getMusicTracks()
 
@@ -383,9 +370,30 @@ class MusicRepository(private val context: Context) {
             }
             cacheFile().writeText(root.toString())
         } catch (_: Exception) {}
+        // リレーショナルDBへも保存する（M398: 移行期の併記。読み込みはDB優先）
+        try {
+            libraryDb.saveTracks(records, prefManager.getYomiMap())
+        } catch (_: Exception) {}
     }
 
     private fun loadRecordsFromDisk(): List<TrackRecord>? {
+        // まずリレーショナルDBから読む（M398）
+        try {
+            val fromDb = libraryDb.loadTracks()
+            if (fromDb != null) return fromDb
+        } catch (_: Exception) {}
+        // DBがまだ無い場合は旧JSONから読み、DBへ移行する
+        val fromJson = loadRecordsFromJson()
+        if (fromJson != null) {
+            try {
+                libraryDb.saveTracks(fromJson, prefManager.getYomiMap())
+            } catch (_: Exception) {}
+        }
+        return fromJson
+    }
+
+    /** 旧形式（music_library_cache.json）からの読み込み。移行と安全網用に残す */
+    private fun loadRecordsFromJson(): List<TrackRecord>? {
         return try {
             val file = cacheFile()
             if (!file.exists()) return null
