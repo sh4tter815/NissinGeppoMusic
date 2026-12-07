@@ -1,5 +1,5 @@
 {
- "version": 98,
+ "version": 99,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -129,7 +129,7 @@
     },
     {
      "v": "youtube",
-     "label": "YouTubeサムネ",
+     "label": "MVサムネ",
      "illo": "bg_blur"
     }
    ]
