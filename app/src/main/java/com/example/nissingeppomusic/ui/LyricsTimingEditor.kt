@@ -57,6 +57,9 @@ import com.example.nissingeppomusic.ui.components.LucideTimer
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucidePlay
 import com.example.nissingeppomusic.ui.components.LucideRotateCcw
+import com.example.nissingeppomusic.ui.components.LucideDraw
+import com.example.nissingeppomusic.ui.components.LucideRepeat
+import com.example.nissingeppomusic.ui.components.LucideSkipBack
 import com.example.nissingeppomusic.ui.components.LucideX
 import com.example.nissingeppomusic.ui.components.pressScale
 
@@ -118,6 +121,21 @@ private fun EditorChip(label: String, selected: Boolean, accentColor: Color, onC
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+    }
+}
+
+@Composable
+private fun EditorIconButton(icon: LucideDraw, selected: Boolean, accentColor: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) accentColor else Color.White.copy(alpha = 0.10f))
+            .pressScale()
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        LucideIcon(icon, size = 18.dp, color = Color.White)
     }
 }
 
@@ -216,7 +234,8 @@ fun LyricsTimingEditor(
     var segEditMode by remember { mutableStateOf(false) }
     var editSegSel by remember { mutableStateOf(0) }
     // ループ再生（エディタ内だけの簡易ループ）
-    var loopOn by remember { mutableStateOf(false) }
+    // 作成ページでは既定でループONにし、編集の途中で次の曲へ切り替わるのを防ぐ（M406）
+    var loopOn by remember { mutableStateOf(true) }
     val lineListState = rememberLazyListState()
     val segListState = rememberLazyListState()
 
@@ -385,7 +404,7 @@ fun LyricsTimingEditor(
 
     // 縦画面では上流の共通ヘッダー（SongInfoHeader）と重ならないよう、タイトルをヘッダーの下から始める（M255）
     val editorConfig = LocalConfiguration.current
-    val editorTopPad = if (editorConfig.screenWidthDp > editorConfig.screenHeightDp) topPaddingDp + 42.dp else topPaddingDp + 144.dp
+    val editorTopPad = if (editorConfig.screenWidthDp > editorConfig.screenHeightDp) topPaddingDp + 42.dp else topPaddingDp + 52.dp
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -428,9 +447,9 @@ fun LyricsTimingEditor(
         Spacer(Modifier.height(12.dp))
         // 再生コントロール
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SmallButton("最初") { onSeek(0L) }
+            EditorIconButton(LucideSkipBack, false, accentColor) { onSeek(0L) }
             Spacer(Modifier.width(8.dp))
-            SmallButton("−5秒") { onSeek((currentPositionMs - 5000L).coerceAtLeast(0L)) }
+            SmallButton("-5") { onSeek((currentPositionMs - 5000L).coerceAtLeast(0L)) }
             Spacer(Modifier.width(8.dp))
             Box(
                 modifier = Modifier.size(44.dp).clip(RoundedCornerShape(999.dp)).background(Color.White.copy(alpha = 0.30f))
@@ -448,11 +467,11 @@ fun LyricsTimingEditor(
                 }
             }
             Spacer(Modifier.width(8.dp))
-            SmallButton("＋5秒") { onSeek(currentPositionMs + 5000L) }
+            SmallButton("+5") { onSeek(currentPositionMs + 5000L) }
             Spacer(Modifier.width(12.dp))
-            Text("${formatClock(currentPositionMs)} / ${formatClock(durationMs)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            Text("${formatClock(currentPositionMs)} / ${formatClock(durationMs)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1)
             Spacer(Modifier.width(10.dp))
-            EditorChip("ループ", loopOn, accentColor) { loopOn = !loopOn }
+            EditorIconButton(LucideRepeat, loopOn, accentColor) { loopOn = !loopOn }
             if (isLocal) {
                 Spacer(Modifier.weight(1f))
                 listOf(0.5f to "0.5x", 0.75f to "0.75x", 1.0f to "1.0x").forEach { (v, label) ->
@@ -482,10 +501,6 @@ fun LyricsTimingEditor(
                         cursorColor = accentColor
                     )
                 )
-                Spacer(Modifier.height(10.dp))
-                SmallButton("タイミングへ進む") {
-                    goToPhase(1)
-                }
             }
             1 -> {
                 // タイミング（M383: 行／単語を1ページに統合。モードは入る時のダイアログで選ぶ）
