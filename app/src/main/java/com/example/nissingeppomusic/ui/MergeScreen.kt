@@ -639,6 +639,10 @@ fun MergeScreen() {
     val activeTitle: String = if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle
     val activeArtist: String = if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist
     val activeAlbum: String = if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum
+    // タイトルコールの英題サブタイトル（M424。VocaDBで取得した分だけ。外部再生では出さない）
+    val activeTitleEn: String = if (isLocalPlayback) {
+        allApps.firstOrNull { it.label == activeTitle && it.artist == activeArtist && it.album == activeAlbum }?.titleEn ?: ""
+    } else ""
     val activeDurationMs: Long = if (isLocalPlayback) musicPlayerManager.duration else music.durationMs
     // 間奏バイパス（M409）: 再生位置と歌詞から間奏判定を DSP 側へ伝える
     LaunchedEffect(activePositionMs, activeLyricsLines, activeOffsetMs) {
@@ -1285,6 +1289,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 },
                 darkVeil = pvDarkVeil,
                 songTitle = activeTitle,
+                songSubTitle = activeTitleEn,
                 songArtist = activeArtist
             )
 
@@ -2085,6 +2090,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 title = activeTitle,
                 artist = activeArtist,
                 album = activeAlbum,
+                subTitle = activeTitleEn,
                 onClose = { lyricsUi.pvFullscreen =  false },
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
                 pvFontScale = settings.pvFontScale,
@@ -2609,12 +2615,6 @@ DisposableEffect(overlayLifecycleOwner) {
                     repo.setHidden(targetApp.packageName, willHide)
                     refreshApps()
                 },
-                onRemoveFromLibrary = { targetApp ->
-                    coroutineScope.launch {
-                        repo.removeFromLibrary(targetApp)
-                        refreshApps()
-                    }
-                },
                 playlists = foldersMap.entries.map { (id, v) -> id to v.first },
                 containingPlaylistIds = foldersMap.filterValues { app.packageName in it.second }.keys,
                 onTogglePlaylist = { targetApp, fid ->
@@ -2693,6 +2693,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         activeOffsetMs = activeOffsetMs,
                         activePositionMs = activePositionMs,
                         activeTitle = activeTitle,
+                        activeTitleEn = activeTitleEn,
                         activeTranslations = activeTranslations,
                         context = context,
                         coroutineScope = coroutineScope,
