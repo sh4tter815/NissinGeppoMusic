@@ -46,6 +46,7 @@ fun AppOptionDialog(
     onAddAlias: (AppInfo, String) -> Unit,
     onRemoveAlias: (AppInfo, String) -> Unit,
     onToggleHide: (AppInfo) -> Unit,
+    onRemoveFromLibrary: (AppInfo) -> Unit = {},
     playlists: List<Pair<String, String>> = emptyList(),
     containingPlaylistIds: Set<String> = emptySet(),
     onTogglePlaylist: (AppInfo, String) -> Unit = { _, _ -> },
@@ -61,6 +62,7 @@ fun AppOptionDialog(
     var yomiInputText by remember { mutableStateOf(app.customYomi) }
     var aliasInputText by remember { mutableStateOf("") }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
+    var showRemoveConfirmDialog by remember { mutableStateOf(false) }
     var newPlaylistNameInput by remember { mutableStateOf("") }
 
     // 楽曲ファイルのタグ情報（作曲者・リリース年など）。ローカルファイルのときだけ読み込む
@@ -323,6 +325,30 @@ fun AppOptionDialog(
                 fontWeight = fontWeight
             )
         }
+    } else if (showRemoveConfirmDialog) {
+        BlurDialog(onDismissRequest = { showRemoveConfirmDialog = false }) {
+            BlurDialogTitle("ライブラリから削除", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideTrash, onClose = { showRemoveConfirmDialog = false })
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "「${app.label}」をライブラリから削除しますか？\n登録とキャッシュ（アートワーク・サムネイル・歌詞）が消えます。音声ファイル自体は削除されません。",
+                color = Color.LightGray,
+                fontSize = 14.sp,
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+            BlurDialogButtonRow(
+                confirmText = "削除する",
+                onConfirm = {
+                    showRemoveConfirmDialog = false
+                    onRemoveFromLibrary(app)
+                    onDismiss()
+                },
+                dismissText = "キャンセル",
+                onDismiss = { showRemoveConfirmDialog = false },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
     } else {
         val trackPath = app.filePath.ifBlank { app.packageName }
         var favState by remember { mutableStateOf(app.isFavorite) }
@@ -393,6 +419,15 @@ fun AppOptionDialog(
                     } else {
                         OptionAction("hide", "非表示にする", danger = true, desc = "曲一覧から隠します") { onToggleHide(app); onDismiss() }
                     }
+                )
+            ),
+            OptionEntry(
+                kind = "remove",
+                label = "ライブラリから削除",
+                desc = "この曲の登録とキャッシュを削除します（音声ファイルは消えません）",
+                valueText = null,
+                actions = listOf(
+                    OptionAction("trash", "削除する", danger = true, desc = "確認画面を開きます") { showRemoveConfirmDialog = true }
                 )
             ),
             OptionEntry(
