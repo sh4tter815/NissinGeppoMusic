@@ -1111,7 +1111,7 @@ object LyricsManager {
      * 先行キャッシュ用（M349）。ローカル歌詞・インスト指定・端末キャッシュのどれかがあれば
      * 取得済みとして true を返す。無ければ取得を試みる。
      * 見つからなかった曲は .miss マーカーに記録し、30日間は再検索を抑える。
-     * force=true（全体更新）ではマーカーを無視し、キャッシュがある曲も取り直す。
+     * force=true（全体更新）ではマーカーを無視し、キャッシュがある曲も取り直す（ただし手動設定した歌詞は除く。M422）。
      * 取り直しは新しい取得が成功した時だけ差し替え、失敗したら元のキャッシュに戻す。
      */
     /** 先行キャッシュで実際に取得が要るか（prefetchLyrics の早期リターン条件の写し。M369） */
@@ -1119,6 +1119,7 @@ object LyricsManager {
         if (title.isBlank()) return false
         if (localLrcFile(filePath) != null) return false
         if (isInstrumentalOverride(context, title, artist, album)) return false
+        if (isManualLyrics(context, title, artist, album)) return false // 手動設定した歌詞は全体更新でも取り直さない（M422）
         val cache = cacheFile(context, title, artist, album)
         if (cache.exists() && !force) return false
         if (!force) {
@@ -1151,6 +1152,7 @@ object LyricsManager {
         if (title.isBlank()) return false
         if (localLrcFile(filePath) != null) return true
         if (isInstrumentalOverride(context, title, artist, album)) return true
+        if (isManualLyrics(context, title, artist, album)) return true // 手動設定した歌詞は全体更新でも取り直さない（M422）
         val cache = cacheFile(context, title, artist, album)
         val missFile = File(cache.absolutePath + ".miss")
         if (cache.exists() && !force) return true
@@ -1448,6 +1450,8 @@ object LyricsManager {
         } catch (e: Exception) {
             // 保存に失敗しても、表示への適用は呼び出し側で行う
         }
+        // 手動設定の印（M422）: 全体更新（14日ごとの取り直し）でも上書きしないためのマーカー
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".manual").writeText("1") } catch (e: Exception) { }
     }
 
     /**
@@ -1808,9 +1812,14 @@ object LyricsManager {
     fun hasLyricsOverride(context: Context, title: String, artist: String, album: String): Boolean =
         cacheFile(context, title, artist, album).exists() || isInstrumentalOverride(context, title, artist, album)
 
+    /** 手動で設定した歌詞かどうか（M422の上書き防止マーカーで判定） */
+    fun isManualLyrics(context: Context, title: String, artist: String, album: String): Boolean =
+        File(cacheFile(context, title, artist, album).absolutePath + ".manual").exists()
+
     /** 歌詞を外して「歌詞なし」にする。以後、この曲では自動取得も走らない */
     fun removeLyricsToNone(context: Context, title: String, artist: String, album: String) {
         try { cacheFile(context, title, artist, album).delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".manual").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".krc").delete() } catch (e: Exception) { }
@@ -1821,6 +1830,7 @@ object LyricsManager {
     fun clearLyricsOverride(context: Context, title: String, artist: String, album: String) {
         try { cacheFile(context, title, artist, album).delete() } catch (e: Exception) { }
         try { instrumentalFile(context, title, artist, album).delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".manual").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
     }
