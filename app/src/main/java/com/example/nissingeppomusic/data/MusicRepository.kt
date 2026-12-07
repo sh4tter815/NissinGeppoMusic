@@ -47,6 +47,10 @@ class MusicRepository(private val context: Context) {
         private var cachedRecords: List<TrackRecord>? = null
         private val albumArtCache = LruCache<Long, Bitmap>(24)
 
+        // 選択中（再生中）の曲専用の原画キャッシュ（M429で共有化: 別インスタンスからの差し替え・
+        // 削除でも evict が効くように、通常表示用の保存キャッシュとは別にメモリ保持する）
+        private val hiResArtCache = LruCache<String, Bitmap>(6)
+
         /** 診断表示用: アイコン（アートワーク）キャッシュの件数 */
         fun iconCacheEntryCount(): Int = albumArtCache.size()
 
@@ -552,6 +556,9 @@ class MusicRepository(private val context: Context) {
     // 高画質キャッシュ用ファイル名（旧画質キャッシュ "$artKey.jpg" と区別する）
     private fun artFile(artKey: String): File = File(artDir(), "${artKey}_hq.jpg")
 
+    // 手動で差し替えたジャケット用ファイル名（M429。自動取得より優先する）
+    private fun customArtFile(artKey: String): File = File(artDir(), "${artKey}_custom.jpg")
+
     private fun legacyArtFile(artKey: String): File = File(artDir(), "$artKey.jpg")
 
     /**
@@ -563,6 +570,16 @@ class MusicRepository(private val context: Context) {
     private fun loadArtBitmap(rec: TrackRecord, allowSourceDecode: Boolean, forceRetry: Boolean = false): Bitmap? {
         val memKey = rec.memKey()
         albumArtCache.get(memKey)?.let { return it }
+
+        // 手動で差し替えたジャケット（M429）があれば最優先で使う
+        val customFile = customArtFile(rec.artKey())
+        if (customFile.exists()) {
+            val fromCustom = try { BitmapFactory.decodeFile(customFile.absolutePath) } catch (_: Exception) { null }
+            if (fromCustom != null) {
+                albumArtCache.put(memKey, fromCustom)
+                return fromCustom
+            }
+        }
 
         val file = artFile(rec.artKey())
         if (file.exists()) {
@@ -628,9 +645,51 @@ class MusicRepository(private val context: Context) {
         return scaled
     }
 
-    // 選択中（再生中）の曲専用の原画キャッシュ。通常表示用の保存キャッシュ（最大900px）
-    // とは別に、原画デコード（最大1000px）をメモリに保持する
-    private val hiResArtCache = LruCache<String, Bitmap>(6)
+    /** 手動で差し替えたジャケット（M429）があるか */
+    fun hasCustomArtwork(filePath: String, uriString: String): Boolean {
+        val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return false
+        return customArtFile(rec.artKey()).exists()
+    }
+
+    /** 端末の画像をこの曲のジャケットとして保存する（M429）。自動取得より優先される */
+    fun saveCustomArtwork(filePath: String, uriString: String, imageUri: Uri): Boolean {
+        val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return false
+        if (isExcluded(rec.filePath)) return false
+        val raw = try {
+            context.contentResolver.openInputStream(imageUri)?.use { BitmapFactory.decodeStream(it) }
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        val decoded = if (raw.config == Bitmap.Config.HARDWARE) raw.copy(Bitmap.Config.ARGB_8888, false) ?: raw else raw
+        val maxDim = maxOf(decoded.width, decoded.height)
+        val scaled = if (maxDim > 1000) {
+            val ratio = 1000f / maxDim
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * ratio).toInt().coerceAtLeast(1),
+                (decoded.height * ratio).toInt().coerceAtLeast(1),
+                true
+            )
+        } else decoded
+        return try {
+            FileOutputStream(customArtFile(rec.artKey())).use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            albumArtCache.remove(rec.memKey())
+            hiResArtCache.remove(rec.artKey())
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** 手動ジャケットを外して自動取得に戻す（M429） */
+    fun deleteCustomArtwork(filePath: String, uriString: String) {
+        val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return
+        try { customArtFile(rec.artKey()).delete() } catch (_: Exception) { }
+        albumArtCache.remove(rec.memKey())
+        hiResArtCache.remove(rec.artKey())
+    }
 
     /**
      * キュー表示用: 1曲分のアートをその場で読み込む。
@@ -652,6 +711,15 @@ class MusicRepository(private val context: Context) {
         val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return null
         val key = rec.artKey()
         hiResArtCache.get(key)?.let { return it }
+        // 手動で差し替えたジャケット（M429）があれば、原画の代わりにそちらを使う
+        val customFile = customArtFile(key)
+        if (customFile.exists()) {
+            val fromCustom = try { BitmapFactory.decodeFile(customFile.absolutePath) } catch (_: Exception) { null }
+            if (fromCustom != null) {
+                hiResArtCache.put(key, fromCustom)
+                return fromCustom
+            }
+        }
         val raw = decodeArtFromSource(rec.albumId, rec.filePath) ?: return null
         // getPixel等の画素アクセスに備え、HARDWAREビットマップはソフトウェアへ変換する
         val decoded = if (raw.config == Bitmap.Config.HARDWARE) {
