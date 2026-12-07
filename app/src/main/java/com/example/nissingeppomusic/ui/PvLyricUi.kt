@@ -4920,6 +4920,58 @@ private fun KaraokeTelopSlot(
 
 
 @Composable
+// カラオケ用タイトルコール（M421）: PVの文字バラバラ配置を動きなしで流用し、フェードインだけで出す。
+// 文字は白枠線＋中はアクセントカラー（お試し仕様。合わなければ塗りだけに戻せるよう、この部品内に閉じ込める）
+@Composable
+private fun KaraokeTitleCall(
+    title: String,
+    fontFamily: FontFamily?,
+    enFontFamily: FontFamily?,
+    accentColor: Color,
+    alpha: Float,
+    maxWidthDp: Float,
+    modifier: Modifier = Modifier
+) {
+    val chunks = remember(title) { splitLyricUnits(title, "") }
+    // 1行に収まる最大サイズ（em概算: 英字は約0.6em、日本語は1em）
+    val totalEm = remember(chunks) {
+        chunks.sumOf { c -> c.sumOf { ch -> if (ch.code < 128) 0.6 else 1.0 }.toDouble() }.toFloat() + 0.1f * (chunks.size - 1).coerceAtLeast(0)
+    }
+    val fontSizeSp = minOf(46f, (maxWidthDp - 32f) / totalEm.coerceAtLeast(1f))
+    val density = LocalDensity.current
+    val strokePx = with(density) { (fontSizeSp * 0.18f).sp.toPx() }
+    Row(
+        modifier = modifier.graphicsLayer { this.alpha = alpha },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        chunks.forEachIndexed { idx, chunk ->
+            val seed = title.hashCode() * 31 + idx * 131
+            val dx = ((seed / 7) % 13 - 6)
+            val dy = ((seed / 11) % 11 - 5)
+            val rot = ((seed / 13) % 9 - 4).toFloat()
+            val isLatin = chunk.isNotEmpty() && chunk.all { it.code < 128 }
+            Box(modifier = Modifier.offset(x = dx.dp, y = dy.dp).graphicsLayer { rotationZ = rot }) {
+                Text(
+                    text = chunk,
+                    fontFamily = if (isLatin) (enFontFamily ?: fontFamily) else fontFamily,
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    style = TextStyle(drawStyle = Stroke(width = strokePx, join = StrokeJoin.Round))
+                )
+                Text(
+                    text = chunk,
+                    fontFamily = if (isLatin) (enFontFamily ?: fontFamily) else fontFamily,
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+            }
+        }
+    }
+}
+
 fun KaraokeTelopOverlay(
     lines: List<LyricLine>,
     positionMs: Long,
@@ -5154,8 +5206,65 @@ fun KaraokeTelopOverlay(
             curIdx % 2 == 0 -> { topLine = curLine; bottomLine = nextLine }
             else -> { topLine = nextLine; bottomLine = curLine }
         }
+        // タイトルコール（M421）: 前奏区間（最初のクレジットでない行まで・2秒以上ある場合）だけ、
+        // 約5秒を上限に表示する。表示中はスロットを隠す
+        val telopCreditCount = remember(lines, title) { pvLeadingCreditCount(lines, title) }
+        val telopIntroEndMs = remember(lines, telopCreditCount) { lines.getOrNull(telopCreditCount)?.timeMs ?: 0L }
+        val telopTitleActive = telopIntroEndMs >= 2000L && pos < telopIntroEndMs && pos < 5000L
+        var telopCallShown by remember { mutableStateOf(false) }
+        var telopCallExiting by remember { mutableStateOf(false) }
+        LaunchedEffect(telopTitleActive) {
+            if (telopTitleActive) {
+                telopCallExiting = false
+                telopCallShown = true
+            } else if (telopCallShown) {
+                telopCallExiting = true
+                delay(550)
+                telopCallShown = false
+                telopCallExiting = false
+            }
+        }
+        val telopCallAlpha = remember { Animatable(0f) }
+        LaunchedEffect(telopCallShown, telopCallExiting) {
+            telopCallAlpha.animateTo(if (telopCallShown && !telopCallExiting) 1f else 0f, animationSpec = tween(500))
+        }
+        val telopCreditTexts = remember(lines, telopCreditCount) {
+            lines.take(telopCreditCount).map { it.text.trim() }.filter { isPvCreditLine(it) }.take(3)
+        }
+        if (telopCallShown && title.isNotBlank()) {
+            KaraokeTitleCall(
+                title = title,
+                fontFamily = fontFamily,
+                enFontFamily = enFontFamily,
+                accentColor = accentColor,
+                alpha = telopCallAlpha.value,
+                maxWidthDp = maxWidth.value,
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth()
+            )
+            // 右下クレジット: 作詞・作曲クレジットがあればそれ、無ければアーティスト名
+            val telopCreditLines = if (telopCreditTexts.isNotEmpty()) telopCreditTexts else listOfNotNull(artist.takeIf { it.isNotBlank() })
+            if (telopCreditLines.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 26.dp, bottom = 24.dp)
+                        .graphicsLayer { alpha = telopCallAlpha.value },
+                    horizontalAlignment = Alignment.End
+                ) {
+                    telopCreditLines.forEach { creditText ->
+                        Text(
+                            text = creditText,
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 13.sp,
+                            fontFamily = fontFamily,
+                            style = TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(1.5f, 1.5f), blurRadius = 4f))
+                        )
+                    }
+                }
+            }
+        }
         Column(
-            modifier = if (isLandscape) {
+            modifier = (if (isLandscape) {
                 // 横画面（M415）: テロップは全幅に出し、上下スロットの左右ずらしは維持。
                 // 右端のボタン列と左下の操作ボタンの分だけ余白を取り、表示中心を少し上へ寄せる
                 Modifier
@@ -5167,7 +5276,7 @@ fun KaraokeTelopOverlay(
                     .align(Alignment.CenterStart)
                     .fillMaxWidth()
                     .padding(start = 24.dp, end = 24.dp)
-            }
+            }).graphicsLayer { alpha = if (telopCallShown && !telopCallExiting) 0f else 1f }
         ) {
             KaraokeTelopSlot(
                 line = topLine,
