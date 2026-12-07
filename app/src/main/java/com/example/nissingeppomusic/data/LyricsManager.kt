@@ -604,7 +604,9 @@ object LyricsManager {
                 // ないか一度だけ確認し、あればそちらへ差し替える。無いことを確認したら
                 // .nokrc マーカーを残し、次回からは確認しない
                 val noKrcFile = File(cache.absolutePath + ".nokrc")
-                if (netAllowed && !noKrcFile.exists() && title.isNotBlank()) {
+                // 手動で選んだ歌詞（M422の .manual）は自動の文字同期差し替えの対象にしない（M427）。
+                // ここで差し替えると、候補から選んだ行同期バージョンが次回読み込みで別バージョンに化ける
+                if (netAllowed && !noKrcFile.exists() && title.isNotBlank() && !isManualLyrics(context, title, artist, album)) {
                     val qTitle = title.replace(Regex("""^\\s*\\d{1,3}\\s*[.．、:：_\\-]\\s*"""), "").ifBlank { title }
                     val krcText = try {
                         fetchKugouKrc(qTitle, artist, durationMs)
