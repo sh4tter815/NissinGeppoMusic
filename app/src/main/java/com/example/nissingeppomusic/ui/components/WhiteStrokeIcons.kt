@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 data class LucideDraw(val paths: List<String>, val circles: List<Triple<Float, Float, Float>> = emptyList())
 
 val LucideHome = LucideDraw(listOf("M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"))
+val LucideWifi = LucideDraw(listOf("M2 8.82a15 15 0 0 1 4.17-2.65 17 17 0 0 1 11.64 0 15 15 0 0 1 4.18 2.65", "M5 12.859a10 10 0 0 1 14 0", "M8.5 16.429a5 5 0 0 1 7 0"), listOf(Triple(12f, 20f, 0.5f)))
+val LucideSignal = LucideDraw(listOf("M7 20v-4", "M12 20v-8", "M17 20V8", "M22 4v16"), listOf(Triple(2f, 20f, 0.5f)))
 val LucideSearch = LucideDraw(listOf("m21 21-4.34-4.34"), listOf(Triple(11f, 11f, 8f)))
 val LucideTag = LucideDraw(listOf("M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"), listOf(Triple(7.5f, 7.5f, 0.5f)))
 val LucideEqual = LucideDraw(listOf("M5 9h14", "M5 15h14"))
