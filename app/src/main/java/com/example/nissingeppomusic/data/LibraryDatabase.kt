@@ -47,6 +47,15 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 4) {
+            // M401: ユーザーデータ（再生数・最終再生・歌詞補正・お気に入り・非表示・検索エイリアス）
+            db.execSQL("ALTER TABLE tracks ADD COLUMN playCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN lastPlayedAt INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN lyricOffsetMs INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN isHidden INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tracks ADD COLUMN searchAliases TEXT NOT NULL DEFAULT ''")
+        }
         if (oldVersion < 3) {
             // M400: 取得状態の時刻とニコニコ動画ID（サムネ・歌詞の未発見は30日後に再検索する）
             db.execSQL("ALTER TABLE tracks ADD COLUMN thumbMissAt INTEGER NOT NULL DEFAULT 0")
@@ -75,6 +84,20 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         val db = writableDatabase
         db.beginTransaction()
         try {
+            // 再スキャン等で新規レコード（拡張列が初期値）を受けても、DBに残っている
+            // 取得状態・ユーザーデータを消さないよう、既存行を控えておく（M401）
+            val existing = HashMap<Long, TrackRecord>()
+            try {
+                db.query("tracks", null, null, null, null, null, null).use { c ->
+                    while (c.moveToNext()) {
+                        val r = trackRecordFromCursor(c)
+                        existing[r.id] = r
+                    }
+                }
+            } catch (e: Exception) {
+                // 旧版のDBなど列が揃わない場合は控えなしで進める
+                existing.clear()
+            }
             db.delete("tracks", null, null)
             db.delete("track_artists", null, null)
             val artistIds = HashMap<String, Long>()
@@ -111,6 +134,9 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                     val upd = ContentValues().apply { put("yomi", albumYomi) }
                     db.update("albums", upd, "name = ? AND artistName = ?", arrayOf(r.album, r.artist))
                 }
+                val ex = existing[r.id]
+                fun <T> keep(newVal: T, oldVal: T?, defVal: T): T =
+                    if (newVal == defVal && oldVal != null && oldVal != defVal) oldVal else newVal
                 val trackCv = ContentValues().apply {
                     put("id", r.id)
                     put("title", r.title)
@@ -123,15 +149,21 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                     put("dateModified", r.dateModified)
                     put("trackNo", r.track)
                     put("dateAdded", r.dateAdded)
-                    put("bitrateKbps", r.bitrateKbps)
-                    put("sampleRate", r.sampleRate)
-                    put("bitDepth", r.bitDepth)
-                    put("hiRes", if (r.hiRes) 1 else 0)
-                    put("thumbState", r.thumbState)
-                    put("lyricsState", r.lyricsState)
-                    put("thumbMissAt", r.thumbMissAt)
-                    put("lyricsMissAt", r.lyricsMissAt)
-                    put("nicoId", r.nicoId)
+                    put("bitrateKbps", keep(r.bitrateKbps, ex?.bitrateKbps, 0))
+                    put("sampleRate", keep(r.sampleRate, ex?.sampleRate, 0))
+                    put("bitDepth", keep(r.bitDepth, ex?.bitDepth, 0))
+                    put("hiRes", if (keep(r.hiRes, ex?.hiRes, false)) 1 else 0)
+                    put("thumbState", keep(r.thumbState, ex?.thumbState, 0))
+                    put("lyricsState", keep(r.lyricsState, ex?.lyricsState, 0))
+                    put("thumbMissAt", keep(r.thumbMissAt, ex?.thumbMissAt, 0L))
+                    put("lyricsMissAt", keep(r.lyricsMissAt, ex?.lyricsMissAt, 0L))
+                    put("nicoId", keep(r.nicoId, ex?.nicoId, ""))
+                    put("playCount", keep(r.playCount, ex?.playCount, 0))
+                    put("lastPlayedAt", keep(r.lastPlayedAt, ex?.lastPlayedAt, 0L))
+                    put("lyricOffsetMs", keep(r.lyricOffsetMs, ex?.lyricOffsetMs, 0L))
+                    put("isFavorite", if (keep(r.isFavorite, ex?.isFavorite, false)) 1 else 0)
+                    put("isHidden", if (keep(r.isHidden, ex?.isHidden, false)) 1 else 0)
+                    put("searchAliases", aliasesToJson(keep(r.searchAliases, ex?.searchAliases, emptyList())))
                 }
                 db.insert("tracks", null, trackCv)
                 splitArtists(r.artist).forEachIndexed { idx, name ->
@@ -168,55 +200,63 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         if (!saved) return null
         val list = mutableListOf<TrackRecord>()
         db.query("tracks", null, null, null, null, null, "rowid").use { c ->
-            val idC = c.getColumnIndexOrThrow("id")
-            val titleC = c.getColumnIndexOrThrow("title")
-            val titleYomiC = c.getColumnIndexOrThrow("titleYomi")
-            val artistC = c.getColumnIndexOrThrow("artist")
-            val albumC = c.getColumnIndexOrThrow("album")
-            val albumIdC = c.getColumnIndexOrThrow("albumId")
-            val pathC = c.getColumnIndexOrThrow("filePath")
-            val uriC = c.getColumnIndexOrThrow("uri")
-            val modC = c.getColumnIndexOrThrow("dateModified")
-            val trackC = c.getColumnIndexOrThrow("trackNo")
-            val addedC = c.getColumnIndexOrThrow("dateAdded")
-            val bitrateC = c.getColumnIndexOrThrow("bitrateKbps")
-            val sampleRateC = c.getColumnIndexOrThrow("sampleRate")
-            val bitDepthC = c.getColumnIndexOrThrow("bitDepth")
-            val hiResC = c.getColumnIndexOrThrow("hiRes")
-            val thumbC = c.getColumnIndexOrThrow("thumbState")
-            val lyricsC = c.getColumnIndexOrThrow("lyricsState")
-            val thumbMissC = c.getColumnIndexOrThrow("thumbMissAt")
-            val lyricsMissC = c.getColumnIndexOrThrow("lyricsMissAt")
-            val nicoC = c.getColumnIndexOrThrow("nicoId")
             while (c.moveToNext()) {
-                list.add(
-                    TrackRecord(
-                        id = c.getLong(idC),
-                        title = c.getString(titleC) ?: "",
-                        artist = c.getString(artistC) ?: "",
-                        album = c.getString(albumC) ?: "",
-                        albumId = c.getLong(albumIdC),
-                        filePath = c.getString(pathC) ?: "",
-                        uriString = c.getString(uriC) ?: "",
-                        dateModified = c.getLong(modC),
-                        track = c.getInt(trackC),
-                        dateAdded = c.getLong(addedC),
-                        titleYomi = c.getString(titleYomiC) ?: "",
-                        albumYomi = "",
-                        bitrateKbps = c.getInt(bitrateC),
-                        sampleRate = c.getInt(sampleRateC),
-                        bitDepth = c.getInt(bitDepthC),
-                        hiRes = c.getInt(hiResC) != 0,
-                        thumbState = c.getInt(thumbC),
-                        lyricsState = c.getInt(lyricsC),
-                        thumbMissAt = c.getLong(thumbMissC),
-                        lyricsMissAt = c.getLong(lyricsMissC),
-                        nicoId = c.getString(nicoC) ?: ""
-                    )
-                )
+                list.add(trackRecordFromCursor(c))
             }
         }
         return list
+    }
+
+    /** tracks のカーソル（全列）から TrackRecord を組み立てる */
+    private fun trackRecordFromCursor(c: android.database.Cursor): TrackRecord {
+        fun str(name: String): String = c.getString(c.getColumnIndexOrThrow(name)) ?: ""
+        fun lng(name: String): Long = c.getLong(c.getColumnIndexOrThrow(name))
+        fun int(name: String): Int = c.getInt(c.getColumnIndexOrThrow(name))
+        return TrackRecord(
+            id = lng("id"),
+            title = str("title"),
+            artist = str("artist"),
+            album = str("album"),
+            albumId = lng("albumId"),
+            filePath = str("filePath"),
+            uriString = str("uri"),
+            dateModified = lng("dateModified"),
+            track = int("trackNo"),
+            dateAdded = lng("dateAdded"),
+            titleYomi = str("titleYomi"),
+            albumYomi = "",
+            bitrateKbps = int("bitrateKbps"),
+            sampleRate = int("sampleRate"),
+            bitDepth = int("bitDepth"),
+            hiRes = int("hiRes") != 0,
+            thumbState = int("thumbState"),
+            lyricsState = int("lyricsState"),
+            thumbMissAt = lng("thumbMissAt"),
+            lyricsMissAt = lng("lyricsMissAt"),
+            nicoId = str("nicoId"),
+            playCount = int("playCount"),
+            lastPlayedAt = lng("lastPlayedAt"),
+            lyricOffsetMs = lng("lyricOffsetMs"),
+            isFavorite = int("isFavorite") != 0,
+            isHidden = int("isHidden") != 0,
+            searchAliases = aliasesFromJson(str("searchAliases"))
+        )
+    }
+
+    /** 検索エイリアスの保存形式（JSON配列文字列。空は ""） */
+    private fun aliasesToJson(list: List<String>): String =
+        if (list.isEmpty()) "" else org.json.JSONArray(list).toString()
+
+    private fun aliasesFromJson(json: String): List<String> {
+        if (json.isBlank()) return emptyList()
+        return try {
+            val arr = org.json.JSONArray(json)
+            val out = mutableListOf<String>()
+            for (i in 0 until arr.length()) out.add(arr.getString(i))
+            out
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 
     // ---------------- 取得状態の行単位更新（M400） ----------------
@@ -273,6 +313,127 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             put("hiRes", if (hiRes) 1 else 0)
         }
         db.update("tracks", cv, "id = ?", arrayOf(id.toString()))
+    }
+
+    // ---------------- ユーザーデータ（M401） ----------------
+
+    /** ユーザーデータ一式（再生数・最終再生・歌詞補正・お気に入り・非表示・エイリアス） */
+    data class UserData(
+        val playCount: Int,
+        val lastPlayedAt: Long,
+        val lyricOffsetMs: Long,
+        val isFavorite: Boolean,
+        val isHidden: Boolean,
+        val searchAliases: List<String>
+    )
+
+    fun readUserData(id: Long): UserData? {
+        val db = readableDatabase
+        return db.query(
+            "tracks",
+            arrayOf("playCount", "lastPlayedAt", "lyricOffsetMs", "isFavorite", "isHidden", "searchAliases"),
+            "id = ?", arrayOf(id.toString()), null, null, null
+        ).use { c ->
+            if (!c.moveToFirst()) null
+            else UserData(
+                playCount = c.getInt(0),
+                lastPlayedAt = c.getLong(1),
+                lyricOffsetMs = c.getLong(2),
+                isFavorite = c.getInt(3) != 0,
+                isHidden = c.getInt(4) != 0,
+                searchAliases = aliasesFromJson(c.getString(5) ?: "")
+            )
+        }
+    }
+
+    /** ユーザーデータのうち、null でない項目だけを更新する */
+    fun updateUserData(
+        id: Long,
+        playCount: Int? = null,
+        lastPlayedAt: Long? = null,
+        lyricOffsetMs: Long? = null,
+        isFavorite: Boolean? = null,
+        isHidden: Boolean? = null,
+        searchAliases: List<String>? = null
+    ) {
+        val cv = ContentValues()
+        if (playCount != null) cv.put("playCount", playCount)
+        if (lastPlayedAt != null) cv.put("lastPlayedAt", lastPlayedAt)
+        if (lyricOffsetMs != null) cv.put("lyricOffsetMs", lyricOffsetMs)
+        if (isFavorite != null) cv.put("isFavorite", if (isFavorite) 1 else 0)
+        if (isHidden != null) cv.put("isHidden", if (isHidden) 1 else 0)
+        if (searchAliases != null) cv.put("searchAliases", aliasesToJson(searchAliases))
+        if (cv.size() == 0) return
+        writableDatabase.update("tracks", cv, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** 再生回数を1つ増やし、最終再生日時を更新する */
+    fun incrementPlay(id: Long, now: Long) {
+        writableDatabase.execSQL(
+            "UPDATE tracks SET playCount = playCount + 1, lastPlayedAt = ? WHERE id = ?",
+            arrayOf(now, id)
+        )
+    }
+
+    /** URI（content://…）から楽曲IDを引く */
+    fun findTrackIdByUri(uri: String): Long? {
+        val db = readableDatabase
+        return db.query("tracks", arrayOf("id"), "uri = ?", arrayOf(uri), null, null, null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
+        }
+    }
+
+    /** ファイルパスから楽曲IDを引く */
+    fun findTrackIdByPath(path: String): Long? {
+        val db = readableDatabase
+        return db.query("tracks", arrayOf("id"), "filePath = ?", arrayOf(path), null, null, null).use { c ->
+            if (c.moveToFirst()) c.getLong(0) else null
+        }
+    }
+
+    /** お気に入り曲のURI一覧（DB分） */
+    fun favoriteUris(): List<String> = queryStringColumn("uri", "isFavorite = 1")
+
+    /** お気に入り曲のファイルパス一覧（DB分） */
+    fun favoritePaths(): List<String> = queryStringColumn("filePath", "isFavorite = 1")
+
+    /** 非表示曲のURI一覧（DB分） */
+    fun hiddenUris(): List<String> = queryStringColumn("uri", "isHidden = 1")
+
+    private fun queryStringColumn(column: String, where: String): List<String> {
+        val db = readableDatabase
+        val list = mutableListOf<String>()
+        db.query("tracks", arrayOf(column), where, null, null, null, null).use { c ->
+            while (c.moveToNext()) list.add(c.getString(0) ?: "")
+        }
+        return list
+    }
+
+    /** 再生統計（ファイルパス → 再生回数・最終再生日時。再生実績がある曲だけ） */
+    fun playStatsByPath(): Map<String, Pair<Int, Long>> {
+        val db = readableDatabase
+        val map = HashMap<String, Pair<Int, Long>>()
+        db.query("tracks", arrayOf("filePath", "playCount", "lastPlayedAt"), "playCount > 0 OR lastPlayedAt > 0", null, null, null, null).use { c ->
+            while (c.moveToNext()) {
+                val path = c.getString(0) ?: ""
+                if (path.isNotEmpty()) map[path] = c.getInt(1) to c.getLong(2)
+            }
+        }
+        return map
+    }
+
+    /** 検索エイリアス（URI → エイリアス一覧。登録がある曲だけ） */
+    fun aliasesByUri(): Map<String, List<String>> {
+        val db = readableDatabase
+        val map = HashMap<String, List<String>>()
+        db.query("tracks", arrayOf("uri", "searchAliases"), "searchAliases != ''", null, null, null, null).use { c ->
+            while (c.moveToNext()) {
+                val uri = c.getString(0) ?: ""
+                val list = aliasesFromJson(c.getString(1) ?: "")
+                if (uri.isNotEmpty() && list.isNotEmpty()) map[uri] = list
+            }
+        }
+        return map
     }
 
     // ---------------- アーティスト／アルバム情報（M399） ----------------
@@ -389,7 +550,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
     }
 }
 
@@ -403,6 +564,8 @@ private fun SQLiteDatabase.exec_sql_tracks() {
             "dateModified INTEGER NOT NULL DEFAULT 0, trackNo INTEGER NOT NULL DEFAULT 0, dateAdded INTEGER NOT NULL DEFAULT 0, " +
             "bitrateKbps INTEGER NOT NULL DEFAULT 0, sampleRate INTEGER NOT NULL DEFAULT 0, bitDepth INTEGER NOT NULL DEFAULT 0, " +
             "hiRes INTEGER NOT NULL DEFAULT 0, thumbState INTEGER NOT NULL DEFAULT 0, lyricsState INTEGER NOT NULL DEFAULT 0, " +
-            "thumbMissAt INTEGER NOT NULL DEFAULT 0, lyricsMissAt INTEGER NOT NULL DEFAULT 0, nicoId TEXT NOT NULL DEFAULT '')"
+            "thumbMissAt INTEGER NOT NULL DEFAULT 0, lyricsMissAt INTEGER NOT NULL DEFAULT 0, nicoId TEXT NOT NULL DEFAULT '', " +
+            "playCount INTEGER NOT NULL DEFAULT 0, lastPlayedAt INTEGER NOT NULL DEFAULT 0, lyricOffsetMs INTEGER NOT NULL DEFAULT 0, " +
+            "isFavorite INTEGER NOT NULL DEFAULT 0, isHidden INTEGER NOT NULL DEFAULT 0, searchAliases TEXT NOT NULL DEFAULT '')"
     )
 }
