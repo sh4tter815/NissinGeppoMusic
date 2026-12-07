@@ -7,24 +7,18 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
-import android.media.MediaScannerConnection
 import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
 
 typealias AppRepository = MusicRepository
 
@@ -36,8 +30,6 @@ class MusicRepository(private val context: Context) {
 
     // 起動時のアート補完（ヒール）をリスト表示の裏で回すためのスコープ
     private val healScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    // ライブラリから削除した曲のID（MediaStore側を消せなかった場合の復活防止。M423）
-    private val removedIdsKey = "removed_track_ids_v1"
     private var healTargetRecords: List<TrackRecord>? = null
     private var healForceRetry: Boolean = false
     private var healVersionToApply: Int = -1
@@ -131,8 +123,6 @@ class MusicRepository(private val context: Context) {
 
     /** 設定の「ライブラリを再スキャン」用: 保存済みレコードを使わず、最初からスキャンし直す */
     suspend fun rescanLibrary(): List<AppInfo> = withContext(Dispatchers.IO) {
-        // 再スキャンは最初からやり直す操作なので、削除IDリストも解除する（M423）
-        try { libraryDb.setMetaValue(removedIdsKey, "") } catch (_: Exception) {}
         val records = fullScan()
         cachedRecords = records
         healTargetRecords = null
@@ -141,99 +131,9 @@ class MusicRepository(private val context: Context) {
         result
     }
 
-    /** ライブラリから削除した曲のID一覧（M423） */
-    private fun loadRemovedTrackIds(): Set<Long> = try {
-        libraryDb.getMetaValue(removedIdsKey)?.split(",")?.mapNotNull { it.trim().toLongOrNull() }?.toSet() ?: emptySet()
-    } catch (_: Exception) {
-        emptySet()
-    }
-
-    /**
-     * 曲をライブラリから削除する（M423）: レコードとキャッシュ類を消し、MediaStore側の登録も消す。
-     * 音声ファイル自体には触らない。MediaStore側を消せなかった場合はIDを除外リストに残し、
-     * 次回以降の差分更新で復活しないようにする（設定の再スキャンで解除される）
-     */
-    suspend fun removeFromLibrary(app: AppInfo) = withContext(Dispatchers.IO) {
-        val all = cachedRecords ?: loadRecordsFromDisk() ?: return@withContext
-        val rec = all.firstOrNull { it.uriString == app.packageName }
-            ?: all.firstOrNull { app.filePath.isNotBlank() && it.filePath == app.filePath }
-            ?: return@withContext
-        val remaining = all.filter { it.id != rec.id }
-        cachedRecords = remaining
-        saveRecordsToDisk(remaining)
-        try { libraryDb.deletePlaylistTrack(rec.uriString) } catch (_: Exception) {}
-        // キャッシュ類の掃除（アートワーク／サムネイル／歌詞）。音声ファイルは消さない
-        try { artFile(rec.artKey()).delete() } catch (_: Exception) {}
-        try { legacyArtFile(rec.artKey()).delete() } catch (_: Exception) {}
-        try { File(artDir(), "${rec.artKey()}.none").delete() } catch (_: Exception) {}
-        try { File(context.filesDir, "thumbnails/${rec.id}.jpg").delete() } catch (_: Exception) {}
-        try { LyricsManager.deleteLyricsCacheFiles(context, rec.title, rec.artist, rec.album) } catch (_: Exception) {}
-        // MediaStore側の登録も消す（ファイルが既に無い前提の後始末）
-        var storeDeleted = false
-        try {
-            storeDeleted = context.contentResolver.delete(Uri.parse(rec.uriString), null, null) > 0
-        } catch (_: Exception) {
-            storeDeleted = false
-        }
-        if (!storeDeleted) {
-            try {
-                libraryDb.setMetaValue(removedIdsKey, (loadRemovedTrackIds() + rec.id).joinToString(","))
-            } catch (_: Exception) {}
-        }
-        invalidateCache()
-    }
-
-    /**
-     * MediaStore未登録の新規ファイルと、消えたファイルの後始末をメディアスキャナへ依頼する（M423）。
-     * 新規は Music／Downloads と既知曲のフォルダを歩いて集め、消えた分は既知パスの存在確認で拾う。
-     * 対象が無ければ即座に戻る。スキャン完了（または20秒のタイムアウト）まで待つ
-     */
-    private suspend fun prescanMediaStore(known: List<TrackRecord>) {
-        val knownPaths = known.map { it.filePath }.filter { it.isNotBlank() }
-        val targets = LinkedHashSet<String>()
-        for (p in knownPaths) {
-            try {
-                if (!File(p).exists()) targets.add(p)
-            } catch (_: Exception) {}
-        }
-        val roots = LinkedHashSet<File>()
-        try { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)?.let { roots.add(it) } } catch (_: Exception) {}
-        try { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.let { roots.add(it) } } catch (_: Exception) {}
-        for (p in knownPaths) {
-            try { File(p).parentFile?.let { roots.add(it) } } catch (_: Exception) {}
-        }
-        val audioExt = setOf("mp3", "flac", "m4a", "aac", "wav", "ogg", "oga", "opus", "aif", "aiff", "wma", "dsf", "dff")
-        val knownSet = knownPaths.toSet()
-        var examined = 0
-        for (root in roots) {
-            try {
-                if (!root.isDirectory) continue
-                for (f in root.walkTopDown().maxDepth(6)) {
-                    if (examined > 6000 || targets.size > 2000) break
-                    if (!f.isFile) continue
-                    examined++
-                    if (f.extension.lowercase() in audioExt && f.absolutePath !in knownSet) targets.add(f.absolutePath)
-                }
-            } catch (_: Exception) {}
-        }
-        if (targets.isEmpty()) return
-        try {
-            withTimeoutOrNull(20000) {
-                suspendCancellableCoroutine<Unit> { cont ->
-                    val list = targets.toList()
-                    val remaining = AtomicInteger(list.size)
-                    MediaScannerConnection.scanFile(context, list.toTypedArray(), null) { _, _ ->
-                        if (remaining.decrementAndGet() <= 0 && cont.isActive) cont.resume(Unit)
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-    }
-
     // ---------------- スキャン / 差分更新 ----------------
 
-    private suspend fun fullScan(): List<TrackRecord> {
-        prescanMediaStore(loadRecordsFromDisk() ?: emptyList())
+    private fun fullScan(): List<TrackRecord> {
         val records = queryTrackRecords(null, null)
         // 初回だけアートを全曲分デコードしてアプリ内に保存する（除外フォルダ配下は除く）
         records.forEach {
@@ -257,10 +157,8 @@ class MusicRepository(private val context: Context) {
      * MediaStoreの (ID, DATE_MODIFIED) だけを軽く問い合わせて差分を検出し、
      * 追加・変更された曲だけを取り直す。変化がなければ null を返す。
      */
-    private suspend fun applyDiff(old: List<TrackRecord>): List<TrackRecord>? {
-        prescanMediaStore(old)
-        val removedTrackIds = loadRemovedTrackIds()
-        val current = (queryIdAndDateModified() ?: return null).filterKeys { it !in removedTrackIds }
+    private fun applyDiff(old: List<TrackRecord>): List<TrackRecord>? {
+        val current = queryIdAndDateModified() ?: return null
         val oldById = old.associateBy { it.id }
 
         val removedIds = oldById.keys - current.keys
@@ -374,8 +272,7 @@ class MusicRepository(private val context: Context) {
                 }
             }
         } catch (_: Exception) {}
-        val removedTrackIds = loadRemovedTrackIds()
-        return if (removedTrackIds.isEmpty()) records else records.filter { it.id !in removedTrackIds }
+        return records
     }
 
     private fun audioCollection(): Uri {
@@ -421,6 +318,7 @@ class MusicRepository(private val context: Context) {
                 albumArt = albumArtBitmap,
                 artist = rec.artist,
                 album = rec.album,
+                titleEn = rec.titleEn,
                 filePath = rec.filePath,
                 trackNumber = rec.track,
                 dateAdded = rec.dateAdded * 1000L,
