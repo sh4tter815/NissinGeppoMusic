@@ -105,6 +105,7 @@ import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.data.LyricLine
+import com.example.nissingeppomusic.data.isNoteOnlyLyricLine
 import com.example.nissingeppomusic.data.LyricWord
 import com.example.nissingeppomusic.data.LyricsManager
 import com.example.nissingeppomusic.data.AppPreferenceManager
@@ -237,6 +238,36 @@ fun fitFontSizeSp(text: String, baseSp: Float, availWidthDp: Float): Float {
     }
     if (em <= 0f) return baseSp
     return minOf(baseSp, availWidthDp * 0.95f / em).coerceAtLeast(8f)
+}
+
+// 横画面ボタンのアイコン（LyricsHost と同じ図形）
+private val LucideSmartphoneLandscape = LucideDraw(
+    listOf(
+        "M2 7v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0 2-2H4a2 2 0 0 0 2-2z",
+        "M18 12h.01"
+    )
+)
+
+private val PV_CREDIT_WORDS = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：")
+
+/** クレジット行（作詞・作曲などの表記行）かどうか */
+fun isPvCreditLine(text: String): Boolean {
+    val t = text.trim()
+    return t.isNotEmpty() && PV_CREDIT_WORDS.any { t.contains(it) }
+}
+
+/**
+ * 冒頭の連続クレジット行の数（曲名だけの行もクレジット扱い）。PV ではこの区間を
+ * スキップして間奏アート＋タイトルコールを出す（M411）。全行が該当する場合は0を返す。
+ */
+fun pvLeadingCreditCount(lines: List<LyricLine>, songTitle: String): Int {
+    var n = 0
+    for (line in lines) {
+        val t = line.text.trim()
+        val titleLine = songTitle.isNotBlank() && (t == songTitle || t.startsWith("$songTitle -") || t.startsWith("$songTitle／") || t.startsWith("$songTitle /"))
+        if (isPvCreditLine(t) || titleLine) n++ else break
+    }
+    return if (n >= lines.size) 0 else n
 }
 
 /** コーラスの掛け声（yeah / ah / ラララ等）かどうか */
@@ -3138,7 +3169,9 @@ fun LyricsPvLayer(
     // 指定時は「暗」の暗転を枠内に描かず、この状態へ流して画面全体のベールに委ねる（M292）
     darkVeil: PvDarkVeilState? = null,
     // 曲名が歌詞に出てきたら途中で改行しないよう守る（M299）
-    songTitle: String = ""
+    songTitle: String = "",
+    // クレジットスキップ時のタイトルコール用（M411）
+    songArtist: String = ""
 ) {
     val pvPos = positionMs + lyricOffsetMs
     val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
@@ -3146,8 +3179,12 @@ fun LyricsPvLayer(
     val pvCurLine = lines.getOrNull(pvIndex)
     val pvNextLine = lines.getOrNull(pvIndex + 1)
     val pvInterludeThreshold = remember(lines) { lyricInterludeThresholdMs(lines) }
-    val pvInterlude = when {
+    // 冒頭クレジット行の区間は歌詞として出さず、間奏アート＋タイトルコールにする（M411）
+    val pvCreditCount = remember(lines, songTitle) { pvLeadingCreditCount(lines, songTitle) }
+    val pvInCreditZone = pvCreditCount > 0 && pvIndex < pvCreditCount
+    val pvInterlude = pvInCreditZone || when {
         pvCurLine == null -> pvIndex < 0 && (lines.firstOrNull()?.let { it.timeMs > 5000L } ?: false) // 前奏（最初の行まで5秒を超える場合）も間奏アートを出す
+        pvCurLine?.let { isNoteOnlyLyricLine(it.text) } == true -> true // 〈♪〉マーカー行は間奏（M411）
         pvNextLine == null -> (pvPos - pvCurLine.timeMs) > 15000
         else -> (pvNextLine.timeMs - pvCurLine.timeMs) > pvInterludeThreshold && (pvPos - pvCurLine.timeMs) > 10000 // 行間が平均+10秒を超える間奏だけ。次の行が近づいたら前の行に戻る、をしない
     }
@@ -3325,6 +3362,19 @@ fun LyricsPvLayer(
         }
         if (pvDisplayIndex == -2) {
             if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height((230f * stageScale).dp))
+            // クレジット区間はタイトルコール（曲名を大きく、アーティスト名を小さく）を重ねる（M411）
+            if (pvInCreditZone && songTitle.isNotBlank()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp + (64f * stageScale).dp, start = 32.dp, end = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(text = songTitle, color = Color.White, fontSize = (30f * stageScale).sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (songArtist.isNotBlank()) {
+                        Spacer(modifier = Modifier.height((8f * stageScale).dp))
+                        Text(text = songArtist, color = Color.White.copy(alpha = 0.75f), fontSize = (16f * stageScale).sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             // スキップ表示は Main 側の最前面オーバーレイに移設した（円盤レイヤーにタップを奪われないため）
         }
         // 対訳: PVの3行目として、現在の行の日本語訳を小さく出す
@@ -4492,14 +4542,18 @@ fun LyricsFullscreenOverlay(
         val fsCurLine = fsLines.getOrNull(fsIndex)
         val fsNextLine = fsLines.getOrNull(fsIndex + 1)
         val fsInterludeThreshold = remember(fsLines) { lyricInterludeThresholdMs(fsLines) }
+        // 冒頭クレジット行の区間は PV（video）側でスキップしてタイトルコールを出す（M411）
+        val fsCreditCount = remember(fsLines, title) { pvLeadingCreditCount(fsLines, title) }
+        val fsInCreditZone = fsCreditCount > 0 && fsIndex < fsCreditCount
         val fsInterlude = when {
             fsCurLine == null -> fsIndex < 0 && (fsLines.firstOrNull()?.let { it.timeMs > 5000L } ?: false) // 前奏（最初の行まで5秒を超える場合）も間奏アートを出す
+            fsCurLine?.let { isNoteOnlyLyricLine(it.text) } == true -> true // 〈♪〉マーカー行は間奏（M411）
             fsNextLine == null -> (fsPos - fsCurLine.timeMs) > 15000
             else -> (fsNextLine.timeMs - fsCurLine.timeMs) > fsInterludeThreshold && (fsPos - fsCurLine.timeMs) > 10000
         }
         if (displayMode == "video") {
             // PVだけを中央に
-            val fsDisplayIndex = if (fsInterlude) -2 else fsIndex
+            val fsDisplayIndex = if (fsInterlude || fsInCreditZone) -2 else fsIndex
             if (fsIndex >= 0) {
                 var fsCurrent by remember { mutableStateOf<Pair<Int, String>?>(null) }
                 var fsExiting by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -4596,8 +4650,22 @@ fun LyricsFullscreenOverlay(
                 }
                 if (fsDisplayIndex == -2) {
                     if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(start = fsPadStart + 60.dp, end = fsPadEnd + 60.dp, top = 60.dp, bottom = 60.dp))
-                    val fsSkipTarget = fsNextLine?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
-                    val fsSkipLabel = if (fsCurLine == null) "前奏をスキップ▷" else "間奏をスキップ▷"
+                    // クレジット区間はタイトルコールを重ねる（M411）
+                    if (fsInCreditZone && title.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(start = fsPadStart + 60.dp, end = fsPadEnd + 60.dp, top = 60.dp, bottom = 60.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(text = title, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (artist.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(text = artist, color = Color.White.copy(alpha = 0.75f), fontSize = 20.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    val fsSkipTarget = (if (fsInCreditZone) fsLines.getOrNull(fsCreditCount) else fsNextLine)?.let { (it.timeMs - lyricOffsetMs - 300L).coerceAtLeast(0L) }
+                    val fsSkipLabel = if (fsInCreditZone) "クレジットをスキップ▷" else if (fsCurLine == null) "前奏をスキップ▷" else "間奏をスキップ▷"
                     if (fsSkipTarget != null) {
                         Box(Modifier.fillMaxSize().padding(start = fsPadStart, end = fsPadEnd + 20.dp, bottom = 24.dp).zIndex(999f), contentAlignment = Alignment.BottomEnd) {
                             PvSkipInterludeText(fsSkipLabel, fontFamily) { onSeek(fsSkipTarget) }
@@ -4845,6 +4913,8 @@ fun KaraokeTelopOverlay(
     topPaddingDp: Dp = 0.dp,
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
+    landscapeMode: Boolean = false,
+    onToggleLandscape: () -> Unit = {},
     onClose: () -> Unit,
     showControls: Boolean = false,
     vocalCancelLevel: Float = 0.7f,
@@ -4889,7 +4959,7 @@ fun KaraokeTelopOverlay(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(start = 24.dp, end = 24.dp, bottom = 144.dp)
+                        .padding(start = 24.dp, end = 24.dp, bottom = 196.dp)
                 }
             ) {
                 if (!controlsEnabled) {
@@ -4957,6 +5027,12 @@ fun KaraokeTelopOverlay(
                 ) {
                     LucideIcon(if (isFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
                 }
+                Box(
+                    modifier = Modifier.size(44.dp).pressScale().clickable { onToggleLandscape() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (landscapeMode) accentColor else Color.White.copy(alpha = 0.8f))
+                }
             }
         } else {
         // フルスクリーン（横画面）切り替え: ✕の下
@@ -4971,6 +5047,19 @@ fun KaraokeTelopOverlay(
             contentAlignment = Alignment.Center
         ) {
             LucideIcon(if (isFullscreen) LucideMinimize else LucideMaximize, size = 24.dp, color = Color.White.copy(alpha = 0.8f))
+        }
+        // 横画面切り替え: フルスクリーンの下（M411。カラオケ中はクロームのボタン列が出ないため、テロップ側にも置く）
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPaddingDp + 152.dp, end = 22.dp)
+                .size(44.dp)
+                .zIndex(95f)
+                .pressScale()
+                .clickable { onToggleLandscape() },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (landscapeMode) accentColor else Color.White.copy(alpha = 0.8f))
         }
         // 閉じる
         Box(
