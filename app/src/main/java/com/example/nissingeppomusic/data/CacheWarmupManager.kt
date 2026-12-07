@@ -175,8 +175,44 @@ object CacheWarmupManager {
             } catch (e: Exception) {
                 false
             }
+            // M416: ニコニコ由来の小さいサムネイル（130×100）を .M 版（320×180）で取り直す（初回のみ）
+            val nicoHires = try {
+                libraryDb.getMetaValue("nico_hires_v1") != "1"
+            } catch (e: Exception) {
+                false
+            }
+            if (nicoHires) {
+                var hiresCompleted = true
+                val hiresTargets = records.filter { r ->
+                    r.nicoId.isNotBlank() && ThumbnailManager.thumbFileForId(context, r.id).exists() &&
+                        ThumbnailManager.thumbWidthForId(context, r.id) in 1..200
+                }
+                for ((i, r) in hiresTargets.withIndex()) {
+                    statusText = "サムネイルを高画質化中…（${i + 1}/${hiresTargets.size}）"
+                    if (NetworkGate.isMetered(context)) {
+                        hiresCompleted = false
+                        break
+                    }
+                    try {
+                        ThumbnailManager.refetchNicoThumbHiRes(context, r.id, r.title, r.artist)
+                    } catch (e: Exception) {
+                        // 1曲の失敗で残りを止めない
+                    }
+                    delay(1100)
+                }
+                if (hiresCompleted) {
+                    try {
+                        libraryDb.setMetaValue("nico_hires_v1", "1")
+                    } catch (e: Exception) {
+                        // フラグが書けなくても高画質化自体は進める
+                    }
+                }
+            }
             val thumbWork = records.filter { r ->
-                if (ThumbnailManager.thumbFileForId(context, r.id).exists()) {
+                if (r.thumbState == 3) {
+                    // アートワーク代用（M416）は自動取得の対象外
+                    false
+                } else if (ThumbnailManager.thumbFileForId(context, r.id).exists()) {
                     false
                 } else {
                     val missAt = if (nicoRecheck) 0L else (migratedMiss[r.id] ?: if (r.thumbState == 2) r.thumbMissAt else 0L)

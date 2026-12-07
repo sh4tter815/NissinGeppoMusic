@@ -444,7 +444,9 @@ private fun ThumbPickerDialog(
     var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
     var current by remember { mutableStateOf<Bitmap?>(null) }
     var applying by remember { mutableStateOf(false) }
+    var thumbState by remember { mutableStateOf(-1) }
     LaunchedEffect(trackTitle, trackArtist) {
+        thumbState = withContext(Dispatchers.IO) { ThumbnailManager.thumbStateOf(dialogContext, trackTitle, trackArtist) }
         current = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(dialogContext, trackTitle, trackArtist) }
         val list = withContext(Dispatchers.IO) { ThumbnailManager.findThumbCandidates(trackTitle, trackArtist) }
         candidates = list
@@ -496,6 +498,35 @@ private fun ThumbPickerDialog(
                     .fillMaxWidth()
                     .height(120.dp)
                     .clip(RoundedCornerShape(8.dp))
+            )
+        }
+        if (thumbState == 3) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "アートワークで代用中です（候補を選ぶとサムネに戻ります）",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp
+            )
+        } else if (current != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "アートワークに戻す",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable {
+                        if (!applying) {
+                            applying = true
+                            dialogScope.launch {
+                                val ok = withContext(Dispatchers.IO) {
+                                    ThumbnailManager.useArtworkInstead(dialogContext, trackTitle, trackArtist)
+                                }
+                                if (ok) onApplied() else applying = false
+                            }
+                        }
+                    }
+                    .padding(vertical = 4.dp)
             )
         }
         Spacer(modifier = Modifier.height(12.dp))

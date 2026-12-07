@@ -23,7 +23,8 @@ import org.json.JSONObject
 * 1. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
 * url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する（最大1280x720）。
 * 2. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
-* アーティスト名がタイトル／タグに含まれる候補の thumbnailUrl を保存する（最大640x360）。
+* アーティスト名がタイトル／タグに含まれる候補のサムネイルを保存する。
+* thumbnailUrl そのままだと 130x100 しかないため、.M 版（320x180）を取る（M416）。
 * 照合できた動画ID（sm番号）はDBの nicoId 列にも残す。
 * MusicBrainz は API キー不要だが 1リクエスト/秒の制限があるため、呼び出し間隔を空ける。
 * 保存先は filesDir/thumbnails/<楽曲ID>.jpg（M400でID化。旧MD5キー分は移行して付け替える）。
@@ -149,6 +150,13 @@ fetchThumbnailLegacy(context, title, artist)
 */
 suspend fun fetchThumbnailById(context: Context, id: Long, title: String, artist: String): ThumbOutcome {
 if (title.isBlank()) return ThumbOutcome.Error
+// アートワーク代用（thumbState=3）の曲は二度と拾い直さない（M416）
+val currentState = try {
+LibraryDatabase(context).readFetchState(id)?.first?.first
+} catch (e: Exception) {
+null
+}
+if (currentState == 3) return ThumbOutcome.NotFound
 var searchCompleted = false
 // 1) MusicBrainz → YouTube（高画質を優先。M414）
 try {
@@ -156,6 +164,11 @@ val videoId = findVideoId(title, artist)
 searchCompleted = true
 if (videoId!= null) {
 val bmp = downloadThumbnail(videoId)
+if (bmp!= null && isSameAsArtwork(context, id, bmp)) {
+// アートワークと同一画像なら保存せずアートワーク代用にする（M416）
+updateDb(context, id, 3, 0L, null)
+return ThumbOutcome.NotFound
+}
 if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
 updateDb(context, id, 1, 0L, null)
 return ThumbOutcome.Found("")
@@ -169,7 +182,12 @@ try {
 val hit = findNicoVideo(title, artist)
 searchCompleted = true
 if (hit!= null) {
-val bmp = downloadUrlImage(hit.second)
+val bmp = downloadNicoImage(hit.second)
+if (bmp!= null && isSameAsArtwork(context, id, bmp)) {
+// アートワークと同一画像なら保存せずアートワーク代用にする（M416）
+updateDb(context, id, 3, 0L, hit.first)
+return ThumbOutcome.NotFound
+}
 if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
 updateDb(context, id, 1, 0L, hit.first)
 return ThumbOutcome.Found(hit.first)
@@ -205,7 +223,7 @@ out.add(ThumbCandidate("YouTube", vid, "https://i.ytimg.com/vi/$vid/hqdefault.jp
 }
 try {
 for ((cid, turl, vtitle) in findNicoVideos(title, artist)) {
-out.add(ThumbCandidate("ニコニコ", cid, turl, vtitle))
+out.add(ThumbCandidate("ニコニコ", cid, nicoHiResUrl(turl), vtitle))
 }
 } catch (e: Exception) {
 // 通信失敗時は候補なしとして扱う
@@ -218,7 +236,7 @@ return out
 * 手動で選んだ分は thumbState=1 になるため、先行キャッシュの自動取得では上書きされない。
 */
 suspend fun applyThumbCandidate(context: Context, title: String, artist: String, candidate: ThumbCandidate): Boolean {
-val bmp = if (candidate.source == "YouTube") downloadThumbnail(candidate.videoId) else downloadUrlImage(candidate.thumbUrl)
+val bmp = if (candidate.source == "YouTube") downloadThumbnail(candidate.videoId) else downloadNicoImage(candidate.thumbUrl)
 if (bmp == null) return false
 val id = resolveId(context, title, artist)
 val file = if (id!= null) idFile(context, id) else legacyCacheFile(context, title, artist)
@@ -232,6 +250,80 @@ legacyMissFile(context, title, artist).delete()
 // マーカーが消せなくても保存自体は有効
 }
 }
+thumbRevision++
+return true
+}
+
+/**
+* アートワークで代用する指定（M416）: サムネイルファイルを消し、DBに thumbState=3 を記録する。
+* 以後は自動取得の対象から外れる。候補ピッカーで候補を選べばいつでもサムネイルへ戻せる。
+*/
+fun useArtworkInstead(context: Context, title: String, artist: String): Boolean {
+val id = resolveId(context, title, artist)
+try {
+if (id!= null) {
+idFile(context, id).delete()
+val legacy = legacyCacheFile(context, title, artist)
+if (legacy.absolutePath!= idFile(context, id).absolutePath) legacy.delete()
+updateDb(context, id, 3, 0L, null)
+} else {
+legacyCacheFile(context, title, artist).delete()
+writeMiss(context, title, artist)
+}
+} catch (e: Exception) {
+return false
+}
+thumbRevision++
+return true
+}
+
+/** DB上のサムネイル取得状態（0=未取得／1=あり／2=未発見／3=アートワーク代用。DBに無い曲は -1）（M416） */
+fun thumbStateOf(context: Context, title: String, artist: String): Int {
+val id = resolveId(context, title, artist) ?: return -1
+return try {
+LibraryDatabase(context).readFetchState(id)?.first?.first ?: -1
+} catch (e: Exception) {
+-1
+}
+}
+
+/** 保存済みサムネイルの横幅（無ければ 0）（M416） */
+fun thumbWidthForId(context: Context, id: Long): Int {
+val file = idFile(context, id)
+if (!file.exists()) return 0
+return try {
+val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+BitmapFactory.decodeFile(file.absolutePath, opts)
+opts.outWidth
+} catch (e: Exception) {
+0
+}
+}
+
+/**
+* ニコニコ由来の小さいサムネイルを .M 版で取り直す（M416。先行キャッシュの初回高画質化用）。
+* 今より大きい画像が取れた時だけ差し替える。アートワークと同一だった場合は代用（状態3）へ切り替える。
+*/
+suspend fun refetchNicoThumbHiRes(context: Context, id: Long, title: String, artist: String): Boolean {
+val hit = try {
+findNicoVideo(title, artist)
+} catch (e: Exception) {
+null
+} ?: return false
+val bmp = downloadNicoImage(hit.second) ?: return false
+if (isSameAsArtwork(context, id, bmp)) {
+try {
+idFile(context, id).delete()
+} catch (e: Exception) {
+// 消せなくても状態だけは切り替える
+}
+updateDb(context, id, 3, 0L, hit.first)
+thumbRevision++
+return true
+}
+if (bmp.width <= thumbWidthForId(context, id)) return false
+if (!saveBitmap(idFile(context, id), bmp)) return false
+updateDb(context, id, 1, 0L, hit.first)
 thumbRevision++
 return true
 }
@@ -340,6 +432,86 @@ return out
 }
 
 /** URLの画像をそのままダウンロードする（ニコニコのサムネイル用） */
+/** ニコニコのサムネイルURLを .M 版（320x180）にする。素のURLは 130x100 しかない（M416） */
+private fun nicoHiResUrl(url: String): String {
+return if (url.contains("nicovideo.cdn.nimg.jp/thumbnails/") && !url.endsWith(".M") && !url.endsWith(".L")) "$url.M" else url
+}
+
+/** ニコニコのサムネイル画像を .M 版優先でダウンロードする（M416） */
+private fun downloadNicoImage(url: String): Bitmap? {
+val hi = nicoHiResUrl(url)
+if (hi!= url) {
+val bmp = downloadUrlImage(hi)
+if (bmp!= null) return bmp
+}
+return downloadUrlImage(url)
+}
+
+/** 楽曲のアートワーク（アプリ内の高画質キャッシュ）を読む（M416） */
+private fun loadArtworkBitmap(context: Context, id: Long): Bitmap? {
+val dir = File(context.filesDir, "album_art")
+val file = File(dir, "track_${id}_hq.jpg").takeIf { it.exists() }
+?: File(dir, "track_$id.jpg").takeIf { it.exists() }
+?: return null
+return try {
+BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 })
+} catch (e: Exception) {
+null
+}
+}
+
+/** 2枚の画像を 24x24 に縮小して平均色差を返す（知覚比較の下処理。M416） */
+private fun meanPixelDiff(a: Bitmap, b: Bitmap): Double {
+val sa = Bitmap.createScaledBitmap(a, 24, 24, true)
+val sb = Bitmap.createScaledBitmap(b, 24, 24, true)
+var total = 0L
+for (y in 0 until 24) {
+for (x in 0 until 24) {
+val pa = sa.getPixel(x, y)
+val pb = sb.getPixel(x, y)
+total += kotlin.math.abs(android.graphics.Color.red(pa) - android.graphics.Color.red(pb))
+total += kotlin.math.abs(android.graphics.Color.green(pa) - android.graphics.Color.green(pb))
+total += kotlin.math.abs(android.graphics.Color.blue(pa) - android.graphics.Color.blue(pb))
+}
+}
+if (sa!== a) sa.recycle()
+if (sb!== b) sb.recycle()
+return total.toDouble() / (24 * 24 * 3)
+}
+
+/**
+* サムネイルがアートワークと実質同じ画像かどうか（M416）。
+* そのままの縮小比較と、サムネイル中央をアートワークのアスペクト比に切り抜いた比較のうち、
+* 差が小さい方で判定する。閾値は厳しめ（平均色差 10 未満）にして、確実に同じ時だけ true にする。
+*/
+private fun isSameAsArtwork(context: Context, id: Long, thumb: Bitmap): Boolean {
+val art = loadArtworkBitmap(context, id) ?: return false
+val result = try {
+if (meanPixelDiff(thumb, art) < 10.0) {
+true
+} else {
+val targetAspect = art.width.toFloat() / art.height.toFloat()
+val thumbAspect = thumb.width.toFloat() / thumb.height.toFloat()
+val cropped = if (thumbAspect > targetAspect) {
+val w = (thumb.height * targetAspect).toInt().coerceAtLeast(1)
+Bitmap.createBitmap(thumb, (thumb.width - w) / 2, 0, w, thumb.height)
+} else if (thumbAspect < targetAspect) {
+val h = (thumb.width / targetAspect).toInt().coerceAtLeast(1)
+Bitmap.createBitmap(thumb, 0, (thumb.height - h) / 2, thumb.width, h)
+} else {
+thumb
+}
+val d = meanPixelDiff(cropped, art)
+if (cropped!== thumb) cropped.recycle()
+d < 10.0
+}
+} catch (e: Exception) {
+false
+}
+art.recycle()
+return result
+}
+
 private fun downloadUrlImage(urlString: String): Bitmap? {
 val bytes = httpGetBytes(urlString)?: return null
 return try {
