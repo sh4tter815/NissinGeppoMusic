@@ -8,12 +8,145 @@ import org.json.JSONObject
 class AppPreferenceManager(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("nisshin_geppo_prefs", Context.MODE_PRIVATE)
 
+    // ---------------- ユーザーデータのDB集約（M401） ----------------
+    // 再生数・最終再生・歌詞補正・お気に入り・非表示・検索エイリアスは、ローカル曲分を
+    // ライブラリDB（tracks の列）へ寄せた。外部再生分（曲と一致しないキー）は従来どおり設定側に残る。
+    // getter は両方を合成して返し、setter は曲が引ければDBへ書く。
+
+    private val libraryDb: LibraryDatabase? by lazy {
+        try {
+            LibraryDatabase(context)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun dbTrackIdByUri(uri: String): Long? = try {
+        libraryDb?.findTrackIdByUri(uri)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun dbTrackIdByPath(path: String): Long? = try {
+        libraryDb?.findTrackIdByPath(path)
+    } catch (e: Exception) {
+        null
+    }
+
+    /** aliases_map_json の素のパース（DBと合成する前の、設定側だけの内容） */
+    private fun parseAliasesJson(jsonStr: String): Map<String, List<String>> {
+        val map = mutableMapOf<String, List<String>>()
+        try {
+            val jsonObj = JSONObject(jsonStr)
+            jsonObj.keys().forEach { key ->
+                val arr = jsonObj.getJSONArray(key)
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    list.add(arr.getString(i))
+                }
+                map[key] = list
+            }
+        } catch (_: Exception) {}
+        return map
+    }
+
+    /**
+     * 設定側に残っているローカル曲分のユーザーデータをDBへ移す（初回だけ。M401）。
+     * MusicRepository がライブラリを読み込む時に呼ばれる。移した項目は設定側から消す
+     * （外部分と、DBに無い曲の分は設定側に残る）。
+     */
+    fun importUserDataToDb() {
+        val db = libraryDb ?: return
+        try {
+            if (db.getMetaValue("user_data_v1") == "1") return
+            val records = db.loadTracks() ?: return
+            val historyObj = try {
+                prefs.getString("play_history_json", null)?.let { JSONObject(it) }
+            } catch (e: Exception) {
+                null
+            }
+            val favPkgs = (prefs.getStringSet("favorite_packages", emptySet()) ?: emptySet()).toMutableSet()
+            val favPaths = (prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()).toMutableSet()
+            val hiddenPkgs = (prefs.getStringSet("hidden_packages", emptySet()) ?: emptySet()).toMutableSet()
+            val aliasesRaw = parseAliasesJson(prefs.getString("aliases_map_json", "{}") ?: "{}").toMutableMap()
+            var favPkgsChanged = false
+            var favPathsChanged = false
+            var hiddenChanged = false
+            var aliasesChanged = false
+            var historyChanged = false
+            val editor = prefs.edit()
+            for (r in records) {
+                val entry = historyObj?.optJSONObject(r.filePath)
+                val count = entry?.optInt("c", 0) ?: 0
+                val last = entry?.optLong("t", 0L) ?: 0L
+                val fav = r.uriString in favPkgs || r.filePath in favPaths
+                val hid = r.uriString in hiddenPkgs
+                val aliases = aliasesRaw[r.uriString]
+                val offsetKey = "lyric_offset_" + lyricOffsetKey(r.title, r.artist)
+                val offset = prefs.getLong(offsetKey, 0L)
+                if (count > 0 || last > 0L || fav || hid || !aliases.isNullOrEmpty() || offset != 0L) {
+                    db.updateUserData(
+                        r.id,
+                        playCount = if (count > 0) count else null,
+                        lastPlayedAt = if (last > 0L) last else null,
+                        lyricOffsetMs = if (offset != 0L) offset else null,
+                        isFavorite = if (fav) true else null,
+                        isHidden = if (hid) true else null,
+                        searchAliases = aliases?.takeIf { it.isNotEmpty() }
+                    )
+                }
+                if (entry != null) {
+                    historyObj.remove(r.filePath)
+                    historyChanged = true
+                }
+                if (favPkgs.remove(r.uriString)) favPkgsChanged = true
+                if (favPaths.remove(r.filePath)) favPathsChanged = true
+                if (hiddenPkgs.remove(r.uriString)) hiddenChanged = true
+                if (aliasesRaw.remove(r.uriString) != null) aliasesChanged = true
+                if (offset != 0L) editor.remove(offsetKey)
+            }
+            if (historyChanged) {
+                if (historyObj == null || historyObj.length() == 0) editor.remove("play_history_json")
+                else editor.putString("play_history_json", historyObj.toString())
+            }
+            if (favPkgsChanged) editor.putStringSet("favorite_packages", favPkgs)
+            if (favPathsChanged) editor.putStringSet("favorite_paths", favPaths)
+            if (hiddenChanged) editor.putStringSet("hidden_packages", hiddenPkgs)
+            if (aliasesChanged) {
+                val obj = JSONObject()
+                aliasesRaw.forEach { (k, v) -> obj.put(k, JSONArray(v)) }
+                editor.putString("aliases_map_json", obj.toString())
+            }
+            editor.apply()
+            db.setMetaValue("user_data_v1", "1")
+        } catch (e: Exception) {
+            // 移行に失敗しても従来データは設定側に残っているので、次回また試す
+        }
+    }
+
     fun getFavoritePackages(): Set<String> {
-        return prefs.getStringSet("favorite_packages", emptySet()) ?: emptySet()
+        // M401: 設定側（外部分）＋DB（ローカル曲分）の合成
+        val base = (prefs.getStringSet("favorite_packages", emptySet()) ?: emptySet()).toMutableSet()
+        try {
+            libraryDb?.favoriteUris()?.let { base.addAll(it) }
+        } catch (e: Exception) {
+        }
+        return base
     }
 
     fun setFavoritePackage(packageName: String, isFavorite: Boolean) {
-        val current = getFavoritePackages().toMutableSet()
+        val id = dbTrackIdByUri(packageName)
+        if (id != null) {
+            try {
+                libraryDb?.updateUserData(id, isFavorite = isFavorite)
+            } catch (e: Exception) {
+            }
+            // 設定側に残っていた分は掃除する（DBが正）
+            val cur = (prefs.getStringSet("favorite_packages", emptySet()) ?: emptySet()).toMutableSet()
+            if (cur.remove(packageName)) prefs.edit().putStringSet("favorite_packages", cur).apply()
+            return
+        }
+        val current = (prefs.getStringSet("favorite_packages", emptySet()) ?: emptySet()).toMutableSet()
         if (isFavorite) {
             current.add(packageName)
         } else {
@@ -23,11 +156,27 @@ class AppPreferenceManager(private val context: Context) {
     }
 
     fun getHiddenPackages(): Set<String> {
-        return prefs.getStringSet("hidden_packages", emptySet()) ?: emptySet()
+        // M401: 設定側（外部分）＋DB（ローカル曲分）の合成
+        val base = (prefs.getStringSet("hidden_packages", emptySet()) ?: emptySet()).toMutableSet()
+        try {
+            libraryDb?.hiddenUris()?.let { base.addAll(it) }
+        } catch (e: Exception) {
+        }
+        return base
     }
 
     fun setHiddenPackage(packageName: String, isHidden: Boolean) {
-        val current = getHiddenPackages().toMutableSet()
+        val id = dbTrackIdByUri(packageName)
+        if (id != null) {
+            try {
+                libraryDb?.updateUserData(id, isHidden = isHidden)
+            } catch (e: Exception) {
+            }
+            val cur = (prefs.getStringSet("hidden_packages", emptySet()) ?: emptySet()).toMutableSet()
+            if (cur.remove(packageName)) prefs.edit().putStringSet("hidden_packages", cur).apply()
+            return
+        }
+        val current = (prefs.getStringSet("hidden_packages", emptySet()) ?: emptySet()).toMutableSet()
         if (isHidden) {
             current.add(packageName)
         } else {
@@ -94,25 +243,31 @@ class AppPreferenceManager(private val context: Context) {
 
     // 検索可能な別名（複数登録可能）
     fun getAliasesMap(): Map<String, List<String>> {
-        val jsonStr = prefs.getString("aliases_map_json", "{}") ?: "{}"
-        val map = mutableMapOf<String, List<String>>()
+        // M401: 設定側（外部分）にDB（ローカル曲分）を重ねる（DBが正）
+        val map = parseAliasesJson(prefs.getString("aliases_map_json", "{}") ?: "{}").toMutableMap()
         try {
-            val jsonObj = JSONObject(jsonStr)
-            jsonObj.keys().forEach { key ->
-                val arr = jsonObj.getJSONArray(key)
-                val list = mutableListOf<String>()
-                for (i in 0 until arr.length()) {
-                    list.add(arr.getString(i))
-                }
-                map[key] = list
-            }
-        } catch (_: Exception) {}
+            libraryDb?.aliasesByUri()?.forEach { (k, v) -> map[k] = v }
+        } catch (e: Exception) {
+        }
         return map
     }
 
     fun addAlias(packageName: String, alias: String) {
         val cleanAlias = alias.trim()
         if (cleanAlias.isBlank()) return
+        val id = dbTrackIdByUri(packageName)
+        if (id != null) {
+            try {
+                val cur = (libraryDb?.readUserData(id)?.searchAliases ?: emptyList()).toMutableList()
+                if (!cur.contains(cleanAlias)) {
+                    cur.add(cleanAlias)
+                    libraryDb?.updateUserData(id, searchAliases = cur)
+                }
+            } catch (e: Exception) {
+            }
+            removeAliasKeyFromPrefs(packageName)
+            return
+        }
         val currentMap = getAliasesMap().toMutableMap()
         val currentList = (currentMap[packageName] ?: emptyList()).toMutableList()
         if (!currentList.contains(cleanAlias)) {
@@ -123,6 +278,18 @@ class AppPreferenceManager(private val context: Context) {
     }
 
     fun removeAlias(packageName: String, alias: String) {
+        val id = dbTrackIdByUri(packageName)
+        if (id != null) {
+            try {
+                val cur = (libraryDb?.readUserData(id)?.searchAliases ?: emptyList()).toMutableList()
+                if (cur.remove(alias)) {
+                    libraryDb?.updateUserData(id, searchAliases = cur)
+                }
+            } catch (e: Exception) {
+            }
+            removeAliasKeyFromPrefs(packageName)
+            return
+        }
         val currentMap = getAliasesMap().toMutableMap()
         val currentList = (currentMap[packageName] ?: emptyList()).toMutableList()
         currentList.remove(alias)
@@ -132,6 +299,12 @@ class AppPreferenceManager(private val context: Context) {
             currentMap[packageName] = currentList
         }
         saveAliasesMap(currentMap)
+    }
+
+    /** 設定側のエイリアスマップから1キーを消す（DBへ寄せた曲の掃除用） */
+    private fun removeAliasKeyFromPrefs(packageName: String) {
+        val raw = parseAliasesJson(prefs.getString("aliases_map_json", "{}") ?: "{}").toMutableMap()
+        if (raw.remove(packageName) != null) saveAliasesMap(raw)
     }
 
     private fun saveAliasesMap(map: Map<String, List<String>>) {
@@ -342,11 +515,28 @@ class AppPreferenceManager(private val context: Context) {
     }
     fun setLyricsDisplayMode(value: String) { prefs.edit().putString("lyrics_display_mode", value).apply() }
 
-    /** 曲ごとの歌詞タイミング補正（ミリ秒）。キーはタイトル|アーティストのMD5 */
+    /** 曲ごとの歌詞タイミング補正（ミリ秒）。M401でローカル曲はDBが正（キーはタイトル|アーティストのMD5） */
     fun getLyricOffsetMs(title: String, artist: String): Long {
+        try {
+            val id = libraryDb?.findTrackId(title, artist, "")
+            if (id != null) {
+                val v = libraryDb?.readUserData(id)?.lyricOffsetMs ?: 0L
+                if (v != 0L) return v
+            }
+        } catch (e: Exception) {
+        }
         return prefs.getLong("lyric_offset_" + lyricOffsetKey(title, artist), 0L)
     }
     fun setLyricOffsetMs(title: String, artist: String, offsetMs: Long) {
+        try {
+            val id = libraryDb?.findTrackId(title, artist, "")
+            if (id != null) {
+                libraryDb?.updateUserData(id, lyricOffsetMs = offsetMs)
+                prefs.edit().remove("lyric_offset_" + lyricOffsetKey(title, artist)).apply()
+                return
+            }
+        } catch (e: Exception) {
+        }
         prefs.edit().putLong("lyric_offset_" + lyricOffsetKey(title, artist), offsetMs).apply()
     }
     private fun lyricOffsetKey(title: String, artist: String): String {
@@ -823,13 +1013,28 @@ class AppPreferenceManager(private val context: Context) {
 
     fun getBandwidthExtensionLevel(): Float = prefs.getFloat("bandwidth_extension_level", 0.5f)
 
-    // お気に入り曲（ファイルパスの集合）
+    // お気に入り曲（ファイルパスの集合。M401でローカル曲分はDBと合成）
     fun getFavoritePaths(): Set<String> {
-        return prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()
+        val base = (prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()).toMutableSet()
+        try {
+            libraryDb?.favoritePaths()?.let { base.addAll(it) }
+        } catch (e: Exception) {
+        }
+        return base
     }
 
     fun setFavoritePath(path: String, favorite: Boolean) {
-        val cur = getFavoritePaths().toMutableSet()
+        val id = dbTrackIdByPath(path)
+        if (id != null) {
+            try {
+                libraryDb?.updateUserData(id, isFavorite = favorite)
+            } catch (e: Exception) {
+            }
+            val cur = (prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()).toMutableSet()
+            if (cur.remove(path)) prefs.edit().putStringSet("favorite_paths", cur).apply()
+            return
+        }
+        val cur = (prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()).toMutableSet()
         if (favorite) cur.add(path) else cur.remove(path)
         prefs.edit().putStringSet("favorite_paths", cur).apply()
     }
@@ -838,10 +1043,28 @@ class AppPreferenceManager(private val context: Context) {
         return prefs.getStringSet("excluded_folders", emptySet()) ?: emptySet()
     }
 
+    /** DB側の再生回数を重ねる（M401。DBが正） */
+    private fun overlayDbPlayCounts(map: HashMap<String, Int>): Map<String, Int> {
+        try {
+            libraryDb?.playStatsByPath()?.forEach { (path, st) -> if (st.first > 0) map[path] = st.first }
+        } catch (e: Exception) {
+        }
+        return map
+    }
+
+    /** DB側の最終再生日時を重ねる（M401。DBが正） */
+    private fun overlayDbLastPlayed(map: HashMap<String, Long>): Map<String, Long> {
+        try {
+            libraryDb?.playStatsByPath()?.forEach { (path, st) -> if (st.second > 0L) map[path] = st.second }
+        } catch (e: Exception) {
+        }
+        return map
+    }
+
     fun getLastPlayedMap(): Map<String, Long> {
         val map = HashMap<String, Long>()
         try {
-            val jsonStr = prefs.getString("play_history_json", null) ?: return map
+            val jsonStr = prefs.getString("play_history_json", null) ?: return overlayDbLastPlayed(map)
             val obj = JSONObject(jsonStr)
             val keys = obj.keys()
             while (keys.hasNext()) {
@@ -850,7 +1073,7 @@ class AppPreferenceManager(private val context: Context) {
             }
         } catch (e: Exception) {
         }
-        return map
+        return overlayDbLastPlayed(map)
     }
 
     fun getLibrarySortDescending(): Boolean = prefs.getBoolean("library_sort_descending", false)
@@ -861,7 +1084,7 @@ class AppPreferenceManager(private val context: Context) {
     fun getPlayCounts(): Map<String, Int> {
         val map = HashMap<String, Int>()
         try {
-            val jsonStr = prefs.getString("play_history_json", null) ?: return map
+            val jsonStr = prefs.getString("play_history_json", null) ?: return overlayDbPlayCounts(map)
             val obj = JSONObject(jsonStr)
             val keys = obj.keys()
             while (keys.hasNext()) {
@@ -870,7 +1093,7 @@ class AppPreferenceManager(private val context: Context) {
             }
         } catch (e: Exception) {
         }
-        return map
+        return overlayDbPlayCounts(map)
     }
 
     fun getRepeatMode(): Int = prefs.getInt("repeat_mode", 0)
@@ -880,6 +1103,15 @@ class AppPreferenceManager(private val context: Context) {
     fun isShuffleEnabled(): Boolean = prefs.getBoolean("shuffle_enabled", false)
 
     fun recordPlay(packageName: String) {
+        // ローカル曲（キーがファイルパス）はDBへ、外部再生（ext|...）は従来のJSONへ（M401）
+        val id = dbTrackIdByPath(packageName)
+        if (id != null) {
+            try {
+                libraryDb?.incrementPlay(id, System.currentTimeMillis())
+            } catch (e: Exception) {
+            }
+            return
+        }
         try {
             val jsonStr = prefs.getString("play_history_json", null)
             val obj = if (jsonStr != null) JSONObject(jsonStr) else JSONObject()
