@@ -2330,6 +2330,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         accentColor = accentColor,
                         isFavorite = if (bt != null) favoriteManager.isFavorite(if (bt.packageName.startsWith("artist::") || bt.packageName.startsWith("album::") || bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath) else isCurrentFavorite,
                         accentGlow = accentGlow,
+                        showButtons = !isLyricsBrowsing, // 歌詞表示中は裏のハート・検索を隠す（歌詞側ヘッダーとダブるため。M411）
                         onFavoriteClick = {
                             if (bt != null) {
                                 val btKey = if (bt.packageName.startsWith("artist::") || bt.packageName.startsWith("album::") || bt.packageName.startsWith("ext|")) bt.packageName else bt.filePath
