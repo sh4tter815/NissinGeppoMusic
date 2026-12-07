@@ -27,7 +27,14 @@ data class TrackRecord(
     val lyricsState: Int = 0, // 歌詞: 0=未取得 1=キャッシュあり 2=未発見
     val thumbMissAt: Long = 0L, // サムネイルを探して見つからなかった時刻（30日後に再検索。M400）
     val lyricsMissAt: Long = 0L, // 歌詞を探して見つからなかった時刻（30日後に再検索。M400）
-    val nicoId: String = "" // ニコニコで照合できた動画ID（sm番号。弾幕などの土台。M400）
+    val nicoId: String = "", // ニコニコで照合できた動画ID（sm番号。弾幕などの土台。M400）
+    // M401: ユーザーデータ（従来は設定側に散らばっていたものを tracks の列へ集約）
+    val playCount: Int = 0, // 再生回数
+    val lastPlayedAt: Long = 0L, // 最終再生日時（epoch ms）
+    val lyricOffsetMs: Long = 0L, // 歌詞タイミングの補正（ms）
+    val isFavorite: Boolean = false, // お気に入り（ローカル曲のみ。外部は従来の設定側に残る）
+    val isHidden: Boolean = false, // 非表示
+    val searchAliases: List<String> = emptyList() // 検索エイリアス
 ) {
     /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
     fun artKey(): String = "track_$id"
