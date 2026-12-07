@@ -386,6 +386,10 @@ class MusicRepository(private val context: Context) {
                 try {
                     prefManager.importUserDataToDb()
                 } catch (_: Exception) {}
+                // プレイリストのDB移行（初回だけ。M402）
+                try {
+                    prefManager.importPlaylistsToDb()
+                } catch (_: Exception) {}
                 return fromDb
             }
         } catch (_: Exception) {}
@@ -397,6 +401,9 @@ class MusicRepository(private val context: Context) {
             } catch (_: Exception) {}
             try {
                 prefManager.importUserDataToDb()
+            } catch (_: Exception) {}
+            try {
+                prefManager.importPlaylistsToDb()
             } catch (_: Exception) {}
         }
         return fromJson
