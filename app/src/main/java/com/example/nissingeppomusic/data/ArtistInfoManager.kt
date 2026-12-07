@@ -439,7 +439,13 @@ object ArtistInfoManager {
             imageUrl = meta.optString("imageUrl").takeIf { it.isNotBlank() }
             if (imageUrl == null) image = null
         } else {
-            if (wiki?.imageUrl != null) imageUrl = wiki.imageUrl
+            // ボカロPは VocaDB のアーティスト画像を優先する（M426）
+            imageUrl = try {
+                VocaDbManager.fetchArtistImageUrl(name)
+            } catch (e: Exception) {
+                null
+            }
+            if (imageUrl == null && wiki?.imageUrl != null) imageUrl = wiki.imageUrl
             if (imageUrl == null) imageUrl = deezerImageUrl(name)
             if (imageUrl == null) {
                 // 別名義の受け皿: Wikipedia の正式タイトル（日→英の順）でも Deezer を引き直す（M352）
@@ -509,11 +515,19 @@ object ArtistInfoManager {
         if (name.isBlank()) return@withContext emptyList()
         // 手動の候補取得はモバイルデータ制限の確認対象（M348）
         if (!NetworkGate.confirmIfNeeded(context)) return@withContext emptyList()
-        val enc = URLEncoder.encode(name, "UTF-8")
-        val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc&limit=25") ?: return@withContext emptyList()
-        val arr = json.optJSONArray("data") ?: return@withContext emptyList()
         val out = mutableListOf<ImageCandidate>()
         val seenUrls = mutableSetOf<String>()
+        // ボカロPは VocaDB の画像も候補の先頭に出す（M426）
+        try {
+            VocaDbManager.fetchArtistImageUrl(name)?.let { url ->
+                if (seenUrls.add(url)) out.add(ImageCandidate("VocaDB", url))
+            }
+        } catch (e: Exception) {
+            // 候補が1つ減るだけなので続行する
+        }
+        val enc = URLEncoder.encode(name, "UTF-8")
+        val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc&limit=25") ?: return@withContext out
+        val arr = json.optJSONArray("data") ?: return@withContext out
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
             val url = item.optString("picture_xl").takeIf { it.isNotBlank() }
