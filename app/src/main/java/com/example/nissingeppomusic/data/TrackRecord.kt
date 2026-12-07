@@ -23,8 +23,11 @@ data class TrackRecord(
     val sampleRate: Int = 0, // サンプルレート（Hz。0は未取得）
     val bitDepth: Int = 0, // ビット深度（0は未取得）
     val hiRes: Boolean = false, // ハイレゾかどうか
-    val thumbState: Int = 0, // YouTubeサムネイル: 0=未取得 1=取得済み 2=未発見（M400で本格利用）
-    val lyricsState: Int = 0 // 歌詞: 0=未取得 1=キャッシュあり（M400で本格利用）
+    val thumbState: Int = 0, // MVサムネイル: 0=未取得 1=取得済み 2=未発見
+    val lyricsState: Int = 0, // 歌詞: 0=未取得 1=キャッシュあり 2=未発見
+    val thumbMissAt: Long = 0L, // サムネイルを探して見つからなかった時刻（30日後に再検索。M400）
+    val lyricsMissAt: Long = 0L, // 歌詞を探して見つからなかった時刻（30日後に再検索。M400）
+    val nicoId: String = "" // ニコニコで照合できた動画ID（sm番号。弾幕などの土台。M400）
 ) {
     /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
     fun artKey(): String = "track_$id"

@@ -14,177 +14,355 @@ import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /**
- * YouTube サムネイルの取得とキャッシュ（M359）。
- *
- * 背景モード「YouTubeサムネ」の画像を用意する。取得の流れ:
- * MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
- * url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する。
- * MusicBrainz は API キー不要だが 1リクエスト/秒の制限があるため、呼び出し間隔を空ける。
- * 見つからなかった曲は .miss マーカーを置いて再検索を抑える（全体更新のときだけ再挑戦する）。
- * キャッシュの置き場は filesDir/thumbnails/。音声ファイルには一切書き込まない。
- */
+* MVサムネイルの取得とキャッシュ（M359。M400で取得元と保存方式を再編）。
+*
+* 背景モード「MVサムネ」（内部値 youtube）の画像を用意する。取得元の順番:
+* 1. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
+* アーティスト名がタイトル／タグに含まれる候補の thumbnailUrl を保存する。
+* 照合できた動画ID（sm番号）はDBの nicoId 列にも残す。
+* 2. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
+* url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する。
+* MusicBrainz は API キー不要だが 1リクエスト/秒の制限があるため、呼び出し間隔を空ける。
+* 保存先は filesDir/thumbnails/<楽曲ID>.jpg（M400でID化。旧MD5キー分は移行して付け替える）。
+* 見つからなかった曲はDBの thumbState=2＋thumbMissAt に記録し、30日後に再検索する。
+* 音声ファイルには一切書き込まない。
+*/
 object ThumbnailManager {
 
-    private const val USER_AGENT = "NissinGeppoMusic (personal launcher)"
-    private const val MB_BASE = "https://musicbrainz.org/ws/2"
+private const val USER_AGENT = "NissinGeppoMusic (personal launcher)"
+private const val MB_BASE = "https://musicbrainz.org/ws/2"
+private const val NICO_SEARCH = "https://snapshot.search.nicovideo.jp/api/v2/snapshot/video/contents/search"
 
-    private fun keyOf(title: String, artist: String): String {
-        val raw = "v1|" + title.trim().lowercase() + "|" + artist.trim().lowercase()
-        val digest = MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
+/** 取得結果（M400）: 見つけた／検索できたが無い／通信失敗で判断できない */
+sealed class ThumbOutcome {
+data class Found(val nicoId: String): ThumbOutcome()
+object NotFound: ThumbOutcome()
+object Error: ThumbOutcome()
+}
 
-    private fun dir(context: Context): File = File(context.filesDir, "thumbnails").apply { mkdirs() }
+// (曲名, アーティスト名) → 楽曲ID の解決メモ（DB引きは1回だけにする）
+private val idCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    private fun cacheFile(context: Context, title: String, artist: String): File =
-        File(dir(context), keyOf(title, artist) + ".jpg")
+private fun resolveId(context: Context, title: String, artist: String): Long? {
+val key = title + "|" + artist
+idCache[key]?.let { return it}
+val id = try {
+LibraryDatabase(context).findTrackId(title, artist, "")
+} catch (e: Exception) {
+null
+}
+if (id!= null) {
+if (idCache.size > 4096) idCache.clear()
+idCache[key] = id
+}
+return id
+}
 
-    private fun missFile(context: Context, title: String, artist: String): File =
-        File(dir(context), keyOf(title, artist) + ".miss")
+private fun keyOf(title: String, artist: String): String {
+val raw = "v1|" + title.trim().lowercase() + "|" + artist.trim().lowercase()
+val digest = MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
+return digest.joinToString("") { "%02x".format(it)}
+}
 
-    /** 取得が要るかどうか（キャッシュが無く、未発見マーカーも無い=未登録の分だけ。M397） */
-    fun thumbnailNeedsFetch(context: Context, title: String, artist: String): Boolean {
-        if (title.isBlank()) return false
-        if (cacheFile(context, title, artist).exists()) return false
-        return !missFile(context, title, artist).exists()
-    }
+private fun dir(context: Context): File = File(context.filesDir, "thumbnails").apply { mkdirs()}
 
-    /** キャッシュ済みのサムネイルを読む（無ければ null） */
-    fun loadCached(context: Context, title: String, artist: String): Bitmap? = try {
-        val f = cacheFile(context, title, artist)
-        if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
-    } catch (e: Exception) {
-        null
-    }
+private fun idFile(context: Context, id: Long): File = File(dir(context), "$id.jpg")
 
-    /**
-     * サムネイルを取得してキャッシュする。成功したら true。
-     * 検索が正常に終わって見つからなかった場合だけ .miss を置く（通信失敗時は次回また試す）。
-     */
-    suspend fun fetchThumbnail(context: Context, title: String, artist: String): Boolean {
-        if (title.isBlank()) return false
-        val videoId = try {
-            findVideoId(title, artist)
-        } catch (e: Exception) {
-            // 通信失敗時は .miss を置かず、次回の先行キャッシュでまた試す
-            return false
-        }
-        if (videoId == null) {
-            // findVideoId は「検索できたが見つからない」ときだけ null を返し、通信失敗時は例外にする
-            writeMiss(context, title, artist)
-            return false
-        }
-        val bmp = downloadThumbnail(videoId)
-        if (bmp == null) {
-            writeMiss(context, title, artist)
-            return false
-        }
-        return try {
-            FileOutputStream(cacheFile(context, title, artist)).use { out ->
-                bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
-            }
-            missFile(context, title, artist).delete()
-            true
-        } catch (e: Exception) {
-            false
-        }
-    }
+private fun legacyCacheFile(context: Context, title: String, artist: String): File =
+File(dir(context), keyOf(title, artist) + ".jpg")
 
-    private fun writeMiss(context: Context, title: String, artist: String) {
-        try {
-            missFile(context, title, artist).writeText(System.currentTimeMillis().toString())
-        } catch (e: Exception) {
-            // マーカーが書けなくても致命的ではない
-        }
-    }
+private fun legacyMissFile(context: Context, title: String, artist: String): File =
+File(dir(context), keyOf(title, artist) + ".miss")
 
-    private fun normalize(s: String): String =
-        s.lowercase().filter { !it.isWhitespace() && it !in "・･/／+＋&＆×,、.。'’\"\"()（）【】" }
+/** ID化した保存先のファイル（存在確認用。CacheWarmupManager から使う） */
+fun thumbFileForId(context: Context, id: Long): File = idFile(context, id)
 
-    /** MusicBrainz で動画 ID を探す。通信に失敗したら例外（呼び出し側で .miss を置かない判断に使う） */
-    private suspend fun findVideoId(title: String, artist: String): String? {
-        val escaped = title.replace("\\", "\\\\").replace("\"", "\\\"")
-        val query = URLEncoder.encode("recording:\"$escaped\"", "UTF-8")
-        val searchJson = httpGetText("$MB_BASE/recording/?query=$query&fmt=json&limit=10")
-            ?: throw IllegalStateException("musicbrainz search failed")
-        val recordings = JSONObject(searchJson).optJSONArray("recordings") ?: return null
-        val artistParts = splitArtists(artist).map { normalize(it) }.filter { it.isNotEmpty() }
-        val candidates = mutableListOf<String>()
-        for (i in 0 until recordings.length()) {
-            val rec = recordings.optJSONObject(i) ?: continue
-            val credit = rec.optJSONArray("artist-credit") ?: continue
-            val names = StringBuilder()
-            for (j in 0 until credit.length()) {
-                names.append(credit.optJSONObject(j)?.optString("name") ?: "")
-            }
-            val creditNorm = normalize(names.toString())
-            val matched = creditNorm.isNotEmpty() && artistParts.any { part -> creditNorm.contains(part) || part.contains(creditNorm) }
-            if (matched) {
-                rec.optString("id").takeIf { it.isNotEmpty() }?.let { candidates.add(it) }
-            }
-        }
-        var anyLookupOk = false
-        for (mbid in candidates.take(2)) {
-            delay(1100)
-            val detailJson = httpGetText("$MB_BASE/recording/$mbid?inc=url-rels&fmt=json") ?: continue
-            anyLookupOk = true
-            val relations = JSONObject(detailJson).optJSONArray("relations") ?: continue
-            for (i in 0 until relations.length()) {
-                val url = relations.optJSONObject(i)?.optJSONObject("url")?.optString("resource") ?: continue
-                extractVideoId(url)?.let { return it }
-            }
-        }
-        if (candidates.isNotEmpty() && !anyLookupOk) throw IllegalStateException("musicbrainz lookup failed")
-        return null
-    }
+/**
+* 旧MD5キーのファイルを楽曲IDのファイルへ付け替える（M400の移行）。
+* 未発見マーカーがあった場合はその記録時刻を返し、マーカーは消す（状態はDBへ移る）。
+*/
+fun migrateLegacyFile(context: Context, id: Long, title: String, artist: String): Long? {
+val legacy = legacyCacheFile(context, title, artist)
+val target = idFile(context, id)
+if (legacy.exists() &&!target.exists()) {
+try {
+legacy.renameTo(target)
+} catch (e: Exception) {
+// 付け替え失敗時は旧ファイルが残るだけ（loadCached のフォールバックで読める）
+}
+}
+val miss = legacyMissFile(context, title, artist)
+if (miss.exists()) {
+val ts = try {
+miss.readText().trim().toLongOrNull()?: miss.lastModified()
+} catch (e: Exception) {
+miss.lastModified()
+}
+try {
+miss.delete()
+} catch (e: Exception) {
+// 消せなくても移行自体は進める
+}
+return ts
+}
+return null
+}
 
-    private fun extractVideoId(url: String): String? {
-        val watchIdx = url.indexOf("watch?v=")
-        if ((url.contains("youtube.com") || url.contains("youtube-nocookie.com")) && watchIdx >= 0) {
-            val rest = url.substring(watchIdx + "watch?v=".length)
-            return rest.takeWhile { it != '&' && it != '#' && it != '?' }.takeIf { it.isNotEmpty() }
-        }
-        val shortIdx = url.indexOf("youtu.be/")
-        if (shortIdx >= 0) {
-            val rest = url.substring(shortIdx + "youtu.be/".length)
-            return rest.takeWhile { it != '&' && it != '#' && it != '?' && it != '/' }.takeIf { it.isNotEmpty() }
-        }
-        val embedIdx = url.indexOf("youtube.com/embed/")
-        if (embedIdx >= 0) {
-            val rest = url.substring(embedIdx + "youtube.com/embed/".length)
-            return rest.takeWhile { it != '&' && it != '#' && it != '?' && it != '/' }.takeIf { it.isNotEmpty() }
-        }
-        return null
-    }
+/** キャッシュ済みのサムネイルを読む（無ければ null）。IDのファイル優先、旧キーにもフォールバックする */
+fun loadCached(context: Context, title: String, artist: String): Bitmap? {
+resolveId(context, title, artist)?.let { id ->
+decodeOrNull(idFile(context, id))?.let { return it}
+}
+return decodeOrNull(legacyCacheFile(context, title, artist))
+}
 
-    /** maxresdefault を取り、実画像でなければ（小さいプレースホルダ）hqdefault に切り替える */
-    private fun downloadThumbnail(videoId: String): Bitmap? {
-        val maxBytes = httpGetBytes("https://i.ytimg.com/vi/$videoId/maxresdefault.jpg")
-        val maxBmp = maxBytes?.let { try { BitmapFactory.decodeByteArray(it, 0, it.size) } catch (e: Exception) { null } }
-        if (maxBmp != null && maxBmp.width >= 320) return maxBmp
-        val hqBytes = httpGetBytes("https://i.ytimg.com/vi/$videoId/hqdefault.jpg") ?: return maxBmp
-        return try { BitmapFactory.decodeByteArray(hqBytes, 0, hqBytes.size) } catch (e: Exception) { null } ?: maxBmp
-    }
+private fun decodeOrNull(f: File): Bitmap? = try {
+if (f.exists()) BitmapFactory.decodeFile(f.absolutePath) else null
+} catch (e: Exception) {
+null
+}
 
-    private fun httpGetText(urlString: String): String? {
-        val bytes = httpGetBytes(urlString) ?: return null
-        return try { String(bytes, Charsets.UTF_8) } catch (e: Exception) { null }
-    }
+/**
+* サムネイルを取得する（背景表示からの呼び出し用）。成功したら true。
+* 楽曲IDが引ける曲はDBの取得状態も更新する。
+*/
+suspend fun fetchThumbnail(context: Context, title: String, artist: String): Boolean {
+if (title.isBlank()) return false
+val id = resolveId(context, title, artist)
+return if (id!= null) {
+fetchThumbnailById(context, id, title, artist) is ThumbOutcome.Found
+} else {
+fetchThumbnailLegacy(context, title, artist)
+}
+}
 
-    private fun httpGetBytes(urlString: String): ByteArray? {
-        var connection: HttpURLConnection? = null
-        return try {
-            connection = URL(urlString).openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.connectTimeout = 10000
-            connection.readTimeout = 15000
-            connection.setRequestProperty("User-Agent", USER_AGENT)
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
-            connection.inputStream.use { it.readBytes() }
-        } catch (e: Exception) {
-            null
-        } finally {
-            connection?.disconnect()
-        }
-    }
+/**
+* 楽曲ID指定の取得（M400）。ニコニコ→MusicBrainz の順に当たり、結果をDBへ記録する。
+* 検索が正常に終わって見つからなかった場合だけ未発見として記録する（通信失敗時は次回また試す）。
+*/
+suspend fun fetchThumbnailById(context: Context, id: Long, title: String, artist: String): ThumbOutcome {
+if (title.isBlank()) return ThumbOutcome.Error
+var searchCompleted = false
+// 1) ニコニコ
+try {
+val hit = findNicoVideo(title, artist)
+searchCompleted = true
+if (hit!= null) {
+val bmp = downloadUrlImage(hit.second)
+if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
+updateDb(context, id, 1, 0L, hit.first)
+return ThumbOutcome.Found(hit.first)
+}
+// 画像が取れなかった場合は次の取得元へフォールバックする
+}
+} catch (e: Exception) {
+// 通信失敗時は未発見にせず、MusicBrainz へ進む
+}
+// 2) MusicBrainz → YouTube
+try {
+val videoId = findVideoId(title, artist)
+searchCompleted = true
+if (videoId!= null) {
+val bmp = downloadThumbnail(videoId)
+if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
+updateDb(context, id, 1, 0L, null)
+return ThumbOutcome.Found("")
+}
+}
+} catch (e: Exception) {
+// 通信失敗時は未発見にしない
+}
+if (searchCompleted) {
+updateDb(context, id, 2, System.currentTimeMillis(), null)
+return ThumbOutcome.NotFound
+}
+return ThumbOutcome.Error
+}
+
+private fun updateDb(context: Context, id: Long, state: Int, missAt: Long, nicoId: String?) {
+try {
+LibraryDatabase(context).updateThumbState(id, state, missAt, nicoId)
+} catch (e: Exception) {
+// 状態が書けなくても取得結果自体は有効
+}
+}
+
+private fun saveBitmap(file: File, bmp: Bitmap): Boolean = try {
+FileOutputStream(file).use { out ->
+bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+}
+true
+} catch (e: Exception) {
+false
+}
+
+/** DBに無い曲向けの従来方式（MD5キー＋.miss マーカー） */
+private suspend fun fetchThumbnailLegacy(context: Context, title: String, artist: String): Boolean {
+val videoId = try {
+findVideoId(title, artist)
+} catch (e: Exception) {
+// 通信失敗時は.miss を置かず、次回の先行キャッシュでまた試す
+return false
+}
+if (videoId == null) {
+// findVideoId は「検索できたが見つからない」ときだけ null を返し、通信失敗時は例外にする
+writeMiss(context, title, artist)
+return false
+}
+val bmp = downloadThumbnail(videoId)
+if (bmp == null) {
+writeMiss(context, title, artist)
+return false
+}
+return try {
+FileOutputStream(legacyCacheFile(context, title, artist)).use { out ->
+bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+}
+legacyMissFile(context, title, artist).delete()
+true
+} catch (e: Exception) {
+false
+}
+}
+
+private fun writeMiss(context: Context, title: String, artist: String) {
+try {
+legacyMissFile(context, title, artist).writeText(System.currentTimeMillis().toString())
+} catch (e: Exception) {
+// マーカーが書けなくても致命的ではない
+}
+}
+
+private fun normalize(s: String): String =
+s.lowercase().filter {!it.isWhitespace() && it!in "・･/／+＋&＆×,、.。'’\"\"()（）"}
+
+/**
+* ニコニコ動画スナップショット検索API v2 で動画を探す（M400）。
+* 曲名で検索し、タイトルが一致してアーティスト名がタイトル／タグに含まれる候補を採る。
+* 通信に失敗したら例外（呼び出し側で未発見にしない判断に使う）。
+* 戻り値は (動画ID, サムネイルURL)。
+*/
+private fun findNicoVideo(title: String, artist: String): Pair<String, String>? {
+val q = URLEncoder.encode(title, "UTF-8")
+val url = "$NICO_SEARCH?q=$q&targets=title,tags&fields=contentId,title,thumbnailUrl,tags" +
+"&_sort=-viewCounter&_limit=20&_context=nissingeppomusic"
+val json = httpGetText(url)?: throw IllegalStateException("nicovideo search failed")
+val data = JSONObject(json).optJSONArray("data")?: return null
+val targetNorm = normalize(title)
+if (targetNorm.isEmpty()) return null
+val artistParts = splitArtists(artist).map { normalize(it)}.filter { it.isNotEmpty()}
+for (i in 0 until data.length()) {
+val item = data.optJSONObject(i)?: continue
+val candTitle = item.optString("title")
+val candNorm = normalize(candTitle)
+val titleOk = candNorm.contains(targetNorm) || targetNorm.contains(candNorm)
+if (!titleOk) continue
+val tagsNorm = normalize(item.optString("tags"))
+val artistOk = artistParts.isEmpty() || artistParts.any { part ->
+tagsNorm.contains(part) || candNorm.contains(part)
+}
+if (!artistOk) continue
+val contentId = item.optString("contentId")
+val thumbUrl = item.optString("thumbnailUrl")
+if (contentId.isNotEmpty() && thumbUrl.isNotEmpty()) return contentId to thumbUrl
+}
+return null
+}
+
+/** URLの画像をそのままダウンロードする（ニコニコのサムネイル用） */
+private fun downloadUrlImage(urlString: String): Bitmap? {
+val bytes = httpGetBytes(urlString)?: return null
+return try {
+BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+} catch (e: Exception) {
+null
+}
+}
+
+/** MusicBrainz で動画 ID を探す。通信に失敗したら例外（呼び出し側で.miss を置かない判断に使う） */
+private suspend fun findVideoId(title: String, artist: String): String? {
+val escaped = title.replace("\\", "\\\\").replace("\"", "\\\"")
+val query = URLEncoder.encode("recording:\"$escaped\"", "UTF-8")
+val searchJson = httpGetText("$MB_BASE/recording/?query=$query&fmt=json&limit=10")
+?: throw IllegalStateException("musicbrainz search failed")
+val recordings = JSONObject(searchJson).optJSONArray("recordings")?: return null
+val artistParts = splitArtists(artist).map { normalize(it)}.filter { it.isNotEmpty()}
+val candidates = mutableListOf<String>()
+for (i in 0 until recordings.length()) {
+val rec = recordings.optJSONObject(i)?: continue
+val credit = rec.optJSONArray("artist-credit")?: continue
+val names = StringBuilder()
+for (j in 0 until credit.length()) {
+names.append(credit.optJSONObject(j)?.optString("name")?: "")
+}
+val creditNorm = normalize(names.toString())
+val matched = creditNorm.isNotEmpty() && artistParts.any { part -> creditNorm.contains(part) || part.contains(creditNorm)}
+if (matched) {
+rec.optString("id").takeIf { it.isNotEmpty()}?.let { candidates.add(it)}
+}
+}
+var anyLookupOk = false
+for (mbid in candidates.take(2)) {
+delay(1100)
+val detailJson = httpGetText("$MB_BASE/recording/$mbid?inc=url-rels&fmt=json")?: continue
+anyLookupOk = true
+val relations = JSONObject(detailJson).optJSONArray("relations")?: continue
+for (i in 0 until relations.length()) {
+val url = relations.optJSONObject(i)?.optJSONObject("url")?.optString("resource")?: continue
+extractVideoId(url)?.let { return it}
+}
+}
+if (candidates.isNotEmpty() &&!anyLookupOk) throw IllegalStateException("musicbrainz lookup failed")
+return null
+}
+
+private fun extractVideoId(url: String): String? {
+val watchIdx = url.indexOf("watch?v=")
+if ((url.contains("youtube.com") || url.contains("youtube-nocookie.com")) && watchIdx >= 0) {
+val rest = url.substring(watchIdx + "watch?v=".length)
+return rest.takeWhile { it!= '&' && it!= '#' && it!= '?'}.takeIf { it.isNotEmpty()}
+}
+val shortIdx = url.indexOf("youtu.be/")
+if (shortIdx >= 0) {
+val rest = url.substring(shortIdx + "youtu.be/".length)
+return rest.takeWhile { it!= '&' && it!= '#' && it!= '?' && it!= '/'}.takeIf { it.isNotEmpty()}
+}
+val embedIdx = url.indexOf("youtube.com/embed/")
+if (embedIdx >= 0) {
+val rest = url.substring(embedIdx + "youtube.com/embed/".length)
+return rest.takeWhile { it!= '&' && it!= '#' && it!= '?' && it!= '/'}.takeIf { it.isNotEmpty()}
+}
+return null
+}
+
+/** maxresdefault を取り、実画像でなければ（小さいプレースホルダ）hqdefault に切り替える */
+private fun downloadThumbnail(videoId: String): Bitmap? {
+val maxBytes = httpGetBytes("https://i.ytimg.com/vi/$videoId/maxresdefault.jpg")
+val maxBmp = maxBytes?.let { try { BitmapFactory.decodeByteArray(it, 0, it.size)} catch (e: Exception) { null}}
+if (maxBmp!= null && maxBmp.width >= 320) return maxBmp
+val hqBytes = httpGetBytes("https://i.ytimg.com/vi/$videoId/hqdefault.jpg")?: return maxBmp
+return try { BitmapFactory.decodeByteArray(hqBytes, 0, hqBytes.size)} catch (e: Exception) { null}?: maxBmp
+}
+
+private fun httpGetText(urlString: String): String? {
+val bytes = httpGetBytes(urlString)?: return null
+return try { String(bytes, Charsets.UTF_8)} catch (e: Exception) { null}
+}
+
+private fun httpGetBytes(urlString: String): ByteArray? {
+var connection: HttpURLConnection? = null
+return try {
+connection = URL(urlString).openConnection() as HttpURLConnection
+connection.requestMethod = "GET"
+connection.connectTimeout = 10000
+connection.readTimeout = 15000
+connection.setRequestProperty("User-Agent", USER_AGENT)
+if (connection.responseCode!= HttpURLConnection.HTTP_OK) return null
+connection.inputStream.use { it.readBytes()}
+} catch (e: Exception) {
+null
+} finally {
+connection?.disconnect()
+}
+}
 }
