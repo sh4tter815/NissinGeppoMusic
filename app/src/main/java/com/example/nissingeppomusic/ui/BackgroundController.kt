@@ -85,6 +85,13 @@ fun PaletteEffects(
             withContext(Dispatchers.IO) { ThumbnailManager.fetchThumbnail(context, title, artist) }
             thumb = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(context, title, artist) }
         }
+        if (thumb != null && thumb.width in 1..400 && NetworkGate.allowAuto(context)) {
+            // 低画質キャッシュ（ニコニコ由来など）は、選曲のついでに格上げを試す（M420。セッション中1曲1回まで）
+            val upgraded = withContext(Dispatchers.IO) { ThumbnailManager.upgradeThumbOnFocus(context, title, artist) }
+            if (upgraded) {
+                thumb = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(context, title, artist) }
+            }
+        }
         state.currentThumbnail = thumb
     }
     // 壁紙からのパレット抽出（配色を壁紙に合わせるONのとき）
