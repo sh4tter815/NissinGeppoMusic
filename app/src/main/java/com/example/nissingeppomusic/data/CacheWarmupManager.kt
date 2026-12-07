@@ -150,6 +150,29 @@ object CacheWarmupManager {
             }
         }
 
+        // VocaDBメタデータ（M424）: 英題とタグ。未取得と「未発見から30日経過した分」だけを対象にする
+        if (libraryDb != null) {
+            val vocaNow = System.currentTimeMillis()
+            val vocaWork = records.filter { it.vocadbState == 0 || (it.vocadbState == 2 && vocaNow - it.vocadbMissAt >= 30L * 24 * 60 * 60 * 1000) }
+            if (vocaWork.isNotEmpty()) {
+                for ((i, r) in vocaWork.withIndex()) {
+                    statusText = "VocaDBデータを更新中…（${i + 1}/${vocaWork.size}）"
+                    if (NetworkGate.isMetered(context)) return
+                    try {
+                        val meta = VocaDbManager.fetchSongMeta(r.title, r.artist)
+                        if (meta != null) {
+                            libraryDb.updateVocadbInfo(r.id, meta.vocadbId, meta.titleEn, meta.tags.joinToString(","), 1, 0L)
+                        } else {
+                            libraryDb.updateVocadbInfo(r.id, 0, "", "", 2, System.currentTimeMillis())
+                        }
+                    } catch (e: Exception) {
+                        // 通信失敗は未発見にせず、次回また試す
+                    }
+                    delay(150)
+                }
+            }
+        }
+
         // MVサムネイル（M359。M400でDB管理へ）: 取得状態はDB（thumbState／thumbMissAt）で管理し、
         // 未取得と「未発見から30日経過した分」だけを対象にする。旧MD5キーのファイルは楽曲IDへ付け替える。
         // 取得元は MusicBrainz→ニコニコ の順（ThumbnailManager側。M414で画質優先に戻した）。間隔は MusicBrainz の制限に合わせる
