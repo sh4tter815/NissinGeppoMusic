@@ -117,6 +117,28 @@ object CacheWarmupManager {
         state.put("artistAttempts", artistAttempts)
         writeState(context, state)
 
+        // DBの曲レコード（M400: 取得状態と音声スペックの管理はこちらが正）
+        val libraryDb = try {
+            LibraryDatabase(context)
+        } catch (e: Exception) {
+            null
+        }
+        val records = libraryDb?.let {
+            try {
+                it.loadTracks()
+            } catch (e: Exception) {
+                null
+            }
+        } ?: emptyList()
+
+        // 音声スペックの空欄埋め（M400）: ビットレート等が未取得の曲だけ端末内で読み取る（通信なし）
+        if (libraryDb != null) {
+            val specWork = records.filter { it.bitrateKbps == 0 && it.sampleRate == 0 && it.filePath.isNotBlank() }
+            for (r in specWork) {
+                fillAudioSpecs(libraryDb, r)
+            }
+        }
+
         // 全曲の歌詞: 取得が要る曲だけを対象にする（M369）
         val lyricsWork = tracks.filter { LyricsManager.lyricsNeedsFetch(context, it.label, it.artist, it.album, it.filePath, force = full) }
         if (lyricsWork.isNotEmpty()) {
@@ -128,22 +150,105 @@ object CacheWarmupManager {
             }
         }
 
-        // YouTube サムネイル（M359）: 背景モードで使う分を先行取得する。
-        // 対象は未登録の分だけ（取得済み・未発見は全体更新でも再検索しない。M397）
-        // MusicBrainz の 1リクエスト/秒の制限に合わせて、曲ごとの間隔を空ける
-        val thumbWork = tracks.filter { ThumbnailManager.thumbnailNeedsFetch(context, it.label, it.artist) }
-        if (thumbWork.isNotEmpty()) {
-            for ((i, t) in thumbWork.withIndex()) {
-                statusText = "サムネイルを取得中…（${i + 1}/${thumbWork.size}）"
-                if (NetworkGate.isMetered(context)) return
-                try {
-                    ThumbnailManager.fetchThumbnail(context, t.label, t.artist)
-                } catch (e: Exception) {
-                    // 1曲の失敗で残りを止めない
+        // MVサムネイル（M359。M400でDB管理へ）: 取得状態はDB（thumbState／thumbMissAt）で管理し、
+        // 未取得と「未発見から30日経過した分」だけを対象にする。旧MD5キーのファイルは楽曲IDへ付け替える。
+        // 取得元はニコニコ→MusicBrainz の順（ThumbnailManager側）。間隔は MusicBrainz の制限に合わせる
+        if (libraryDb != null && records.isNotEmpty()) {
+            val nowMs = System.currentTimeMillis()
+            val migratedMiss = HashMap<Long, Long>()
+            for (r in records) {
+                val missTs = ThumbnailManager.migrateLegacyFile(context, r.id, r.title, r.artist)
+                if (missTs != null) {
+                    migratedMiss[r.id] = missTs
+                    if (r.thumbState == 0) {
+                        try {
+                            libraryDb.updateThumbState(r.id, 2, missTs, null)
+                        } catch (e: Exception) {
+                            // 状態が書けなくても移行自体は進める
+                        }
+                    }
                 }
-                delay(1100)
+            }
+            val thumbWork = records.filter { r ->
+                if (ThumbnailManager.thumbFileForId(context, r.id).exists()) {
+                    false
+                } else {
+                    val missAt = migratedMiss[r.id] ?: if (r.thumbState == 2) r.thumbMissAt else 0L
+                    !(missAt > 0L && nowMs - missAt < 30L * 24 * 60 * 60 * 1000)
+                }
+            }
+            if (thumbWork.isNotEmpty()) {
+                for ((i, r) in thumbWork.withIndex()) {
+                    statusText = "サムネイルを取得中…（${i + 1}/${thumbWork.size}）"
+                    if (NetworkGate.isMetered(context)) return
+                    try {
+                        ThumbnailManager.fetchThumbnailById(context, r.id, r.title, r.artist)
+                    } catch (e: Exception) {
+                        // 1曲の失敗で残りを止めない
+                    }
+                    delay(1100)
+                }
             }
         }
 
+    }
+
+    /** 音声スペックを端末内で読み取ってDBへ書く（M400。読めなかった項目は0のまま空欄として残る） */
+    private fun fillAudioSpecs(db: LibraryDatabase, r: TrackRecord) {
+        var bitrate = 0
+        var sampleRate = 0
+        var bitDepth = 0
+        try {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(r.filePath)
+                bitrate = (retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0) / 1000
+                sampleRate = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 0
+            } finally {
+                retriever.release()
+            }
+        } catch (e: Exception) {
+            // 読めない曲は空欄のまま（次回また試す）
+        }
+        try {
+            val extractor = android.media.MediaExtractor()
+            try {
+                extractor.setDataSource(r.filePath)
+                for (i in 0 until extractor.trackCount) {
+                    val format = extractor.getTrackFormat(i)
+                    val mime = try {
+                        format.getString(android.media.MediaFormat.KEY_MIME)
+                    } catch (e: Exception) {
+                        null
+                    } ?: continue
+                    if (!mime.startsWith("audio")) continue
+                    if (sampleRate == 0 && format.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE)) {
+                        sampleRate = format.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                    }
+                    // ビット深度はPCM系の符号化形式から分かる時だけ採る
+                    if (bitDepth == 0 && format.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                        bitDepth = when (format.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING)) {
+                            android.media.AudioFormat.ENCODING_PCM_16BIT -> 16
+                            android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED -> 24
+                            android.media.AudioFormat.ENCODING_PCM_32BIT -> 32
+                            android.media.AudioFormat.ENCODING_PCM_FLOAT -> 32
+                            else -> 0
+                        }
+                    }
+                    break
+                }
+            } finally {
+                extractor.release()
+            }
+        } catch (e: Exception) {
+            // 読めない曲は空欄のまま
+        }
+        if (bitrate == 0 && sampleRate == 0 && bitDepth == 0) return
+        val hiRes = bitDepth >= 24 || sampleRate > 48000
+        try {
+            db.updateAudioSpecs(r.id, bitrate, sampleRate, bitDepth, hiRes)
+        } catch (e: Exception) {
+            // 書けなくても次回また試すだけ
+        }
     }
 }
