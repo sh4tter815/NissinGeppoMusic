@@ -760,7 +760,6 @@ fun SettingsScreen(
     // 2026-11-23 一括追加分の状態
     var lyricsEnabled by remember { mutableStateOf(repo.prefManager.isLyricsEnabled()) }
     var lyricTranslation by remember { mutableStateOf(repo.prefManager.isLyricTranslationEnabled()) }
-    var pvRuby by remember { mutableStateOf(repo.prefManager.isPvRubyEnabled()) }
     var pvInterludeArt by remember { mutableStateOf(repo.prefManager.isPvInterludeArtEnabled()) }
     var haptics by remember { mutableStateOf(repo.prefManager.isHapticsEnabled()) }
     var clockSeconds by remember { mutableStateOf(repo.prefManager.isClockShowSeconds()) }
@@ -1351,7 +1350,6 @@ fun SettingsScreen(
         "usePasscodeForHidden" to Pair({ usePasscodeForHidden }, { v: Boolean -> usePasscodeForHidden = v; repo.prefManager.setUsePasscodeForHidden(v); onChanged() }),
         "lyricsEnabled" to Pair({ lyricsEnabled }, { v: Boolean -> lyricsEnabled = v; repo.prefManager.setLyricsEnabled(v); onChanged() }),
         "lyricTranslation" to Pair({ lyricTranslation }, { v: Boolean -> lyricTranslation = v; repo.prefManager.setLyricTranslationEnabled(v); onChanged() }),
-        "pvRuby" to Pair({ pvRuby }, { v: Boolean -> pvRuby = v; repo.prefManager.setPvRubyEnabled(v); onChanged() }),
         "pvInterludeArt" to Pair({ pvInterludeArt }, { v: Boolean -> pvInterludeArt = v; repo.prefManager.setPvInterludeArtEnabled(v); onChanged() }),
         "haptics" to Pair({ haptics }, { v: Boolean -> haptics = v; repo.prefManager.setHapticsEnabled(v); onChanged() }),
         "clockSeconds" to Pair({ clockSeconds }, { v: Boolean -> clockSeconds = v; repo.prefManager.setClockShowSeconds(v); onChanged() }),
