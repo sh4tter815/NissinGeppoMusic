@@ -432,7 +432,7 @@ private fun ArtistImagePickerDialog(
  * 選ぶとその画像がこの曲のサムネイルとして保存され、背景にも即反映される（thumbRevision 経由）。
  */
 @Composable
-private fun ThumbPickerDialog(
+fun ThumbPickerDialog(
     trackTitle: String,
     trackArtist: String,
     onDismiss: () -> Unit,
