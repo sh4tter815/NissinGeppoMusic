@@ -207,28 +207,30 @@ fun HomePageSection(
                 detectTapGestures(onLongPress = { onEnterLayoutEdit() })
             }
     ) {
-        SongInfoHeader(
-            info = SongHeaderInfo(
-                key = focusedTrackPreview?.packageName ?: ("playing:" + displayTitle + "|" + displayArtist),
-                artwork = focusedTrackPreview?.albumArt ?: (if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art),
-                title = displayTitle,
-                artist = displayArtist,
-                album = displayAlbum
-            ),
-            isFavorite = isFavorite,
-            accentGlow = accentGlow,
-            onFavoriteClick = onFavoriteClick,
-            onSearchClick = onSearchClick,
-            showButtons = !isRackShown,
-            sampleRateHz = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentSampleRate else 0,
-            bitsPerSample = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitsPerSample else 0,
-            bitrateKbps = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitrateKbps else 0,
-            sourceApp = if (focusedTrackPreview == null && !isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
-            onArtworkClick = { artworkViewerOpen = true },
-            onInfoClick = onHeaderInfoClick?.let { cb -> { cb(displayArtist) } },
-            onInfoLongPress = onHeaderInfoLongPress,
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (!isLyricsBrowsing) {
+            SongInfoHeader(
+                info = SongHeaderInfo(
+                    key = focusedTrackPreview?.packageName ?: ("playing:" + displayTitle + "|" + displayArtist),
+                    artwork = focusedTrackPreview?.albumArt ?: (if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art),
+                    title = displayTitle,
+                    artist = displayArtist,
+                    album = displayAlbum
+                ),
+                isFavorite = isFavorite,
+                accentGlow = accentGlow,
+                onFavoriteClick = onFavoriteClick,
+                onSearchClick = onSearchClick,
+                showButtons = !isRackShown,
+                sampleRateHz = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentSampleRate else 0,
+                bitsPerSample = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitsPerSample else 0,
+                bitrateKbps = if (isLocalPlayback && focusedTrackPreview == null) musicPlayerManager.currentBitrateKbps else 0,
+                sourceApp = if (focusedTrackPreview == null && !isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
+                onArtworkClick = { artworkViewerOpen = true },
+                onInfoClick = onHeaderInfoClick?.let { cb -> { cb(displayArtist) } },
+                onInfoLongPress = onHeaderInfoLongPress,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         // M248: 3ボタン（ラック／歌詞／エフェクト）をヘッダー内のバーに移設。見た目はラックのリピート｜シャッフルバーに統一（背景なし・区切り線）
         // M252: 文字ラベルを無くしてアイコンだけにし、色も白に統一してシンプルな見た目にした
         if (rackChromeFade > 0.001f && !isLyricsBrowsing && !pvFullscreen) {
