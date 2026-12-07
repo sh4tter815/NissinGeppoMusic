@@ -33,6 +33,72 @@ class AppPreferenceManager(private val context: Context) {
         null
     }
 
+    /** プレイリスト（フォルダ）がDBへ移行済みかどうか（M402） */
+    private fun playlistsImported(): Boolean = try {
+        libraryDb?.getMetaValue("playlists_v1") == "1"
+    } catch (e: Exception) {
+        false
+    }
+
+    /**
+     * 設定側のプレイリスト（フォルダ・親子関係・アイコン）をDBへ移す（初回だけ。M402）。
+     * MusicRepository がライブラリを読み込む時に呼ばれる。設定側のJSONは安全網として残すが、
+     * 移行後は読み書きともDBが正になる。
+     */
+    fun importPlaylistsToDb() {
+        val db = libraryDb ?: return
+        try {
+            if (db.getMetaValue("playlists_v1") == "1") return
+            val folders = parseFoldersJson(prefs.getString("folders_map_json", "{}") ?: "{}")
+            val parents = parseStringMapJson(prefs.getString("folder_parents_json", "{}") ?: "{}")
+            val icons = parseStringMapJson(prefs.getString("folder_icons_json", "{}") ?: "{}")
+            val rows = folders.map { (id, pair) ->
+                LibraryDatabase.PlaylistRow(
+                    id = id,
+                    name = pair.first,
+                    parentId = parents[id] ?: "",
+                    icon = icons[id] ?: "",
+                    trackUris = pair.second
+                )
+            }
+            db.savePlaylists(rows)
+            db.setMetaValue("playlists_v1", "1")
+        } catch (e: Exception) {
+            // 移行に失敗しても従来データは設定側に残っているので、次回また試す
+        }
+    }
+
+    /** folders_map_json の素のパース */
+    private fun parseFoldersJson(jsonStr: String): Map<String, Pair<String, List<String>>> {
+        val map = mutableMapOf<String, Pair<String, List<String>>>()
+        try {
+            val jsonObj = JSONObject(jsonStr)
+            jsonObj.keys().forEach { folderId ->
+                val obj = jsonObj.getJSONObject(folderId)
+                val name = obj.getString("name")
+                val pkgArray = obj.getJSONArray("packages")
+                val pkgs = mutableListOf<String>()
+                for (i in 0 until pkgArray.length()) {
+                    pkgs.add(pkgArray.getString(i))
+                }
+                map[folderId] = Pair(name, pkgs)
+            }
+        } catch (_: Exception) {}
+        return map
+    }
+
+    /** {キー: 文字列} 形式JSONの素のパース（親子関係・アイコン用） */
+    private fun parseStringMapJson(jsonStr: String): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        try {
+            val jsonObj = JSONObject(jsonStr)
+            jsonObj.keys().forEach { key ->
+                map[key] = jsonObj.getString(key)
+            }
+        } catch (_: Exception) {}
+        return map
+    }
+
     /** aliases_map_json の素のパース（DBと合成する前の、設定側だけの内容） */
     private fun parseAliasesJson(jsonStr: String): Map<String, List<String>> {
         val map = mutableMapOf<String, List<String>>()
@@ -318,22 +384,20 @@ class AppPreferenceManager(private val context: Context) {
 
     // フォルダ管理 (folder_id -> Pair<folderName, List<packageName>>)
     fun getFoldersMap(): Map<String, Pair<String, List<String>>> {
-        val jsonStr = prefs.getString("folders_map_json", "{}") ?: "{}"
-        val map = mutableMapOf<String, Pair<String, List<String>>>()
-        try {
-            val jsonObj = JSONObject(jsonStr)
-            jsonObj.keys().forEach { folderId ->
-                val obj = jsonObj.getJSONObject(folderId)
-                val name = obj.getString("name")
-                val pkgArray = obj.getJSONArray("packages")
-                val pkgs = mutableListOf<String>()
-                for (i in 0 until pkgArray.length()) {
-                    pkgs.add(pkgArray.getString(i))
+        // M402: 移行後はDBが正
+        if (playlistsImported()) {
+            try {
+                val rows = libraryDb?.loadPlaylists() ?: emptyList()
+                val map = mutableMapOf<String, Pair<String, List<String>>>()
+                for (row in rows) {
+                    map[row.id] = Pair(row.name, row.trackUris)
                 }
-                map[folderId] = Pair(name, pkgs)
+                return map
+            } catch (e: Exception) {
+                // DBが読めない場合は設定側の控えへフォールバックする
             }
-        } catch (_: Exception) {}
-        return map
+        }
+        return parseFoldersJson(prefs.getString("folders_map_json", "{}") ?: "{}")
     }
 
     fun saveFolder(folderId: String, name: String, packages: List<String>) {
@@ -350,19 +414,32 @@ class AppPreferenceManager(private val context: Context) {
 
     // フォルダの親子関係 (folder_id -> parent_folder_id)。記録が無いフォルダはルート直下
     fun getFolderParents(): Map<String, String> {
-        val jsonStr = prefs.getString("folder_parents_json", "{}") ?: "{}"
-        val map = mutableMapOf<String, String>()
-        try {
-            val jsonObj = JSONObject(jsonStr)
-            jsonObj.keys().forEach { folderId ->
-                map[folderId] = jsonObj.getString(folderId)
+        // M402: 移行後はDBが正
+        if (playlistsImported()) {
+            try {
+                val rows = libraryDb?.loadPlaylists() ?: emptyList()
+                val map = mutableMapOf<String, String>()
+                for (row in rows) {
+                    if (row.parentId.isNotEmpty()) map[row.id] = row.parentId
+                }
+                return map
+            } catch (e: Exception) {
+                // DBが読めない場合は設定側の控えへフォールバックする
             }
-        } catch (_: Exception) {}
-        return map
+        }
+        return parseStringMapJson(prefs.getString("folder_parents_json", "{}") ?: "{}")
     }
 
     fun setFolderParent(folderId: String, parentId: String?) {
-        val map = getFolderParents().toMutableMap()
+        if (playlistsImported()) {
+            try {
+                libraryDb?.updatePlaylistParent(folderId, parentId ?: "")
+                return
+            } catch (e: Exception) {
+                // DBへ書けない場合は設定側へフォールバックする
+            }
+        }
+        val map = parseStringMapJson(prefs.getString("folder_parents_json", "{}") ?: "{}").toMutableMap()
         if (parentId == null) map.remove(folderId) else map[folderId] = parentId
         val jsonObj = JSONObject()
         map.forEach { (id, pid) -> jsonObj.put(id, pid) }
@@ -370,6 +447,28 @@ class AppPreferenceManager(private val context: Context) {
     }
 
     private fun saveFoldersMap(map: Map<String, Pair<String, List<String>>>) {
+        // M402: 移行後はDBへ保存する（親子関係とアイコンはDBの既存値を保つ）
+        if (playlistsImported()) {
+            try {
+                val db = libraryDb
+                if (db != null) {
+                    val existing = db.loadPlaylists().associateBy { it.id }
+                    val rows = map.map { (id, pair) ->
+                        LibraryDatabase.PlaylistRow(
+                            id = id,
+                            name = pair.first,
+                            parentId = existing[id]?.parentId ?: "",
+                            icon = existing[id]?.icon ?: "",
+                            trackUris = pair.second
+                        )
+                    }
+                    db.savePlaylists(rows)
+                    return
+                }
+            } catch (e: Exception) {
+                // DBへ書けない場合は設定側へフォールバックする
+            }
+        }
         val jsonObj = JSONObject()
         map.forEach { (id, pair) ->
             val folderObj = JSONObject()
@@ -771,6 +870,19 @@ class AppPreferenceManager(private val context: Context) {
     fun getAppListFocusPackage(): String? = prefs.getString("app_list_focus_package", null)
     fun saveAppListFocusPackage(v: String) = prefs.edit().putString("app_list_focus_package", v).apply()
     fun getFolderIcons(): Map<String, String> {
+        // M402: 移行後はDBが正
+        if (playlistsImported()) {
+            try {
+                val rows = libraryDb?.loadPlaylists() ?: emptyList()
+                val map = mutableMapOf<String, String>()
+                for (row in rows) {
+                    if (row.icon.isNotEmpty()) map[row.id] = row.icon
+                }
+                return map
+            } catch (e: Exception) {
+                // DBが読めない場合は設定側の控えへフォールバックする
+            }
+        }
         val jsonStr = prefs.getString("folder_icons_json", "{}") ?: "{}"
         return try {
             val obj = org.json.JSONObject(jsonStr)
@@ -789,7 +901,15 @@ class AppPreferenceManager(private val context: Context) {
     fun getFolderIcon(folderId: String): String = getFolderIcons()[folderId] ?: ""
 
     fun setFolderIcon(folderId: String, kind: String?) {
-        val map = getFolderIcons().toMutableMap()
+        if (playlistsImported()) {
+            try {
+                libraryDb?.updatePlaylistIcon(folderId, kind ?: "")
+                return
+            } catch (e: Exception) {
+                // DBへ書けない場合は設定側へフォールバックする
+            }
+        }
+        val map = parseStringMapJson(prefs.getString("folder_icons_json", "{}") ?: "{}").toMutableMap()
         if (kind.isNullOrBlank()) map.remove(folderId) else map[folderId] = kind
         val obj = org.json.JSONObject()
         for ((k, v) in map) obj.put(k, v)
