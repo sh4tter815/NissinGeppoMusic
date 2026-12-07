@@ -2355,7 +2355,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         onSearchClick = { searchPanelOpen = true },
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
                         onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else if (headerInfo.artist.isNotBlank()) ({ requestArtistInfo(browseFocus, headerInfo.artist) }) else null,
-                        onArtworkClick = if (headerInfo.artwork != null) ({ lyricsUi.browseViewerArt =  headerInfo.artwork }) else null,
+                        onArtworkClick = if (browseFocus.track != null) ({ lyricsUi.browseViewerTrack = browseFocus.track }) else null,
                         modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
                     )
                 }
@@ -2364,8 +2364,13 @@ DisposableEffect(overlayLifecycleOwner) {
         }
 
         // ライブラリ／フォルダのヘッダーのアートワーク拡大（M294）
-        lyricsUi.browseViewerArt?.let { art ->
-            ArtworkViewerDialog(artwork = art, onDismiss = { lyricsUi.browseViewerArt =  null })
+        lyricsUi.browseViewerTrack?.let { viewerTrack ->
+            ArtworkViewerDialog(
+                track = viewerTrack,
+                artwork = viewerTrack.albumArt,
+                onDismiss = { lyricsUi.browseViewerTrack = null },
+                onArtworkChanged = { refreshApps() }
+            )
         }
 
         // アーティスト／アルバム情報のポップアップ（M289）
