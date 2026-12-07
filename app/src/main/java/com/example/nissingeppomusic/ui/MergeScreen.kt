@@ -111,6 +111,7 @@ import com.example.nissingeppomusic.data.AppRepository
 import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.data.CurrentArtworkHolder
 import com.example.nissingeppomusic.data.LyricLine
+import com.example.nissingeppomusic.data.InterludeBypassManager
 import com.example.nissingeppomusic.MainActivity
 import com.example.nissingeppomusic.data.LyricsManager
 import com.example.nissingeppomusic.data.MusicPlayerManager
@@ -639,6 +640,10 @@ fun MergeScreen() {
     val activeArtist: String = if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist
     val activeAlbum: String = if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum
     val activeDurationMs: Long = if (isLocalPlayback) musicPlayerManager.duration else music.durationMs
+    // 間奏バイパス（M409）: 再生位置と歌詞から間奏判定を DSP 側へ伝える
+    LaunchedEffect(activePositionMs, activeLyricsLines, activeOffsetMs) {
+        InterludeBypassManager.update(activePositionMs + activeOffsetMs, activeLyricsLines ?: emptyList())
+    }
     // 歌詞ブラウズのメニュー用トグル状態（ランチャー版ブラウズのフル機能に必要）
     var karaokeUnderlay by karaokeSettings.karaokeUnderlayState
     val pvEnabledState = remember { mutableStateOf(repo.prefManager.isPvEnabled()) }
@@ -2705,6 +2710,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         browseLandscapeState = lyricsUi.browseLandscapeState,
                         karaokeVcLevelState = karaokeSettings.karaokeVcLevelState,
                         karaokeVcWidthState = karaokeSettings.karaokeVcWidthState,
+                        karaokeVcHighCutState = karaokeSettings.karaokeVcHighCutState,
+                        karaokeInterludeBypassState = karaokeSettings.karaokeInterludeBypassState,
                         karaokeVcEnabledState = karaokeSettings.karaokeVcEnabledState,
                         karaokeVcMidBoostState = karaokeSettings.karaokeVcMidBoostState,
                         onOpenKaraokeSettings = { audioQualityInitialCategory = 3; showAudioQualityDialog = true },

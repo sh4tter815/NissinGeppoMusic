@@ -23,7 +23,8 @@ class AudioQualityState(
     var vocalCancelLevel by mutableFloatStateOf(prefs.getVocalCancelLevel())
     var vocalCancelWidth by mutableFloatStateOf(prefs.getVocalCancelWidth())
     var vocalCancelMidBoost by mutableFloatStateOf(prefs.getVocalCancelMidBoost())
-    var vocalSideSuppress by mutableFloatStateOf(prefs.getVocalSideSuppress())
+    var vocalCancelHighCut by mutableFloatStateOf(prefs.getVocalCancelHighCut())
+    var interludeBypass by mutableStateOf(prefs.isInterludeBypassEnabled())
     var vocalBandLowHz by mutableFloatStateOf(prefs.getVocalBandLowHz())
     var vocalBandHighHz by mutableFloatStateOf(prefs.getVocalBandHighHz())
     var cassetteEnabled by mutableStateOf(prefs.isCassetteModeEnabled())
@@ -51,7 +52,8 @@ class AudioQualityState(
         vocalCancelLevel = prefs.getVocalCancelLevel()
         vocalCancelWidth = prefs.getVocalCancelWidth()
         vocalCancelMidBoost = prefs.getVocalCancelMidBoost()
-        vocalSideSuppress = prefs.getVocalSideSuppress()
+        vocalCancelHighCut = prefs.getVocalCancelHighCut()
+        interludeBypass = prefs.isInterludeBypassEnabled()
         vocalBandLowHz = prefs.getVocalBandLowHz()
         vocalBandHighHz = prefs.getVocalBandHighHz()
         cassetteEnabled = prefs.isCassetteModeEnabled()
@@ -181,9 +183,14 @@ class AudioQualityState(
         prefs.setVocalCancelMidBoost(v)
     }
 
-    fun applyVocalSideSuppress(v: Float) {
-        vocalSideSuppress = v
-        prefs.setVocalSideSuppress(v)
+    fun applyVocalCancelHighCut(v: Float) {
+        vocalCancelHighCut = v
+        prefs.setVocalCancelHighCut(v)
+    }
+
+    fun applyInterludeBypass(v: Boolean) {
+        interludeBypass = v
+        prefs.setInterludeBypassEnabled(v)
     }
 
     fun applyVocalBand(lowHz: Float, highHz: Float) {

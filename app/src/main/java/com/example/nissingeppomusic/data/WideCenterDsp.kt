@@ -101,6 +101,8 @@ class WideCenterProcessor : BaseAudioProcessor() {
     private var emitNext = 0L
     private var outQ = arrayOf<FloatQueue>()
     private var wasActive = false
+    // 間奏バイパス（M409）のフェード量（0=カット中、1=バイパス中）
+    private var bypassAmt = 0f
     private var flushing = false
 
     private val reL = FloatArray(FRAME)
@@ -217,7 +219,11 @@ class WideCenterProcessor : BaseAudioProcessor() {
     /** 入力キューからフレームを切り出し、周波数領域でセンター成分を削って重ね合わせる。 */
     private fun processFrames() {
         val w = WideCenterConfig.width
+        // 間奏バイパス（M409）: 間奏中はスケールを 1（無加工）へ寄せる。入り切りはホップ単位でフェードする
+        val bypassTarget = if (VocalCancelConfig.interludeBypass && VocalCancelConfig.inInterlude) 1f else 0f
+        val hopCoef = (1.0 - Math.exp(-HOP.toDouble() / (0.040 * sampleRate))).toFloat()
         while (anaNext + FRAME <= fedBase + inQ[0].size) {
+            bypassAmt += (bypassTarget - bypassAmt) * hopCoef
             val off = (anaNext - fedBase).toInt()
             for (i in 0 until FRAME) {
                 reL[i] = inQ[0].peek(off + i) * window[i]
@@ -240,7 +246,8 @@ class WideCenterProcessor : BaseAudioProcessor() {
                     val m2 = mr * mr + mi * mi
                     val s2 = sr * sr + si * si
                     val c = m2 / (m2 + s2 + 1e-12f)
-                    ((1f - c) / w).coerceIn(0f, 1f)
+                    val rawScale = ((1f - c) / w).coerceIn(0f, 1f)
+                    rawScale + (1f - rawScale) * bypassAmt
                 }
                 val nmr = mr * scale
                 val nmi = mi * scale

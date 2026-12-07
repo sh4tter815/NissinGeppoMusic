@@ -225,6 +225,8 @@ fun BoxScope.LyricsBrowseChrome(
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
+    karaokeVcHighCutState: androidx.compose.runtime.MutableState<Float>,
+    karaokeInterludeBypassState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
@@ -268,6 +270,8 @@ fun BoxScope.LyricsBrowseChrome(
     var browseLandscape by browseLandscapeState
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeVcWidth by karaokeVcWidthState
+    var karaokeVcHighCut by karaokeVcHighCutState
+    var karaokeInterludeBypass by karaokeInterludeBypassState
     var karaokeVcEnabled by karaokeVcEnabledState
     var karaokeVcMidBoost by karaokeVcMidBoostState
     var karaokeBandLow by karaokeBandLowState
@@ -477,6 +481,10 @@ fun BoxScope.LyricsBrowseChrome(
                 onVocalCancelLevelChange = { karaokeVcLevel = it; repo.prefManager.setVocalCancelLevel(it) },
                 vocalCancelWidth = karaokeVcWidth,
                 onVocalCancelWidthChange = { karaokeVcWidth = it; repo.prefManager.setVocalCancelWidth(it) },
+                vocalCancelHighCut = karaokeVcHighCut,
+                onVocalCancelHighCutChange = { karaokeVcHighCut = it; repo.prefManager.setVocalCancelHighCut(it) },
+                interludeBypass = karaokeInterludeBypass,
+                onToggleInterludeBypass = { val v = !karaokeInterludeBypass; karaokeInterludeBypass = v; repo.prefManager.setInterludeBypassEnabled(v) },
                 vocalCancelEnabled = karaokeVcEnabled,
                 onToggleVocalCancel = { val v = !karaokeVcEnabled; karaokeVcEnabled = v; repo.prefManager.setVocalCancelEnabled(v) },
                 vocalCancelMidBoost = karaokeVcMidBoost,
@@ -783,6 +791,8 @@ fun LyricsBrowseLayer(
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
+    karaokeVcHighCutState: androidx.compose.runtime.MutableState<Float>,
+    karaokeInterludeBypassState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
@@ -905,6 +915,8 @@ fun LyricsBrowseLayer(
             browseLandscapeState = browseLandscapeState,
             karaokeVcLevelState = karaokeVcLevelState,
             karaokeVcWidthState = karaokeVcWidthState,
+            karaokeVcHighCutState = karaokeVcHighCutState,
+            karaokeInterludeBypassState = karaokeInterludeBypassState,
             karaokeVcEnabledState = karaokeVcEnabledState,
             karaokeVcMidBoostState = karaokeVcMidBoostState,
             karaokeBandLowState = karaokeBandLowState,

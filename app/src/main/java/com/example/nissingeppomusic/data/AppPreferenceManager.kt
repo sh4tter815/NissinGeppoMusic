@@ -942,11 +942,18 @@ class AppPreferenceManager(private val context: Context) {
         VocalCancelConfig.midBoost = v
     }
 
-    fun getVocalSideSuppress(): Float = prefs.getFloat("vocal_side_suppress", 0f)
+    fun getVocalCancelHighCut(): Float = prefs.getFloat("vocal_cancel_high_cut", 0.25f)
 
-    fun setVocalSideSuppress(v: Float) {
-        prefs.edit().putFloat("vocal_side_suppress", v).apply()
-        VocalCancelConfig.sideSuppress = v
+    fun setVocalCancelHighCut(v: Float) {
+        prefs.edit().putFloat("vocal_cancel_high_cut", v).apply()
+        VocalCancelConfig.highCut = v
+    }
+
+    fun isInterludeBypassEnabled(): Boolean = prefs.getBoolean("interlude_bypass", false)
+
+    fun setInterludeBypassEnabled(v: Boolean) {
+        prefs.edit().putBoolean("interlude_bypass", v).apply()
+        VocalCancelConfig.interludeBypass = v
     }
 
     // ローカル .lrc の無視リスト（M327: 違う曲の歌詞が割り当てられたファイル用）

@@ -92,7 +92,8 @@ fun AudioQualityPanel(
     vocalCancelLevel: Float,
     vocalCancelWidth: Float,
     vocalCancelMidBoost: Float,
-    vocalSideSuppress: Float,
+    vocalCancelHighCut: Float,
+    interludeBypass: Boolean,
     vocalBandLowHz: Float,
     vocalBandHighHz: Float,
     keySemitones: Int,
@@ -120,7 +121,8 @@ fun AudioQualityPanel(
     onVocalCancelLevelChange: (Float) -> Unit,
     onVocalCancelWidthChange: (Float) -> Unit,
     onVocalCancelMidBoostChange: (Float) -> Unit,
-    onVocalSideSuppressChange: (Float) -> Unit,
+    onVocalCancelHighCutChange: (Float) -> Unit,
+    onToggleInterludeBypass: () -> Unit,
     onVocalBandChange: (Float, Float) -> Unit,
     onKeyMinus: () -> Unit,
     onKeyPlus: () -> Unit,
@@ -248,9 +250,11 @@ fun AudioQualityPanel(
                         vocalCancelWidth = vocalCancelWidth,
                         onVocalCancelWidthChange = onVocalCancelWidthChange,
                         vocalCancelMidBoost = vocalCancelMidBoost,
-                        vocalSideSuppress = vocalSideSuppress,
+                        vocalCancelHighCut = vocalCancelHighCut,
                         onVocalCancelMidBoostChange = onVocalCancelMidBoostChange,
-                        onVocalSideSuppressChange = onVocalSideSuppressChange,
+                        onVocalCancelHighCutChange = onVocalCancelHighCutChange,
+                        interludeBypass = interludeBypass,
+                        onToggleInterludeBypass = onToggleInterludeBypass,
                         vocalBandLowHz = vocalBandLowHz,
                         vocalBandHighHz = vocalBandHighHz,
                         onVocalBandChange = onVocalBandChange,
@@ -448,13 +452,18 @@ private fun EffectLevelSlider(
     value: Float,
     enabled: Boolean,
     onValueChange: (Float) -> Unit,
-    accentColor: Color
+    accentColor: Color,
+    desc: String? = null,
+    maxValue: Float = 1f
 ) {
     Text(label, color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 12.sp)
+    if (desc != null) {
+        Text(desc, color = Color.White.copy(alpha = if (enabled) 0.55f else 0.35f), fontSize = 11.sp)
+    }
     Slider(
         value = value,
         onValueChange = onValueChange,
-        valueRange = 0f..1f,
+        valueRange = 0f..maxValue,
         enabled = enabled,
         colors = SliderDefaults.colors(
             thumbColor = accentColor,
@@ -475,10 +484,16 @@ private fun BandRangeRow(
     highHz: Float,
     enabled: Boolean,
     onChange: (Float, Float) -> Unit,
-    accentColor: Color
+    accentColor: Color,
+    desc: String? = null
 ) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("ボーカル帯域", color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 12.sp)
+        Column {
+            Text("声域の周波数", color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 12.sp)
+            if (desc != null) {
+                Text(desc, color = Color.White.copy(alpha = if (enabled) 0.55f else 0.35f), fontSize = 11.sp)
+            }
+        }
         Spacer(Modifier.weight(1f))
         Text(
             "${formatBandHz(lowHz)} 〜 ${formatBandHz(highHz)}",
@@ -585,8 +600,10 @@ fun KaraokeCategoryControls(
     onVocalCancelWidthChange: (Float) -> Unit,
     vocalCancelMidBoost: Float,
     onVocalCancelMidBoostChange: (Float) -> Unit,
-    vocalSideSuppress: Float = 0f,
-    onVocalSideSuppressChange: (Float) -> Unit = {},
+    vocalCancelHighCut: Float = 0.25f,
+    onVocalCancelHighCutChange: (Float) -> Unit = {},
+    interludeBypass: Boolean = false,
+    onToggleInterludeBypass: () -> Unit = {},
     compact: Boolean = false,
     onOpenDetailSettings: (() -> Unit)? = null,
     vocalBandLowHz: Float,
@@ -602,12 +619,13 @@ fun KaraokeCategoryControls(
     onSpeedPlus: () -> Unit
 ) {
     EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
+    EffectToggleRow("間奏バイパス", interludeBypass, accentColor, onToggleInterludeBypass, desc = "歌詞の間奏パートではボーカルキャンセルを自動で外します")
     if (!compact) {
-        EffectLevelSlider("強さ", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor)
-        EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor)
-        EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor)
-        EffectLevelSlider("サイド抑制", vocalSideSuppress, vocalCancelEnabled, onVocalSideSuppressChange, accentColor)
-        BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor)
+        EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor, desc = "センター寄りの成分を拾う広さ。広いほど、左右に少し広がった声も消える", maxValue = 2f)
+        EffectLevelSlider("センター声域カット量", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor, desc = "声の帯域のセンター成分を消す量")
+        BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor, desc = "声とみなす周波数の範囲")
+        EffectLevelSlider("センター高域カット量", vocalCancelHighCut, vocalCancelEnabled, onVocalCancelHighCutChange, accentColor, desc = "声域より上のセンター成分を消す量。上げすぎるとドラムやシンバルが痩せる")
+        EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor, desc = "声を消した穴埋めに、サイドの中域を持ち上げる量")
     }
     KeySpeedRow(
         keySemitones = keySemitones,
