@@ -67,7 +67,6 @@ fun HomeLyricsLayer(
     pvTopOffset: Float,
     pvFontScale: Float,
     pvTextColorMode: String,
-    pvRuby: Boolean,
     pvInterludeArt: Boolean,
     disc3d: Boolean,
     discTiltX: State<Float>,
@@ -144,7 +143,6 @@ fun HomeLyricsLayer(
                         "black" -> Color.Black
                         else -> Color.White
                     },
-                    pvRuby = pvRuby,
                     pvInterludeArt = pvInterludeArt && !pvInterludeNow,
                     darkVeil = darkVeil,
                     songTitle = songTitle

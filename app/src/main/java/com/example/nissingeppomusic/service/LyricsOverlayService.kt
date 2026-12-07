@@ -148,7 +148,6 @@ class LyricsOverlayService : Service() {
     private val pvBgOverlayState = mutableStateOf("off")
     private val pvWallpaperState = mutableStateOf<android.graphics.Bitmap?>(null)
     private var lastWallpaperPath: String? = null
-    private val pvRubyState = mutableStateOf(true)
     private val pvInterludeArtState = mutableStateOf(true)
     private var pvOverlayView: ComposeView? = null
     private var pvOverlayOwner: OverlayLifecycleOwner? = null
@@ -324,7 +323,6 @@ class LyricsOverlayService : Service() {
                     return@launch
                 }
                 pvFontScaleState.value = apm.getPvFontScale()
-                pvRubyState.value = apm.isPvRubyEnabled()
                 pvInterludeArtState.value = apm.isPvInterludeArtEnabled()
                 pvBaseColorState.value = when (apm.getPvTextColor()) {
                     "accent" -> pvAccentState.value
@@ -1126,7 +1124,6 @@ class LyricsOverlayService : Service() {
                         onNextTrack = { try { activeController()?.transportControls?.skipToNext() } catch (e: Exception) {} },
                         pvFontScale = pvFontScaleState.value,
                         pvBaseColor = pvBaseColorState.value,
-                        pvRuby = pvRubyState.value,
                         pvInterludeArt = pvInterludeArtState.value
                     )
                 }
