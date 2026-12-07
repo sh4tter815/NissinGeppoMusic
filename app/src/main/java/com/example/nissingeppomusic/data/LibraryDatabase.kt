@@ -289,6 +289,12 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         db.update("tracks", cv, "id = ?", arrayOf(id.toString()))
     }
 
+    /** プレイリストから指定URIの曲を外す（M423: ライブラリ削除に伴う掃除） */
+    fun deletePlaylistTrack(uri: String) {
+        val db = writableDatabase
+        db.delete("playlist_tracks", "trackUri = ?", arrayOf(uri))
+    }
+
     /** 歌詞の取得状態だけを更新する */
     fun updateLyricsState(id: Long, state: Int, missAt: Long) {
         val db = writableDatabase
