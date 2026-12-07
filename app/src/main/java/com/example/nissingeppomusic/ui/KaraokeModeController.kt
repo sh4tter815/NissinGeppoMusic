@@ -21,13 +21,11 @@ fun enterKaraokeModeStates(
     karaokeMode: MutableState<Boolean>,
     browsePvMode: MutableState<Boolean>,
     vcEnabled: MutableState<Boolean>,
-    guideMelody: MutableState<Boolean>,
     vcLevel: MutableState<Float>,
     key: MutableState<Int>,
     speed: MutableState<Float>
 ) {
     vcEnabled.value = prefManager.isVocalCancelEnabled()
-    guideMelody.value = prefManager.isGuideMelodyEnabled()
     vcLevel.value = prefManager.getVocalCancelLevel()
     key.value = prefManager.getKeySemitones()
     speed.value = prefManager.getPlaybackSpeed()
@@ -44,7 +42,6 @@ class KaraokeSettingsState(prefs: AppPreferenceManager) {
     val karaokeVcLevelState = mutableStateOf(prefs.getVocalCancelLevel())
     val karaokeVcWidthState = mutableStateOf(prefs.getVocalCancelWidth())
     val karaokeVcEnabledState = mutableStateOf(prefs.isVocalCancelEnabled())
-    val guideMelodyState = mutableStateOf(prefs.isGuideMelodyEnabled())
     val karaokeVcMidBoostState = mutableStateOf(prefs.getVocalCancelMidBoost())
     val karaokeBandLowState = mutableStateOf(prefs.getVocalBandLowHz())
     val karaokeBandHighState = mutableStateOf(prefs.getVocalBandHighHz())
