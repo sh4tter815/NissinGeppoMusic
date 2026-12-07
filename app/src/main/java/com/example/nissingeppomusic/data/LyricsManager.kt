@@ -391,9 +391,57 @@ object LyricsManager {
         }
     }
 
+    // (曲名, アーティスト名, アルバム名) → 楽曲ID の解決メモ（M400。DB引きは1回だけにする）
+    private val trackIdCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** 楽曲IDを引く（歌詞キャッシュのファイル名のID化用）。引けない曲は null */
+    internal fun resolveTrackId(context: Context, title: String, artist: String, album: String): Long? {
+        val key = cacheKey(title, artist, album)
+        trackIdCache[key]?.let { return it }
+        val id = try {
+            LibraryDatabase(context).findTrackId(title, artist, album)
+        } catch (e: Exception) {
+            null
+        }
+        if (id != null) {
+            if (trackIdCache.size > 4096) trackIdCache.clear()
+            trackIdCache[key] = id
+        }
+        return id
+    }
+
     private fun cacheFile(context: Context, title: String, artist: String, album: String): File {
         val dir = File(context.filesDir, "lyrics")
         if (!dir.exists()) dir.mkdirs()
+        // M400: 楽曲IDが引ける曲はIDのファイル名にする。旧キーのファイルが残っていれば
+        // サイドカー（.krc／.nokrc／.miss）ごと付け替える（移行）
+        val id = resolveTrackId(context, title, artist, album)
+        if (id != null) {
+            val idFile = File(dir, "$id.lrc")
+            if (!idFile.exists()) {
+                val legacy = File(dir, cacheKey(title, artist, album) + ".lrc")
+                if (legacy.exists()) {
+                    try {
+                        if (legacy.renameTo(idFile)) {
+                            for (ext in listOf(".krc", ".nokrc", ".miss")) {
+                                val side = File(legacy.absolutePath + ext)
+                                if (side.exists()) {
+                                    try {
+                                        side.renameTo(File(idFile.absolutePath + ext))
+                                    } catch (e: Exception) {
+                                        // サイドカーの付け替え失敗は無視する
+                                    }
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // 付け替え失敗時は旧ファイルのまま使う
+                        return legacy
+                    }
+                }
+            }
+            return idFile
+        }
         return File(dir, cacheKey(title, artist, album) + ".lrc")
     }
 
@@ -1074,8 +1122,19 @@ object LyricsManager {
         val cache = cacheFile(context, title, artist, album)
         if (cache.exists() && !force) return false
         if (!force) {
-            val missFile = File(cache.absolutePath + ".miss")
-            if (missFile.exists() && System.currentTimeMillis() - missFile.lastModified() < 30L * 24 * 60 * 60 * 1000) return false
+            val trackId = resolveTrackId(context, title, artist, album)
+            if (trackId != null) {
+                // M400: 未発見の記録はDB（lyricsState／lyricsMissAt）で管理する
+                val st = try {
+                    LibraryDatabase(context).readFetchState(trackId)
+                } catch (e: Exception) {
+                    null
+                }
+                if (st != null && st.second.first == 2 && System.currentTimeMillis() - st.second.second < 30L * 24 * 60 * 60 * 1000) return false
+            } else {
+                val missFile = File(cache.absolutePath + ".miss")
+                if (missFile.exists() && System.currentTimeMillis() - missFile.lastModified() < 30L * 24 * 60 * 60 * 1000) return false
+            }
         }
         return true
     }
@@ -1095,9 +1154,20 @@ object LyricsManager {
         val cache = cacheFile(context, title, artist, album)
         val missFile = File(cache.absolutePath + ".miss")
         if (cache.exists() && !force) return true
-        if (!force && missFile.exists()) {
-            val age = System.currentTimeMillis() - missFile.lastModified()
-            if (age < 30L * 24 * 60 * 60 * 1000) return false
+        val trackId = resolveTrackId(context, title, artist, album)
+        if (!force) {
+            if (trackId != null) {
+                // M400: 未発見の記録はDBで管理する（ファイルのマーカーは使わない）
+                val st = try {
+                    LibraryDatabase(context).readFetchState(trackId)
+                } catch (e: Exception) {
+                    null
+                }
+                if (st != null && st.second.first == 2 && System.currentTimeMillis() - st.second.second < 30L * 24 * 60 * 60 * 1000) return false
+            } else if (missFile.exists()) {
+                val age = System.currentTimeMillis() - missFile.lastModified()
+                if (age < 30L * 24 * 60 * 60 * 1000) return false
+            }
         }
         // 全体更新: 既存キャッシュを退避し、成功した時だけ差し替える
         val bakFile = File(cache.absolutePath + ".warmbak")
@@ -1122,6 +1192,13 @@ object LyricsManager {
         return if (result != null) {
             try { bakFile.delete(); krcBakFile.delete() } catch (e: Exception) { }
             try { missFile.delete() } catch (e: Exception) { }
+            if (trackId != null) {
+                try {
+                    LibraryDatabase(context).updateLyricsState(trackId, 1, 0L)
+                } catch (e: Exception) {
+                    // 状態が書けなくても取得結果自体は有効
+                }
+            }
             true
         } else {
             if (backedUp) {
@@ -1131,8 +1208,17 @@ object LyricsManager {
                     if (!krcFile.exists() && krcBakFile.exists()) krcBakFile.renameTo(krcFile)
                 } catch (e: Exception) { }
             } else if (NetworkGate.allowAuto(context)) {
-                // 制限で止められただけの時はマーカーを残さない（次回また試す）
-                try { missFile.writeText("1") } catch (e: Exception) { }
+                // 実際に検索して見つからなかった時だけ未発見を記録する（制限で止められただけの時は残さない）
+                if (trackId != null) {
+                    try {
+                        LibraryDatabase(context).updateLyricsState(trackId, 2, System.currentTimeMillis())
+                    } catch (e: Exception) {
+                        // 状態が書けなくても次回また試すだけ
+                    }
+                    try { missFile.delete() } catch (e: Exception) { }
+                } else {
+                    try { missFile.writeText("1") } catch (e: Exception) { }
+                }
             }
             cache.exists()
         }
