@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.ArtistInfoManager
+import com.example.nissingeppomusic.data.ThumbnailManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideUser
@@ -90,7 +91,9 @@ fun ArtistInfoPopup(
     description: String?,
     onDismiss: () -> Unit,
     artistName: String? = null,
-    browseFocus: BrowseFocusState? = null
+    browseFocus: BrowseFocusState? = null,
+    trackTitle: String? = null,
+    trackArtist: String? = null
 ) {
     val popupContext = LocalContext.current
     val popupScope = rememberCoroutineScope()
@@ -99,6 +102,7 @@ fun ArtistInfoPopup(
     var overrideSet by remember { mutableStateOf(false) }
     val shownImage = if (overrideSet) imageOverride else image
     var pickerOpen by remember { mutableStateOf(false) }
+    var bgPickerOpen by remember { mutableStateOf(false) }
     BlurDialog(onDismissRequest = onDismiss) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Text(
@@ -147,6 +151,18 @@ fun ArtistInfoPopup(
                 modifier = Modifier
                     .pressScale()
                     .clickable { pickerOpen = true }
+                    .padding(vertical = 4.dp)
+            )
+        }
+        if (trackTitle != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "背景画像を変更",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable { bgPickerOpen = true }
                     .padding(vertical = 4.dp)
             )
         }
@@ -241,6 +257,14 @@ fun ArtistInfoPopup(
                     pickerOpen = false
                 }
             }
+        )
+    }
+    if (bgPickerOpen && trackTitle != null) {
+        ThumbPickerDialog(
+            trackTitle = trackTitle,
+            trackArtist = trackArtist ?: "",
+            onDismiss = { bgPickerOpen = false },
+            onApplied = { bgPickerOpen = false }
         )
     }
 }
@@ -400,6 +424,152 @@ private fun ArtistImagePickerDialog(
                 .clickable { fileLauncher.launch(arrayOf("image/*")) }
                 .padding(vertical = 4.dp)
         )
+    }
+}
+
+/**
+ * 背景画像（MVサムネ）の候補ピッカー（M414）: YouTube（MusicBrainz経由・高画質）とニコニコの候補から選ぶ。
+ * 選ぶとその画像がこの曲のサムネイルとして保存され、背景にも即反映される（thumbRevision 経由）。
+ */
+@Composable
+private fun ThumbPickerDialog(
+    trackTitle: String,
+    trackArtist: String,
+    onDismiss: () -> Unit,
+    onApplied: () -> Unit
+) {
+    val dialogContext = LocalContext.current
+    val dialogScope = rememberCoroutineScope()
+    var candidates by remember { mutableStateOf<List<ThumbnailManager.ThumbCandidate>?>(null) }
+    var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var current by remember { mutableStateOf<Bitmap?>(null) }
+    var applying by remember { mutableStateOf(false) }
+    LaunchedEffect(trackTitle, trackArtist) {
+        current = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(dialogContext, trackTitle, trackArtist) }
+        val list = withContext(Dispatchers.IO) { ThumbnailManager.findThumbCandidates(trackTitle, trackArtist) }
+        candidates = list
+        for (c in list) {
+            val bmp = withContext(Dispatchers.IO) { loadCandidateThumb(c.thumbUrl) }
+            if (bmp != null) thumbs = thumbs + (c.videoId to bmp)
+        }
+    }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = "背景画像の候補",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            LucideIcon(
+                icon = LucideX,
+                size = 20.dp,
+                color = Color.White,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable { onDismiss() }
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = trackTitle,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (current != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "現在の背景",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Image(
+                bitmap = current!!.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(120.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        val list = candidates
+        if (applying) {
+            Text(
+                text = "適用中…",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp
+            )
+        } else if (list == null) {
+            Text(
+                text = "候補を取得中…",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp
+            )
+        } else if (list.isEmpty()) {
+            Text(
+                text = "候補が見つかりませんでした",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+            ) {
+                items(list) { cand ->
+                    Column(
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .pressScale()
+                            .clickable {
+                                if (!applying) {
+                                    applying = true
+                                    dialogScope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            ThumbnailManager.applyThumbCandidate(dialogContext, trackTitle, trackArtist, cand)
+                                        }
+                                        if (ok) onApplied() else applying = false
+                                    }
+                                }
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(84.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        ) {
+                            val bmp = thumbs[cand.videoId]
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(84.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (cand.videoTitle.isNotBlank()) cand.source + "：" + cand.videoTitle else cand.source,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

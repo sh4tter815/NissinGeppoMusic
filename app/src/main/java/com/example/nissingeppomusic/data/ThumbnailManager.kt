@@ -11,17 +11,20 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
-* MVサムネイルの取得とキャッシュ（M359。M400で取得元と保存方式を再編）。
+* MVサムネイルの取得とキャッシュ（M359。M400で取得元と保存方式を再編。M414で順番を画質優先へ）。
 *
 * 背景モード「MVサムネ」（内部値 youtube）の画像を用意する。取得元の順番:
-* 1. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
-* アーティスト名がタイトル／タグに含まれる候補の thumbnailUrl を保存する。
+* 1. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
+* url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する（最大1280x720）。
+* 2. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
+* アーティスト名がタイトル／タグに含まれる候補の thumbnailUrl を保存する（最大640x360）。
 * 照合できた動画ID（sm番号）はDBの nicoId 列にも残す。
-* 2. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
-* url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する。
 * MusicBrainz は API キー不要だが 1リクエスト/秒の制限があるため、呼び出し間隔を空ける。
 * 保存先は filesDir/thumbnails/<楽曲ID>.jpg（M400でID化。旧MD5キー分は移行して付け替える）。
 * 見つからなかった曲はDBの thumbState=2＋thumbMissAt に記録し、30日後に再検索する。
@@ -57,6 +60,10 @@ idCache[key] = id
 }
 return id
 }
+
+/** 手動でサムネイルを選び直した回数（M414。背景の再読み込みトリガーに使う） */
+var thumbRevision by mutableStateOf(0)
+private set
 
 private fun keyOf(title: String, artist: String): String {
 val raw = "v1|" + title.trim().lowercase() + "|" + artist.trim().lowercase()
@@ -137,28 +144,13 @@ fetchThumbnailLegacy(context, title, artist)
 }
 
 /**
-* 楽曲ID指定の取得（M400）。ニコニコ→MusicBrainz の順に当たり、結果をDBへ記録する。
+* 楽曲ID指定の取得（M400。M414で MusicBrainz→ニコニコ の画質優先へ変更）。結果をDBへ記録する。
 * 検索が正常に終わって見つからなかった場合だけ未発見として記録する（通信失敗時は次回また試す）。
 */
 suspend fun fetchThumbnailById(context: Context, id: Long, title: String, artist: String): ThumbOutcome {
 if (title.isBlank()) return ThumbOutcome.Error
 var searchCompleted = false
-// 1) ニコニコ
-try {
-val hit = findNicoVideo(title, artist)
-searchCompleted = true
-if (hit!= null) {
-val bmp = downloadUrlImage(hit.second)
-if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
-updateDb(context, id, 1, 0L, hit.first)
-return ThumbOutcome.Found(hit.first)
-}
-// 画像が取れなかった場合は次の取得元へフォールバックする
-}
-} catch (e: Exception) {
-// 通信失敗時は未発見にせず、MusicBrainz へ進む
-}
-// 2) MusicBrainz → YouTube
+// 1) MusicBrainz → YouTube（高画質を優先。M414）
 try {
 val videoId = findVideoId(title, artist)
 searchCompleted = true
@@ -170,6 +162,21 @@ return ThumbOutcome.Found("")
 }
 }
 } catch (e: Exception) {
+// 通信失敗時は未発見にせず、ニコニコへ進む
+}
+// 2) ニコニコ
+try {
+val hit = findNicoVideo(title, artist)
+searchCompleted = true
+if (hit!= null) {
+val bmp = downloadUrlImage(hit.second)
+if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
+updateDb(context, id, 1, 0L, hit.first)
+return ThumbOutcome.Found(hit.first)
+}
+// 画像が取れなかった場合は取得失敗として扱う
+}
+} catch (e: Exception) {
 // 通信失敗時は未発見にしない
 }
 if (searchCompleted) {
@@ -177,6 +184,56 @@ updateDb(context, id, 2, System.currentTimeMillis(), null)
 return ThumbOutcome.NotFound
 }
 return ThumbOutcome.Error
+}
+
+/** 背景画像の候補（M414）: source は表示ラベル（YouTube／ニコニコ） */
+data class ThumbCandidate(val source: String, val videoId: String, val thumbUrl: String, val videoTitle: String)
+
+/**
+* 背景画像の候補を探す（M414）。YouTube（MusicBrainz経由・高画質）を先に、ニコニコを最大3件続ける。
+* thumbUrl は候補表示用（YouTube は hqdefault）。保存時は applyThumbCandidate が実画像を取り直す。
+*/
+suspend fun findThumbCandidates(title: String, artist: String): List<ThumbCandidate> {
+val out = mutableListOf<ThumbCandidate>()
+try {
+val vid = findVideoId(title, artist)
+if (vid!= null) {
+out.add(ThumbCandidate("YouTube", vid, "https://i.ytimg.com/vi/$vid/hqdefault.jpg", ""))
+}
+} catch (e: Exception) {
+// 通信失敗時は候補なしとして扱う
+}
+try {
+for ((cid, turl, vtitle) in findNicoVideos(title, artist)) {
+out.add(ThumbCandidate("ニコニコ", cid, turl, vtitle))
+}
+} catch (e: Exception) {
+// 通信失敗時は候補なしとして扱う
+}
+return out
+}
+
+/**
+* 選んだ候補をこの曲のサムネイルとして保存する（M414）。成功したら true。
+* 手動で選んだ分は thumbState=1 になるため、先行キャッシュの自動取得では上書きされない。
+*/
+suspend fun applyThumbCandidate(context: Context, title: String, artist: String, candidate: ThumbCandidate): Boolean {
+val bmp = if (candidate.source == "YouTube") downloadThumbnail(candidate.videoId) else downloadUrlImage(candidate.thumbUrl)
+if (bmp == null) return false
+val id = resolveId(context, title, artist)
+val file = if (id!= null) idFile(context, id) else legacyCacheFile(context, title, artist)
+if (!saveBitmap(file, bmp)) return false
+if (id!= null) {
+updateDb(context, id, 1, 0L, if (candidate.source == "ニコニコ") candidate.videoId else null)
+} else {
+try {
+legacyMissFile(context, title, artist).delete()
+} catch (e: Exception) {
+// マーカーが消せなくても保存自体は有効
+}
+}
+thumbRevision++
+return true
 }
 
 private fun updateDb(context: Context, id: Long, state: Int, missAt: Long, nicoId: String?) {
@@ -243,14 +300,24 @@ s.lowercase().filter {!it.isWhitespace() && it!in "・･/／+＋&＆×,、.。'
 * 戻り値は (動画ID, サムネイルURL)。
 */
 private fun findNicoVideo(title: String, artist: String): Pair<String, String>? {
+val first = findNicoVideos(title, artist).firstOrNull()?: return null
+return first.first to first.second
+}
+
+/**
+* 条件に合うニコニコ動画を最大3件返す（M414。候補ピッカー用）。
+* 戻り値は (動画ID, サムネイルURL, 動画タイトル)。
+*/
+private fun findNicoVideos(title: String, artist: String): List<Triple<String, String, String>> {
 val q = URLEncoder.encode(title, "UTF-8")
 val url = "$NICO_SEARCH?q=$q&targets=title,tags&fields=contentId,title,thumbnailUrl,tags" +
 "&_sort=-viewCounter&_limit=20&_context=nissingeppomusic"
 val json = httpGetText(url)?: throw IllegalStateException("nicovideo search failed")
-val data = JSONObject(json).optJSONArray("data")?: return null
+val data = JSONObject(json).optJSONArray("data")?: return emptyList()
 val targetNorm = normalize(title)
-if (targetNorm.isEmpty()) return null
+if (targetNorm.isEmpty()) return emptyList()
 val artistParts = splitArtists(artist).map { normalize(it)}.filter { it.isNotEmpty()}
+val out = mutableListOf<Triple<String, String, String>>()
 for (i in 0 until data.length()) {
 val item = data.optJSONObject(i)?: continue
 val candTitle = item.optString("title")
@@ -264,9 +331,12 @@ tagsNorm.contains(part) || candNorm.contains(part)
 if (!artistOk) continue
 val contentId = item.optString("contentId")
 val thumbUrl = item.optString("thumbnailUrl")
-if (contentId.isNotEmpty() && thumbUrl.isNotEmpty()) return contentId to thumbUrl
+if (contentId.isNotEmpty() && thumbUrl.isNotEmpty()) {
+out.add(Triple(contentId, thumbUrl, candTitle))
+if (out.size >= 3) break
 }
-return null
+}
+return out
 }
 
 /** URLの画像をそのままダウンロードする（ニコニコのサムネイル用） */

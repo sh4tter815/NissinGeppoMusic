@@ -4752,18 +4752,23 @@ private fun KaraokeTelopSlot(
                 )
             }
             else -> {
-                Text(
-                    text = lyricMixedFontText(line.text, enFontFamily),
-                    color = Color.White.copy(alpha = 0.85f),
+                // 待機行にも歌唱行と同じ輪郭の下敷きを付ける（M414。以前は素のTextで輪郭が無かった）
+                KaraokeLyricText(
+                    line = line,
+                    lineEndMs = -1L,
+                    positionMs = positionMs,
+                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
+                    baseColor = Color.White.copy(alpha = 0.85f),
                     fontSize = fitFontSizeSp(line.text, 30f, widthDp - 48f).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily,
+                    enFontFamily = enFontFamily,
                     letterSpacing = 1.0.sp,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
-                    maxLines = 1,
-                    style = LocalTextStyle.current.copy(
-                        fontFamily = fontFamily,
-                        fontWeight = FontWeight.Bold,
-                        shadow = null
-                    )
+                    shadow = null,
+                    sungUnderlay = false,
+                    unsungOutline = true,
+                    underlayHaloDp = underlayHaloDp
                 )
             }
         }
