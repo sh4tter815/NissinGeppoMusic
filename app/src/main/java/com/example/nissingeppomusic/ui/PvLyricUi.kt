@@ -763,10 +763,9 @@ fun PvLyricLine(
     enFontFamily: FontFamily? = null,
     camFlow: Int = -1,
     tilt3d: Boolean = false,
-    // 追加設定: 文字サイズ倍率 / 素の文字色 / ルビ表示
+    // 追加設定: 文字サイズ倍率 / 素の文字色
     fontScale: Float = 1f,
     baseColor: Color = Color.White,
-    rubyEnabled: Boolean = true,
     // 曲名が歌詞に出てきたら、途中で改行しないよう1つの塊として守る（M299）
     songTitle: String = "",
     modifier: Modifier = Modifier
@@ -1474,141 +1473,6 @@ fun PvLyricLine(
                 }
             }
         }
-        // ルビ（漢字の直後に括弧書きされた読み仮名）の検出。
-        // コーラス括弧と誤認しないよう、直前が漢字・中身は全部かな・短い・読みが漢字数以上、の全部を満たす時だけルビ扱いにする
-        // （例: 「恋情（イエス）」のようなカナだけのコーラスは誤判定しうるが、それは仕様として許容する）
-        val rubyModeArr = IntArray(rowUnitTexts.size) // 0=なし 1=括弧（表示しない） 2=ルビのかな
-        val rubyShiftArr = FloatArray(rowUnitTexts.size)
-        val rubyBaseSizeArr = FloatArray(rowUnitTexts.size)
-        if (rubyEnabled) run {
-            val rowText = rowUnitTexts.joinToString("")
-            val unitStartArr = IntArray(rowUnitTexts.size)
-            var upos = 0
-            for (i in rowUnitTexts.indices) { unitStartArr[i] = upos; upos += rowUnitTexts[i].length }
-            fun unitIndexAt(charPos: Int): Int {
-                var lo = 0
-                for (i in rowUnitTexts.indices) { if (unitStartArr[i] <= charPos) lo = i else break }
-                return lo
-            }
-            fun isKanjiCh(c: Char): Boolean = c in '一'..'鿿' || c == '々' || c == '〆'
-            // 各ユニットの実効シードとサイズ係数を、レイアウト側の uSize 計算とまったく同じ手順で再現する。
-            // ルビの位置はこの「実際の送り幅」の見積もり精度で決まるため、ランダムな大きさの係数まで一致させる
-            val rowGiStart = globalIndex
-            val effGiArr = IntArray(rowUnitTexts.size)
-            val sizeFactorArr = FloatArray(rowUnitTexts.size)
-            run {
-                var prevGi = -1
-                var prevFactor = 1f
-                for (u in rowUnitTexts.indices) {
-                    val ru = rowUnitTexts[u]
-                    val gi = rowGiStart + u
-                    val eGi = if (ru == "ー" && prevGi >= 0) prevGi else gi
-                    effGiArr[u] = eGi
-                    val cf = when {
-                        ru.length > 1 && ru.all { it in '゠'..'ヿ' } -> 1.05f
-                        ru.length > 1 -> 0.98f
-                        ru.isNotEmpty() && ru[0] in "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ" -> 1.0f
-                        ru.isNotEmpty() && (ru[0] in '一'..'鿿' || ru[0] == '々' || ru[0] == '〆' || ru[0] == 'ヶ') -> 1.25f
-                        ru.isNotEmpty() && ru[0] in 'ぁ'..'ゟ' -> 0.82f
-                        ru.isNotEmpty() && ru[0] in '゠'..'ヿ' -> 1.05f
-                        else -> 0.98f
-                    }
-                    val ecf = if (ru == "ー" && eGi != gi) prevFactor else cf
-                    sizeFactorArr[u] = if (gi == 0 && leadHiraganaBoost) 1.25f else ecf
-                    prevGi = gi
-                    prevFactor = ecf
-                }
-            }
-            // ユニットの送り幅（フォントサイズ×グリフ幅。全角は1em、小書きかなはスパンで0.6倍、括弧ユニットは非表示で0）
-            fun unitAdvance(u: Int): Float {
-                if (rubyModeArr[u] == 1) return 0f
-                val ru = rowUnitTexts[u]
-                val seed = Math.floorMod(baseSeed * 7 + effGiArr[u] * 131, 997)
-                val rand = if (rubyModeArr[u] == 2) 1f else 0.92f + (seed % 22) / 100f
-                var sz = (fitSize * rand * sizeFactorArr[u]).coerceIn(fitSize * 0.55f, fitSize * 1.35f)
-                if (rubyModeArr[u] == 2) sz *= 0.52f
-                var adv = 0f
-                for (ch in ru) adv += sz * (if (ch in "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ") 0.6f else 1f)
-                return adv
-            }
-            fun flowLeft(u: Int): Float {
-                var acc = 0f
-                for (k in 0 until u) acc += unitAdvance(k)
-                return acc
-            }
-            fun uXShiftOf(u: Int): Float = ((unitsInRow - 1) / 2f - u) * fitSize * 0.05f
-            var i = 0
-            while (i < rowText.length) {
-                val open = rowText[i]
-                if (open == '（' || open == '(') {
-                    val closeCh = if (open == '（') '）' else ')'
-                    val close = rowText.indexOf(closeCh, i + 1)
-                    if (close > i + 1 && i > 0 && isKanjiCh(rowText[i - 1])) {
-                        val content = rowText.substring(i + 1, close)
-                        val allKana = content.all { it in 'ぁ'..'ゟ' || it in 'ァ'..'ヶ' || it == 'ー' || it == '・' }
-                        if (allKana && content.length in 1..8) {
-                            var b = i
-                            while (b > 0 && isKanjiCh(rowText[b - 1])) b--
-                            val baseLen = i - b
-                            if (baseLen in 1..6 && content.length >= baseLen) {
-                                rubyModeArr[unitIndexAt(i)] = 1
-                                rubyModeArr[unitIndexAt(close)] = 1
-                                val baseFirst = unitIndexAt(b)
-                                val baseLast = unitIndexAt(i - 1)
-                                val firstRubyUnit = unitIndexAt(i + 1)
-                                val lastRubyUnit = unitIndexAt(close - 1)
-                                for (u in firstRubyUnit..lastRubyUnit) rubyModeArr[u] = 2
-                                // グループルビ: 漢字全体の見た目の幅をルビのユニット数で等分し、各かなをその区間の中央に置く。
-                                // 送り幅と寄せ量（uXShift）まで含めて実レイアウトと一致させるので、漢字の大きさがバラついてもずれない
-                                val baseVisualLeft = flowLeft(baseFirst) + uXShiftOf(baseFirst)
-                                val baseVisualRight = flowLeft(baseLast) + unitAdvance(baseLast) + uXShiftOf(baseLast)
-                                val baseVisualWidth = baseVisualRight - baseVisualLeft
-                                val rubyCount = lastRubyUnit - firstRubyUnit + 1
-                                if (rubyCount > 0) {
-                                    var baseSizeSum = 0f
-                                    for (u in baseFirst..baseLast) {
-                                        val bSeed = Math.floorMod(baseSeed * 7 + effGiArr[u] * 131, 997)
-                                        val bRand = 0.92f + (bSeed % 22) / 100f
-                                        baseSizeSum += (fitSize * bRand * sizeFactorArr[u]).coerceIn(fitSize * 0.55f, fitSize * 1.35f)
-                                    }
-                                    val baseAvg = baseSizeSum / (baseLast - baseFirst + 1)
-                                    for (u in firstRubyUnit..lastRubyUnit) rubyBaseSizeArr[u] = baseAvg
-                                }
-                                if (rubyCount > 0 && baseVisualWidth > 0f) {
-                                    for (j in 0 until rubyCount) {
-                                        val u = firstRubyUnit + j
-                                        val targetCenter = baseVisualLeft + (j + 0.5f) * baseVisualWidth / rubyCount
-                                        rubyShiftArr[u] = targetCenter - unitAdvance(u) / 2f - flowLeft(u) - uXShiftOf(u)
-                                    }
-                                }
-                                i = close
-                            }
-                        }
-                    }
-                }
-                i++
-            }
-            // ルビのかなは Row の中で実幅を取ってしまうため、かなの後ろのユニットを
-            // かな幅の累計分だけ引き戻し、漢字の次の文字との間隔が空かないようにする
-            run {
-                var pullAcc = 0f
-                val pullArr = FloatArray(rowUnitTexts.size)
-                var u = 0
-                while (u < rowUnitTexts.size) {
-                    if (rubyModeArr[u] == 2) {
-                        var kanaTotal = 0f
-                        var v = u
-                        while (v < rowUnitTexts.size && rubyModeArr[v] == 2) { kanaTotal += unitAdvance(v); v++ }
-                        pullAcc += kanaTotal
-                        u = v
-                    } else {
-                        pullArr[u] = pullAcc
-                        u++
-                    }
-                }
-                for (w in rowUnitTexts.indices) rubyShiftArr[w] -= pullArr[w]
-            }
-        }
         val stretchPushArr = FloatArray(rowUnitTexts.size) { r ->
             var f = 0f
             for (s in rowUnitTexts.indices) {
@@ -1768,9 +1632,7 @@ fun PvLyricLine(
                         val runCenter = repeatStartHere + (spanHere - 1) / 2f
                         (runCenter - rIdx) * fitSize * 0.20f
                     } else 0f
-                    val rubyModeHere = rubyModeArr.getOrElse(rIdx) { 0 }
-                    val rubyShiftHere = rubyShiftArr.getOrElse(rIdx) { 0f }
-                    val uXShiftTotal = uXShift + repeatShift + rubyShiftHere
+                    val uXShiftTotal = uXShift + repeatShift
                     // 長音（ー）は前の文字と1パーツとして扱い、座標・角度・揺れの種を前の文字に統一する（バラけると読みづらいため）
                     val effGi = if (ru == "ー" && prevUnitGi >= 0) prevUnitGi else gi
                     prevUnitGi = gi
@@ -1817,14 +1679,14 @@ fun PvLyricLine(
                     val unitCensored = censorEndHere > censorStartHere
                     PvLyricUnit(
                         bold = bold,
-                        unitText = if (rubyModeHere == 1) "" else ru,
-                        uSize = if (rubyModeHere == 2) ((fitSize * sizeFactor).coerceIn(fitSize * 0.55f, fitSize * 1.35f) * 0.52f).sp else ((fitSize * (0.92f + (uSeed % 22) / 100f) * sizeFactor).coerceIn(fitSize * 0.55f, fitSize * 1.35f)).sp,
-                        uRot = if (unitCensored || rubyModeHere == 2) 0f else {
+                        unitText = ru,
+                        uSize = ((fitSize * (0.92f + (uSeed % 22) / 100f) * sizeFactor).coerceIn(fitSize * 0.55f, fitSize * 1.35f)).sp,
+                        uRot = if (unitCensored) 0f else {
                             val baseRot = ((uSeed / 3) % 29 - 14).toFloat()
                             // 英単語は横に長いので、傾けると上下の行に被りやすい。傾きを1/4に抑える（M293）
                             if (isLatinWord(ru) && ru.length >= 2) baseRot * 0.25f else baseRot
                         },
-                        uYOffset = if (unitCensored || rubyModeHere == 2) 0.dp else ((uSeed / 5) % 17 - 8).dp,
+                        uYOffset = if (unitCensored) 0.dp else ((uSeed / 5) % 17 - 8).dp,
                         uXShiftDp = if (unitCensored) 0f else uXShiftTotal,
                         staggerIndex = effGi,
                         lineClock = lineClock,
@@ -1846,7 +1708,7 @@ fun PvLyricLine(
                         chunkColor = unitChunkColor,
                         baseColor = baseColor,
                         arrowUnder = chunkArrow && ru == "行",
-                        swayScale = if (unitCensored || rubyModeHere == 2) 0f else if (bigText) 2.8f else 1f,
+                        swayScale = if (unitCensored) 0f else if (bigText) 2.8f else 1f,
                         entryDelayMs = unitDelayMs,
                         partsEntry = partsEntry,
                         wordParts = unitParts,
@@ -1865,10 +1727,10 @@ fun PvLyricLine(
                         censorRunB = censorRunBArr.getOrElse(rIdx) { 1f },
                         censorT = censorProgress.value,
                         lineDurationMs = lineDurationMs,
-                        rubyKana = rubyModeHere == 2,
-                        rubyBaseSizeSp = rubyBaseSizeArr.getOrElse(rIdx) { 0f },
+                        rubyKana = false,
+                        rubyBaseSizeSp = 0f,
                         parallaxState = camTransState,
-                        parallaxDepth = if (rubyModeHere == 2) 0.25f else effCharFactor - 1f
+                        parallaxDepth = effCharFactor - 1f
                     )
                 }
             }
@@ -3181,7 +3043,6 @@ fun LyricsPvLayer(
     // 追加設定: PVの文字サイズ倍率 / 素の文字色 / ルビ / 間奏アート
     pvFontScale: Float = 1f,
     pvBaseColor: Color = Color.White,
-    pvRuby: Boolean = true,
     pvInterludeArt: Boolean = true,
     bigText: Boolean = false,
     // ホームの枠フィット用: エフェクト帯や間奏アートの固定寸法を枠の高さに比例させる倍率（歌詞ページでは1）
@@ -3346,7 +3207,7 @@ fun LyricsPvLayer(
                         partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                         camFlow = pvCurrent?.let { pvCamFlowFor(it.first, it.second) } ?: pvCamFlowFor(exIdx + 1, lines.getOrNull(exIdx + 1)?.text ?: ""),
-                        tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = songTitle,
+                        tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = songTitle,
                         modifier = Modifier.padding(top = pvTopDp)
                     )
                 }
@@ -3369,7 +3230,7 @@ fun LyricsPvLayer(
                                 partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                                 camFlow = pvCamFlowFor(curIdx, curText),
-                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = songTitle,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = songTitle,
                                 effectKind = pvKindFor(curIdx, curText),
                                 lineDurationMs = lines.getOrNull(curIdx + 1)?.let { it.timeMs - lines[curIdx].timeMs } ?: Long.MAX_VALUE,
                                 startsInParen = pvStartsInParen(lines, curIdx),
@@ -4493,7 +4354,6 @@ fun LyricsFullscreenOverlay(
     // 追加設定: PVと共通（文字サイズ・色・ルビ・間奏アート・液体）
     pvFontScale: Float = 1f,
     pvBaseColor: Color = Color.White,
-    pvRuby: Boolean = true,
     pvInterludeArt: Boolean = true,
     showExitButton: Boolean = true,
     liquidSpeed: Float = 1f,
@@ -4636,7 +4496,7 @@ fun LyricsFullscreenOverlay(
                                 partsEntry = partsEntry,
                                 enFontFamily = enFontFamily,
                                 camFlow = fsCurrent?.let { fsCamFlowFor(it.first, it.second) } ?: fsCamFlowFor(exIdx + 1, fsLines.getOrNull(exIdx + 1)?.text ?: ""),
-                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = title,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = title,
                                 exiting = true,
                                 effectKind = Math.floorMod(Math.floorMod(exIdx * 31 + exText.hashCode(), 997), 8),
                                 modifier = Modifier
@@ -4658,7 +4518,7 @@ fun LyricsFullscreenOverlay(
                                 partsEntry = partsEntry,
                                 enFontFamily = enFontFamily,
                                 camFlow = fsCamFlowFor(curIdx, curText),
-                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, rubyEnabled = pvRuby, songTitle = title,
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = title,
                                 exiting = false,
                                 words = fsLines[curIdx].words,
                                 lineStartMs = fsLines[curIdx].timeMs,
