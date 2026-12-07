@@ -3695,20 +3695,7 @@ fun LyricsBrowseOverlay(
                 }
             }
     ) {
-        // 明るい背景（液体やアートワーク）でも歌詞が読めるよう、しっかり暗くする暗幕を敷く
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.55f),
-                            Color.Black.copy(alpha = 0.68f),
-                            Color.Black.copy(alpha = 0.60f)
-                        )
-                    )
-                )
-        )
+        // 暗幕は敷かない（M404: PV側の明るさに揃えるため撤去）
         val centerYDp = maxHeight.value / 2f
         val densityNow = LocalDensity.current
         // 折り返した行は高さが変わるので、実測した行高で累積配置する
