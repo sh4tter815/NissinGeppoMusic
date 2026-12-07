@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -51,25 +53,28 @@ fun LibraryLoadingOverlay(loading: Boolean, updating: Boolean) {
         modifier = Modifier.fillMaxSize().zIndex(600f).background(Color.Black.copy(alpha = 0.55f)),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LucideIcon(icon = LucideListMusic, size = 64.dp, color = Color.White)
-            Spacer(modifier = Modifier.height(22.dp))
-            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(44.dp), strokeWidth = 3.dp)
-            Spacer(modifier = Modifier.height(22.dp))
-            Text(
-                text = if (updating) "ライブラリを最新情報に更新中…" else "ライブラリを構築中…",
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = fontFamily
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "しばらくお待ちください",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 13.sp,
-                fontFamily = fontFamily
-            )
+        // M392: 控えめな横並び（小さいアイコンを文言の左に置き、ぐるぐるも小さく右端へ）
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White)
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = if (updating) "ライブラリを最新情報に更新中…" else "ライブラリを構築中…",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = fontFamily
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "しばらくお待ちください",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    fontFamily = fontFamily
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         }
     }
 }
