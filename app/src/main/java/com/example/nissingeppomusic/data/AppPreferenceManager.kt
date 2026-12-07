@@ -273,6 +273,14 @@ class AppPreferenceManager(private val context: Context) {
     }
 
     fun setYomi(packageName: String, yomi: String) {
+        setYomi(packageName, yomi, estimated = false)
+    }
+
+    /**
+     * 読み仮名を登録する（M405: estimated=true は自動推定の印つき登録。
+     * 手動保存（estimated=false）では印が外れ、空にして消すと印も消える）
+     */
+    fun setYomi(packageName: String, yomi: String, estimated: Boolean) {
         val currentMap = getYomiMap().toMutableMap()
         if (yomi.isBlank()) {
             currentMap.remove(packageName)
@@ -280,7 +288,31 @@ class AppPreferenceManager(private val context: Context) {
             currentMap[packageName] = yomi.trim()
         }
         val jsonObj = JSONObject(currentMap as Map<*, *>)
-        prefs.edit().putString("yomi_map_json", jsonObj.toString()).apply()
+        val estKeys = getEstimatedYomiKeys().toMutableSet()
+        if (yomi.isBlank() || !estimated) {
+            estKeys.remove(packageName)
+        } else {
+            estKeys.add(packageName)
+        }
+        prefs.edit()
+            .putString("yomi_map_json", jsonObj.toString())
+            .putString("yomi_estimated_keys_json", org.json.JSONArray(estKeys.toList()).toString())
+            .apply()
+    }
+
+    /** 自動推定で登録された読み仮名のキー一覧（M405） */
+    fun getEstimatedYomiKeys(): Set<String> {
+        val jsonStr = prefs.getString("yomi_estimated_keys_json", "[]") ?: "[]"
+        return try {
+            val arr = org.json.JSONArray(jsonStr)
+            val out = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                arr.optString(i).takeIf { it.isNotBlank() }?.let { out.add(it) }
+            }
+            out
+        } catch (e: Exception) {
+            emptySet()
+        }
     }
 
     // カタカナ読み（漢字の読みとは別枠。スペル順モードでは無効になる）

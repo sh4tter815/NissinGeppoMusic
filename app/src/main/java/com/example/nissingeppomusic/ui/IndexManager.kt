@@ -177,7 +177,8 @@ fun NameYomiDialog(
     currentYomi: String,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
-    confirmText: String = "保存"
+    confirmText: String = "保存",
+    estimated: Boolean = false
 ) {
     // 対象が切り替わったら入力欄を作り直す（M403: 連続登録で前の入力が残らないように）
     var yomi by remember(name, currentYomi) { mutableStateOf(currentYomi) }
@@ -186,6 +187,10 @@ fun NameYomiDialog(
         BlurDialogTitle("$kindLabel の読み仮名", icon = LucideLanguages, onClose = onDismiss)
         Spacer(Modifier.height(12.dp))
         Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        if (estimated) {
+            Spacer(Modifier.height(6.dp))
+            Text("この読み仮名は自動推定です。確認して保存すると確定します。", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
+        }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             LucideIcon(if (kindLabel == "アルバム") LucideDisc else LucideUser, size = 16.dp, color = Color.White.copy(alpha = 0.7f))
@@ -236,7 +241,8 @@ fun TrackYomiDialog(
     status: SongHeaderStatus = SongHeaderStatus.NONE,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
-    confirmText: String = "保存"
+    confirmText: String = "保存",
+    estimated: Boolean = false
 ) {
     // 対象が切り替わったら入力欄を作り直す（M403: 連続登録で前の入力が残らないように）
     var yomi by remember(app.packageName, currentYomi) { mutableStateOf(currentYomi) }
@@ -258,6 +264,10 @@ fun TrackYomiDialog(
             showButtons = false,
             onFavoriteClick = {}
         )
+        if (estimated) {
+            Spacer(Modifier.height(8.dp))
+            Text("この読み仮名は自動推定です。確認して保存すると確定します。", fontSize = 12.sp, color = Color.White.copy(alpha = 0.85f))
+        }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             LucideIcon(LucideMusic, size = 16.dp, color = Color.White.copy(alpha = 0.7f))

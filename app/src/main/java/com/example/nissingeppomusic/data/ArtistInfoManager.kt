@@ -412,6 +412,28 @@ object ArtistInfoManager {
         }
     }
 
+    /**
+     * Wikipedia の書き出し「名前（よみ、…）」から読み仮名を取り出す（M405）。
+     * 曲名・アルバム名の推定にも使う。取れなければ null
+     */
+    fun wikipediaYomi(name: String): String? {
+        val text = wikiSummary("ja", name)?.text ?: return null
+        return try {
+            val head = text.take(80)
+            val open = head.indexOf('（')
+            if (open < 0) return null
+            val close = head.indexOf('）', open)
+            if (close < 0) return null
+            val before = head.substring(0, open).replace(" ", "").replace("　", "")
+            if (!before.contains(name.replace(" ", "").replace("　", ""))) return null
+            val token = head.substring(open + 1, close).split('、', ',').firstOrNull()?.replace(" ", "")?.replace("　", "") ?: return null
+            if (token.isEmpty() || !token.all { it in 'ぁ'..'ヶ' || it == 'ー' || it == '・' }) return null
+            token.map { ch -> if (ch in 'ァ'..'ヶ') (ch.code - 0x60).toChar() else ch }.joinToString("")
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val key = keyOf("artist|$name")

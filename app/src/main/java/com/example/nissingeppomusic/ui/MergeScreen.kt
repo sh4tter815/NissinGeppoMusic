@@ -1767,7 +1767,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         foldersMap = foldersMap,
                         folderPackages = folderPackages,
                         rankingArtist = rankingArtist,
-                        yomiMap = repo.prefManager.getYomiMap()
+                        yomiMap = repo.prefManager.getYomiMap(),
+                        estimatedYomiKeys = repo.prefManager.getEstimatedYomiKeys()
                     )
                     val rankingTracks = autoFolderContent.rankingTracks
                     val rankingRanks = autoFolderContent.rankingRanks
@@ -2595,6 +2596,7 @@ DisposableEffect(overlayLifecycleOwner) {
             val dismissYomi: () -> Unit = {
                 if (continuousYomi) yomiEditState.clear() else nameYomiTarget = null
             }
+            val targetEstimated = repo.prefManager.getEstimatedYomiKeys().contains(target.packageName)
             if (!target.packageName.startsWith("artist::") && !target.packageName.startsWith("album::")) {
                 TrackYomiDialog(
                     app = target,
@@ -2602,7 +2604,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     accentColor = accentColor,
                     onSave = saveYomi,
                     onDismiss = dismissYomi,
-                    confirmText = yomiConfirmText
+                    confirmText = yomiConfirmText,
+                    estimated = targetEstimated
                 )
             } else {
                 NameYomiDialog(
@@ -2611,7 +2614,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     currentYomi = target.customYomi,
                     onSave = saveYomi,
                     onDismiss = dismissYomi,
-                    confirmText = yomiConfirmText
+                    confirmText = yomiConfirmText,
+                    estimated = targetEstimated
                 )
             }
         }

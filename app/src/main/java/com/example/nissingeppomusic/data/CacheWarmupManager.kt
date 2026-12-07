@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.example.nissingeppomusic.ui.splitArtists
+import com.example.nissingeppomusic.ui.needsYomiRegistration
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,6 +172,45 @@ object CacheWarmupManager {
                     delay(150)
                 }
             }
+        }
+
+        // 読み仮名の自動推定（M405）: 未登録で登録が必要な名前（曲・アーティスト・アルバム）に推定を付ける。
+        // Kuromoji（オフライン）を先に試し、ダメなら Wikipedia の読みを引く。どちらも「推定」印つきで登録し、
+        // 読み仮名なしフォルダに残してユーザーの確認を待つ。推定できなかった名前は30日あけて再挑戦する
+        try {
+            val apm = AppPreferenceManager(context)
+            val yomiMapNow = apm.getYomiMap()
+            val yomiAttempts = state.optJSONObject("yomiAttempts") ?: JSONObject()
+            val yomiTargets = LinkedHashMap<String, String>()
+            for (t in tracks) {
+                if (needsYomiRegistration(t.label, yomiMapNow[t.packageName] ?: "")) yomiTargets[t.packageName] = t.label
+                val artistName = t.artist
+                if (artistName.isNotBlank()) {
+                    val key = "artist::$artistName"
+                    if (needsYomiRegistration(artistName, yomiMapNow[key] ?: "")) yomiTargets[key] = artistName
+                }
+                val albumName = t.album
+                if (albumName.isNotBlank()) {
+                    val key = "album::$albumName"
+                    if (needsYomiRegistration(albumName, yomiMapNow[key] ?: "")) yomiTargets[key] = albumName
+                }
+            }
+            val yomiNow = System.currentTimeMillis()
+            val yomiWork = yomiTargets.filter { (key, _) -> yomiNow - yomiAttempts.optLong(key, 0L) >= 30L * 24 * 60 * 60 * 1000 }
+            if (yomiWork.isNotEmpty()) {
+                for ((i, entry) in yomiWork.entries.withIndex()) {
+                    statusText = "読み仮名を推定中…（${i + 1}/${yomiWork.size}）"
+                    if (NetworkGate.isMetered(context)) return
+                    yomiAttempts.put(entry.key, System.currentTimeMillis())
+                    val estimated = try { YomiEstimator.estimateYomi(entry.value) } catch (e: Exception) { null }
+                    val yomi = estimated ?: try { ArtistInfoManager.wikipediaYomi(entry.value) } catch (e: Exception) { null }
+                    if (!yomi.isNullOrBlank()) apm.setYomi(entry.key, yomi, estimated = true)
+                }
+                state.put("yomiAttempts", yomiAttempts)
+                writeState(context, state)
+            }
+        } catch (e: Exception) {
+            // 推定の失敗は先行キャッシュ全体を止めない
         }
 
         // MVサムネイル（M359。M400でDB管理へ）: 取得状態はDB（thumbState／thumbMissAt）で管理し、
