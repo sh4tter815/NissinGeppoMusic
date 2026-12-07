@@ -28,6 +28,12 @@ data class TrackRecord(
     val thumbMissAt: Long = 0L, // サムネイルを探して見つからなかった時刻（30日後に再検索。M400）
     val lyricsMissAt: Long = 0L, // 歌詞を探して見つからなかった時刻（30日後に再検索。M400）
     val nicoId: String = "", // ニコニコで照合できた動画ID（sm番号。弾幕などの土台。M400）
+    // M424: VocaDBメタデータ（英題はタイトルコールのサブタイトル、タグは将来の分類用）
+    val vocadbId: Int = 0, // VocaDBの曲ID（0は未照合）
+    val titleEn: String = "", // 英語タイトル
+    val vocadbTags: String = "", // タグ（カンマ区切り）
+    val vocadbState: Int = 0, // VocaDBメタ: 0=未取得 1=取得済み 2=未発見
+    val vocadbMissAt: Long = 0L, // VocaDBで見つからなかった時刻（30日後に再検索）
     // M401: ユーザーデータ（従来は設定側に散らばっていたものを tracks の列へ集約）
     val playCount: Int = 0, // 再生回数
     val lastPlayedAt: Long = 0L, // 最終再生日時（epoch ms）
