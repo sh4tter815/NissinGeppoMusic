@@ -53,6 +53,42 @@ object VocaDbManager {
         return SongMeta(item.optInt("id"), titleEn, tagNames)
     }
 
+    /**
+     * 曲の原文歌詞（プレーンテキスト、同期情報なし）を返す（M425）。無ければ null。
+     * 通信に失敗したら例外。日本語の原文を優先し、無ければ原文種別の最初の一件を使う
+     */
+    fun fetchOriginalLyrics(title: String, artist: String): String? {
+        val item = findEntry(title, artist, "Original", 5) ?: findEntry(title, artist, null, 10) ?: return null
+        val id = item.optInt("id")
+        if (id <= 0) return null
+        return fetchLyricsById(id)
+    }
+
+    private fun fetchLyricsById(songId: Int): String? {
+        val json = httpGetText("$VOCADB_BASE/songs/$songId?fields=Lyrics") ?: throw IllegalStateException("vocadb song failed")
+        val lyrics = JSONObject(json).optJSONArray("lyrics") ?: return null
+        var fallback: String? = null
+        for (i in 0 until lyrics.length()) {
+            val ly = lyrics.optJSONObject(i) ?: continue
+            if (ly.optString("translationType") != "Original") continue
+            val value = ly.optString("value")
+            if (value.isBlank()) continue
+            if (fallback == null) fallback = value
+            val codes = ly.optJSONArray("cultureCodes")
+            var isJa = false
+            if (codes != null) {
+                for (j in 0 until codes.length()) {
+                    if (codes.optString(j) == "ja") {
+                        isJa = true
+                        break
+                    }
+                }
+            }
+            if (isJa) return value
+        }
+        return fallback
+    }
+
     private fun findEntry(title: String, artist: String, songTypes: String?, maxResults: Int): JSONObject? {
         val q = URLEncoder.encode(title, "UTF-8")
         val typePart = if (songTypes != null) "&songTypes=$songTypes" else ""

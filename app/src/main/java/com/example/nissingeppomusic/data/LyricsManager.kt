@@ -818,7 +818,41 @@ object LyricsManager {
             }
         }
 
+        // 7) VocaDB: 同期歌詞は無いが、ボカロ曲の原文歌詞が揃っている（M425）。
+        // 行時刻は曲の長さで均等に割り付ける。手動スクロールとタイミング作成の土台にする
+        val vocaText = try {
+            VocaDbManager.fetchOriginalLyrics(queryTitle, artist)
+        } catch (e: Exception) {
+            null
+        }
+        if (!vocaText.isNullOrBlank()) {
+            val timed = buildUntimedLrc(vocaText, durationMs)
+            val parsed = parseLrc(timed)
+            if (parsed.isNotEmpty()) {
+                try {
+                    cache.writeText(timed, Charsets.UTF_8)
+                } catch (e: Exception) {
+                    // キャッシュ保存失敗は無視する
+                }
+                lastFetchSource = "VocaDB"
+                return@withContext parsed
+            }
+        }
+
         null
+    }
+
+    /** 同期情報のない歌詞テキストを、曲の長さで均等に割り付けたLRCにする（M425: VocaDB歌詞用） */
+    private fun buildUntimedLrc(plainText: String, durationMs: Long): String {
+        val body = plainText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (body.isEmpty()) return ""
+        val total = if (durationMs > 0) durationMs else body.size * 5000L
+        val sb = StringBuilder()
+        body.forEachIndexed { i, text ->
+            val t = total * i / body.size
+            sb.append('[').append(formatLrcTime(t)).append(']').append(text).append('\n')
+        }
+        return sb.toString()
     }
 
     private val desktopUa =
