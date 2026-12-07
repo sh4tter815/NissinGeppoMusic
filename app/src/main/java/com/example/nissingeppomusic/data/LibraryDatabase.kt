@@ -26,12 +26,17 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             "CREATE TABLE IF NOT EXISTS artists (" +
                 "id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, yomi TEXT NOT NULL DEFAULT '', " +
                 "imagePath TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', " +
+                "imageUrl TEXT NOT NULL DEFAULT '', imageManual INTEGER NOT NULL DEFAULT 0, " +
                 "imageFetchedAt INTEGER NOT NULL DEFAULT 0, descFetchedAt INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS albums (" +
                 "id INTEGER PRIMARY KEY, name TEXT NOT NULL, artistName TEXT NOT NULL DEFAULT '', " +
-                "yomi TEXT NOT NULL DEFAULT '', UNIQUE(name, artistName))"
+                "yomi TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', " +
+                "imagePath TEXT NOT NULL DEFAULT '', imageUrl TEXT NOT NULL DEFAULT '', " +
+                "imageManual INTEGER NOT NULL DEFAULT 0, " +
+                "imageFetchedAt INTEGER NOT NULL DEFAULT 0, descFetchedAt INTEGER NOT NULL DEFAULT 0, " +
+                "UNIQUE(name, artistName))"
         )
         db.exec_sql_tracks()
         db.execSQL(
@@ -42,7 +47,17 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // v1 のみ。将来の版上げ時はここに移行処理を足す
+        if (oldVersion < 2) {
+            // M399: アーティスト／アルバム情報の受け皿（imageUrl・手動画像フラグ・説明・画像パス・取得日時）
+            db.execSQL("ALTER TABLE artists ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE artists ADD COLUMN imageManual INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE albums ADD COLUMN description TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE albums ADD COLUMN imagePath TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE albums ADD COLUMN imageUrl TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE albums ADD COLUMN imageManual INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE albums ADD COLUMN imageFetchedAt INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE albums ADD COLUMN descFetchedAt INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     /**
@@ -189,9 +204,121 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         return list
     }
 
+    // ---------------- アーティスト／アルバム情報（M399） ----------------
+
+    /** アーティスト／アルバム情報1件分（説明・画像URL・手動画像フラグ・取得日時） */
+    data class InfoMeta(
+        val desc: String,
+        val imageUrl: String,
+        val imageManual: Boolean,
+        val descFetchedAt: Long,
+        val imageFetchedAt: Long
+    )
+
+    private fun infoMetaFrom(cursor: android.database.Cursor): InfoMeta = InfoMeta(
+        desc = cursor.getString(0) ?: "",
+        imageUrl = cursor.getString(1) ?: "",
+        imageManual = cursor.getInt(2) != 0,
+        descFetchedAt = cursor.getLong(3),
+        imageFetchedAt = cursor.getLong(4)
+    )
+
+    private fun InfoMeta.isEmptyInfo(): Boolean =
+        desc.isEmpty() && imageUrl.isEmpty() && !imageManual && descFetchedAt == 0L && imageFetchedAt == 0L
+
+    private val infoColumns = arrayOf("description", "imageUrl", "imageManual", "descFetchedAt", "imageFetchedAt")
+
+    /** アーティスト情報を読む。行が無い／情報が空なら null（旧メタファイルが無い状態に相当） */
+    fun readArtistInfo(name: String): InfoMeta? {
+        val db = readableDatabase
+        return db.query("artists", infoColumns, "name = ?", arrayOf(name), null, null, null).use { c ->
+            if (!c.moveToFirst()) null else infoMetaFrom(c).takeUnless { it.isEmptyInfo() }
+        }
+    }
+
+    /** アーティスト情報を書く（行が無ければ作る。読み仮名などの他の列は触らない） */
+    fun writeArtistInfo(name: String, meta: InfoMeta, imagePath: String? = null) {
+        val db = writableDatabase
+        val stub = ContentValues().apply { put("name", name) }
+        db.insertWithOnConflict("artists", null, stub, SQLiteDatabase.CONFLICT_IGNORE)
+        val cv = ContentValues().apply {
+            put("description", meta.desc)
+            put("imageUrl", meta.imageUrl)
+            put("imageManual", if (meta.imageManual) 1 else 0)
+            put("descFetchedAt", meta.descFetchedAt)
+            put("imageFetchedAt", meta.imageFetchedAt)
+            if (imagePath != null) put("imagePath", imagePath)
+        }
+        db.update("artists", cv, "name = ?", arrayOf(name))
+    }
+
+    /** アルバム情報を読む。行が無い／情報が空なら null */
+    fun readAlbumInfo(album: String, artist: String): InfoMeta? {
+        val db = readableDatabase
+        return db.query("albums", infoColumns, "name = ? AND artistName = ?", arrayOf(album, artist), null, null, null).use { c ->
+            if (!c.moveToFirst()) null else infoMetaFrom(c).takeUnless { it.isEmptyInfo() }
+        }
+    }
+
+    /** アルバム情報を書く（行が無ければ作る） */
+    fun writeAlbumInfo(album: String, artist: String, meta: InfoMeta, imagePath: String? = null) {
+        val db = writableDatabase
+        val stub = ContentValues().apply {
+            put("name", album)
+            put("artistName", artist)
+        }
+        db.insertWithOnConflict("albums", null, stub, SQLiteDatabase.CONFLICT_IGNORE)
+        val cv = ContentValues().apply {
+            put("description", meta.desc)
+            put("imageUrl", meta.imageUrl)
+            put("imageManual", if (meta.imageManual) 1 else 0)
+            put("descFetchedAt", meta.descFetchedAt)
+            put("imageFetchedAt", meta.imageFetchedAt)
+            if (imagePath != null) put("imagePath", imagePath)
+        }
+        db.update("albums", cv, "name = ? AND artistName = ?", arrayOf(album, artist))
+    }
+
+    /** 登録済みアーティスト名の一覧（旧メタファイルからの移行用） */
+    fun artistNames(): List<String> {
+        val db = readableDatabase
+        val list = mutableListOf<String>()
+        db.query("artists", arrayOf("name"), null, null, null, null, null).use { c ->
+            while (c.moveToNext()) list.add(c.getString(0) ?: "")
+        }
+        return list
+    }
+
+    /** 登録済みアルバム（名前, アーティスト名）の一覧（旧メタファイルからの移行用） */
+    fun albumPairs(): List<Pair<String, String>> {
+        val db = readableDatabase
+        val list = mutableListOf<Pair<String, String>>()
+        db.query("albums", arrayOf("name", "artistName"), null, null, null, null, null).use { c ->
+            while (c.moveToNext()) list.add((c.getString(0) ?: "") to (c.getString(1) ?: ""))
+        }
+        return list
+    }
+
+    /** 管理情報（meta テーブル）の読み書き */
+    fun getMetaValue(key: String): String? {
+        val db = readableDatabase
+        return db.query("meta", arrayOf("value"), "key = ?", arrayOf(key), null, null, null).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+
+    fun setMetaValue(key: String, value: String) {
+        val db = writableDatabase
+        val cv = ContentValues().apply {
+            put("key", key)
+            put("value", value)
+        }
+        db.insertWithOnConflict("meta", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }
 
