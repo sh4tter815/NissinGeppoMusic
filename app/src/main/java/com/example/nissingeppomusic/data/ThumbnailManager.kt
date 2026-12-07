@@ -19,11 +19,13 @@ import org.json.JSONObject
 /**
 * MVサムネイルの取得とキャッシュ（M359。M400で取得元と保存方式を再編。M414で順番を画質優先へ）。
 *
-* 背景モード「MVサムネ」（内部値 youtube）の画像を用意する。取得元の順番:
-* 1. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
+* 背景モード「MVサムネ」（内部値 youtube）の画像を用意する。取得元の順番（M417）:
+* 1. VocaDB（ボカロ専門DB。公式公開API・キー不要）で照合できた曲の登録PVから、
+* YouTube（最大1280x720）またはニコニコを取る。
+* 2. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
 * url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する（最大1280x720）。
-* 2. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
-* アーティスト名がタイトル／タグに含まれる候補のサムネイルを保存する。
+* 3. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
+* まず説明文の YouTube リンクを横取りし、ダメならサムネイルを保存する。
 * thumbnailUrl そのままだと 130x100 しかないため、.M 版（320x180）を取る（M416）。
 * 照合できた動画ID（sm番号）はDBの nicoId 列にも残す。
 * MusicBrainz は API キー不要だが 1リクエスト/秒の制限があるため、呼び出し間隔を空ける。
@@ -36,6 +38,7 @@ object ThumbnailManager {
 private const val USER_AGENT = "NissinGeppoMusic (personal launcher)"
 private const val MB_BASE = "https://musicbrainz.org/ws/2"
 private const val NICO_SEARCH = "https://snapshot.search.nicovideo.jp/api/v2/snapshot/video/contents/search"
+private const val VOCADB_BASE = "https://vocadb.net/api"
 
 /** 取得結果（M400）: 見つけた／検索できたが無い／通信失敗で判断できない */
 sealed class ThumbOutcome {
@@ -158,39 +161,57 @@ null
 }
 if (currentState == 3) return ThumbOutcome.NotFound
 var searchCompleted = false
-// 1) MusicBrainz → YouTube（高画質を優先。M414）
+var nicoHint: Pair<String, String>? = null
+// 1) VocaDB（M417）: ボカロ専門DBの登録PVから YouTube／ニコニコを引く
+try {
+val voca = findVocaDbPvs(title, artist)
+searchCompleted = true
+if (voca!= null) {
+if (voca.nicoId.isNotEmpty() && voca.nicoThumbUrl.isNotEmpty()) {
+nicoHint = voca.nicoId to voca.nicoThumbUrl
+}
+if (voca.youtubeId.isNotEmpty()) {
+val bmp = downloadThumbnail(voca.youtubeId)
+if (bmp!= null) {
+saveFetchedThumb(context, id, bmp, voca.nicoId.ifEmpty { null })?.let { return it }
+}
+}
+}
+} catch (e: Exception) {
+// 通信失敗時は未発見にせず、次へ進む
+}
+// 2) MusicBrainz → YouTube（高画質を優先。M414）
 try {
 val videoId = findVideoId(title, artist)
 searchCompleted = true
 if (videoId!= null) {
 val bmp = downloadThumbnail(videoId)
-if (bmp!= null && isSameAsArtwork(context, id, bmp)) {
-// アートワークと同一画像なら保存せずアートワーク代用にする（M416）
-updateDb(context, id, 3, 0L, null)
-return ThumbOutcome.NotFound
-}
-if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
-updateDb(context, id, 1, 0L, null)
-return ThumbOutcome.Found("")
+if (bmp!= null) {
+saveFetchedThumb(context, id, bmp, null)?.let { return it }
 }
 }
 } catch (e: Exception) {
 // 通信失敗時は未発見にせず、ニコニコへ進む
 }
-// 2) ニコニコ
+// 3) ニコニコ: 説明文の YouTube リンク横取り（M417）→ ダメなら .M 画像（M416）
 try {
-val hit = findNicoVideo(title, artist)
+val hit = nicoHint?: findNicoVideo(title, artist)
 searchCompleted = true
 if (hit!= null) {
-val bmp = downloadNicoImage(hit.second)
-if (bmp!= null && isSameAsArtwork(context, id, bmp)) {
-// アートワークと同一画像なら保存せずアートワーク代用にする（M416）
-updateDb(context, id, 3, 0L, hit.first)
-return ThumbOutcome.NotFound
+try {
+val ytFromDesc = findYouTubeIdInNicoDescription(hit.first)
+if (ytFromDesc!= null) {
+val bmpYt = downloadThumbnail(ytFromDesc)
+if (bmpYt!= null) {
+saveFetchedThumb(context, id, bmpYt, hit.first)?.let { return it }
 }
-if (bmp!= null && saveBitmap(idFile(context, id), bmp)) {
-updateDb(context, id, 1, 0L, hit.first)
-return ThumbOutcome.Found(hit.first)
+}
+} catch (e: Exception) {
+// 横取りに失敗してもニコニコ画像へ進む
+}
+val bmp = downloadNicoImage(hit.second)
+if (bmp!= null) {
+saveFetchedThumb(context, id, bmp, hit.first)?.let { return it }
 }
 // 画像が取れなかった場合は取得失敗として扱う
 }
@@ -208,27 +229,48 @@ return ThumbOutcome.Error
 data class ThumbCandidate(val source: String, val videoId: String, val thumbUrl: String, val videoTitle: String)
 
 /**
-* 背景画像の候補を探す（M414）。YouTube（MusicBrainz経由・高画質）を先に、ニコニコを最大3件続ける。
+* 背景画像の候補を探す（M414。M417で VocaDB の登録PVと MusicBrainz 掘り下げを追加）。
+* YouTube 候補を先に並べ、ニコニコ候補を続ける。重複する動画は除く。
 * thumbUrl は候補表示用（YouTube は hqdefault）。保存時は applyThumbCandidate が実画像を取り直す。
 */
 suspend fun findThumbCandidates(title: String, artist: String): List<ThumbCandidate> {
-val out = mutableListOf<ThumbCandidate>()
+val ytOut = mutableListOf<ThumbCandidate>()
+val nicoOut = mutableListOf<ThumbCandidate>()
+val seenYt = mutableSetOf<String>()
+val seenNico = mutableSetOf<String>()
+// VocaDB の登録PV（M417）
 try {
-val vid = findVideoId(title, artist)
-if (vid!= null) {
-out.add(ThumbCandidate("YouTube", vid, "https://i.ytimg.com/vi/$vid/hqdefault.jpg", ""))
+for (c in findVocaDbCandidates(title, artist)) {
+if (c.source == "YouTube") {
+if (seenYt.add(c.videoId)) ytOut.add(c)
+} else {
+if (seenNico.add(c.videoId)) nicoOut.add(c)
+}
 }
 } catch (e: Exception) {
 // 通信失敗時は候補なしとして扱う
 }
+// MusicBrainz の掘り下げ（M417。ピッカー候補専用）
+try {
+for ((vid, label) in findVideoIdsDeep(title, artist)) {
+if (seenYt.add(vid)) {
+ytOut.add(ThumbCandidate("YouTube", vid, "https://i.ytimg.com/vi/$vid/hqdefault.jpg", label))
+}
+}
+} catch (e: Exception) {
+// 通信失敗時は候補なしとして扱う
+}
+// ニコニコ検索
 try {
 for ((cid, turl, vtitle) in findNicoVideos(title, artist)) {
-out.add(ThumbCandidate("ニコニコ", cid, nicoHiResUrl(turl), vtitle))
+if (seenNico.add(cid)) {
+nicoOut.add(ThumbCandidate("ニコニコ", cid, nicoHiResUrl(turl), vtitle))
+}
 }
 } catch (e: Exception) {
 // 通信失敗時は候補なしとして扱う
 }
-return out
+return ytOut + nicoOut
 }
 
 /**
@@ -250,6 +292,68 @@ legacyMissFile(context, title, artist).delete()
 // マーカーが消せなくても保存自体は有効
 }
 }
+thumbRevision++
+return true
+}
+
+/**
+* 取得した画像をサムネイルとして保存し、結果を返す（M417）。
+* アートワークと同一画像なら保存せず代用（状態3）にする。保存に失敗したら null（呼び出し側で次へ進む）。
+*/
+private fun saveFetchedThumb(context: Context, id: Long, bmp: Bitmap, nicoId: String?): ThumbOutcome? {
+if (isSameAsArtwork(context, id, bmp)) {
+updateDb(context, id, 3, 0L, nicoId)
+return ThumbOutcome.NotFound
+}
+if (saveBitmap(idFile(context, id), bmp)) {
+updateDb(context, id, 1, 0L, nicoId)
+return ThumbOutcome.Found(nicoId?: "")
+}
+return null
+}
+
+/**
+* 発見経路（VocaDB → MusicBrainz → ニコニコ説明文）で YouTube 画像だけを探し、
+* 今のサムネイルより大きいものが取れたら差し替える（M417。先行キャッシュの初回アップグレード用）。
+* 見つからなければ既存のサムネイルと状態はそのまま。アートワークと同一だった場合は代用（状態3）へ切り替える。
+*/
+suspend fun upgradeThumbViaDiscovery(context: Context, id: Long, title: String, artist: String): Boolean {
+var ytId: String? = null
+try {
+ytId = findVocaDbPvs(title, artist)?.youtubeId?.ifEmpty { null }
+} catch (e: Exception) {
+// 次の経路へ
+}
+if (ytId == null) {
+try {
+ytId = findVideoId(title, artist)
+} catch (e: Exception) {
+// 次の経路へ
+}
+}
+if (ytId == null) {
+try {
+val hit = findNicoVideo(title, artist)
+if (hit!= null) ytId = findYouTubeIdInNicoDescription(hit.first)
+} catch (e: Exception) {
+// 横取りできなければ諦める
+}
+}
+val videoId = ytId?: return false
+val bmp = downloadThumbnail(videoId)?: return false
+if (isSameAsArtwork(context, id, bmp)) {
+try {
+idFile(context, id).delete()
+} catch (e: Exception) {
+// 消せなくても状態だけは切り替える
+}
+updateDb(context, id, 3, 0L, null)
+thumbRevision++
+return true
+}
+if (bmp.width <= thumbWidthForId(context, id)) return false
+if (!saveBitmap(idFile(context, id), bmp)) return false
+updateDb(context, id, 1, 0L, null)
 thumbRevision++
 return true
 }
@@ -384,6 +488,185 @@ legacyMissFile(context, title, artist).writeText(System.currentTimeMillis().toSt
 
 private fun normalize(s: String): String =
 s.lowercase().filter {!it.isWhitespace() && it!in "・･/／+＋&＆×,、.。'’\"\"()（）"}
+
+/** VocaDB で照合できた曲の代表PV（M417） */
+private data class VocaPvs(val youtubeId: String, val nicoId: String, val nicoThumbUrl: String)
+
+/**
+* VocaDB（ボカロ専門データベース。公式公開API・キー不要）で曲を検索し、
+* タイトルとアーティストが照合できたエントリを1件返す（M417）。
+* 複数候補がある場合は YouTube の原曲PVを持つものを優先する。通信に失敗したら例外。
+*/
+private fun findVocaDbEntry(title: String, artist: String): JSONObject? {
+val q = URLEncoder.encode(title, "UTF-8")
+val url = "$VOCADB_BASE/songs?query=$q&fields=PVs,Artists&maxResults=5&nameMatchMode=Auto"
+val json = httpGetText(url)?: throw IllegalStateException("vocadb search failed")
+val items = JSONObject(json).optJSONArray("items")?: return null
+val titleNorm = normalize(title)
+if (titleNorm.isEmpty()) return null
+val artistParts = splitArtists(artist).map { normalize(it)}.filter { it.isNotEmpty()}
+var best: JSONObject? = null
+var bestScore = -1
+for (i in 0 until items.length()) {
+val item = items.optJSONObject(i)?: continue
+val nameNorm = normalize(item.optString("defaultName"))
+val nameOk = nameNorm.isNotEmpty() && (nameNorm.contains(titleNorm) || titleNorm.contains(nameNorm))
+if (!nameOk) continue
+val artistStringNorm = normalize(item.optString("artistString"))
+val names = mutableListOf<String>()
+val artistsArr = item.optJSONArray("artists")
+if (artistsArr!= null) {
+for (j in 0 until artistsArr.length()) {
+artistsArr.optJSONObject(j)?.optString("name")?.let { names.add(normalize(it)) }
+}
+}
+val artistOk = artistParts.isEmpty() || artistParts.any { part ->
+artistStringNorm.contains(part) || names.any { n -> n.isNotEmpty() && (n.contains(part) || part.contains(n)) }
+}
+if (!artistOk) continue
+val pvs = item.optJSONArray("pvs")?: continue
+var hasYt = false
+var hasYtOriginal = false
+var hasNico = false
+var hasNicoOriginal = false
+for (j in 0 until pvs.length()) {
+val pv = pvs.optJSONObject(j)?: continue
+if (pv.optBoolean("disabled")) continue
+val pvId = pv.optString("pvId")
+if (pvId.isEmpty()) continue
+val isOriginal = pv.optString("pvType") == "Original"
+when (pv.optString("service")) {
+"Youtube" -> { hasYt = true; if (isOriginal) hasYtOriginal = true }
+"NicoNicoDouga" -> { hasNico = true; if (isOriginal) hasNicoOriginal = true }
+}
+}
+if (!hasYt && !hasNico) continue
+val score = (if (hasYtOriginal) 4 else 0) + (if (hasYt) 2 else 0) + (if (hasNicoOriginal) 1 else 0)
+if (score > bestScore) {
+bestScore = score
+best = item
+}
+}
+return best
+}
+
+/** VocaDB エントリから代表PV（YouTube優先・原曲PV優先）を抜く（M417） */
+private fun vocaPvsOf(item: JSONObject): VocaPvs {
+val pvs = item.optJSONArray("pvs")
+var yt = ""
+var ytOriginal = false
+var nico = ""
+var nicoUrl = ""
+var nicoOriginal = false
+if (pvs!= null) {
+for (j in 0 until pvs.length()) {
+val pv = pvs.optJSONObject(j)?: continue
+if (pv.optBoolean("disabled")) continue
+val pvId = pv.optString("pvId")
+if (pvId.isEmpty()) continue
+val isOriginal = pv.optString("pvType") == "Original"
+when (pv.optString("service")) {
+"Youtube" -> if (yt.isEmpty() || (isOriginal && !ytOriginal)) { yt = pvId; ytOriginal = isOriginal }
+"NicoNicoDouga" -> if (nico.isEmpty() || (isOriginal && !nicoOriginal)) { nico = pvId; nicoUrl = pv.optString("thumbUrl"); nicoOriginal = isOriginal }
+}
+}
+}
+return VocaPvs(yt, nico, nicoUrl)
+}
+
+/** VocaDB で照合できた曲の代表PVを返す。無ければ null（M417） */
+private fun findVocaDbPvs(title: String, artist: String): VocaPvs? {
+val item = findVocaDbEntry(title, artist)?: return null
+val pvs = vocaPvsOf(item)
+return if (pvs.youtubeId.isEmpty() && pvs.nicoId.isEmpty()) null else pvs
+}
+
+/** VocaDB エントリの全PVをピッカー候補にする（M417） */
+private fun findVocaDbCandidates(title: String, artist: String): List<ThumbCandidate> {
+val item = findVocaDbEntry(title, artist)?: return emptyList()
+val songName = item.optString("defaultName")
+val pvs = item.optJSONArray("pvs")?: return emptyList()
+val out = mutableListOf<ThumbCandidate>()
+for (j in 0 until pvs.length()) {
+val pv = pvs.optJSONObject(j)?: continue
+if (pv.optBoolean("disabled")) continue
+val pvId = pv.optString("pvId")
+if (pvId.isEmpty()) continue
+val pvName = pv.optString("name").ifEmpty { songName }
+when (pv.optString("service")) {
+"Youtube" -> out.add(ThumbCandidate("YouTube", pvId, "https://i.ytimg.com/vi/$pvId/hqdefault.jpg", "VocaDB: $pvName"))
+"NicoNicoDouga" -> out.add(ThumbCandidate("ニコニコ", pvId, nicoHiResUrl(pv.optString("thumbUrl")), pvName))
+}
+}
+return out
+}
+
+/**
+* ニコニコの動画説明文（getthumbinfo。公式公開API）から YouTube 動画IDを抜く（M417）。
+* クロスポストされた曲は説明文に YouTube 版へのリンクが貼られていることが多い。
+*/
+private fun findYouTubeIdInNicoDescription(contentId: String): String? {
+val xml = httpGetText("https://ext.nicovideo.jp/api/getthumbinfo/$contentId")?: return null
+val start = xml.indexOf("<description>")
+if (start < 0) return null
+val end = xml.indexOf("</description>", start)
+if (end < 0) return null
+var desc = xml.substring(start + "<description>".length, end)
+if (desc.startsWith("<![CDATA[") && desc.endsWith("]]>")) {
+desc = desc.substring(9, desc.length - 3)
+}
+desc = desc.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+return extractVideoId(desc)
+}
+
+/**
+* MusicBrainz の掘り下げ検索（M417。ピッカー候補専用）。
+* アーティスト一致を優先しつつ最大6件の recording の url-rels を見て、YouTube 動画IDを最大3件返す。
+* 戻り値は (動画ID, 表示ラベル)。
+*/
+private suspend fun findVideoIdsDeep(title: String, artist: String): List<Pair<String, String>> {
+val escaped = title.replace("\\", "\\\\").replace("\"", "\\\"")
+val query = URLEncoder.encode("recording:\"$escaped\"", "UTF-8")
+val searchJson = httpGetText("$MB_BASE/recording/?query=$query&fmt=json&limit=25")
+?: throw IllegalStateException("musicbrainz search failed")
+val recordings = JSONObject(searchJson).optJSONArray("recordings")?: return emptyList()
+val artistParts = splitArtists(artist).map { normalize(it)}.filter { it.isNotEmpty()}
+val matched = mutableListOf<Pair<String, String>>()
+val others = mutableListOf<Pair<String, String>>()
+for (i in 0 until recordings.length()) {
+val rec = recordings.optJSONObject(i)?: continue
+val mbid = rec.optString("id")
+if (mbid.isEmpty()) continue
+val credit = rec.optJSONArray("artist-credit")
+val names = StringBuilder()
+if (credit!= null) {
+for (j in 0 until credit.length()) {
+names.append(credit.optJSONObject(j)?.optString("name")?: "")
+}
+}
+val creditNorm = normalize(names.toString())
+val isMatch = creditNorm.isNotEmpty() && artistParts.any { part -> creditNorm.contains(part) || part.contains(creditNorm) }
+val label = (names.toString() + " - " + rec.optString("title")).trim()
+if (isMatch) matched.add(mbid to label) else others.add(mbid to label)
+}
+val out = mutableListOf<Pair<String, String>>()
+val seen = mutableSetOf<String>()
+for ((mbid, label) in (matched + others).take(6)) {
+delay(1100)
+val detailJson = httpGetText("$MB_BASE/recording/$mbid?inc=url-rels&fmt=json")?: continue
+val relations = JSONObject(detailJson).optJSONArray("relations")?: continue
+for (i in 0 until relations.length()) {
+val url = relations.optJSONObject(i)?.optJSONObject("url")?.optString("resource")?: continue
+val vid = extractVideoId(url)?: continue
+if (seen.add(vid)) {
+out.add(vid to label)
+break
+}
+}
+if (out.size >= 3) break
+}
+return out
+}
 
 /**
 * ニコニコ動画スナップショット検索API v2 で動画を探す（M400）。
