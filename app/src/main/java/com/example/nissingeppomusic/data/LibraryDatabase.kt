@@ -44,9 +44,14 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                 "trackId INTEGER NOT NULL, artistId INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, " +
                 "PRIMARY KEY (trackId, artistId))"
         )
+        db.exec_sql_playlists()
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 5) {
+            // M402: プレイリスト（従来のフォルダ）をテーブル化する
+            db.exec_sql_playlists()
+        }
         if (oldVersion < 4) {
             // M401: ユーザーデータ（再生数・最終再生・歌詞補正・お気に入り・非表示・検索エイリアス）
             db.execSQL("ALTER TABLE tracks ADD COLUMN playCount INTEGER NOT NULL DEFAULT 0")
@@ -315,6 +320,94 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         db.update("tracks", cv, "id = ?", arrayOf(id.toString()))
     }
 
+    // ---------------- プレイリスト（M402） ----------------
+
+    /** プレイリスト1件分（メンバーは並び順つき） */
+    data class PlaylistRow(
+        val id: String,
+        val name: String,
+        val parentId: String,
+        val icon: String,
+        val trackUris: List<String>
+    )
+
+    /** プレイリストを全件読む（並び順つき） */
+    fun loadPlaylists(): List<PlaylistRow> {
+        val db = readableDatabase
+        val members = HashMap<String, MutableList<String>>()
+        db.query("playlist_tracks", null, null, null, null, null, "playlistId, position").use { c ->
+            val pidC = c.getColumnIndexOrThrow("playlistId")
+            val uriC = c.getColumnIndexOrThrow("trackUri")
+            while (c.moveToNext()) {
+                val pid = c.getString(pidC) ?: ""
+                members.getOrPut(pid) { mutableListOf() }.add(c.getString(uriC) ?: "")
+            }
+        }
+        val list = mutableListOf<PlaylistRow>()
+        db.query("playlists", null, null, null, null, null, "position").use { c ->
+            val idC = c.getColumnIndexOrThrow("id")
+            val nameC = c.getColumnIndexOrThrow("name")
+            val parentC = c.getColumnIndexOrThrow("parentId")
+            val iconC = c.getColumnIndexOrThrow("icon")
+            while (c.moveToNext()) {
+                val id = c.getString(idC) ?: ""
+                list.add(
+                    PlaylistRow(
+                        id = id,
+                        name = c.getString(nameC) ?: "",
+                        parentId = c.getString(parentC) ?: "",
+                        icon = c.getString(iconC) ?: "",
+                        trackUris = members[id] ?: emptyList()
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    /** プレイリストを全件保存する（総入れ替え） */
+    fun savePlaylists(rows: List<PlaylistRow>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("playlists", null, null)
+            db.delete("playlist_tracks", null, null)
+            rows.forEachIndexed { idx, row ->
+                val cv = ContentValues().apply {
+                    put("id", row.id)
+                    put("name", row.name)
+                    put("parentId", row.parentId)
+                    put("icon", row.icon)
+                    put("position", idx)
+                }
+                db.insert("playlists", null, cv)
+                row.trackUris.forEachIndexed { pos, uri ->
+                    val tc = ContentValues().apply {
+                        put("playlistId", row.id)
+                        put("trackUri", uri)
+                        put("position", pos)
+                    }
+                    db.insertWithOnConflict("playlist_tracks", null, tc, SQLiteDatabase.CONFLICT_IGNORE)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** プレイリストの親だけを更新する */
+    fun updatePlaylistParent(id: String, parentId: String) {
+        val cv = ContentValues().apply { put("parentId", parentId) }
+        writableDatabase.update("playlists", cv, "id = ?", arrayOf(id))
+    }
+
+    /** プレイリストのアイコンだけを更新する */
+    fun updatePlaylistIcon(id: String, icon: String) {
+        val cv = ContentValues().apply { put("icon", icon) }
+        writableDatabase.update("playlists", cv, "id = ?", arrayOf(id))
+    }
+
     // ---------------- ユーザーデータ（M401） ----------------
 
     /** ユーザーデータ一式（再生数・最終再生・歌詞補正・お気に入り・非表示・エイリアス） */
@@ -550,8 +643,22 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
     }
+}
+
+/** playlists／playlist_tracks テーブルの作成（M402） */
+private fun SQLiteDatabase.exec_sql_playlists() {
+    execSQL(
+        "CREATE TABLE IF NOT EXISTS playlists (" +
+            "id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', parentId TEXT NOT NULL DEFAULT '', " +
+            "icon TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0)"
+    )
+    execSQL(
+        "CREATE TABLE IF NOT EXISTS playlist_tracks (" +
+            "playlistId TEXT NOT NULL, trackUri TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0, " +
+            "PRIMARY KEY (playlistId, trackUri))"
+    )
 }
 
 /** tracks テーブルの作成（onCreate 専用の小分け。列の定義は TrackRecord と対応） */
