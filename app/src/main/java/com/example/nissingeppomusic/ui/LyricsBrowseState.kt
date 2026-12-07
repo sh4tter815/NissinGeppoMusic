@@ -3,6 +3,7 @@ package com.example.nissingeppomusic.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import com.example.nissingeppomusic.data.LyricLine
 import androidx.compose.runtime.mutableIntStateOf
 
 /**
