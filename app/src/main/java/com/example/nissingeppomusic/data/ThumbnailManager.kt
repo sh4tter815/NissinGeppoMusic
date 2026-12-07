@@ -42,11 +42,11 @@ object ThumbnailManager {
     private fun missFile(context: Context, title: String, artist: String): File =
         File(dir(context), keyOf(title, artist) + ".miss")
 
-    /** 取得が要るかどうか（キャッシュが無く、未発見マーカーも無い。全体更新時はマーカーを無視する） */
-    fun thumbnailNeedsFetch(context: Context, title: String, artist: String, force: Boolean = false): Boolean {
+    /** 取得が要るかどうか（キャッシュが無く、未発見マーカーも無い=未登録の分だけ。M397） */
+    fun thumbnailNeedsFetch(context: Context, title: String, artist: String): Boolean {
         if (title.isBlank()) return false
         if (cacheFile(context, title, artist).exists()) return false
-        return force || !missFile(context, title, artist).exists()
+        return !missFile(context, title, artist).exists()
     }
 
     /** キャッシュ済みのサムネイルを読む（無ければ null） */

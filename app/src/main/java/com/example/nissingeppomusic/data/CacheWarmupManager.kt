@@ -86,6 +86,11 @@ object CacheWarmupManager {
         val state = readState(context)
         val now = System.currentTimeMillis()
         val full = now - state.optLong("lastFullRefreshAt", 0L) >= FULL_REFRESH_INTERVAL_MS
+        if (full) {
+            // 開始時に記録する（M397: 途中でアプリを閉じても、次回また全体更新からやり直しにならないように）
+            state.put("lastFullRefreshAt", now)
+            writeState(context, state)
+        }
         val tracks = try {
             MusicRepository(context).getMusicTracks()
         } catch (e: Exception) {
@@ -124,8 +129,9 @@ object CacheWarmupManager {
         }
 
         // YouTube サムネイル（M359）: 背景モードで使う分を先行取得する。
+        // 対象は未登録の分だけ（取得済み・未発見は全体更新でも再検索しない。M397）
         // MusicBrainz の 1リクエスト/秒の制限に合わせて、曲ごとの間隔を空ける
-        val thumbWork = tracks.filter { ThumbnailManager.thumbnailNeedsFetch(context, it.label, it.artist, force = full) }
+        val thumbWork = tracks.filter { ThumbnailManager.thumbnailNeedsFetch(context, it.label, it.artist) }
         if (thumbWork.isNotEmpty()) {
             for ((i, t) in thumbWork.withIndex()) {
                 statusText = "サムネイルを取得中…（${i + 1}/${thumbWork.size}）"
@@ -139,9 +145,5 @@ object CacheWarmupManager {
             }
         }
 
-        if (full) {
-            state.put("lastFullRefreshAt", System.currentTimeMillis())
-            writeState(context, state)
-        }
     }
 }
