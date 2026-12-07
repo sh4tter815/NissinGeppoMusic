@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.ArtistInfoManager
+import com.example.nissingeppomusic.data.ThumbnailManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,6 +29,9 @@ class BrowseFocusState {
     var track by mutableStateOf<AppInfo?>(null)
     var artwork by mutableStateOf<Bitmap?>(null)
     var palette by mutableStateOf<ArtworkPalette?>(null)
+    // YouTube サムネ背景（M359）: フォーカス中の曲のサムネイル（キャッシュのみ）とそのパレット
+    var thumbnail by mutableStateOf<Bitmap?>(null)
+    var thumbnailPalette by mutableStateOf<ArtworkPalette?>(null)
     // 背景ディゾルブ用（M224。再生中の曲の背景にも使う）
     val dissolve = BackgroundDissolveState()
     // アーティスト／アルバム情報（M289）: フォーカス中の対象と、取得できた画像・説明、ポップアップ開閉
@@ -112,7 +116,8 @@ fun requestArtistInfo(focus: BrowseFocusState, rawArtist: String) {
 fun BrowseFocusEffects(
     browseFocus: BrowseFocusState,
     currentPage: Int,
-    context: Context
+    context: Context,
+    bgMode: String
 ) {
     LaunchedEffect(browseFocus.track, currentPage) {
         if (currentPage == 2 || currentPage == 3) {
@@ -168,12 +173,23 @@ fun BrowseFocusEffects(
                     browseFocus.artwork = t.albumArt
                     browseFocus.palette = t.albumArt?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
                 }
+                // YouTube サムネ背景（M359）: フォーカス中の曲のサムネをキャッシュから用意する（取得はしない）
+                if (bgMode == "youtube") {
+                    val thumb = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(context, t.label, t.artist) }
+                    browseFocus.thumbnail = thumb
+                    browseFocus.thumbnailPalette = thumb?.let { withContext(Dispatchers.Default) { extractArtworkColors(it) } }
+                } else {
+                    browseFocus.thumbnail = null
+                    browseFocus.thumbnailPalette = null
+                }
             } else {
                 // ハイライトが曲でなくなったら、背景も再生中の曲へ戻す（M225）
                 browseFocus.lastSettledFocusKey = null
                 browseFocus.infoLoading = false
                 browseFocus.artwork = null
                 browseFocus.palette = null
+                browseFocus.thumbnail = null
+                browseFocus.thumbnailPalette = null
                 browseFocus.infoDesc = null
                 browseFocus.infoImage = null
                 browseFocus.infoFromCache = false
