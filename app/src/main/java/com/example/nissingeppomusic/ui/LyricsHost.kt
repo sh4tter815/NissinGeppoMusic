@@ -226,7 +226,6 @@ fun BoxScope.LyricsBrowseChrome(
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
-    guideMelodyState: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(false),
     karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandHighState: androidx.compose.runtime.MutableState<Float>,
@@ -270,7 +269,6 @@ fun BoxScope.LyricsBrowseChrome(
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeVcWidth by karaokeVcWidthState
     var karaokeVcEnabled by karaokeVcEnabledState
-    val guideMelody by guideMelodyState
     var karaokeVcMidBoost by karaokeVcMidBoostState
     var karaokeBandLow by karaokeBandLowState
     var karaokeBandHigh by karaokeBandHighState
@@ -284,12 +282,12 @@ fun BoxScope.LyricsBrowseChrome(
     val navEndInsetDp = with(chromeDensity) {
         androidx.compose.foundation.layout.WindowInsets.navigationBars.getRight(chromeDensity, chromeLayoutDirection).toDp()
     }
-    // カラオケモード中は、タブの場所に「詳細設定」（音質ダイアログのカラオケカテゴリを開く。横画面では出さない、M360）
+    // カラオケモード中は「詳細設定」（音質ダイアログのカラオケカテゴリを開く）。切り替えバーと被らないよう、バーの上に置く（M407）
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = bottomPaddingDp + 48.dp)
+                .padding(bottom = bottomPaddingDp + 100.dp)
                 .zIndex(300f)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color(0xFF263238))
@@ -312,26 +310,36 @@ fun BoxScope.LyricsBrowseChrome(
             }
         }
     }
-    // 歌詞ページ内の表示切り替えタブ（複数行リスト ⇔ PV）。没入中は標準・PVとも隠す
-    if (isLyricsBrowsing && !karaokeMode && !browseFullscreen) {
+    // 歌詞ページ内の表示切り替えタブ（カラオケ／標準／PV の3択、M407）。没入中は隠す
+    if (isLyricsBrowsing && !browseFullscreen) {
         val pillContent: @androidx.compose.runtime.Composable () -> Unit = {
             // 背景なし・区切り線のバー式に統一（ヘッダーの3ボタンと同じ見た目、M361）
             Row(verticalAlignment = Alignment.CenterVertically) {
-                listOf(false to "標準", true to "PV").forEachIndexed { idx, (pv, label) ->
+                val segments = listOf(
+                    Triple(LucideMic, "カラオケ", karaokeMode),
+                    Triple(LucideListMusic, "標準", !karaokeMode && !browsePvMode),
+                    Triple(LucideClapperboard, "PV", !karaokeMode && browsePvMode)
+                )
+                segments.forEachIndexed { idx, (icon, label, selected) ->
                     if (idx > 0) {
                         Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
                     }
-                    val selected = browsePvMode == pv
                     val tint = if (selected) accentColor else Color.White.copy(alpha = 0.55f)
                     Row(
                         modifier = Modifier
                             .pressScale()
-                            .clickable { exitKaraokeMode(); browsePvMode = pv }
+                            .clickable {
+                                when (idx) {
+                                    0 -> if (!karaokeMode) toggleKaraokeMode()
+                                    1 -> { exitKaraokeMode(); browsePvMode = false }
+                                    else -> { exitKaraokeMode(); browsePvMode = true }
+                                }
+                            }
                             .padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LucideIcon(
-                            icon = if (pv) LucideClapperboard else LucideListMusic,
+                            icon = icon,
                             size = 16.dp,
                             color = tint
                         )
@@ -357,25 +365,6 @@ fun BoxScope.LyricsBrowseChrome(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomPaddingDp + 48.dp).zIndex(300f),
                 contentAlignment = Alignment.Center
             ) { pillContent() }
-        }
-    }
-
-    // 歌詞ページ左下: カラオケモードのマイクボタン（タブと同じ高さ）。没入中は標準・PVとも隠す
-    if (isLyricsBrowsing && !browseFullscreen) {
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = if (chromeLandscape) (chromeConfig.screenWidthDp * 0.15f - 60f).dp else 20.dp,
-                    bottom = if (chromeLandscape) 42.dp else bottomPaddingDp + 42.dp
-                )
-                .zIndex(300f)
-                .size(52.dp)
-                .pressScale()
-                .clickable { toggleKaraokeMode() },
-            contentAlignment = Alignment.Center
-        ) {
-            LucideIcon(LucideMic, size = 26.dp, color = if (karaokeMode) accentColor else Color.White.copy(alpha = 0.85f))
         }
     }
 
@@ -496,7 +485,6 @@ fun BoxScope.LyricsBrowseChrome(
                 vocalBandHighHz = karaokeBandHigh,
                 onVocalBandChange = { lo, hi -> karaokeBandLow = lo; karaokeBandHigh = hi; repo.prefManager.setVocalBandLowHz(lo); repo.prefManager.setVocalBandHighHz(hi) },
                 onOpenKaraokeSettings = onOpenKaraokeSettings,
-                guideMelodyEnabled = guideMelody,
                 keySemitones = karaokeKey,
                 onKeySemitonesChange = { karaokeKey = it; repo.prefManager.setKeySemitones(it); musicPlayerManager.applyPlaybackTuning() },
                 speed = karaokeSpeed,
@@ -796,7 +784,6 @@ fun LyricsBrowseLayer(
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcEnabledState: androidx.compose.runtime.MutableState<Boolean>,
-    guideMelodyState: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(false),
     karaokeVcMidBoostState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandLowState: androidx.compose.runtime.MutableState<Float>,
     karaokeBandHighState: androidx.compose.runtime.MutableState<Float>,
@@ -856,7 +843,7 @@ fun LyricsBrowseLayer(
                     songTitle = activeTitle
                 )
             }
-        } else {
+        } else if (!karaokeMode) {
         LyricsBrowseOverlayHost(
             isLyricsBrowsingState = isLyricsBrowsingState,
             browseFullscreenState = browseFullscreenState,
@@ -919,7 +906,6 @@ fun LyricsBrowseLayer(
             karaokeVcLevelState = karaokeVcLevelState,
             karaokeVcWidthState = karaokeVcWidthState,
             karaokeVcEnabledState = karaokeVcEnabledState,
-            guideMelodyState = guideMelodyState,
             karaokeVcMidBoostState = karaokeVcMidBoostState,
             karaokeBandLowState = karaokeBandLowState,
             karaokeBandHighState = karaokeBandHighState,
