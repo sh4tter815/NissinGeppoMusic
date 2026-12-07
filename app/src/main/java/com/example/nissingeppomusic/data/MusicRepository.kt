@@ -381,13 +381,22 @@ class MusicRepository(private val context: Context) {
         // まずリレーショナルDBから読む（M398）
         try {
             val fromDb = libraryDb.loadTracks()
-            if (fromDb != null) return fromDb
+            if (fromDb != null) {
+                // ユーザーデータのDB移行（初回だけ。M401）
+                try {
+                    prefManager.importUserDataToDb()
+                } catch (_: Exception) {}
+                return fromDb
+            }
         } catch (_: Exception) {}
         // DBがまだ無い場合は旧JSONから読み、DBへ移行する
         val fromJson = loadRecordsFromJson()
         if (fromJson != null) {
             try {
                 libraryDb.saveTracks(fromJson, prefManager.getYomiMap())
+            } catch (_: Exception) {}
+            try {
+                prefManager.importUserDataToDb()
             } catch (_: Exception) {}
         }
         return fromJson
