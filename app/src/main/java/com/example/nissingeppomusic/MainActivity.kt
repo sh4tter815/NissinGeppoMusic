@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.example.nissingeppomusic.data.CacheWarmupManager
 import com.example.nissingeppomusic.ui.MergeScreen
 import com.example.nissingeppomusic.ui.NetworkConfirmHost
+import com.example.nissingeppomusic.ui.components.NetworkSwitchOverlay
 import com.example.nissingeppomusic.ui.components.WarmupIndicator
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,8 @@ class MainActivity : ComponentActivity() {
                 NetworkConfirmHost()
                 // 起動時・復帰時の差分更新の進行表示（M369）
                 WarmupIndicator()
+                // 回線切り替わり（Wi-Fi⇔モバイル）の中央通知（M390）
+                NetworkSwitchOverlay()
             }
         }
     }
