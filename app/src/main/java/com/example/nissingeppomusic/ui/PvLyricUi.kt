@@ -4919,7 +4919,6 @@ private fun KaraokeTelopSlot(
 /** カラオケモードのテロップ表示: 画面中央に2行を大きく出す。上=左揃え・下=右揃えの固定スロットへ行番号の偶奇で交互に入れ、歌う行はワイプで歌唱色、待機行は予告表示にする */
 
 
-@Composable
 // カラオケ用タイトルコール（M421）: PVの文字バラバラ配置を動きなしで流用し、フェードインだけで出す。
 // 文字は白枠線＋中はアクセントカラー（お試し仕様。合わなければ塗りだけに戻せるよう、この部品内に閉じ込める）
 @Composable
@@ -4972,6 +4971,7 @@ private fun KaraokeTitleCall(
     }
 }
 
+@Composable
 fun KaraokeTelopOverlay(
     lines: List<LyricLine>,
     positionMs: Long,
