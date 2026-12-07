@@ -56,6 +56,13 @@ android {
     buildFeatures {
         compose = true
     }
+    // Kuromoji の2つの jar が同じ META-INF ファイルを含むため、重複分を除外する（M405fix）
+    packaging {
+        resources {
+            excludes += "META-INF/CONTRIBUTORS.md"
+            excludes += "META-INF/LICENSE.md"
+        }
+    }
 }
 
 dependencies {
