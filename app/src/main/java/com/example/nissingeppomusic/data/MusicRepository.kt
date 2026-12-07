@@ -604,8 +604,11 @@ class MusicRepository(private val context: Context) {
         invalidateCache()
     }
 
+private val INITIAL_SKIP_PREFIX = setOf('「','」','『','』','【','】','〈','〉','《','》','(',')','（','）','[',']','［','］','{','}','｛','｝','"','\'','“','”','‘','’','«','»','‹','›')
+
     private fun extractInitials(label: String): Pair<String, String> {
-        val firstChar = label.firstOrNull() ?: return Pair("＃", "＃")
+        // 冒頭の空白と括弧・引用符は索引で無視する（M395。IndexManager.firstIndexChar と同じ扱い）
+        val firstChar = label.dropWhile { it.isWhitespace() || it in INITIAL_SKIP_PREFIX }.firstOrNull() ?: return Pair("＃", "＃")
 
         val englishInitial = if (firstChar.isLetter() && firstChar.code < 128) {
             firstChar.uppercaseChar().toString()

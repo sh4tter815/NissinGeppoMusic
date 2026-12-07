@@ -121,8 +121,14 @@ import java.io.FileOutputStream
 import kotlin.math.*
 
 // 索引まわり（頭文字・五十音ソート・読み判定）と名前読みダイアログ。MainLauncherScreen から分離。
+private val INDEX_SKIP_PREFIX = setOf('「','」','『','』','【','】','〈','〉','《','》','(',')','（','）','[',']','［','］','{','}','｛','｝','"','\'','“','”','‘','’','«','»','‹','›')
+
+/** 索引用の最初の意味ある文字（冒頭の空白と括弧・引用符を飛ばす。M395） */
+fun firstIndexChar(label: String): Char? =
+    label.dropWhile { it.isWhitespace() || it in INDEX_SKIP_PREFIX }.firstOrNull()
+
 fun initialsOfLabel(label: String): Pair<String, String> {
-    val firstChar = label.firstOrNull() ?: return Pair("＃", "＃")
+    val firstChar = firstIndexChar(label) ?: return Pair("＃", "＃")
     val englishInitial = if (firstChar.isLetter() && firstChar.code < 128) {
         firstChar.uppercaseChar().toString()
     } else {
@@ -133,7 +139,9 @@ fun initialsOfLabel(label: String): Pair<String, String> {
 
 /** カタカナをひらがなに寄せて小文字化する（五十音順ソート用）。MusicRepository.toHiragana と同じ変換 */
 fun hiraganaSortKey(text: String): String {
-    return text.lowercase().map { ch ->
+    // 並び順も冒頭の括弧・引用符を飛ばした文字で決める（M395）
+    val stripped = text.dropWhile { it.isWhitespace() || it in INDEX_SKIP_PREFIX }
+    return stripped.lowercase().map { ch ->
         val code = ch.code
         if (code in 0x30A1..0x30FA) (code - 0x60).toChar() else ch
     }.joinToString("")
