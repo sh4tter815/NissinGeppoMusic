@@ -337,8 +337,9 @@ class MusicRepository(private val context: Context) {
         }
         return tracks.sortedWith(
             compareBy(
-                { toHiragana(sortKeyOf(it).lowercase()) },
-                { toHiragana((if (it.customYomi.isNotBlank()) it.customYomi else it.label).lowercase()) }
+                // 並び順も頭文字と同じく冒頭の括弧・引用符を飛ばして決める（M411。飛ばさないと『』始まりの曲が頭文字の行と違う位置に並ぶ）
+                { toHiragana(stripIndexPrefix(sortKeyOf(it)).lowercase()) },
+                { toHiragana(stripIndexPrefix(if (it.customYomi.isNotBlank()) it.customYomi else it.label).lowercase()) }
             )
         )
     }
@@ -613,6 +614,10 @@ class MusicRepository(private val context: Context) {
     }
 
 private val INITIAL_SKIP_PREFIX = setOf('「','」','『','』','【','】','〈','〉','《','》','(',')','（','）','[',']','［','］','{','}','｛','｝','"','\'','“','”','‘','’','«','»','‹','›')
+
+    /** 冒頭の空白と括弧・引用符を飛ばす（extractInitials と同じ規則で並び順も決める。M411） */
+    private fun stripIndexPrefix(text: String): String =
+        text.dropWhile { it.isWhitespace() || it in INITIAL_SKIP_PREFIX }
 
     private fun extractInitials(label: String): Pair<String, String> {
         // 冒頭の空白と括弧・引用符は索引で無視する（M395。IndexManager.firstIndexChar と同じ扱い）

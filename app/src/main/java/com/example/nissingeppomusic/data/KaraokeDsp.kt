@@ -107,8 +107,8 @@ class VocalCancelProcessor : BaseAudioProcessor() {
         appliedBandL = -1f
         appliedBandH = -1f
         refreshBandAlphas()
-        // 間奏バイパス（M409）のフェード時定数 40ms（約150msでほぼ完了）
-        bypassCoef = (1.0 - Math.exp(-1.0 / (0.040 * sampleRate))).toFloat()
+        // 間奏バイパス（M409）のフェード時定数 300ms（M411でゆっくりに。約1秒でほぼ完了）
+        bypassCoef = (1.0 - Math.exp(-1.0 / (0.300 * sampleRate))).toFloat()
         // 音量自動補正（M346）: パワー平滑 400ms／ゲイン下降 60ms（割れ防止に速く）／上昇 400ms（ポンピング防止に遅く）
         powCoef = Math.exp(-1.0 / (0.400 * sampleRate)).toFloat()
         makeupDownCoef = (1.0 - Math.exp(-1.0 / (0.060 * sampleRate))).toFloat()

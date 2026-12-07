@@ -221,7 +221,7 @@ class WideCenterProcessor : BaseAudioProcessor() {
         val w = WideCenterConfig.width
         // 間奏バイパス（M409）: 間奏中はスケールを 1（無加工）へ寄せる。入り切りはホップ単位でフェードする
         val bypassTarget = if (VocalCancelConfig.interludeBypass && VocalCancelConfig.inInterlude) 1f else 0f
-        val hopCoef = (1.0 - Math.exp(-HOP.toDouble() / (0.040 * sampleRate))).toFloat()
+        val hopCoef = (1.0 - Math.exp(-HOP.toDouble() / (0.300 * sampleRate))).toFloat()
         while (anaNext + FRAME <= fedBase + inQ[0].size) {
             bypassAmt += (bypassTarget - bypassAmt) * hopCoef
             val off = (anaNext - fedBase).toInt()
