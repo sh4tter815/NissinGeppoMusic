@@ -1888,7 +1888,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                     // アーティスト／アルバムに止まったら、その情報を表示する（M289）
                                     revertJob?.cancel()
                                     browseFocus.infoSubject = folderInfoSubject
-                                    if (browseFocus.track?.packageName != app.packageName) browseFocus.track = app
+                                    if (browseFocus.track?.packageName != app?.packageName) browseFocus.track = app
                                 } else if (app != null && (app.filePath.isNotBlank() || app.packageName.startsWith("ext|"))) {
                                     revertJob?.cancel()
                                     browseFocus.infoSubject = null
