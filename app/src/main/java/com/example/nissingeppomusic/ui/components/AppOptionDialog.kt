@@ -35,6 +35,7 @@ import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.ui.SongHeaderInfo
 import com.example.nissingeppomusic.ui.SongInfoHeader
+import com.example.nissingeppomusic.ui.TrackYomiDialog
 import androidx.compose.ui.text.style.TextAlign
 
 @Composable
@@ -59,7 +60,6 @@ fun AppOptionDialog(
     val clipboardManager = LocalClipboardManager.current
     var showYomiInputDialog by remember { mutableStateOf(false) }
     var showAliasDialog by remember { mutableStateOf(false) }
-    var yomiInputText by remember { mutableStateOf(app.customYomi) }
     var aliasInputText by remember { mutableStateOf("") }
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var showRemoveConfirmDialog by remember { mutableStateOf(false) }
@@ -158,45 +158,17 @@ fun AppOptionDialog(
     val textStyle = TextStyle(fontFamily = fontFamily, fontWeight = fontWeight)
 
     if (showYomiInputDialog) {
-        BlurDialog(onDismissRequest = { showYomiInputDialog = false }) {
-            BlurDialogTitle("よみがな登録", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideLanguages, onClose = { showYomiInputDialog = false })
-            Spacer(modifier = Modifier.height(10.dp))
-                Column {
-                    Text(
-                        text = "「${app.label}」のよみがな（ひらがな・カタカナ等）を入力してください。",
-                        color = Color.LightGray,
-                        fontSize = 14.sp,
-                        fontFamily = fontFamily,
-                        fontWeight = fontWeight
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = yomiInputText,
-                        onValueChange = { yomiInputText = it },
-                        singleLine = true,
-                        placeholder = { Text("例: らいん", color = Color.Gray, fontFamily = fontFamily, fontWeight = fontWeight) },
-                        textStyle = textStyle,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedBorderColor = Color.White,
-                            unfocusedBorderColor = Color.Gray
-                        )
-                    )
-                }
-            BlurDialogButtonRow(
-                confirmText = "保存",
-                onConfirm = {
-                    onSetYomi(app, yomiInputText)
-                    showYomiInputDialog = false
-                    onDismiss()
-                },
-                dismissText = "キャンセル",
-                onDismiss = { showYomiInputDialog = false },
-                fontFamily = fontFamily,
-                fontWeight = fontWeight
-            )
-        }
+        TrackYomiDialog(
+            app = app,
+            currentYomi = app.customYomi,
+            status = status,
+            onSave = { yomi ->
+                onSetYomi(app, yomi)
+                showYomiInputDialog = false
+                onDismiss()
+            },
+            onDismiss = { showYomiInputDialog = false }
+        )
     } else if (showAliasDialog) {
         BlurDialog(onDismissRequest = { showAliasDialog = false }) {
             BlurDialogTitle("検索可能な別名を追加する", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideTag, onClose = { showAliasDialog = false })
