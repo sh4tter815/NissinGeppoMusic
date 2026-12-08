@@ -179,7 +179,7 @@ fun smartFolderTracks(
         // アーティスト／アルバムのお気に入り（M290）: 先頭曲のアートワークで疑似項目化する
         favorites.filter { it.startsWith("artist::") }.sorted().mapNotNull { key ->
             val name = key.removePrefix("artist::")
-            pseudoApp(key, name, "アーティスト", tracks.firstOrNull { it.artist == name })
+            pseudoApp(key, name, "アーティスト", tracks.firstOrNull { it.artist == name || it.credits.any { c -> c.name == name } })
         } +
         favorites.filter { it.startsWith("album::") }.sorted().mapNotNull { key ->
             val name = key.removePrefix("album::")
@@ -200,13 +200,13 @@ fun needsYomiRegistration(name: String, registeredYomi: String): Boolean {
 /** 読み仮名なしフォルダに混ぜるアーティスト・アルバム項目（M231）: 未登録で登録が必要な名前だけを項目化する */
 fun norubyNameEntries(tracks: List<AppInfo>, yomiMap: Map<String, String>, estimatedYomiKeys: Set<String> = emptySet()): List<AppInfo> {
     // 推定で登録された分（M405）も確認待ちとして残し、推定の読みは項目に載せてダイアログで見せる
-    val artists = tracks.map { it.artist }.filter { it.isNotBlank() }.distinct()
+    val artists = (tracks.map { it.artist } + tracks.flatMap { t -> t.credits.map { it.name } }).filter { it.isNotBlank() }.distinct()
         .filter { name ->
             val key = "artist::" + name
             needsYomiRegistration(name, if (estimatedYomiKeys.contains(key)) "" else yomiMap[key] ?: "")
         }
         .sorted()
-        .map { name -> pseudoApp("artist::" + name, name, "アーティスト", tracks.firstOrNull { it.artist == name }).copy(customYomi = yomiMap["artist::" + name] ?: "") }
+        .map { name -> pseudoApp("artist::" + name, name, "アーティスト", tracks.firstOrNull { it.artist == name || it.credits.any { c -> c.name == name } }).copy(customYomi = yomiMap["artist::" + name] ?: "") }
     val albums = tracks.map { it.album }.filter { it.isNotBlank() }.distinct()
         .filter { name ->
             val key = "album::" + name
