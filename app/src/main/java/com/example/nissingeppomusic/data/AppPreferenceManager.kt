@@ -1215,7 +1215,32 @@ class AppPreferenceManager(private val context: Context) {
         return base
     }
 
+    /** お気に入りの登録順（新しい順。M479）: JSON配列でキーを保持する（パスにカンマが含まれても壊れない） */
+    fun getFavoritePathsOrder(): List<String> {
+        val raw = prefs.getString("favorite_paths_order", null) ?: return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun setFavoritePathsOrder(order: List<String>) {
+        try {
+            val arr = org.json.JSONArray()
+            order.forEach { arr.put(it) }
+            prefs.edit().putString("favorite_paths_order", arr.toString()).apply()
+        } catch (e: Exception) {
+        }
+    }
+
     fun setFavoritePath(path: String, favorite: Boolean) {
+        // 登録順（新しい順）の記録（M479）: 登録は先頭へ、解除は除く。再登録は先頭へ繰り上がる
+        val order = getFavoritePathsOrder().toMutableList()
+        order.remove(path)
+        if (favorite) order.add(0, path)
+        setFavoritePathsOrder(order)
         val id = dbTrackIdByPath(path)
         if (id != null) {
             try {

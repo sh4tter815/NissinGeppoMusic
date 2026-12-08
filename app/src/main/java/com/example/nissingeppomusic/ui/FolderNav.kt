@@ -148,6 +148,7 @@ fun smartFolderTracks(
     stats: Map<String, Pair<Int, Long>>,
     lyricsPresence: Map<String, Triple<Boolean, Boolean, Boolean>>,
     favorites: Set<String>,
+    favoriteOrder: List<String> = emptyList(),
     yomiMap: Map<String, String> = emptyMap(),
     estimatedYomiKeys: Set<String> = emptySet(),
     extArtworks: Map<String, Bitmap> = emptyMap(),
@@ -167,24 +168,37 @@ fun smartFolderTracks(
     "smart::noruby" -> tracks.filter {
         needsYomiRegistration(it.label, if (estimatedYomiKeys.contains(it.packageName)) "" else it.customYomi)
     } + norubyNameEntries(tracks, yomiMap, estimatedYomiKeys)
-    "smart::favorites" -> tracks.filter { it.filePath in favorites } +
-        favorites.filter { it.startsWith("ext|") }.sorted().mapNotNull { key ->
-            val parsed = parseExtFavoriteKey(key) ?: return@mapNotNull null
-            pseudoApp(key, parsed.second, parsed.third, null).copy(
-                albumArt = extArtworks[key],
-                iconBitmap = extArtworks[key]?.asImageBitmap(),
-                sourceAppIcon = extSourceIcons[key]
+    "smart::favorites" -> {
+        val combined = tracks.filter { it.filePath in favorites } +
+            favorites.filter { it.startsWith("ext|") }.sorted().mapNotNull { key ->
+                val parsed = parseExtFavoriteKey(key) ?: return@mapNotNull null
+                pseudoApp(key, parsed.second, parsed.third, null).copy(
+                    albumArt = extArtworks[key],
+                    iconBitmap = extArtworks[key]?.asImageBitmap(),
+                    sourceAppIcon = extSourceIcons[key]
+                )
+            } +
+            // アーティスト／アルバムのお気に入り（M290）: 先頭曲のアートワークで疑似項目化する
+            favorites.filter { it.startsWith("artist::") }.sorted().mapNotNull { key ->
+                val name = key.removePrefix("artist::")
+                pseudoApp(key, name, "アーティスト", tracks.firstOrNull { it.artist == name || it.credits.any { c -> c.name == name } })
+            } +
+            favorites.filter { it.startsWith("album::") }.sorted().mapNotNull { key ->
+                val name = key.removePrefix("album::")
+                pseudoApp(key, name, "アルバム", tracks.firstOrNull { it.album == name })
+            }
+        // 新しい順（M479）: 登録順リストにあるものをその順で前に、無いもの（導入前から登録済み）は
+        // ライブラリへの追加が新しい順で後ろに置く
+        if (favoriteOrder.isEmpty()) {
+            combined
+        } else {
+            val rank = favoriteOrder.withIndex().associate { (i, k) -> k to i }
+            combined.sortedWith(
+                compareBy<AppInfo> { rank[it.packageName] ?: Int.MAX_VALUE }
+                    .thenByDescending { it.dateAdded }
             )
-        } +
-        // アーティスト／アルバムのお気に入り（M290）: 先頭曲のアートワークで疑似項目化する
-        favorites.filter { it.startsWith("artist::") }.sorted().mapNotNull { key ->
-            val name = key.removePrefix("artist::")
-            pseudoApp(key, name, "アーティスト", tracks.firstOrNull { it.artist == name || it.credits.any { c -> c.name == name } })
-        } +
-        favorites.filter { it.startsWith("album::") }.sorted().mapNotNull { key ->
-            val name = key.removePrefix("album::")
-            pseudoApp(key, name, "アルバム", tracks.firstOrNull { it.album == name })
         }
+    }
     else -> emptyList()
 }
 
