@@ -562,7 +562,7 @@ fun KaraokeLyricText(
     }
     // 位置情報は約0.3秒ごとの更新なので、届いた位置をアンカーにして経過時間で毎フレーム外挿する。
     // 追いかけ方式だと「進む→止まる」の波が出るため、アンカー＋外挿で一定速度に保つ
-    var anchorPos by remember(effLine) { mutableStateOf(positionMs) }
+    var anchorPos by remember(effLine) { mutableStateOf(LyricWipeClock.estimate(System.currentTimeMillis(), positionMs)) }
     var anchorWall by remember(effLine) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(positionMs, line) {
         val nowMs = System.currentTimeMillis()
@@ -571,6 +571,7 @@ fun KaraokeLyricText(
         val curDraw = anchorPos + (nowMs - anchorWall).coerceIn(0L, 500L)
         anchorPos = if (positionMs < curDraw && curDraw - positionMs <= 800L) curDraw else positionMs
         anchorWall = nowMs
+        LyricWipeClock.update(anchorPos, anchorWall)
     }
     var frameMs by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(effLine) {
@@ -767,6 +768,23 @@ private fun pvStartsInParen(lines: List<LyricLine>, index: Int): Boolean {
         }
     }
     return depth > 0
+}
+
+// ワイプの描画時計（M484）: 行が切り替わって描画部品が作り直されても、外挿中の描画位置を
+// 引き継げるよう、最後のアンカーを全体で共有する（PvCamClock と同じ発想）。
+// 単位は「オフセット込みの再生位置」。報告値との差が 800ms 以内のときだけ種にする
+private object LyricWipeClock {
+    var anchorPos: Long = -1L
+    var anchorWall: Long = 0L
+    fun estimate(nowMs: Long, reported: Long): Long {
+        if (anchorPos < 0L) return reported
+        val est = anchorPos + (nowMs - anchorWall).coerceIn(0L, 500L)
+        return if (kotlin.math.abs(est - reported) <= 800L) est else reported
+    }
+    fun update(pos: Long, wall: Long) {
+        anchorPos = pos
+        anchorWall = wall
+    }
 }
 
 // PV全体の「カメラの手ブレ」用の共有時計（行が切り替わってもカメラの位相が飛ばないよう、開始時刻を全体で共有する）
@@ -3845,7 +3863,7 @@ fun LyricsBrowseOverlay(
                     val lineStartP = lines[idx].timeMs
                     val lineEndP = lines.getOrNull(idx + 1)?.timeMs ?: (lineStartP + 10000L)
                     // ワイプと同じく、届いた位置をアンカーに経過時間で外挿して毎フレーム進める
-                    var barAnchorPos by remember(idx) { mutableStateOf(positionMs + lyricOffsetMs) }
+                    var barAnchorPos by remember(idx) { mutableStateOf(LyricWipeClock.estimate(System.currentTimeMillis(), positionMs + lyricOffsetMs)) }
                     var barAnchorWall by remember(idx) { mutableStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(positionMs, lyricOffsetMs) {
                         val nowMs = System.currentTimeMillis()
@@ -3854,6 +3872,7 @@ fun LyricsBrowseOverlay(
                         val curEst = barAnchorPos + (nowMs - barAnchorWall).coerceIn(0L, 500L)
                         barAnchorPos = if (reported < curEst && curEst - reported <= 800L) curEst else reported
                         barAnchorWall = nowMs
+                        LyricWipeClock.update(barAnchorPos, barAnchorWall)
                     }
                     var barFrameMs by remember { mutableStateOf(System.currentTimeMillis()) }
                     LaunchedEffect(idx) {
@@ -4899,34 +4918,16 @@ private fun KaraokeTelopSlot(
                     )
                 }
             }
-            isCurrent -> {
-                KaraokeLyricText(
-                    line = line,
-                    lineEndMs = lineEndMs,
-                    positionMs = positionMs,
-                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
-                    baseColor = Color.White,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = fontFamily,
-                    enFontFamily = enFontFamily,
-                    letterSpacing = 1.0.sp,
-                    maxLines = maxLines,
-                    textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
-                    shadow = null,
-                    sungUnderlay = true,
-                    unsungOutline = true,
-                    underlayHaloDp = underlayHaloDp
-                )
-            }
             else -> {
-                // 待機行にも歌唱行と同じ輪郭の下敷きを付ける（M414。以前は素のTextで輪郭が無かった）
+                // 現在行と待機行で呼び出しを分けない（M484）: 分けると役割が替わるたびに
+                // 部品が作り直され、ワイプの時計がリセットされて点滅・逆行して見える。
+                // 待機行にも歌唱行と同じ輪郭の下敷きを付ける（M414）
                 KaraokeLyricText(
                     line = line,
-                    lineEndMs = -1L,
+                    lineEndMs = if (isCurrent) lineEndMs else -1L,
                     positionMs = positionMs,
                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
-                    baseColor = Color.White.copy(alpha = 0.85f),
+                    baseColor = if (isCurrent) Color.White else Color.White.copy(alpha = 0.85f),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily,
@@ -4935,7 +4936,7 @@ private fun KaraokeTelopSlot(
                     maxLines = maxLines,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     shadow = null,
-                    sungUnderlay = false,
+                    sungUnderlay = isCurrent,
                     unsungOutline = true,
                     underlayHaloDp = underlayHaloDp
                 )
