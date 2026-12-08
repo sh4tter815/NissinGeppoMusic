@@ -318,7 +318,7 @@ object LyricEffectsData {
         '雞' to '鶏', '靜' to '静', '顏' to '顔', '體' to '体', '鬥' to '闘', '鹽' to '塩',
         '麥' to '麦', '黃' to '黄', '黑' to '黒'
     )
-    private val DEFAULT_CREDIT_KEYWORDS: List<String> = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：", "混音", "录音", "錄音", "制作人", "製作人", "监制", "監製", "填词", "填詞", "编配", "編配", "和声", "和聲", "母带", "母帶", "合声", "合聲", "コーラス", "Chorus", "伴奏", "出品", "发行", "發行", "Mastering", "Produced by")
+    private val DEFAULT_CREDIT_KEYWORDS: List<String> = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：", "混音", "录音", "錄音", "制作人", "製作人", "监制", "監製", "填词", "填詞", "编配", "編配", "和声", "和聲", "母带", "母帶", "合声", "合聲", "コーラス", "Chorus", "伴奏", "出品", "发行", "發行", "Mastering", "Produced by", "詞:", "曲:", "词：", "词:")
     private val DEFAULT_PLACEHOLDER_MARKERS: List<String> = listOf("纯音乐", "純音樂", "纯音樂", "請欣賞", "请欣赏", "暫無歌詞", "暂无歌词")
     private val DEFAULT_CHORUS_SYLLABLES: List<String> = listOf("yeah", "yea", "ah", "oh", "ooh", "wow", "la", "na", "hey", "uh", "yay", "hoo", "ha", "mm", "hmm")
 
