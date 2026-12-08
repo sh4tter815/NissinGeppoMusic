@@ -178,7 +178,9 @@ fun NameYomiDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
     confirmText: String = "保存",
-    estimated: Boolean = false
+    estimated: Boolean = false,
+    // M434: 連続登録で「今は決めずに次へ」するためのスキップ。null の時はボタンを出さない
+    onSkip: (() -> Unit)? = null
 ) {
     // 対象が切り替わったら入力欄を作り直す（M403: 連続登録で前の入力が残らないように）
     var yomi by remember(name, currentYomi) { mutableStateOf(currentYomi) }
@@ -224,7 +226,9 @@ fun NameYomiDialog(
             confirmText = confirmText,
             onConfirm = { onSave(yomi) },
             dismissText = "キャンセル",
-            onDismiss = onDismiss
+            onDismiss = onDismiss,
+            middleText = if (onSkip != null) "スキップ" else null,
+            onMiddle = onSkip
         )
     }
 }
@@ -242,7 +246,9 @@ fun TrackYomiDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
     confirmText: String = "保存",
-    estimated: Boolean = false
+    estimated: Boolean = false,
+    // M434: 連続登録で「今は決めずに次へ」するためのスキップ。null の時はボタンを出さない
+    onSkip: (() -> Unit)? = null
 ) {
     // 対象が切り替わったら入力欄を作り直す（M403: 連続登録で前の入力が残らないように）
     var yomi by remember(app.packageName, currentYomi) { mutableStateOf(currentYomi) }
@@ -301,7 +307,9 @@ fun TrackYomiDialog(
             confirmText = confirmText,
             onConfirm = { onSave(yomi) },
             dismissText = "キャンセル",
-            onDismiss = onDismiss
+            onDismiss = onDismiss,
+            middleText = if (onSkip != null) "スキップ" else null,
+            onMiddle = onSkip
         )
     }
 }

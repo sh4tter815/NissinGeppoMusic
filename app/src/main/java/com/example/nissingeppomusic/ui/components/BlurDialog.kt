@@ -140,7 +140,11 @@ fun BlurDialogButtonRow(
     fontWeight: FontWeight? = null,
     // M326: ボタンにもアイコンを添える（文字は残す）
     confirmIcon: LucideDraw = LucideCheck,
-    dismissIcon: LucideDraw = LucideX
+    dismissIcon: LucideDraw = LucideX,
+    // M434: 任意の中間ボタン（読み仮名の連続登録の「スキップ」など）
+    middleText: String? = null,
+    onMiddle: (() -> Unit)? = null,
+    middleIcon: LucideDraw = LucideSkipForward
 ) {
     // フォント未指定なら、アプリで指定されたフォント（CompositionLocal）を使う
     val effectiveFontFamily = fontFamily ?: LocalLauncherFontFamily.current
@@ -154,6 +158,13 @@ fun BlurDialogButtonRow(
                 LucideIcon(dismissIcon, size = 16.dp, color = dismissColor)
                 Spacer(Modifier.width(4.dp))
                 Text(dismissText, color = dismissColor, fontSize = 15.sp, fontFamily = effectiveFontFamily, fontWeight = fontWeight)
+            }
+        }
+        if (middleText != null && onMiddle != null) {
+            TextButton(onClick = onMiddle) {
+                LucideIcon(middleIcon, size = 16.dp, color = dismissColor)
+                Spacer(Modifier.width(4.dp))
+                Text(middleText, color = dismissColor, fontSize = 15.sp, fontFamily = effectiveFontFamily, fontWeight = fontWeight)
             }
         }
         TextButton(onClick = onConfirm, enabled = confirmEnabled) {
