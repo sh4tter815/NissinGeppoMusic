@@ -170,7 +170,7 @@ fun HomePageSection(
     onLyricsButtonLongPress: () -> Unit = {},
     onAudioQualityClick: () -> Unit = {},
     effectsActive: Boolean = false,
-    onHeaderInfoLongPress: () -> Unit = {},
+    onHeaderInfoLongPress: (() -> Unit)? = null,
     // ヘッダーの文字部分タップ（M294: 表示中アーティストの情報ポップアップ用）
     onHeaderInfoClick: ((String) -> Unit)? = null,
     isFavorite: Boolean = false,
