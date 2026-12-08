@@ -390,7 +390,6 @@ private fun PickerSearchButton(onSearch: () -> Unit) {
  * アーティスト画像の候補ピッカー（M340）: Deezer の検索結果から選ぶ。
  * 「画像を使わない」を選ぶと自動画像を外して曲のアートワーク表示に戻る。
  */
-@Composable
 /**
  * 説明文の候補ピッカー（M488）: VocaDB／初音ミクWiki／Wikipediaの説明を並べ、
  * タップでそのアーティストの説明として保存する（手動の印が付き、自動取得で上書きされなくなる）
@@ -519,6 +518,7 @@ fun ArtistDescPickerDialog(
     }
 }
 
+@Composable
 fun ArtistImagePickerDialog(
     artistName: String,
     onDismiss: () -> Unit,
