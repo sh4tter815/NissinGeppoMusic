@@ -94,6 +94,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -4879,7 +4880,8 @@ private fun KaraokeTelopSlot(
     accentGlow: Boolean,
     underlayHaloDp: Float,
     widthDp: Float,
-    lineEndMs: Long = -1L
+    lineEndMs: Long = -1L,
+    maxLines: Int = 1
 ) {
     Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
@@ -4904,11 +4906,12 @@ private fun KaraokeTelopSlot(
                     positionMs = positionMs,
                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
                     baseColor = Color.White,
-                    fontSize = fitFontSizeSp(line.text, 30f, widthDp - 48f).sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily,
                     enFontFamily = enFontFamily,
                     letterSpacing = 1.0.sp,
+                    maxLines = maxLines,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     shadow = null,
                     sungUnderlay = true,
@@ -4924,11 +4927,12 @@ private fun KaraokeTelopSlot(
                     positionMs = positionMs,
                     sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
                     baseColor = Color.White.copy(alpha = 0.85f),
-                    fontSize = fitFontSizeSp(line.text, 30f, widthDp - 48f).sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily,
                     enFontFamily = enFontFamily,
                     letterSpacing = 1.0.sp,
+                    maxLines = maxLines,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                     shadow = null,
                     sungUnderlay = false,
@@ -5263,6 +5267,30 @@ fun KaraokeTelopOverlay(
                 isPlaying = isPlaying
             )
         }
+        // テロップの行数配分（M483）: 文字サイズは30sp固定にし、長い行は縮小せず折り返す。
+        // 上下2スロット合計で最大4行に収め、今歌っているスロットを優先して行数を配る
+        val telopMeasurer = rememberTextMeasurer()
+        val telopDensity = LocalDensity.current
+        val telopStyle = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, letterSpacing = 1.0.sp)
+        fun telopNeedLines(line: LyricLine?): Int {
+            if (line == null) return 0
+            val maxPx = with(telopDensity) { ((widthDp - 48f).coerceAtLeast(40f)).dp.roundToPx() }
+            val counted = try {
+                telopMeasurer.measure(lyricMixedFontText(line.text, enFontFamily), telopStyle, constraints = Constraints(maxWidth = maxPx)).lineCount
+            } catch (e: Exception) {
+                1
+            }
+            return counted.coerceIn(1, 3)
+        }
+        val topNeed = telopNeedLines(topLine)
+        val bottomNeed = telopNeedLines(bottomLine)
+        val topIsCurrentTelop = topLine != null && topLine == curLine
+        val curNeedTelop = if (topIsCurrentTelop) topNeed else bottomNeed
+        val otherNeedTelop = if (topIsCurrentTelop) bottomNeed else topNeed
+        val curAllocTelop = if (curNeedTelop == 0) 0 else minOf(curNeedTelop, 4 - if (otherNeedTelop > 0) 1 else 0).coerceAtLeast(1)
+        val otherAllocTelop = minOf(otherNeedTelop, 4 - curAllocTelop)
+        val topMaxLines = (if (topIsCurrentTelop) curAllocTelop else otherAllocTelop).coerceAtLeast(1)
+        val bottomMaxLines = (if (topIsCurrentTelop) otherAllocTelop else curAllocTelop).coerceAtLeast(1)
         Column(
             modifier = (if (isLandscape) {
                 // 横画面（M415）: テロップは全幅に出し、上下スロットの左右ずらしは維持。
@@ -5272,10 +5300,12 @@ fun KaraokeTelopOverlay(
                     .fillMaxWidth()
                     .padding(start = 32.dp, end = 96.dp, bottom = 96.dp)
             } else {
+                // 縦画面（M483）: 操作パネル表示時は下に余白を取り、テロップの中心を上へ逃がす
+                // （折り返して背が伸びても下のパネルに被らないように）
                 Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp)
+                    .padding(start = 24.dp, end = 24.dp, bottom = if (showControls) 96.dp else 0.dp)
             }).graphicsLayer { alpha = if ((telopCallShown && !telopCallExiting) || inKaraokeInterlude) 0f else 1f }
         ) {
             KaraokeTelopSlot(
@@ -5292,7 +5322,8 @@ fun KaraokeTelopOverlay(
                 thirdColor = thirdColor,
                 accentGlow = accentGlow,
                 underlayHaloDp = underlayHaloDp,
-                widthDp = widthDp
+                widthDp = widthDp,
+                maxLines = topMaxLines
             )
             Spacer(modifier = Modifier.height(14.dp))
             KaraokeTelopSlot(
@@ -5309,7 +5340,8 @@ fun KaraokeTelopOverlay(
                 thirdColor = thirdColor,
                 accentGlow = accentGlow,
                 underlayHaloDp = underlayHaloDp,
-                widthDp = widthDp
+                widthDp = widthDp,
+                maxLines = bottomMaxLines
             )
         }
     }
