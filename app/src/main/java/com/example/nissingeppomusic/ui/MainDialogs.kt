@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.data.MusicRepository
 import com.example.nissingeppomusic.data.ThumbnailManager
@@ -53,6 +57,7 @@ import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.LucideDisc
+import com.example.nissingeppomusic.ui.components.LucideImage
 import com.example.nissingeppomusic.ui.components.LucideDraw
 import com.example.nissingeppomusic.ui.components.LucideFolder
 import com.example.nissingeppomusic.ui.components.LucideHeart
@@ -267,14 +272,25 @@ fun ArtworkViewerDialog(
 ) {
     val viewerContext = LocalContext.current
     val viewerScope = rememberCoroutineScope()
-    var showingBg by remember { mutableStateOf(false) }
+    // タブ（M450）: 0=ジャケット / 1=背景画像 / 2=アーティスト（アーティスト情報を統合）
+    var tabIndex by remember { mutableStateOf(0) }
+    val showingBg = tabIndex == 1
+    val showingArtist = tabIndex == 2
     var jacket by remember { mutableStateOf(artwork) }
     var bgImage by remember { mutableStateOf<Bitmap?>(null) }
     var hasCustom by remember { mutableStateOf(false) }
     var bgPickerOpen by remember { mutableStateOf(false) }
+    var artistPickerOpen by remember { mutableStateOf(false) }
+    var artistInfo by remember { mutableStateOf<ArtistInfoManager.Info?>(null) }
+    val mainArtist = remember(track.artist) { splitArtists(track.artist).firstOrNull() ?: "" }
     LaunchedEffect(track.packageName) {
         bgImage = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(viewerContext, track.label, track.artist) }
         hasCustom = withContext(Dispatchers.IO) { MusicRepository(viewerContext).hasCustomArtwork(track.filePath, track.packageName) }
+        artistInfo = if (mainArtist.isNotBlank()) {
+            withContext(Dispatchers.IO) { ArtistInfoManager.cachedArtistInfo(viewerContext, mainArtist) }
+        } else {
+            null
+        }
     }
     val jacketPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -292,88 +308,144 @@ fun ArtworkViewerDialog(
             }
         }
     }
+    // 変更ボタンは、タグ編集のような横長の分かりやすいボタンに統一する（M450）
+    val wideChangeButton: @androidx.compose.runtime.Composable (String, () -> Unit) -> Unit = { label, onClick ->
+        Box(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                .pressScale()
+                .clickable { onClick() }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(label, color = Color.White.copy(alpha = 0.92f), fontSize = 13.5.sp)
+        }
+    }
     BlurDialog(onDismissRequest = onDismiss) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            listOf(false to "ジャケット", true to "背景画像").forEach { (isBg, label) ->
-                val selected = showingBg == isBg
-                Box(
+        // タブは歌詞ページの切り替えバーと同じ、背景なし・区切り線だけの様式（M464）
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            listOf(Triple(0, "ジャケット", LucideDisc), Triple(1, "背景画像", LucideImage), Triple(2, "アーティスト", LucideUser)).forEachIndexed { idx, (tab, label, tabIcon) ->
+                if (idx > 0) {
+                    Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                }
+                val selected = tabIndex == tab
+                val tint = if (selected) Color.White else Color.White.copy(alpha = 0.55f)
+                Row(
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) Color.White.copy(alpha = 0.22f) else Color.Transparent)
-                        .border(1.dp, Color.White.copy(alpha = if (selected) 0.5f else 0.25f), RoundedCornerShape(999.dp))
                         .pressScale()
-                        .clickable { showingBg = isBg }
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clickable { tabIndex = tab }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                    LucideIcon(icon = tabIcon, size = 16.dp, color = tint)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        val shownImage = if (showingBg) bgImage else jacket
-        if (shownImage != null) {
-            Image(
-                bitmap = shownImage.asImageBitmap(),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (showingBg) 16f / 9f else 1f)
-                    .clip(RoundedCornerShape(16.dp))
-                    .align(Alignment.CenterHorizontally)
-            )
-        } else {
-            Box(
-                modifier = Modifier.fillMaxWidth().aspectRatio(if (showingBg) 16f / 9f else 1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    if (showingBg) "背景画像はまだ取得されていません" else "ジャケットがありません",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 13.sp
+        if (showingArtist) {
+            // アーティスト情報（M450で統合）: キャッシュ済みの画像・説明を出す
+            val info = artistInfo
+            if (info?.image != null) {
+                Image(
+                    bitmap = info.image.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .align(Alignment.CenterHorizontally)
                 )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("アーティスト画像がありません", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(mainArtist, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (!info?.description.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState())) {
+                    Text(info.description, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                }
+                if (!info.descSource.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("出典: ${info.descSource}", color = Color.White.copy(alpha = 0.45f), fontSize = 11.sp)
+                }
+            } else {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("アーティスト情報はまだ取得されていません", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            }
+        } else {
+            val shownImage = if (showingBg) bgImage else jacket
+            if (shownImage != null) {
+                Image(
+                    bitmap = shownImage.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(if (showingBg) 16f / 9f else 1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .align(Alignment.CenterHorizontally)
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(if (showingBg) 16f / 9f else 1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (showingBg) "背景画像はまだ取得されていません" else "ジャケットがありません",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(14.dp))
-        if (!showingBg) {
-            BlurDialogButtonRow(
-                confirmText = "変更",
-                onConfirm = { jacketPicker.launch(arrayOf("image/*")) },
-                dismissText = "閉じる",
-                onDismiss = onDismiss
-            )
-            if (hasCustom) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "自動取得に戻す",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .pressScale()
-                        .clickable {
-                            viewerScope.launch {
-                                withContext(Dispatchers.IO) {
-                                    MusicRepository(viewerContext).deleteCustomArtwork(track.filePath, track.packageName)
-                                }
-                                jacket = withContext(Dispatchers.IO) {
-                                    MusicRepository(viewerContext).loadArtworkForTrack(track.filePath, track.packageName)
-                                }
-                                hasCustom = false
-                                onArtworkChanged()
+        when {
+            showingArtist -> wideChangeButton("アーティスト画像を変更") { if (mainArtist.isNotBlank()) artistPickerOpen = true }
+            showingBg -> wideChangeButton("背景画像を変更") { bgPickerOpen = true }
+            else -> wideChangeButton("ジャケットを変更") { jacketPicker.launch(arrayOf("image/*")) }
+        }
+        if (!showingBg && !showingArtist && hasCustom) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "自動取得に戻す",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable {
+                        viewerScope.launch {
+                            withContext(Dispatchers.IO) {
+                                MusicRepository(viewerContext).deleteCustomArtwork(track.filePath, track.packageName)
                             }
+                            jacket = withContext(Dispatchers.IO) {
+                                MusicRepository(viewerContext).loadArtworkForTrack(track.filePath, track.packageName)
+                            }
+                            hasCustom = false
+                            onArtworkChanged()
                         }
-                        .padding(vertical = 4.dp)
-                )
-            }
-        } else {
-            BlurDialogButtonRow(
-                confirmText = "変更",
-                onConfirm = { bgPickerOpen = true },
-                dismissText = "閉じる",
-                onDismiss = onDismiss
+                    }
+                    .padding(vertical = 4.dp)
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "閉じる",
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 13.5.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale()
+                .clickable { onDismiss() }
+                .padding(vertical = 6.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
     }
     if (bgPickerOpen) {
         ThumbPickerDialog(
@@ -384,6 +456,30 @@ fun ArtworkViewerDialog(
                 bgPickerOpen = false
                 viewerScope.launch {
                     bgImage = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(viewerContext, track.label, track.artist) }
+                }
+            }
+        )
+    }
+    if (artistPickerOpen && mainArtist.isNotBlank()) {
+        ArtistImagePickerDialog(
+            artistName = mainArtist,
+            onDismiss = { artistPickerOpen = false },
+            onPicked = { url ->
+                viewerScope.launch {
+                    val ok = ArtistInfoManager.setArtistImage(viewerContext, mainArtist, url)
+                    if (ok) {
+                        artistInfo = withContext(Dispatchers.IO) { ArtistInfoManager.cachedArtistInfo(viewerContext, mainArtist) }
+                    }
+                    artistPickerOpen = false
+                }
+            },
+            onPickedBytes = { bytes ->
+                viewerScope.launch {
+                    val ok = ArtistInfoManager.setArtistImageBytes(viewerContext, mainArtist, bytes)
+                    if (ok) {
+                        artistInfo = withContext(Dispatchers.IO) { ArtistInfoManager.cachedArtistInfo(viewerContext, mainArtist) }
+                    }
+                    artistPickerOpen = false
                 }
             }
         )
