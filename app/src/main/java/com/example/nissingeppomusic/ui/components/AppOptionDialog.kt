@@ -54,6 +54,8 @@ fun AppOptionDialog(
     onCreatePlaylist: (AppInfo, String) -> Unit = { _, _ -> },
     onNavigateToAlbum: (AppInfo) -> Unit = {},
     onNavigateToArtist: (AppInfo) -> Unit = {},
+    // 読み仮名の登録・変更を呼び出し側の連続登録ダイアログで開く（M433）。null の時は従来どおり内部ダイアログ
+    onOpenYomiEditor: ((AppInfo) -> Unit)? = null,
     status: com.example.nissingeppomusic.ui.SongHeaderStatus = com.example.nissingeppomusic.ui.SongHeaderStatus.SELECTED
 ) {
     val context = LocalContext.current
@@ -362,7 +364,14 @@ fun AppOptionDialog(
                 desc = "曲名の読み仮名を登録・変更します",
                 valueText = app.customYomi.ifBlank { "未登録" },
                 actions = buildList {
-                    add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "変更する" else "登録する", desc = "よみがなを入力して登録します") { showYomiInputDialog = true })
+                    add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "変更する" else "登録する", desc = "よみがなを入力して登録します") {
+                        if (onOpenYomiEditor != null) {
+                            onOpenYomiEditor(app)
+                            onDismiss()
+                        } else {
+                            showYomiInputDialog = true
+                        }
+                    })
                     if (app.customYomi.isNotBlank()) {
                         add(OptionAction("trash", "削除する", danger = true, desc = "登録したよみがなを削除します") { onSetYomi(app, ""); onDismiss() })
                     }
