@@ -40,6 +40,7 @@ data class TrackRecord(
     val lyricOffsetMs: Long = 0L, // 歌詞タイミングの補正（ms）
     val isFavorite: Boolean = false, // お気に入り（ローカル曲のみ。外部は従来の設定側に残る）
     val isHidden: Boolean = false, // 非表示
+    val isNigate: Boolean = false, // 苦手（自動でキューに入れない。M435）
     val searchAliases: List<String> = emptyList() // 検索エイリアス
 ) {
     /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
