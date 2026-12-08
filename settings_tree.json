@@ -1,5 +1,5 @@
 {
- "version": 100,
+ "version": 101,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1880,6 +1880,74 @@
    "glyph": "refresh-ccw",
    "type": "toggle",
    "bind": "wifiPrecache"
+  },
+  "uiStyleLibrary": {
+   "label": "ライブラリのUI",
+   "desc": "曲一覧の表示の形です。「円形」は今までの円盤リスト、「リスト式」は普通の縦リストになります",
+   "glyph": "layout-grid",
+   "type": "choices",
+   "bind": "uiStyleLibrary",
+   "choices": [
+    {
+     "v": "disc",
+     "label": "円形"
+    },
+    {
+     "v": "list",
+     "label": "リスト式"
+    }
+   ]
+  },
+  "uiStyleFolder": {
+   "label": "フォルダのUI",
+   "desc": "フォルダ選択の表示の形です。「円形」は今までの円盤、「リスト式」は普通のリストになります",
+   "glyph": "layout-grid",
+   "type": "choices",
+   "bind": "uiStyleFolder",
+   "choices": [
+    {
+     "v": "disc",
+     "label": "円形"
+    },
+    {
+     "v": "list",
+     "label": "リスト式"
+    }
+   ]
+  },
+  "uiStyleSettings": {
+   "label": "設定のUI",
+   "desc": "この設定画面自体の表示の形です。「円形」は今までの円盤、「リスト式」は普通の設定リストになります",
+   "glyph": "layout-grid",
+   "type": "choices",
+   "bind": "uiStyleSettings",
+   "choices": [
+    {
+     "v": "disc",
+     "label": "円形"
+    },
+    {
+     "v": "list",
+     "label": "リスト式"
+    }
+   ]
+  },
+  "uiStylePopup": {
+   "label": "ポップアップのUI",
+   "desc": "曲の長押しポップアップの下半分の形です（上の曲情報は共通）。「円形」は今までの円盤、「リスト式」はチップ＋リストになります",
+   "glyph": "layout-grid",
+   "type": "choices",
+   "bind": "uiStylePopup",
+   "choices": [
+    {
+     "v": "disc",
+     "label": "円形"
+    },
+    {
+     "v": "list",
+     "label": "リスト式"
+    }
+   ]
   }
  },
  "tree": [
@@ -2094,6 +2162,26 @@
       }
      ],
      "desc": "左右と下の円盤（ダイヤル）の外観と操作の設定です"
+    },
+    {
+     "id": "ui_style",
+     "label": "UIの形",
+     "glyph": "layout-grid",
+     "children": [
+      {
+       "item": "uiStyleLibrary"
+      },
+      {
+       "item": "uiStyleFolder"
+      },
+      {
+       "item": "uiStyleSettings"
+      },
+      {
+       "item": "uiStylePopup"
+      }
+     ],
+     "desc": "ライブラリ・フォルダ・設定・ポップアップ、それぞれの表示を円形とリスト式から選べます"
     },
     {
      "id": "ui_text",
