@@ -399,6 +399,10 @@ fun BoxScope.LyricsBrowseChrome(
             ) {
                 LucideIcon(LucideX, size = 26.dp, color = Color.White.copy(alpha = 0.8f))
             }
+            if (!chromeLandscape && !browseFullscreen && isLocalPlayback) {
+                // 再生バー（M468）と被らないよう、没入・横画面ボタンをバーの分だけ下げる（M470）
+                Spacer(Modifier.height(40.dp))
+            }
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -463,8 +467,8 @@ fun BoxScope.LyricsBrowseChrome(
     }
 
     // 歌詞ページの再生コントロール（M468）: ヘッダーの真下に控えめに置く。
-    // カラオケは専用の操作系があるため出さず、外部再生（Spotify等）でも出さない
-    if (isLyricsBrowsing && !browseFullscreen && !karaokeMode && isLocalPlayback) {
+    // 標準・PV・カラオケ共通（M470）。外部再生（Spotify等）では出さない
+    if (isLyricsBrowsing && !browseFullscreen && isLocalPlayback) {
         LyricsPlaybackBar(
             player = musicPlayerManager,
             accentColor = accentColor,
@@ -764,7 +768,8 @@ fun LyricsBrowseOverlayHost(
         },
         underlayHaloDp = karaokeHalo,
         onClose = { isLyricsBrowsing = false },
-        menuOpenSignal = browseMenuSignalState.intValue
+        menuOpenSignal = browseMenuSignalState.intValue,
+        onMenuOpenSignalConsumed = { browseMenuSignalState.intValue = 0 }
     )
 }
 
