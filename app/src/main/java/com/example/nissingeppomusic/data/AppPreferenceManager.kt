@@ -634,6 +634,16 @@ class AppPreferenceManager(private val context: Context) {
     fun setLiquidBackgroundEnabled(enabled: Boolean) { prefs.edit().putBoolean("liquid_background", enabled).apply() }
     fun getHomeDiscLayout(): String = prefs.getString("home_disc_layout", "classic") ?: "classic"
     fun setHomeDiscLayout(layout: String) { prefs.edit().putString("home_disc_layout", layout).apply() }
+
+    // UIの形（円形=disc / リスト式=list）をエリアごとに選ぶ（M441）
+    fun getUiStyleLibrary(): String = prefs.getString("ui_style_library", "disc") ?: "disc"
+    fun setUiStyleLibrary(v: String) { prefs.edit().putString("ui_style_library", v).apply() }
+    fun getUiStyleFolder(): String = prefs.getString("ui_style_folder", "disc") ?: "disc"
+    fun setUiStyleFolder(v: String) { prefs.edit().putString("ui_style_folder", v).apply() }
+    fun getUiStyleSettings(): String = prefs.getString("ui_style_settings", "disc") ?: "disc"
+    fun setUiStyleSettings(v: String) { prefs.edit().putString("ui_style_settings", v).apply() }
+    fun getUiStylePopup(): String = prefs.getString("ui_style_popup", "disc") ?: "disc"
+    fun setUiStylePopup(v: String) { prefs.edit().putString("ui_style_popup", v).apply() }
     fun isDisc3dEnabled(): Boolean = prefs.getBoolean("disc_3d", false)
     fun setDisc3dEnabled(enabled: Boolean) { prefs.edit().putBoolean("disc_3d", enabled).apply() }
     fun isDisc3dTiltEnabled(): Boolean = prefs.getBoolean("disc_3d_tilt", false)
