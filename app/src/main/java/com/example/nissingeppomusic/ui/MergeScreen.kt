@@ -2413,6 +2413,16 @@ DisposableEffect(overlayLifecycleOwner) {
                     description = browseFocus.infoDesc,
                     descSource = browseFocus.infoDescSource,
                     onDismiss = { browseFocus.infoPopupOpen = false },
+                    onJumpToArtist = { artistName ->
+                        // そのアーティストの曲一覧（ライブラリの絞り込み）へジャンプする（M463）
+                        browseFocus.infoPopupOpen = false
+                        selectedAppForOption = null
+                        selectedAlbumFilter = null
+                        selectedArtistFilter = artistName
+                        searchQuery = ""
+                        searchPanelOpen = false
+                        currentLauncherPage = 2
+                    },
                     artistName = (subj as? InfoSubject.Artist)?.name,
                     browseFocus = browseFocus,
                     trackTitle = browseFocus.track?.label,
@@ -2694,6 +2704,12 @@ DisposableEffect(overlayLifecycleOwner) {
                     repo.setTrackCredits(targetApp, credits)
                     CacheWarmupManager.warmupCreditArtists(context, credits.map { it.name })
                     refreshApps(true)
+                },
+                onShowArtistInfo = { personName ->
+                    // クレジットの人・詳細ヘッダーから、その人のアーティスト情報を出す（M463）
+                    browseFocus.infoSubject = InfoSubject.Artist(personName)
+                    browseFocus.infoPopupOpen = true
+                    coroutineScope.launch { applyImmediateBrowseFocus(browseFocus, context, null) }
                 },
                 onSetYomi = { targetApp, yomi ->
                     repo.setYomi(targetApp.packageName, yomi)
