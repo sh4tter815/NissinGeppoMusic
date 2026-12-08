@@ -11,6 +11,10 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.media.MediaScannerConnection
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +31,38 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
 typealias AppRepository = MusicRepository
+
+/**
+ * ライブラリ構築の進み具合（M436）: 構築側（MusicRepository）が書き、構築中オーバーレイが読む。
+ * ログは直近4件だけを残す
+ */
+object LibraryBuildProgress {
+    var done by mutableStateOf(0)
+        private set
+    var total by mutableStateOf(0)
+        private set
+    val logLines = mutableStateListOf<String>()
+
+    fun start(totalCount: Int) {
+        done = 0
+        total = totalCount
+        logLines.clear()
+    }
+
+    fun note(text: String) {
+        pushLog(text)
+    }
+
+    fun step(name: String) {
+        done++
+        if (name.isNotBlank()) pushLog(name)
+    }
+
+    private fun pushLog(text: String) {
+        logLines.add(text)
+        while (logLines.size > 4) logLines.removeAt(0)
+    }
+}
 
 class MusicRepository(private val context: Context) {
     val prefManager = AppPreferenceManager(context)
@@ -193,6 +229,7 @@ class MusicRepository(private val context: Context) {
      * 対象が無ければ即座に戻る。スキャン完了（または20秒のタイムアウト）まで待つ
      */
     private suspend fun prescanMediaStore(known: List<TrackRecord>) {
+        LibraryBuildProgress.note("端末の曲を探しています…")
         val knownPaths = known.map { it.filePath }.filter { it.isNotBlank() }
         val targets = LinkedHashSet<String>()
         for (p in knownPaths) {
@@ -240,8 +277,10 @@ class MusicRepository(private val context: Context) {
         prescanMediaStore(loadRecordsFromDisk() ?: emptyList())
         val records = queryTrackRecords(null, null)
         // 初回だけアートを全曲分デコードしてアプリ内に保存する（除外フォルダ配下は除く）
+        LibraryBuildProgress.start(records.size)
         records.forEach {
             if (!isExcluded(it.filePath)) loadArtBitmap(it, allowSourceDecode = true, forceRetry = true)
+            LibraryBuildProgress.step(it.title.ifBlank { it.filePath.substringAfterLast('/') })
         }
         saveRecordsToDisk(records)
         return records
@@ -284,8 +323,10 @@ class MusicRepository(private val context: Context) {
             }
         }
         // 追加・変更された曲のアートだけデコードして保存する（除外フォルダ配下は除く）
+        if (fetched.isNotEmpty()) LibraryBuildProgress.start(fetched.size)
         fetched.forEach {
             if (!isExcluded(it.filePath)) loadArtBitmap(it, allowSourceDecode = true, forceRetry = true)
+            LibraryBuildProgress.step(it.title.ifBlank { it.filePath.substringAfterLast('/') })
         }
 
         val changedSet = changedIds.toSet()
