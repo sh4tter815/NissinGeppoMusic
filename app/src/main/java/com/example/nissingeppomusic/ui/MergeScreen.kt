@@ -160,9 +160,9 @@ fun MergeScreen() {
     var favoriteApps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var foldersMap by remember { mutableStateOf(repo.prefManager.getFoldersMap()) }
 
-    val refreshApps: () -> Unit = {
+    fun refreshApps(force: Boolean = false) {
         coroutineScope.launch {
-            val installed = repo.getInstalledApps()
+            val installed = repo.getMusicTracks(force)
             allApps = installed
             favoriteApps = installed.filter { it.isFavorite && !it.isHidden }
             foldersMap = repo.prefManager.getFoldersMap()
@@ -1254,7 +1254,6 @@ DisposableEffect(overlayLifecycleOwner) {
                 lyricsDisplayMode = settings.lyricsDisplayMode,
                 lines = activeLyricsLines,
                 positionMs = activePositionMs,
-                isPlaying = if (isLocalPlayback) musicPlayerManager.isPlaying else music.isPlaying,
                 lyricOffsetMs = activeOffsetMs,
                 lyricsLoading = activeLyricsLoading,
                 translations = activeTranslations,
@@ -2116,7 +2115,6 @@ DisposableEffect(overlayLifecycleOwner) {
                 artist = activeArtist,
                 album = activeAlbum,
                 subTitle = activeTitleEn,
-                isPlaying = if (isLocalPlayback) musicPlayerManager.isPlaying else music.isPlaying,
                 onClose = { lyricsUi.pvFullscreen =  false },
                 onSeek = { ms -> if (isLocalPlayback) musicPlayerManager.seekTo(ms) else music.seekTo(ms) },
                 pvFontScale = settings.pvFontScale,
@@ -2152,7 +2150,7 @@ DisposableEffect(overlayLifecycleOwner) {
             selectedFolderId = selectedFolderId,
             selectedFolderName = selectedFolderName,
             searchDestSel = settings.searchDestSel,
-            refreshApps = refreshApps,
+            refreshApps = { refreshApps() },
             onFolderEntryActivate = { id ->
                 if (id == "NEW_FOLDER") {
                     folderEdit.showNewFolderDialog =  true
@@ -2682,7 +2680,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     repo.setNigate(targetApp.packageName, !targetApp.isNigate)
                     refreshApps()
                 },
-                onTagsEdited = { refreshApps() },
+                onTagsEdited = { refreshApps(true) },
                 onSetYomi = { targetApp, yomi ->
                     repo.setYomi(targetApp.packageName, yomi)
                     refreshApps()
