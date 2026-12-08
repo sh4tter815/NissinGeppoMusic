@@ -1069,6 +1069,9 @@ object LyricsManager {
         return stripCreditLines(raw)
     }
 
+    private val desktopUa =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+
     /** NetEase の非公式Web APIから同期歌詞（LRCテキスト）を取得する。見つからなければ null */
     private fun fetchNetEaseLrc(title: String, artist: String, durationMs: Long): String? {
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
