@@ -1778,6 +1778,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         foldersMap = foldersMap,
                         folderPackages = folderPackages,
                         rankingArtist = rankingArtist,
+                        favoriteOrder = repo.prefManager.getFavoritePathsOrder(),
                         yomiMap = repo.prefManager.getYomiMap(),
                         estimatedYomiKeys = repo.prefManager.getEstimatedYomiKeys()
                     )
