@@ -108,7 +108,6 @@ fun ArtistInfoPopup(
     var overrideSet by remember { mutableStateOf(false) }
     val shownImage = if (overrideSet) imageOverride else image
     var pickerOpen by remember { mutableStateOf(false) }
-    var bgPickerOpen by remember { mutableStateOf(false) }
     BlurDialog(onDismissRequest = onDismiss) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Text(
@@ -141,7 +140,8 @@ fun ArtistInfoPopup(
             Image(
                 bitmap = shownImage.asImageBitmap(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                // 全体が収まるように出す（M486。Cropだと縦長画像の頭や足が切れる）
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(220.dp)
@@ -150,15 +150,22 @@ fun ArtistInfoPopup(
         }
         if (artistName != null) {
             Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "画像を変更",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                modifier = Modifier
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
                     .pressScale()
-                    .clickable { pickerOpen = true }
-                    .padding(vertical = 4.dp)
-            )
+                    .clickable { pickerOpen = true }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LucideIcon(LucideImage, size = 15.dp, color = Color.White.copy(alpha = 0.9f))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "画像を変更",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
         }
         if (artistName != null && onJumpToArtist != null) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -167,24 +174,16 @@ fun ArtistInfoPopup(
                     .clickable { onJumpToArtist(artistName); onDismiss() }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "このアーティストへジャンプ",
-                    color = Color.White.copy(alpha = 0.9f),
-                    fontSize = 13.5.sp
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LucideIcon(LucideUser, size = 15.dp, color = Color.White.copy(alpha = 0.9f))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "このアーティストへジャンプ",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.5.sp
+                    )
+                }
             }
-        }
-        if (trackTitle != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "背景画像を変更",
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .pressScale()
-                    .clickable { bgPickerOpen = true }
-                    .padding(vertical = 4.dp)
-            )
         }
         Spacer(modifier = Modifier.height(12.dp))
         val scrollState = rememberScrollState()
@@ -285,14 +284,6 @@ fun ArtistInfoPopup(
                     pickerOpen = false
                 }
             }
-        )
-    }
-    if (bgPickerOpen && trackTitle != null) {
-        ThumbPickerDialog(
-            trackTitle = trackTitle,
-            trackArtist = trackArtist ?: "",
-            onDismiss = { bgPickerOpen = false },
-            onApplied = { bgPickerOpen = false }
         )
     }
 }
