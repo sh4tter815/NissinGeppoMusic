@@ -296,6 +296,12 @@ fun MusicSeekBarDisc(
 
             val nativeCanvas = drawContext.canvas.nativeCanvas
 
+            val iconPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                isAntiAlias = true
+                style = android.graphics.Paint.Style.FILL
+                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
+            }
             // 現在地点マーカーは再生アイコンだけにし、向きで状態を表す（M467）。
             // 再生中は進行方向（この円では現在地点から上方向）へ、一時停止では右向きへ回転する
             val triW = 10.dp.toPx()
