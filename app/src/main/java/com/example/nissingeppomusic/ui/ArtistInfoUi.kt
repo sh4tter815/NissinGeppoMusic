@@ -91,6 +91,7 @@ fun ArtistInfoPopup(
     description: String?,
     onDismiss: () -> Unit,
     artistName: String? = null,
+    descSource: String? = null,
     browseFocus: BrowseFocusState? = null,
     trackTitle: String? = null,
     trackArtist: String? = null
@@ -230,6 +231,14 @@ fun ArtistInfoPopup(
                     .verticalScroll(scrollState)
             )
         }
+        if (!description.isNullOrBlank() && descSource != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "（${descSource}から引用）",
+                color = Color.White.copy(alpha = 0.55f),
+                fontSize = 11.sp
+            )
+        }
     }
     if (pickerOpen && artistName != null) {
         ArtistImagePickerDialog(
@@ -321,9 +330,13 @@ private fun ArtistImagePickerDialog(
     }
     var candidates by remember { mutableStateOf<List<ArtistInfoManager.ImageCandidate>?>(null) }
     var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var fetchDone by remember { mutableStateOf(false) }
     LaunchedEffect(artistName) {
-        val list = ArtistInfoManager.fetchImageCandidates(artistName, dialogContext)
+        val list = ArtistInfoManager.fetchImageCandidates(artistName, dialogContext) { partial ->
+            candidates = partial
+        }
         candidates = list
+        fetchDone = true
         for (c in list) {
             val bmp = withContext(Dispatchers.IO) { loadCandidateThumb(c.imageUrl) }
             if (bmp != null) thumbs = thumbs + (c.imageUrl to bmp)
@@ -404,6 +417,14 @@ private fun ArtistImagePickerDialog(
                 }
             }
         }
+        if (list != null && !fetchDone) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "残りの候補を取得中…",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = "画像を使わない",
@@ -445,11 +466,17 @@ fun ThumbPickerDialog(
     var current by remember { mutableStateOf<Bitmap?>(null) }
     var applying by remember { mutableStateOf(false) }
     var thumbState by remember { mutableStateOf(-1) }
+    var fetchDone by remember { mutableStateOf(false) }
     LaunchedEffect(trackTitle, trackArtist) {
         thumbState = withContext(Dispatchers.IO) { ThumbnailManager.thumbStateOf(dialogContext, trackTitle, trackArtist) }
         current = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(dialogContext, trackTitle, trackArtist) }
-        val list = withContext(Dispatchers.IO) { ThumbnailManager.findThumbCandidates(trackTitle, trackArtist) }
+        val list = withContext(Dispatchers.IO) {
+            ThumbnailManager.findThumbCandidates(trackTitle, trackArtist) { partial ->
+                candidates = partial
+            }
+        }
         candidates = list
+        fetchDone = true
         for (c in list) {
             val bmp = withContext(Dispatchers.IO) { loadCandidateThumb(c.thumbUrl) }
             if (bmp != null) thumbs = thumbs + (c.videoId to bmp)
@@ -600,6 +627,14 @@ fun ThumbPickerDialog(
                     }
                 }
             }
+        }
+        if (list != null && !applying && !fetchDone) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "残りの候補を取得中…",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
         }
     }
 }
