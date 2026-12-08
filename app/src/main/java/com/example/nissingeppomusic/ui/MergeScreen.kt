@@ -1242,6 +1242,11 @@ DisposableEffect(overlayLifecycleOwner) {
             val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()
             // 「暗」の暗転を画面全体へ回すための受け渡し状態（実体はホルダー側、M292）
             val pvDarkVeil = remember { PvDarkVeilState() }
+            // 「暗」を含む歌詞行の暗転ベール（M476で背景の直上へ移動）: 背景だけを少し暗くし、
+            // 歌詞・円盤・ヘッダーなど上に重なる要素の明るさは変えない
+            if (pvDarkVeil.alpha > 0.001f) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = pvDarkVeil.alpha)))
+            }
             // ホームの歌詞表示（PV／取得中／見つからない／複数行）: M217 で HomeLyricsLayer へ分離
             HomeLyricsLayer(
                 partsEntry = pvPartsEntry,
@@ -2088,11 +2093,6 @@ DisposableEffect(overlayLifecycleOwner) {
             discTiltY = discTiltY,
             onPageSelected = { stop -> changePageWithTransition(stop) }
         )
-
-        // 「暗」を含む歌詞行の暗転ベール: PV枠内ではなく画面全体を少し暗くする（M292）
-        if (pvDarkVeil.alpha > 0.001f) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = pvDarkVeil.alpha)))
-        }
 
         // 歌詞フルスクリーン（横画面）: PVモードならPVだけ、1行/複数行モードなら曲名・アーティストと一緒に歌詞を表示
         if (lyricsUi.pvFullscreen && currentLauncherPage == 1) {

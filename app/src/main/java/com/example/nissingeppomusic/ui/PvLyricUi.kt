@@ -3247,8 +3247,8 @@ fun LyricsPvLayer(
                 pvExiting = null
             }
         }
-        // 「暗」を含む行では背景を少し暗くし、次の行で戻す
-        val darkTarget = if (pvDisplayIndex >= 0 && lines.getOrNull(pvDisplayIndex)?.text?.let { t -> DARK_WORDS.any { t.contains(it) } } == true) 0.32f else 0f
+        // 「暗」を含む行では背景を少し暗くし、次の行で戻す（M476: 0.32→0.25に弱め、ベールは背景の直上だけに描く）
+        val darkTarget = if (pvDisplayIndex >= 0 && lines.getOrNull(pvDisplayIndex)?.text?.let { t -> DARK_WORDS.any { t.contains(it) } } == true) 0.25f else 0f
         val darkAlpha = remember { Animatable(0f) }
         LaunchedEffect(darkTarget) {
             darkAlpha.animateTo(darkTarget, animationSpec = tween(durationMillis = 700))
