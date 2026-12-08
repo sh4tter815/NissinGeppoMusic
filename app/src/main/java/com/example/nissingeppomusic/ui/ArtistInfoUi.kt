@@ -193,6 +193,25 @@ fun ArtistInfoPopup(
                 }
             }
         }
+        if (artistName != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                    .pressScale()
+                    .clickable { descPickerOpen = true }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LucideIcon(LucidePencil, size = 15.dp, color = Color.White.copy(alpha = 0.9f))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "説明を変更",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
         val scrollState = rememberScrollState()
         if (description.isNullOrBlank() && browseFocus?.infoLoading == true) {
@@ -264,25 +283,6 @@ fun ArtistInfoPopup(
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 11.sp
             )
-        }
-        if (artistName != null) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
-                    .pressScale()
-                    .clickable { descPickerOpen = true }.padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LucideIcon(LucidePencil, size = 15.dp, color = Color.White.copy(alpha = 0.9f))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "説明を変更",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 13.5.sp
-                    )
-                }
-            }
         }
     }
     if (descPickerOpen && artistName != null) {
