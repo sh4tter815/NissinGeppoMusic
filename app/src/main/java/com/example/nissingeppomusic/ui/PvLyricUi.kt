@@ -297,6 +297,10 @@ fun pvLeadingCreditCount(lines: List<LyricLine>, songTitle: String): Int {
  * 間奏とみなす行間のしきい値（ミリ秒）。曲全体の行間隔の平均 + 10秒。
  * 曲のペースに合わせて変わるので、速い曲では短い空白でも間奏になり、遅い曲では相当長くないとならない。
  */
+/** 同期なし歌詞か（M491: VocaDB由来など、時刻が無い行だけの歌詞） */
+fun isUntimedLines(lines: List<LyricLine>): Boolean =
+    lines.size >= 2 && lines.all { it.timeMs < 0L }
+
 fun lyricInterludeThresholdMs(lines: List<LyricLine>): Long {
     if (lines.size < 2) return Long.MAX_VALUE / 4
     var sum = 0L
@@ -3109,7 +3113,7 @@ fun LyricsPvLayer(
     songSubTitle: String = ""
 ) {
     val pvPos = positionMs + lyricOffsetMs
-    val pvIndex = lines.indexOfLast { it.timeMs <= pvPos }
+    val pvIndex = if (isUntimedLines(lines)) -1 else lines.indexOfLast { it.timeMs <= pvPos }
     // PVは間奏では何も表示しない（音符マークも出さない）
     val pvCurLine = lines.getOrNull(pvIndex)
     val pvNextLine = lines.getOrNull(pvIndex + 1)
@@ -3636,7 +3640,11 @@ fun LyricsBrowseOverlay(
         }
     // M234: 取得した歌詞の同期種別（単語同期／行同期）とソースをチップで表示（旧: 「歌詞ソース: ○○」の地の文）
     if (lines.isNotEmpty() && !isFullscreen) {
-        val syncLabel = if (lines.any { it.words.isNotEmpty() }) "単語同期" else "行同期"
+        val syncLabel = when {
+            lines.any { it.words.isNotEmpty() } -> "単語同期"
+            isUntimedLines(lines) -> "同期なし"
+            else -> "行同期"
+        }
         val chipText = if (source.isNotBlank()) "$syncLabel ・ $source" else syncLabel
         Box(
             modifier = Modifier
@@ -3660,7 +3668,7 @@ fun LyricsBrowseOverlay(
         val virtualPos = scrollAnim.value
         val focusedIdx = virtualPos.roundToInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
     // 同期モード中は再生中の行へ自動で追従する
-    val browsePlayingIdx = lines.indexOfLast { it.timeMs <= positionMs + lyricOffsetMs }
+    val browsePlayingIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { it.timeMs <= positionMs + lyricOffsetMs }
     LaunchedEffect(browsePlayingIdx, follow) {
         if (follow && browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != scrollAnim.value) {
             scrollAnim.animateTo(
@@ -4546,7 +4554,7 @@ fun LyricsFullscreenOverlay(
             // 横画面レイアウト時: 曲情報は左ペインに出ているので、ここでは何も出さない
         } else {
         val fsPos = positionMs + lyricOffsetMs
-        val fsIndex = fsLines.indexOfLast { it.timeMs <= fsPos }
+        val fsIndex = if (isUntimedLines(fsLines)) -1 else fsLines.indexOfLast { it.timeMs <= fsPos }
         val fsCurLine = fsLines.getOrNull(fsIndex)
         val fsNextLine = fsLines.getOrNull(fsIndex + 1)
         val fsInterludeThreshold = remember(fsLines) { lyricInterludeThresholdMs(fsLines) }
@@ -5176,7 +5184,7 @@ fun KaraokeTelopOverlay(
         // テロップ2行（画面中央）: 上スロット=左揃え、下スロット=右揃えの固定配置で、
         // 歌詞を行番号の偶奇で交互に入れる（下が歌い始めたら上には次の行が出る、カラオケ機式）
         val pos = positionMs + lyricOffsetMs
-        val curIdx = lines.indexOfLast { it.timeMs <= pos }
+        val curIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { it.timeMs <= pos }
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
         val widthDp = if (isLandscape) maxWidth.value - 128f else maxWidth.value
