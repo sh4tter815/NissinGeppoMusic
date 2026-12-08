@@ -711,7 +711,7 @@ fun AppOptionDialog(
                                                 fontFamily = fontFamily,
                                                 fontWeight = fontWeight
                                             )
-                                            val sub = act.valueText.ifBlank { act.desc }
+                                            val sub = (act.valueText ?: "").ifBlank { act.desc }
                                             if (sub.isNotBlank()) {
                                                 Text(
                                                     text = sub,
