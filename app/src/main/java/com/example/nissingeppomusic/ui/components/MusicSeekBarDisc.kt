@@ -147,6 +147,12 @@ fun MusicSeekBarDisc(
 
     // 現在位置の丸ぽちの鼓動（パルス）アニメーション
     val infiniteTransition = rememberInfiniteTransition(label = "DotPulse")
+    // 現在地点マーカーの三角の向き（M467）: 再生中は進行方向（上向き）、一時停止したら右向きへ回転する
+    val markerRotation by animateFloatAsState(
+        targetValue = if (isPlaying) -90f else 0f,
+        animationSpec = tween(durationMillis = 250),
+        label = "seekMarkerRotation"
+    )
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1.0f,
         targetValue = 1.45f,
@@ -290,36 +296,20 @@ fun MusicSeekBarDisc(
 
             val nativeCanvas = drawContext.canvas.nativeCanvas
 
-            // 中心には再生状態のアイコンを白で描く（再生中=一時停止マーク、停止中=再生マーク）
-            val iconPaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.WHITE
-                isAntiAlias = true
-                style = android.graphics.Paint.Style.FILL
-                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
+            // 現在地点マーカーは再生アイコンだけにし、向きで状態を表す（M467）。
+            // 再生中は進行方向（この円では現在地点から上方向）へ、一時停止では右向きへ回転する
+            val triW = 10.dp.toPx()
+            val triH = 12.dp.toPx()
+            val triPath = android.graphics.Path().apply {
+                moveTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY - triH / 2f)
+                lineTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY + triH / 2f)
+                lineTo(leftDotX + triW / 2f + 1.dp.toPx(), leftDotY)
+                close()
             }
-            if (isPlaying) {
-                val barW = 3.2.dp.toPx()
-                val barH = 11.dp.toPx()
-                val gap = 3.4.dp.toPx()
-                nativeCanvas.drawRect(
-                    leftDotX - gap / 2f - barW, leftDotY - barH / 2f,
-                    leftDotX - gap / 2f, leftDotY + barH / 2f, iconPaint
-                )
-                nativeCanvas.drawRect(
-                    leftDotX + gap / 2f, leftDotY - barH / 2f,
-                    leftDotX + gap / 2f + barW, leftDotY + barH / 2f, iconPaint
-                )
-            } else {
-                val triW = 10.dp.toPx()
-                val triH = 12.dp.toPx()
-                val triPath = android.graphics.Path().apply {
-                    moveTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY - triH / 2f)
-                    lineTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY + triH / 2f)
-                    lineTo(leftDotX + triW / 2f + 1.dp.toPx(), leftDotY)
-                    close()
-                }
-                nativeCanvas.drawPath(triPath, iconPaint)
-            }
+            nativeCanvas.save()
+            nativeCanvas.rotate(markerRotation, leftDotX, leftDotY)
+            nativeCanvas.drawPath(triPath, iconPaint)
+            nativeCanvas.restore()
 
             // 右の円の画面に見えているアーチエリアの中に「経過時間」と「曲の長さ」を2行で直線区切り表示
             val activeMin = activeSeconds.toInt() / 60
