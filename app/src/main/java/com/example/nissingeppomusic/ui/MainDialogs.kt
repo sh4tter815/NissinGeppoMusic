@@ -225,6 +225,30 @@ fun FolderDeleteDialog(
 }
 
 /**
+ * アートワーク拡大表示（シンプル版）: 曲に紐づかないセッション（他アプリの再生など）用。
+ * 画像をタップで閉じる（M188 の元の形。M429fix で復活）
+ */
+@Composable
+fun ArtworkViewerDialog(
+    artwork: Bitmap,
+    onDismiss: () -> Unit
+) {
+    BlurDialog(onDismissRequest = onDismiss) {
+        Image(
+            bitmap = artwork.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .align(Alignment.CenterHorizontally)
+                .clickable { onDismiss() }
+        )
+    }
+}
+
+/**
  * ヘッダーの画像ビューア（M429）: ジャケットと背景画像（MVサムネ）を切り替えて拡大表示し、
  * それぞれ下の「変更」ボタンから差し替えられる。ジャケットの変更は端末の画像から選び、
  * 背景画像の変更は候補ピッカー（ThumbPickerDialog）を開く
