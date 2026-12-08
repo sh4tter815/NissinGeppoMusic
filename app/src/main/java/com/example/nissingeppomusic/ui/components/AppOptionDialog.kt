@@ -726,8 +726,15 @@ fun AppOptionDialog(
                             modifier = Modifier.fillMaxWidth().padding(top = 166.dp, start = 20.dp, end = 20.dp).height(62.dp).verticalScroll(creditScrollState),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            creditsState.sortedWith(compareBy({ TrackCreditRoles.orderOf(it.role) }, { it.name })).forEach { cr ->
-                                CreditRow(name = cr.name, roleLabel = TrackCreditRoles.labelOf(cr.role))
+                            creditsState.sortedWith(compareBy({ TrackCreditRoles.orderOf(it.role) }, { it.name })).chunked(2).forEach { rowCredits ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    rowCredits.forEach { cr ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            CreditRow(name = cr.name, roleLabel = TrackCreditRoles.labelOf(cr.role))
+                                        }
+                                    }
+                                    if (rowCredits.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -1167,8 +1174,10 @@ private fun CreditRow(name: String, roleLabel: String) {
             }
         }
         Spacer(Modifier.width(8.dp))
-        Text(text = roleLabel, color = Color.White.copy(alpha = 0.5f), fontSize = 10.5.sp, fontFamily = fontFamily, fontWeight = fontWeight, modifier = Modifier.width(40.dp))
-        Text(text = name, color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, fontFamily = fontFamily, fontWeight = fontWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column {
+            Text(text = roleLabel, color = Color.White.copy(alpha = 0.5f), fontSize = 9.5.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+            Text(text = name, color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp, fontFamily = fontFamily, fontWeight = fontWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
