@@ -1441,7 +1441,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     },
                     effectsActive = !repo.prefManager.isBitPerfectEnabled() && (repo.prefManager.isNormalizeEnabled() || repo.prefManager.isCompressorEnabled() || repo.prefManager.isEnhancerEnabled() || repo.prefManager.isBandwidthExtensionEnabled() || repo.prefManager.isSurroundEnabled() || repo.prefManager.isAnalogAmpEnabled() || repo.prefManager.isCassetteModeEnabled() || repo.prefManager.isVinylNoiseEnabled() || repo.prefManager.isPitch432Enabled() || repo.prefManager.isVocalCancelEnabled()),
                     onAudioQualityClick = { audioQualityInitialCategory = 0; showAudioQualityDialog = true },
-                    onHeaderInfoLongPress = { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } },
+
                     isFavorite = isCurrentFavorite,
                     onFavoriteClick = { toggleFavorite() },
                     onSearchClick = { changePageWithTransition(2); searchPanelOpen = true },
