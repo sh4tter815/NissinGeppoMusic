@@ -1,5 +1,5 @@
 {
- "version": 101,
+ "version": 102,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -2610,44 +2610,15 @@
   {
    "kind": "library",
    "label": "ライブラリ",
-   "desc": "読み仮名と検索用別名を登録・変更します",
+   "desc": "読み仮名・別名の登録と、非表示・削除・パスの確認をします",
    "actions": [
     "yomi",
     "yomiDelete",
     "aliasAdd",
-    "aliasItems"
-   ]
-  },
-  {
-   "kind": "hide",
-   "label": "非表示",
-   "desc": "この曲を一覧に表示しないようにします",
-   "actions": [
-    "hide"
-   ]
-  },
-  {
-   "kind": "remove",
-   "label": "ライブラリから削除",
-   "desc": "この曲の登録とキャッシュを削除します（音声ファイルは消えません）",
-   "actions": [
-    "remove"
-   ]
-  },
-  {
-   "kind": "path",
-   "label": "楽曲パス",
-   "desc": "ファイルの保存場所を確認します",
-   "actions": [
+    "aliasItems",
+    "hide",
+    "remove",
     "pathCopy"
-   ]
-  },
-  {
-   "kind": "close",
-   "label": "閉じる",
-   "desc": "この画面を閉じます",
-   "actions": [
-    "close"
    ]
   }
  ]

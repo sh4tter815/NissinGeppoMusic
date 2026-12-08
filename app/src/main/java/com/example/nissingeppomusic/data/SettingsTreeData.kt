@@ -78,11 +78,7 @@ object SettingsTreeData {
     val DEFAULT_LONG_PRESS_OPTIONS: List<OptionCategoryDef> = listOf(
         OptionCategoryDef("basic", "基本操作", "次に再生と、この曲のアルバム・アーティストへの移動", listOf("playnext", "album", "artist", "nigate")),
         OptionCategoryDef("playlist", "プレイリスト", "マイプレイリストへの追加・取り外しをします", listOf("playlistNew", "playlistItems")),
-        OptionCategoryDef("library", "ライブラリ", "読み仮名と検索用別名を登録・変更します", listOf("yomi", "yomiDelete", "aliasAdd", "aliasItems")),
-        OptionCategoryDef("hide", "非表示", "この曲を一覧に表示しないようにします", listOf("hide")),
-        OptionCategoryDef("remove", "ライブラリから削除", "この曲の登録とキャッシュを削除します（音声ファイルは消えません）", listOf("remove")),
-        OptionCategoryDef("path", "楽曲パス", "ファイルの保存場所を確認します", listOf("pathCopy")),
-        OptionCategoryDef("close", "閉じる", "この画面を閉じます", listOf("close"))
+        OptionCategoryDef("library", "ライブラリ", "読み仮名・別名の登録と、非表示・削除・パスの確認をします", listOf("yomi", "yomiDelete", "aliasAdd", "aliasItems", "hide", "remove", "pathCopy"))
     )
 
     // キャッシュ→同梱アセットの順に読み、検証を通った定義を返す。最後の砦は空定義（画面は空になるが落とさない）
