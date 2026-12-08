@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -542,6 +543,8 @@ fun AppOptionDialog(
             )
         }
         val categories = categoriesAll.filter { it.actions.isNotEmpty() }
+        // ポップアップの形（M441）: 円形=disc / リスト式=list。上の曲情報・タグ欄はどちらの形でも共通
+        val uiStylePopup = remember { AppPreferenceManager(context).getUiStylePopup() }
         var focusIdx by remember { mutableIntStateOf(0) }
         val categoryDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
         val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
@@ -660,6 +663,71 @@ fun AppOptionDialog(
                     }
                 }
                 Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 248.dp else 100.dp)) {
+                    if (uiStylePopup == "list") {
+                        // リスト式（M441）: カテゴリはチップで切り替え、項目は説明付きの行で並べる
+                        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                categories.forEachIndexed { idx, cat ->
+                                    val selected = idx == focusIdx
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .background(if (selected) Color(0xFF88C0FF) else Color.White.copy(alpha = 0.10f))
+                                            .clickable { focusIdx = idx }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = cat.label,
+                                            color = if (selected) Color(0xFF10233C) else Color.White,
+                                            fontSize = 13.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = fontWeight
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                                val listActions = categories.getOrNull(focusIdx)?.actions ?: emptyList()
+                                listActions.forEach { act ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White.copy(alpha = 0.07f))
+                                            .pressScale()
+                                            .clickable { act.run() }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        DiscGlyph(optionGlyph(act.kind), if (act.danger) Color(0xFFEF5350) else Color(0xFF88C0FF))
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            Text(
+                                                text = act.label,
+                                                color = if (act.danger) Color(0xFFEF9A9A) else Color.White,
+                                                fontSize = 15.sp,
+                                                fontFamily = fontFamily,
+                                                fontWeight = fontWeight
+                                            )
+                                            val sub = act.valueText.ifBlank { act.desc }
+                                            if (sub.isNotBlank()) {
+                                                Text(
+                                                    text = sub,
+                                                    color = Color.White.copy(alpha = 0.6f),
+                                                    fontSize = 11.5.sp,
+                                                    fontFamily = fontFamily,
+                                                    fontWeight = fontWeight
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                        }
+                    } else {
                     DiscWheel(
                         entries = categories.map { cat ->
                             DiscEntry(
@@ -745,6 +813,7 @@ fun AppOptionDialog(
                             )
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxHeight())
+                    }
                     }
                 }
             }
