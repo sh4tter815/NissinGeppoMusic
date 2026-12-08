@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.SettingsTreeData
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.ui.SongHeaderInfo
 import com.example.nissingeppomusic.ui.SongInfoHeader
@@ -56,6 +58,10 @@ fun AppOptionDialog(
     onNavigateToArtist: (AppInfo) -> Unit = {},
     // 読み仮名の登録・変更を呼び出し側の連続登録ダイアログで開く（M433）。null の時は従来どおり内部ダイアログ
     onOpenYomiEditor: ((AppInfo) -> Unit)? = null,
+    // 次に再生（M435。キューを作り直さず直後に差し込む）
+    onPlayNext: (AppInfo) -> Unit = {},
+    // 苦手の登録・解除（M435）
+    onToggleNigate: (AppInfo) -> Unit = {},
     status: com.example.nissingeppomusic.ui.SongHeaderStatus = com.example.nissingeppomusic.ui.SongHeaderStatus.SELECTED
 ) {
     val context = LocalContext.current
@@ -328,43 +334,36 @@ fun AppOptionDialog(
         var favState by remember { mutableStateOf(app.isFavorite) }
         var actionFocusIdx by remember { mutableIntStateOf(0) }
         var descFromAction by remember { mutableStateOf(false) }
-        val categoriesAll = listOf(
-            OptionEntry(
-                kind = "move",
-                label = "移動",
-                desc = "この曲のアルバム・アーティストへ移動します",
-                valueText = null,
-                actions = buildList {
-                    if (app.album.isNotBlank()) {
+        // カテゴリ構成は settings_tree.json の longPressOptions が正（M435。設定更新でビルドなしに差し替わる）。
+        // 動作はここの対応表が持ち、JSON は並び・ラベル・説明だけを持つ。定義が無い古いJSONでは組み込みの既定構成を使う
+        val optionDefs = remember { SettingsTreeData.load(context).longPressOptions.ifEmpty { SettingsTreeData.DEFAULT_LONG_PRESS_OPTIONS } }
+        fun buildOptionActions(tokens: List<String>): List<OptionAction> = buildList {
+            for (token in tokens) {
+                when (token) {
+                    "playnext" -> if (app.filePath.isNotBlank()) {
+                        add(OptionAction("playnext", "次に再生", desc = "キューを作り直さず、再生中の曲の次に追加します") { onPlayNext(app); onDismiss() })
+                    }
+                    "album" -> if (app.album.isNotBlank()) {
                         add(OptionAction("album", "アルバムへ移動", valueText = app.album, desc = "アルバムの曲一覧へ移動します") { onNavigateToAlbum(app) })
                     }
-                    if (app.artist.isNotBlank()) {
+                    "artist" -> if (app.artist.isNotBlank()) {
                         add(OptionAction("artist", "アーティストへ移動", valueText = app.artist, desc = "アーティストの曲一覧へ移動します") { onNavigateToArtist(app) })
                     }
-                }
-            ),
-            OptionEntry(
-                kind = "playlist",
-                label = "プレイリスト",
-                desc = "マイプレイリストへの追加・取り外しをします",
-                valueText = if (containingPlaylistIds.isEmpty()) null else "${containingPlaylistIds.size}件に追加中",
-                actions = buildList {
-                    add(OptionAction("plus", "新規プレイリストを作成", desc = "新しいプレイリストを作って、この曲を追加します") { showNewPlaylistDialog = true })
-                    playlists.forEach { (fid, fname) ->
+                    "nigate" -> if (app.filePath.isNotBlank()) {
+                        if (app.isNigate) {
+                            add(OptionAction("nigate", "苦手を解除する", desc = "自動でキューに入るように戻します") { onToggleNigate(app); onDismiss() })
+                        } else {
+                            add(OptionAction("nigate", "苦手として登録", desc = "曲一覧には残りますが、自動でキューに入らなくなります（自分で選んだ時は再生されます）") { onToggleNigate(app); onDismiss() })
+                        }
+                    }
+                    "playlistNew" -> add(OptionAction("plus", "新規プレイリストを作成", desc = "新しいプレイリストを作って、この曲を追加します") { showNewPlaylistDialog = true })
+                    "playlistItems" -> playlists.forEach { (fid, fname) ->
                         val inside = fid in containingPlaylistIds
                         add(OptionAction("playlist", fname, valueText = if (inside) "追加中（タップで外す）" else null, desc = if (inside) "タップでこのプレイリストから外します" else "タップでこのプレイリストに追加します") {
                             onTogglePlaylist(app, fid)
                         })
                     }
-                }
-            ),
-            OptionEntry(
-                kind = "yomi",
-                label = "よみがな",
-                desc = "曲名の読み仮名を登録・変更します",
-                valueText = app.customYomi.ifBlank { "未登録" },
-                actions = buildList {
-                    add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "変更する" else "登録する", desc = "よみがなを入力して登録します") {
+                    "yomi" -> add(OptionAction("yomi", if (app.customYomi.isNotBlank()) "読み仮名を変更する" else "読み仮名を登録する", valueText = app.customYomi.ifBlank { null }, desc = "よみがなを入力して登録します") {
                         if (onOpenYomiEditor != null) {
                             onOpenYomiEditor(app)
                             onDismiss()
@@ -372,69 +371,45 @@ fun AppOptionDialog(
                             showYomiInputDialog = true
                         }
                     })
-                    if (app.customYomi.isNotBlank()) {
-                        add(OptionAction("trash", "削除する", danger = true, desc = "登録したよみがなを削除します") { onSetYomi(app, ""); onDismiss() })
+                    "yomiDelete" -> if (app.customYomi.isNotBlank()) {
+                        add(OptionAction("trash", "読み仮名を削除する", danger = true, desc = "登録したよみがなを削除します") { onSetYomi(app, ""); onDismiss() })
                     }
-                }
-            ),
-            OptionEntry(
-                kind = "alias",
-                label = "別名",
-                desc = "検索でヒットさせる別名を登録します",
-                valueText = if (app.searchAliases.isEmpty()) "未登録" else "${app.searchAliases.size}件",
-                actions = buildList {
-                    add(OptionAction("plus", "追加する", desc = "別名を入力して追加します") { showAliasDialog = true })
-                    app.searchAliases.forEach { alias ->
+                    "aliasAdd" -> add(OptionAction("plus", "別名を追加する", desc = "検索でヒットさせる別名を登録します") { showAliasDialog = true })
+                    "aliasItems" -> app.searchAliases.forEach { alias ->
                         add(OptionAction("trash", alias, valueText = "削除", danger = true, desc = "この別名を削除します") { onRemoveAlias(app, alias) })
                     }
-                }
-            ),
-            OptionEntry(
-                kind = "hide",
-                label = "非表示",
-                desc = "この曲を一覧に表示しないようにします",
-                valueText = if (app.isHidden) "非表示中" else null,
-                actions = listOf(
-                    if (app.isHidden) {
-                        OptionAction("hide", "解除する", desc = "曲一覧に再び表示します") { onToggleHide(app); onDismiss() }
-                    } else {
-                        OptionAction("hide", "非表示にする", danger = true, desc = "曲一覧から隠します") { onToggleHide(app); onDismiss() }
-                    }
-                )
-            ),
-            OptionEntry(
-                kind = "remove",
-                label = "ライブラリから削除",
-                desc = "この曲の登録とキャッシュを削除します（音声ファイルは消えません）",
-                valueText = null,
-                actions = listOf(
-                    OptionAction("trash", "削除する", danger = true, desc = "確認画面を開きます") { showRemoveConfirmDialog = true }
-                )
-            ),
-            OptionEntry(
-                kind = "path",
-                label = "楽曲パス",
-                desc = "ファイルの保存場所を確認します",
-                valueText = trackPath.substringAfterLast('/').ifBlank { null },
-                actions = listOf(
-                    OptionAction("info", "コピーする", valueText = "タップでパスをコピー", desc = "楽曲のファイルパスをコピーします") {
+                    "hide" -> add(
+                        if (app.isHidden) {
+                            OptionAction("hide", "解除する", desc = "曲一覧に再び表示します") { onToggleHide(app); onDismiss() }
+                        } else {
+                            OptionAction("hide", "非表示にする", danger = true, desc = "曲一覧から隠します") { onToggleHide(app); onDismiss() }
+                        }
+                    )
+                    "remove" -> add(OptionAction("trash", "削除する", danger = true, desc = "確認画面を開きます") { showRemoveConfirmDialog = true })
+                    "pathCopy" -> add(OptionAction("info", "コピーする", valueText = "タップでパスをコピー", desc = "楽曲のファイルパスをコピーします") {
                         clipboardManager.setText(AnnotatedString(trackPath))
                         android.widget.Toast.makeText(context, "楽曲パスをコピーしました", android.widget.Toast.LENGTH_SHORT).show()
                         onDismiss()
-                    }
-                )
-            ),
+                    })
+                    "close" -> add(OptionAction("close", "閉じる", desc = "この画面を閉じます") { onDismiss() })
+                }
+            }
+        }
+        val categoriesAll = optionDefs.map { def ->
             OptionEntry(
-                kind = "close",
-                label = "閉じる",
-                desc = "この画面を閉じます",
-                valueText = null,
-                actions = listOf(
-                    OptionAction("close", "閉じる", desc = "この画面を閉じます") { onDismiss() }
-                )
+                kind = def.kind,
+                label = def.label,
+                desc = def.desc,
+                valueText = when (def.kind) {
+                    "playlist" -> if (containingPlaylistIds.isEmpty()) null else "${containingPlaylistIds.size}件に追加中"
+                    "hide" -> if (app.isHidden) "非表示中" else null
+                    "path" -> trackPath.substringAfterLast('/').ifBlank { null }
+                    else -> null
+                },
+                actions = buildOptionActions(def.actions)
             )
-        )
-        val categories = categoriesAll.filter { it.kind != "move" || it.actions.isNotEmpty() }
+        }
+        val categories = categoriesAll.filter { it.actions.isNotEmpty() }
         var focusIdx by remember { mutableIntStateOf(0) }
         val categoryDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
         val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
@@ -751,6 +726,40 @@ private fun OptionKindIcon(kind: String, danger: Boolean) {
                 drawLine(accent, Offset(w * 0.42f, h * 0.78f), Offset(w * 0.58f, h * 0.78f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
                 drawLine(accent, Offset(w * 0.40f, h * 0.22f), Offset(w * 0.60f, h * 0.22f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
             }
+            "basic" -> {
+                // 基本操作: 円に再生三角
+                drawCircle(color = accent, radius = w * 0.36f, center = Offset(w * 0.5f, h * 0.5f), style = Stroke(width = sw))
+                val tri = Path()
+                tri.moveTo(w * 0.42f, h * 0.34f)
+                tri.lineTo(w * 0.42f, h * 0.66f)
+                tri.lineTo(w * 0.68f, h * 0.5f)
+                tri.close()
+                drawPath(tri, color = accent)
+            }
+            "playnext" -> {
+                // 次に再生: 三角と右のバー（スキップ記号）
+                val tri = Path()
+                tri.moveTo(w * 0.22f, h * 0.26f)
+                tri.lineTo(w * 0.22f, h * 0.74f)
+                tri.lineTo(w * 0.60f, h * 0.5f)
+                tri.close()
+                drawPath(tri, color = accent, style = Stroke(width = sw * 1.3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawLine(accent, Offset(w * 0.76f, h * 0.26f), Offset(w * 0.76f, h * 0.74f), strokeWidth = sw * 1.5f, cap = StrokeCap.Round)
+            }
+            "library" -> {
+                // ライブラリ: 本の背表紙
+                drawRect(color = accent, topLeft = Offset(w * 0.26f, h * 0.16f), size = Size(w * 0.48f, h * 0.68f), style = Stroke(width = sw))
+                drawLine(accent, Offset(w * 0.40f, h * 0.16f), Offset(w * 0.40f, h * 0.84f), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+            "nigate" -> {
+                // 苦手: ハートに斜線
+                drawPath(
+                    lucidePath("M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5", w / 24f),
+                    color = accent,
+                    style = Stroke(width = sw * 1.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                drawLine(accent, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.82f, h * 0.16f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
+            }
             "open" -> {
                 drawLine(accent, Offset(w * 0.30f, h * 0.30f), Offset(w * 0.30f, h * 0.74f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
                 drawLine(accent, Offset(w * 0.30f, h * 0.74f), Offset(w * 0.74f, h * 0.74f), strokeWidth = sw * 1.3f, cap = StrokeCap.Round)
@@ -771,6 +780,10 @@ private fun OptionKindIcon(kind: String, danger: Boolean) {
 
 /** ポップアップの項目種別 → Lucideグリフ名 */
 private fun optionGlyph(kind: String): String = when (kind) {
+    "basic" -> "play"
+    "library" -> "layout-grid"
+    "playnext" -> "skip-forward"
+    "nigate" -> "nigate"
     "move" -> "external-link"
     "album" -> "disc"
     "artist" -> "music"
