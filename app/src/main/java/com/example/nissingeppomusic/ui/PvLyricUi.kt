@@ -3465,6 +3465,7 @@ fun LyricsBrowseOverlay(
     onSaveLocalLrc: ((String, (String) -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
     menuOpenSignal: Int = 0,
+    onMenuOpenSignalConsumed: () -> Unit = {},
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
     artwork: Bitmap? = null,
@@ -3556,7 +3557,8 @@ fun LyricsBrowseOverlay(
     var showDisplaySettings by remember { mutableStateOf(false) }
     // PV側の☰から「標準へ切り替えてメニューを開く」ための外部信号
     LaunchedEffect(menuOpenSignal) {
-        if (menuOpenSignal > 0) showBrowseMenu = true
+        // 信号は使い切る: 残すと標準タブへ戻るたびに再マウントでメニューが勝手に開く（M470）
+        if (menuOpenSignal > 0) { showBrowseMenu = true; onMenuOpenSignalConsumed() }
     }
     val localTimingEditorState = remember { mutableStateOf(false) }
     var showTimingEditor by (timingEditorOpenState ?: localTimingEditorState)
