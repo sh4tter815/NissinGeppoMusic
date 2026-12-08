@@ -2702,9 +2702,22 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
                     // アートワーク拡大表示: ホームのヘッダーにあるサムネイルをタップで開く（M188 で MainDialogs.kt へ切り出し）
+                    // ローカル再生で曲が特定できれば新しいビューア（M429）、他アプリのセッション等はシンプル版で開く（M429fix）
                     if (artworkViewerOpen) {
                         val viewerArt = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art
-                        if (viewerArt != null) {
+                        val viewerTrack = if (isLocalPlayback) {
+                            allApps.firstOrNull { it.packageName == musicPlayerManager.currentSongUri }
+                        } else {
+                            null
+                        }
+                        if (viewerArt != null && viewerTrack != null) {
+                            ArtworkViewerDialog(
+                                track = viewerTrack,
+                                artwork = viewerArt,
+                                onDismiss = { artworkViewerOpen = false },
+                                onArtworkChanged = { refreshApps() }
+                            )
+                        } else if (viewerArt != null) {
                             ArtworkViewerDialog(artwork = viewerArt, onDismiss = { artworkViewerOpen = false })
                         }
                     }
