@@ -1226,8 +1226,11 @@ private fun CreditRow(name: String, roleLabel: String, onClick: () -> Unit = {})
     val context = LocalContext.current
     val fontFamily = LocalLauncherFontFamily.current
     val fontWeight = LocalLauncherFontWeight.current
-    var icon by remember(name) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(name) {
+    // 画像の差し替え（版数の変化）でも読み直す（M487）: 情報ポップアップで新しい画像が
+    // 取得・適用されても、開きっぱなしの詳細側のアイコンが古いまま残るのを防ぐ
+    val imageVersion = ArtistInfoManager.artistImageVersion
+    var icon by remember(name, imageVersion) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(name, imageVersion) {
         icon = withContext(Dispatchers.IO) {
             try { ArtistInfoManager.cachedArtistImage(context, name)?.asImageBitmap() } catch (e: Exception) { null }
         }
