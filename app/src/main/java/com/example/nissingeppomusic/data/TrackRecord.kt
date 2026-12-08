@@ -41,7 +41,10 @@ data class TrackRecord(
     val isFavorite: Boolean = false, // お気に入り（ローカル曲のみ。外部は従来の設定側に残る）
     val isHidden: Boolean = false, // 非表示
     val isNigate: Boolean = false, // 苦手（自動でキューに入れない。M435）
-    val searchAliases: List<String> = emptyList() // 検索エイリアス
+    val searchAliases: List<String> = emptyList(), // 検索エイリアス
+    // M473: ファイルタグの作曲者（MediaStore COMPOSER 由来。DBには保存せず、
+    // ライブラリ保存時に「作曲」クレジットへ自動登録するためだけに運ぶ）
+    val composer: String = ""
 ) {
     /** アートの保存キー。アルバム単位を基本にし、無い曲は曲単位 */
     fun artKey(): String = "track_$id"
