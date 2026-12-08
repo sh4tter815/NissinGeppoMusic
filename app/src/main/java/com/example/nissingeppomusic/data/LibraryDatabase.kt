@@ -50,6 +50,10 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 8) {
+            // M435: 苦手フラグ（自動でキューに入れない曲）
+            db.execSQL("ALTER TABLE tracks ADD COLUMN isNigate INTEGER NOT NULL DEFAULT 0")
+        }
         if (oldVersion < 7) {
             // M431: 説明の引用元（VocaDB／初音ミクWiki／Wikipedia）
             db.execSQL("ALTER TABLE artists ADD COLUMN descSource TEXT NOT NULL DEFAULT ''")
@@ -188,6 +192,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                     put("lyricOffsetMs", keep(r.lyricOffsetMs, ex?.lyricOffsetMs, 0L))
                     put("isFavorite", if (keep(r.isFavorite, ex?.isFavorite, false)) 1 else 0)
                     put("isHidden", if (keep(r.isHidden, ex?.isHidden, false)) 1 else 0)
+                    put("isNigate", if (keep(r.isNigate, ex?.isNigate, false)) 1 else 0)
                     put("searchAliases", aliasesToJson(keep(r.searchAliases, ex?.searchAliases, emptyList())))
                 }
                 db.insert("tracks", null, trackCv)
@@ -269,6 +274,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             lyricOffsetMs = lng("lyricOffsetMs"),
             isFavorite = int("isFavorite") != 0,
             isHidden = int("isHidden") != 0,
+            isNigate = int("isNigate") != 0,
             searchAliases = aliasesFromJson(str("searchAliases"))
         )
     }
@@ -454,21 +460,22 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     // ---------------- ユーザーデータ（M401） ----------------
 
-    /** ユーザーデータ一式（再生数・最終再生・歌詞補正・お気に入り・非表示・エイリアス） */
+    /** ユーザーデータ一式（再生数・最終再生・歌詞補正・お気に入り・非表示・苦手・エイリアス） */
     data class UserData(
         val playCount: Int,
         val lastPlayedAt: Long,
         val lyricOffsetMs: Long,
         val isFavorite: Boolean,
         val isHidden: Boolean,
-        val searchAliases: List<String>
+        val searchAliases: List<String>,
+        val isNigate: Boolean = false
     )
 
     fun readUserData(id: Long): UserData? {
         val db = readableDatabase
         return db.query(
             "tracks",
-            arrayOf("playCount", "lastPlayedAt", "lyricOffsetMs", "isFavorite", "isHidden", "searchAliases"),
+            arrayOf("playCount", "lastPlayedAt", "lyricOffsetMs", "isFavorite", "isHidden", "searchAliases", "isNigate"),
             "id = ?", arrayOf(id.toString()), null, null, null
         ).use { c ->
             if (!c.moveToFirst()) null
@@ -478,7 +485,8 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                 lyricOffsetMs = c.getLong(2),
                 isFavorite = c.getInt(3) != 0,
                 isHidden = c.getInt(4) != 0,
-                searchAliases = aliasesFromJson(c.getString(5) ?: "")
+                searchAliases = aliasesFromJson(c.getString(5) ?: ""),
+                isNigate = c.getInt(6) != 0
             )
         }
     }
@@ -491,7 +499,8 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         lyricOffsetMs: Long? = null,
         isFavorite: Boolean? = null,
         isHidden: Boolean? = null,
-        searchAliases: List<String>? = null
+        searchAliases: List<String>? = null,
+        isNigate: Boolean? = null
     ) {
         val cv = ContentValues()
         if (playCount != null) cv.put("playCount", playCount)
@@ -499,6 +508,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         if (lyricOffsetMs != null) cv.put("lyricOffsetMs", lyricOffsetMs)
         if (isFavorite != null) cv.put("isFavorite", if (isFavorite) 1 else 0)
         if (isHidden != null) cv.put("isHidden", if (isHidden) 1 else 0)
+        if (isNigate != null) cv.put("isNigate", if (isNigate) 1 else 0)
         if (searchAliases != null) cv.put("searchAliases", aliasesToJson(searchAliases))
         if (cv.size() == 0) return
         writableDatabase.update("tracks", cv, "id = ?", arrayOf(id.toString()))
@@ -536,6 +546,9 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     /** 非表示曲のURI一覧（DB分） */
     fun hiddenUris(): List<String> = queryStringColumn("uri", "isHidden = 1")
+
+    /** 苦手曲のURI一覧（DB分、M435） */
+    fun nigateUris(): List<String> = queryStringColumn("uri", "isNigate = 1")
 
     private fun queryStringColumn(column: String, where: String): List<String> {
         val db = readableDatabase
@@ -692,7 +705,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 7
+        private const val DB_VERSION = 8
     }
 }
 
@@ -722,7 +735,7 @@ private fun SQLiteDatabase.exec_sql_tracks() {
             "hiRes INTEGER NOT NULL DEFAULT 0, thumbState INTEGER NOT NULL DEFAULT 0, lyricsState INTEGER NOT NULL DEFAULT 0, " +
             "thumbMissAt INTEGER NOT NULL DEFAULT 0, lyricsMissAt INTEGER NOT NULL DEFAULT 0, nicoId TEXT NOT NULL DEFAULT '', " +
             "playCount INTEGER NOT NULL DEFAULT 0, lastPlayedAt INTEGER NOT NULL DEFAULT 0, lyricOffsetMs INTEGER NOT NULL DEFAULT 0, " +
-            "isFavorite INTEGER NOT NULL DEFAULT 0, isHidden INTEGER NOT NULL DEFAULT 0, searchAliases TEXT NOT NULL DEFAULT '', " +
+            "isFavorite INTEGER NOT NULL DEFAULT 0, isHidden INTEGER NOT NULL DEFAULT 0, isNigate INTEGER NOT NULL DEFAULT 0, searchAliases TEXT NOT NULL DEFAULT '', " +
             "vocadbId INTEGER NOT NULL DEFAULT 0, titleEn TEXT NOT NULL DEFAULT '', vocadbTags TEXT NOT NULL DEFAULT '', " +
             "vocadbState INTEGER NOT NULL DEFAULT 0, vocadbMissAt INTEGER NOT NULL DEFAULT 0)"
     )
