@@ -169,26 +169,39 @@ object LyricsManager {
         return splitLongLines(stripCreditLines(withEnds))
     }
 
-    /** クレジット行を取り除く（M438）。「作詞：」のように値が空で終わる行やラベルだけの行は、
-     *  次の短い行が名前の続き（2行に分かれたクレジット）なので、そちらも一緒に取り除く */
+    /** 冒頭のクレジットブロックを取り除く（M438）
+     *  曲名行・歌手名行はキーワードに当たらないので、最初のクレジット行より前は丸ごと落とす。
+     *  クレジットに挟まれた短い行（歌手名行など）と、「作詞：」のように値が空の行に続く
+     *  名前だけの行（2行に分かれたクレジット）も一緒に落とす。
+     *  対象は冒頭だけ: 最初のクレジットが10秒より後にある曲は、途中・最後尾のクレジットとして残す */
     private val creditLabelOnlyRegex = Regex("""^(作詞|作曲|編曲|作词|编曲|詞|曲|作詞・作曲|作詞作曲|词|Lyrics|Composer|Arranger|Music)[：:・/／、\s]*$""")
     private fun stripCreditLines(lines: List<LyricLine>): List<LyricLine> {
-        val out = ArrayList<LyricLine>(lines.size)
+        val first = lines.take(7).indexOfFirst { isCreditLine(it.text) }
+        if (first < 0 || lines[first].timeMs > 10000L) return lines
+        var i = first
         var expectNameLine = false
-        for (line in lines) {
-            val t = line.text.trim()
+        while (i < lines.size) {
+            val t = lines[i].text.trim()
             if (isCreditLine(t)) {
                 expectNameLine = t.endsWith("：") || t.endsWith(":") || creditLabelOnlyRegex.matches(t)
+                i++
                 continue
             }
             if (expectNameLine && t.length <= 24 && !t.contains('。') && !t.contains('、')) {
                 expectNameLine = false
+                i++
                 continue
             }
-            expectNameLine = false
-            out.add(line)
+            // クレジットに挟まれた短い行（歌手名行など）: 次の行がクレジットなら一緒に落とす
+            if (t.length <= 24 && !t.contains('。') && !t.contains('、') &&
+                i + 1 < lines.size && isCreditLine(lines[i + 1].text)
+            ) {
+                i++
+                continue
+            }
+            break
         }
-        return out
+        return lines.drop(i)
     }
 
     /** KRC形式（文字単位の同期情報つき）をパースする。1行 = [開始ms,長さms]<オフセット,長さ,0>文字… の形式 */
