@@ -33,7 +33,7 @@ class MusicPlayerManager(context: Context) {
         private set
     var currentAlbumArt by mutableStateOf<Bitmap?>(null)
         private set
-    var currentFileInfo by mutableStateOf("FLAC ・ 44.1kHz ・ 32bit")
+    var currentFileInfo by mutableStateOf("不明")
     // 現在の曲の実測ビットレート(kbps)。0は不明（M211: エンハンサー自動有効化の判定用）
     var currentBitrateKbps by mutableStateOf(0)
         private set
@@ -137,7 +137,21 @@ class MusicPlayerManager(context: Context) {
                         var filled = false
                         if (currentBitrateKbps == 0 && f.bitrate > 0) { currentBitrateKbps = f.bitrate / 1000; filled = true }
                         if (currentSampleRate == 0 && f.sampleRate > 0) { currentSampleRate = f.sampleRate; filled = true }
-                        if (filled) applyEnhancerAuto()
+                        if (filled) {
+                            val cur = queue.getOrNull(currentQueueIndex)
+                            if (cur != null) {
+                                val codec = when {
+                                    f.sampleMimeType?.contains("opus", true) == true -> "Opus"
+                                    f.sampleMimeType?.contains("mp4a", true) == true || f.sampleMimeType?.contains("aac", true) == true -> "AAC"
+                                    f.sampleMimeType?.contains("flac", true) == true -> "FLAC"
+                                    f.sampleMimeType?.contains("mpeg", true) == true -> "MP3"
+                                    f.sampleMimeType?.contains("raw", true) == true -> "PCM"
+                                    else -> null
+                                }
+                                currentFileInfo = formatAudioFileInfo(cur.filePath, cur.uriString, currentBitrateKbps, currentSampleRate, currentBitsPerSample, codec)
+                            }
+                            applyEnhancerAuto()
+                        }
                         return
                     }
                 }
@@ -250,7 +264,7 @@ class MusicPlayerManager(context: Context) {
         val srBits = computeSampleRateAndBits(item.filePath)
         currentSampleRate = srBits.first
         currentBitsPerSample = srBits.second
-        currentFileInfo = formatAudioFileInfo(item.filePath, item.uriString, currentBitrateKbps)
+        currentFileInfo = formatAudioFileInfo(item.filePath, item.uriString, currentBitrateKbps, srBits.first, srBits.second)
         applyEnhancerAuto()
         currentPosition = 0L
         duration = exoPlayer.duration.coerceAtLeast(1000L)
@@ -362,7 +376,7 @@ class MusicPlayerManager(context: Context) {
         currentArtist = ""
         currentAlbum = ""
         currentAlbumArt = null
-        currentFileInfo = "FLAC ・ 44.1kHz ・ 32bit"
+        currentFileInfo = "不明"
         currentBitrateKbps = 0
         currentSampleRate = 0
         currentBitsPerSample = 0
@@ -479,18 +493,31 @@ class MusicPlayerManager(context: Context) {
         } catch (_: Exception) {}
     }
 
-    private fun formatAudioFileInfo(filePath: String, uriString: String, kbps: Int = computeBitrateKbps(filePath)): String {
+    /** 詳細情報に出す形式ラベル。実測できた項目だけで組み立て、不明な項目は出さない（M472。
+     *  以前は「44.1kHz ・ 32bit」決め打ち＋不明な拡張子も FLAC と表示していた） */
+    private fun formatAudioFileInfo(
+        filePath: String,
+        uriString: String,
+        kbps: Int = computeBitrateKbps(filePath),
+        sampleRate: Int = 0,
+        bits: Int = 0,
+        codecLabel: String? = null
+    ): String {
         val ext = filePath.substringAfterLast('.', "").uppercase()
-        val format = when (ext) {
+        val format = codecLabel ?: when (ext) {
             "FLAC" -> "FLAC"
             "MP3" -> "MP3"
             "WAV" -> "WAV"
-            "AAC", "M4A" -> "AAC"
             "OGG" -> "OGG"
-            else -> if (uriString.contains("flac", true)) "FLAC" else "FLAC"
+            "OPUS" -> "Opus"
+            "M4A", "AAC", "MP4" -> "M4A"
+            else -> ext.ifBlank { "不明" }
         }
-        val base = "$format ・ 44.1kHz ・ 32bit"
-        return if (kbps > 0) "$base ・ ${kbps}kbps" else base
+        val parts = mutableListOf(format)
+        if (sampleRate > 0) parts.add(if (sampleRate % 1000 == 0) "${sampleRate / 1000}kHz" else "${sampleRate / 1000.0}kHz")
+        if (bits > 0) parts.add("${bits}bit")
+        if (kbps > 0) parts.add("${kbps}kbps")
+        return parts.joinToString(" ・ ")
     }
 
     // ビットレート(kbps)を実ファイルから計算する。
