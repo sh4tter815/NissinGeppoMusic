@@ -488,7 +488,7 @@ private fun artistGrouping(allApps: List<AppInfo>): Map<String, List<AppInfo>> {
     val cached = artistGroupingCache
     if (cached != null && artistGroupingSource === allApps) return cached
     val built = allApps.filter { !it.isHidden }
-        .flatMap { track -> splitArtists(track.artist).map { name -> name to track } }
+        .flatMap { track -> (splitArtists(track.artist) + track.credits.map { it.name }).distinct().map { name -> name to track } }
         .groupBy({ it.first }, { it.second })
     artistGroupingSource = allApps
     artistGroupingCache = built
@@ -691,7 +691,7 @@ private fun computeDisplayedAppsBaseUncached(
     selectedArtistFilter != null -> {
         // アーティストの全曲をアルバムに関係なく五十音順に並べ、曲名の頭文字でインデックスする
         allApps
-            .filter { track -> !track.isHidden && splitArtists(track.artist).contains(selectedArtistFilter) }
+            .filter { track -> !track.isHidden && (splitArtists(track.artist).contains(selectedArtistFilter) || track.credits.any { it.name == selectedArtistFilter }) }
             .map { track ->
                 // 頭文字は曲名基準に付け替える（通常の頭文字はアーティスト名基準のため）
                 val (jp, en) = initialsOfLabel(if (track.customYomi.isNotBlank()) track.customYomi else track.label)
