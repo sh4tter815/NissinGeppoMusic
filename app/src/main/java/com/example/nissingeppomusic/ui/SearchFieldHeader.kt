@@ -63,7 +63,7 @@ fun SearchFieldHeader(
             Box(contentAlignment = Alignment.CenterStart) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "曲を検索…",
+                        text = "キーワード検索…",
                         color = Color.White.copy(alpha = 0.6f),
                         fontSize = 15.sp,
                         textAlign = TextAlign.Start
