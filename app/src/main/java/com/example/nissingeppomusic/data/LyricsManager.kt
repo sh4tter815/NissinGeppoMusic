@@ -2041,7 +2041,11 @@ object LyricsManager {
         if (cache.exists()) {
             try {
                 val cached = cache.readText(Charsets.UTF_8).split("\n")
-                if (cached.size == lines.size) return@withContext cached
+                if (cached.size == lines.size) {
+                    // 全部空のキャッシュは、過去に翻訳が失敗した時の名残かもしれない。
+                    // 翻訳できる行がある曲では信用せず、翻訳し直す（M480）
+                    if (cached.any { it.isNotEmpty() } || translationGroups(lines).isEmpty()) return@withContext cached
+                }
             } catch (e: Exception) {
                 // キャッシュが読めなければ翻訳し直す
             }
@@ -2087,10 +2091,14 @@ object LyricsManager {
                 }
             }
         }
-        try {
-            cache.writeText(result.joinToString("\n"), Charsets.UTF_8)
-        } catch (e: Exception) {
-            // キャッシュ保存失敗は無視する
+        // 1行でも訳が取れた時だけキャッシュする。全部空は通信失敗などの可能性が高く、
+        // 保存してしまうとその曲が二度と翻訳されなくなる（M480）
+        if (result.any { it.isNotEmpty() }) {
+            try {
+                cache.writeText(result.joinToString("\n"), Charsets.UTF_8)
+            } catch (e: Exception) {
+                // キャッシュ保存失敗は無視する
+            }
         }
         result
     }
