@@ -121,6 +121,27 @@ class MusicPlayerManager(context: Context) {
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 refreshPlayOrder()
             }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // MMR／MediaExtractor で形式情報が取れなかった曲向けの補完（M471）:
+                // プレイヤーが実際に読み取った音声フォーマットからビットレートと
+                // サンプルレートを埋め、エンハンサーの自動判定をやり直す。
+                // （yt-dlp の Opus 入り m4a 等、システムの Retriever が読めない形式対策）
+                if (currentBitrateKbps > 0 && currentSampleRate > 0) return
+                if (exoPlayer.currentMediaItem?.mediaId != currentSongUri) return
+                for (group in tracks.groups) {
+                    if (group.type != androidx.media3.common.C.TRACK_TYPE_AUDIO || !group.isSelected) continue
+                    for (i in 0 until group.length) {
+                        if (!group.isTrackSelected(i)) continue
+                        val f = group.getTrackFormat(i)
+                        var filled = false
+                        if (currentBitrateKbps == 0 && f.bitrate > 0) { currentBitrateKbps = f.bitrate / 1000; filled = true }
+                        if (currentSampleRate == 0 && f.sampleRate > 0) { currentSampleRate = f.sampleRate; filled = true }
+                        if (filled) applyEnhancerAuto()
+                        return
+                    }
+                }
+            }
         })
 
         // リピート／シャッフルの保存値を復元
