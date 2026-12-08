@@ -705,13 +705,68 @@ private fun computeDisplayedAppsBaseUncached(
             ))
     }
     searchQuery.isNotBlank() -> {
-        allApps.filter {
-            (it.label.contains(searchQuery, ignoreCase = true) ||
-                    it.artist.contains(searchQuery, ignoreCase = true) ||
-                    it.album.contains(searchQuery, ignoreCase = true) ||
-                    it.customYomi.contains(searchQuery, ignoreCase = true) ||
-                    it.initialJapanese.contains(searchQuery, ignoreCase = true) ||
-                    it.searchAliases.any { alias -> alias.contains(searchQuery, ignoreCase = true) }) && !it.isHidden
+        // 検索は並び替えモードごとに分ける: 曲名／アーティスト名／アルバム名、
+        // それぞれのインデックスで探せるようにする（M459）
+        val yomiMap = prefs.getYomiMap()
+        when (librarySortMode) {
+            "artist" -> artistGrouping(allApps).entries
+                .filter { (name, _) ->
+                    name.contains(searchQuery, ignoreCase = true) ||
+                            (yomiMap["artist::$name"] ?: "").contains(searchQuery, ignoreCase = true)
+                }
+                .map { (name, artistTracks) ->
+                    val first = artistTracks.first()
+                    val artistYomi = yomiMap["artist::$name"] ?: ""
+                    val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else name)
+                    val infoArt = context?.let { ArtistInfoManager.cachedArtistImage(it, name) }
+                    first.copy(
+                        label = name,
+                        packageName = "artist::" + name,
+                        initialJapanese = jp,
+                        initialEnglish = en,
+                        customYomi = artistYomi,
+                        albumArt = infoArt ?: first.albumArt,
+                        iconBitmap = infoArt?.let { artistIconBitmap(name, it) } ?: first.iconBitmap
+                    )
+                }
+                .sortedWith(compareBy(
+                    { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+                    { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+                    { it.label.lowercase() }
+                ))
+            "album" -> allApps.filter { !it.isHidden }
+                .groupBy { it.album }
+                .values
+                .filter { albumTracks ->
+                    val album = albumTracks.first().album
+                    album.isNotBlank() && (album.contains(searchQuery, ignoreCase = true) ||
+                            (yomiMap["album::$album"] ?: "").contains(searchQuery, ignoreCase = true))
+                }
+                .map { albumTracks ->
+                    val first = albumTracks.first()
+                    val albumYomi = yomiMap["album::" + first.album] ?: ""
+                    val (jp, en) = initialsOfLabel(if (albumYomi.isNotBlank()) albumYomi else first.album)
+                    first.copy(
+                        label = first.album,
+                        packageName = "album::" + first.album,
+                        initialJapanese = jp,
+                        initialEnglish = en,
+                        customYomi = albumYomi
+                    )
+                }
+                .sortedWith(compareBy(
+                    { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+                    { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+                    { it.label.lowercase() }
+                ))
+            else -> allApps.filter {
+                (it.label.contains(searchQuery, ignoreCase = true) ||
+                        it.artist.contains(searchQuery, ignoreCase = true) ||
+                        it.album.contains(searchQuery, ignoreCase = true) ||
+                        it.customYomi.contains(searchQuery, ignoreCase = true) ||
+                        it.initialJapanese.contains(searchQuery, ignoreCase = true) ||
+                        it.searchAliases.any { alias -> alias.contains(searchQuery, ignoreCase = true) }) && !it.isHidden
+            }
         }
     }
     librarySortMode == "album" -> {
