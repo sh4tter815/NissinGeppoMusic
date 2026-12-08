@@ -485,7 +485,14 @@ object ArtistInfoManager {
             if (out.any { it.text == t }) return
             out += DescCandidate(source, t)
         }
-        try { add("VocaDB", VocaDbManager.fetchArtistDescription(name)) } catch (e: Exception) { }
+        val vocaText = try { VocaDbManager.fetchArtistDescription(name) } catch (e: Exception) { null }
+        add("VocaDB", vocaText)
+        // VocaDBの説明が日本語でなければ、翻訳した文も候補として出す（M495）
+        val vt = vocaText?.trim()?.takeIf { it.isNotBlank() }
+        if (vt != null && vt.none { it in '\u3040'..'\u30FF' }) {
+            val translated = try { translateDescription(vt) } catch (e: Exception) { null }
+            if (!translated.isNullOrBlank()) add("VocaDB（日本語訳）", translated)
+        }
         try { add("初音ミクWiki", mikuWikiDescription(name)) } catch (e: Exception) { }
         val ja = try { wikiSummary("ja", name) } catch (e: Exception) { null }
         add("Wikipedia", ja?.text)
@@ -543,40 +550,55 @@ object ArtistInfoManager {
         } catch (e: Exception) {
             null
         }
-        val mikuDesc = if (!descManual && vocaDesc == null) mikuWikiDescription(name) else null
         val wikiJa = wikiSummary("ja", name)
         val wiki = wikiJa ?: wikiSummary("en", name)
-        when {
-            descManual -> {
-                // 手動で選んだ説明をそのまま使う
-            }
-            vocaDesc != null -> {
-                desc = vocaDesc
-                descSource = "VocaDB"
-                fresh = true
-            }
-            mikuDesc != null -> {
-                desc = mikuDesc
-                descSource = "初音ミクWiki"
-                fresh = true
-            }
-            wiki?.text != null -> {
-                desc = wiki.text
-                descSource = "Wikipedia"
+        // 説明の自動適用の順（M495）: VocaDB日本語 → VocaDB英語（日本語訳） → 初音ミクWiki／
+        // Wikipedia日本語 → Wikipedia英語（日本語訳）。手動で選んだ説明は上書きしない（M488）
+        fun hasKana(t: String) = t.any { it in '\u3040'..'\u30FF' }
+        if (!descManual && vocaDesc != null && hasKana(vocaDesc)) {
+            desc = vocaDesc
+            descSource = "VocaDB"
+            fresh = true
+        }
+        if (!descManual && !fresh && vocaDesc != null) {
+            val translated = try { translateDescription(vocaDesc) } catch (e: Exception) { null }
+            if (!translated.isNullOrBlank()) {
+                desc = translated
+                descSource = "VocaDB（日本語訳）"
                 fresh = true
             }
         }
-        // 説明が日本語でない場合は翻訳してから採用する（M486）: VocaDBや英語版Wikipediaの
-        // 説明が英語のまま出るため。かなを含む文は日本語とみなしてそのまま使う。
-        // 翻訳に失敗したら原文のままにする
-        val descNow = desc
-        if (fresh && descNow != null && descNow.none { it in '\u3040'..'\u30FF' }) {
-            val translated = try {
-                translateDescription(descNow)
-            } catch (e: Exception) {
-                null
+        if (!descManual && !fresh) {
+            val mikuDesc = try { mikuWikiDescription(name) } catch (e: Exception) { null }
+            when {
+                mikuDesc != null -> {
+                    desc = mikuDesc
+                    descSource = "初音ミクWiki"
+                    fresh = true
+                }
+                wiki?.text != null && wikiJa != null -> {
+                    desc = wiki.text
+                    descSource = "Wikipedia"
+                    fresh = true
+                }
+                wiki?.text != null -> {
+                    val translated = if (hasKana(wiki.text)) null else try { translateDescription(wiki.text) } catch (e: Exception) { null }
+                    if (!translated.isNullOrBlank()) {
+                        desc = translated
+                        descSource = "Wikipedia（日本語訳）"
+                    } else {
+                        desc = wiki.text
+                        descSource = "Wikipedia"
+                    }
+                    fresh = true
+                }
+                vocaDesc != null -> {
+                    // 最後の手段: VocaDBの原文（翻訳できなかった場合）
+                    desc = vocaDesc
+                    descSource = "VocaDB"
+                    fresh = true
+                }
             }
-            if (!translated.isNullOrBlank()) desc = translated
         }
         // Wikipedia の書き出しに読み仮名があれば、未登録の場合だけ自動で登録する（M371）
         wikiJa?.text?.let { autoRegisterYomi(context, name, it) }
@@ -857,12 +879,21 @@ object ArtistInfoManager {
         val url = pageUrl ?: return null
         val pageHtml = httpGetText(url) ?: return null
         val lines = htmlToText(pageHtml).split("\n").map { it.trim() }
-        // 目次にも「特徴」が出るため、最後の出現（＝本文の見出し）を取る
-        val startIdx = lines.lastIndexOf("特徴")
+        // 目次にも見出しが出るため、最後の出現（＝本文の見出し）を取る。
+        // 「特徴」が基本だが、キャラページ等では「公式設定」「製品概要」しか無い場合がある（M495）
+        var startIdx = -1
+        for (h in listOf("特徴", "公式設定", "製品概要")) {
+            val idx = lines.lastIndexOf(h)
+            if (idx >= 0) {
+                startIdx = idx
+                break
+            }
+        }
         if (startIdx < 0) return null
         val stopHeads = setOf(
             "リンク", "曲", "CD", "動画", "コメント", "目次", "関連タグ内の更新履歴",
-            "ミリオン達成状況", "ディスコグラフィ", "人物", "来歴", "関連項目", "外部リンク", "収録曲"
+            "ミリオン達成状況", "ディスコグラフィ", "人物", "来歴", "関連項目", "外部リンク", "収録曲",
+            "製品", "製品概要", "製品紹介", "公式設定", "公式デモ曲", "特徴"
         )
         val sb = StringBuilder()
         for (i in startIdx + 1 until lines.size) {
