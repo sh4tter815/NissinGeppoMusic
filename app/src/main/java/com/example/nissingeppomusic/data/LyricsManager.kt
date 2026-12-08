@@ -175,20 +175,121 @@ object LyricsManager {
      *  名前だけの行（2行に分かれたクレジット）も一緒に落とす。
      *  対象は冒頭だけ: 最初のクレジットが30秒より後にある曲は、途中・最後尾のクレジットとして残す */
     private val creditLabelOnlyRegex = Regex("""^(作詞|作曲|編曲|作词|编曲|詞|曲|作詞・作曲|作詞作曲|词|Lyrics|Composer|Arranger|Music)[：:・/／、\s]*$""")
+
+    // 直近のパースで取り除いた冒頭クレジットから読み取った関係者（M489）
+    @Volatile
+    private var lastStrippedCredits: List<TrackCredit> = emptyList()
+
+    /** クレジット行から（役割リスト, 名前リスト）を読み取る（M489）。読み取れなければ空 */
+    private fun parseCreditLine(t: String): Pair<List<String>, List<String>> {
+        val en = Regex(
+            """^(compos(?:ed|er)|arrang(?:ed|er)|produc(?:ed|er)|written|lyrics?|music|vocals?|mastering)\s*(?:by)?\s*[:：]?\s*(.*)$""",
+            RegexOption.IGNORE_CASE
+        ).find(t)
+        if (en != null) {
+            val label = en.groupValues[1].lowercase()
+            val roles = when {
+                label.startsWith("compos") || label == "music" -> listOf(TrackCreditRoles.COMPOSE)
+                label.startsWith("lyric") -> listOf(TrackCreditRoles.LYRICS)
+                label.startsWith("vocal") -> listOf(TrackCreditRoles.VOCAL)
+                label.startsWith("mastering") -> listOf(TrackCreditRoles.MASTERING)
+                // Written by は作詞作曲の両方として扱う
+                label == "written" -> listOf(TrackCreditRoles.LYRICS, TrackCreditRoles.COMPOSE)
+                else -> listOf(TrackCreditRoles.OTHER)
+            }
+            val rest = en.groupValues[2].trim()
+            return roles to if (rest.isBlank()) emptyList() else splitCreditNames(rest)
+        }
+        val jp = Regex(
+            """^(作詞|作曲|編曲|歌唱|唄|歌|マスタリング|制作|プロデュース|作词|编曲|演唱|詞|曲)(?:・(作詞|作曲|編曲|歌唱|唄|歌|マスタリング|制作|プロデュース|作词|编曲|演唱|詞|曲))?\s*[:：]\s*(.*)$"""
+        ).find(t)
+        if (jp != null) {
+            fun roleOf(label: String): String = when (label) {
+                "作詞", "作词", "詞" -> TrackCreditRoles.LYRICS
+                "作曲", "曲" -> TrackCreditRoles.COMPOSE
+                "歌唱", "唄", "歌", "演唱" -> TrackCreditRoles.VOCAL
+                "マスタリング" -> TrackCreditRoles.MASTERING
+                else -> TrackCreditRoles.OTHER
+            }
+            val roles = listOfNotNull(
+                roleOf(jp.groupValues[1]),
+                jp.groupValues[2].takeIf { it.isNotBlank() }?.let { roleOf(it) }
+            ).distinct()
+            val rest = jp.groupValues[3].trim()
+            return roles to if (rest.isBlank()) emptyList() else splitCreditNames(rest)
+        }
+        return emptyList<String>() to emptyList()
+    }
+
+    /** クレジットの名前並びを個々の名前に割る（M489） */
+    private fun splitCreditNames(text: String): List<String> =
+        text.split('/', '／', ',', '、')
+            .map { it.trim().trim(':', '：', ' ', '　') }
+            .filter { it.isNotBlank() && it.length <= 40 && !it.contains('。') }
+
     private fun stripCreditLines(lines: List<LyricLine>): List<LyricLine> {
+        lastStrippedCredits = emptyList()
         val first = lines.take(7).indexOfFirst { isCreditLine(it.text) }
         if (first < 0 || lines[first].timeMs > 30000L) return lines
         var i = first
         var expectNameLine = false
+        // 関係者の抽出（M489）: ラベルだけの行は役割を控えておき、続く名前行に付ける
+        var pendingRoles: List<String> = emptyList()
+        var pendingNames = mutableListOf<String>()
+        var lastWasLoneName = false
+        val extracted = mutableListOf<TrackCredit>()
+        fun flushPending() {
+            for (role in pendingRoles) for (n in pendingNames) extracted += TrackCredit(role, n)
+            pendingRoles = emptyList()
+            pendingNames = mutableListOf()
+            lastWasLoneName = false
+        }
+        fun addNames(roles: List<String>, names: List<String>, loneLine: Boolean) {
+            if (roles.isEmpty() || names.isEmpty()) return
+            if (pendingRoles.isNotEmpty() && pendingRoles != roles) flushPending()
+            if (pendingRoles.isEmpty()) pendingRoles = roles
+            if (loneLine && names.size == 1 && pendingNames.isEmpty()) {
+                pendingNames += names[0]
+                lastWasLoneName = true
+            } else if (lastWasLoneName && pendingNames.size == 1) {
+                // 「Pharrell」＋「Williams/Nile Rodgers/…」のように名前が2行に割れた場合はつなぐ
+                pendingNames[0] = pendingNames[0] + " " + names[0]
+                pendingNames += names.drop(1)
+                lastWasLoneName = false
+            } else {
+                pendingNames += names
+                lastWasLoneName = false
+            }
+        }
         while (i < lines.size) {
             val t = lines[i].text.trim()
             if (isCreditLine(t)) {
-                expectNameLine = t.endsWith("：") || t.endsWith(":") || creditLabelOnlyRegex.matches(t)
+                val (roles, names) = parseCreditLine(t)
+                if (names.isNotEmpty()) {
+                    addNames(roles, names, loneLine = false)
+                } else if (roles.isNotEmpty()) {
+                    flushPending()
+                    pendingRoles = roles
+                }
+                expectNameLine = t.endsWith("：") || t.endsWith(":") || creditLabelOnlyRegex.matches(t) ||
+                    (roles.isNotEmpty() && names.isEmpty())
                 i++
                 continue
             }
             if (expectNameLine && t.length <= 24 && !t.contains('。') && !t.contains('、')) {
+                addNames(pendingRoles, splitCreditNames(t), loneLine = true)
                 expectNameLine = false
+                i++
+                continue
+            }
+            // 名前リストの続き（M489）: スラッシュ区切りの名前並びはブロック内なら名前の続きとして落とす
+            if (pendingRoles.isNotEmpty() && t.contains('/') && t.length <= 64 && !t.contains('。')) {
+                addNames(pendingRoles, splitCreditNames(t), loneLine = false)
+                i++
+                continue
+            }
+            // ラベルだけの行（M489）: 「Pharrell :」のような名前＋コロンの行もブロック内なら落とす
+            if (pendingRoles.isNotEmpty() && t.length <= 24 && (t.endsWith(":") || t.endsWith("："))) {
                 i++
                 continue
             }
@@ -201,6 +302,8 @@ object LyricsManager {
             }
             break
         }
+        flushPending()
+        lastStrippedCredits = extracted.distinct()
         return lines.drop(i)
     }
 
@@ -596,6 +699,30 @@ object LyricsManager {
     @Volatile
     var lastKugouKrcArtistMatched: Boolean = false
 
+    /** 歌詞の冒頭クレジットから読み取った関係者をDBへ登録する（M489。手動で消した分を復活させないよう1曲1回だけ） */
+    private fun registerLyricCredits(
+        context: Context,
+        title: String,
+        artist: String,
+        album: String,
+        filePath: String?,
+        credits: List<TrackCredit>
+    ) {
+        try {
+            val db = LibraryDatabase(context.applicationContext)
+            val trackId = (filePath?.let { db.findTrackIdByPath(it) })
+                ?: resolveTrackId(context, title, artist, album) ?: return
+            val done = (db.getMetaValue("lyric_credits_done_v1") ?: "")
+                .split(',').mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
+            if (trackId in done) return
+            db.addCreditsIgnore(trackId, credits)
+            done.add(trackId)
+            db.setMetaValue("lyric_credits_done_v1", done.joinToString(","))
+        } catch (e: Exception) {
+            // 登録できなくても歌詞表示は続ける
+        }
+    }
+
     suspend fun getSyncedLyrics(
         context: Context,
         title: String,
@@ -605,6 +732,11 @@ object LyricsManager {
         filePath: String?
     ): List<LyricLine>? {
         val result = getSyncedLyricsInternal(context, title, artist, album, durationMs, filePath)
+        // 冒頭クレジットから読み取った関係者を登録する（M489。1曲につき1回だけ）
+        val strippedCredits = lastStrippedCredits
+        if (result != null && strippedCredits.isNotEmpty()) {
+            registerLyricCredits(context, title, artist, album, filePath, strippedCredits)
+        }
         // Kugou の歌詞は全体に約0.5秒遅れているので、未調整（オフセット0）の曲は
         // 最初から +0.5秒（歌詞を早める）を既定として保存する（M475）。
         // 手動で調整済みの曲（0以外）は尊重する。先行キャッシュ経由の取得でも
@@ -1956,9 +2088,15 @@ object LyricsManager {
 
     /** 歌詞の各行を日本語へ翻訳する（日本語を含む行は空文字＝訳なし）。結果はキャッシュする */
     // 冒頭のクレジット行（作詞・作曲など）は人名が誤訳されるので翻訳対象にしない
+    // 英語のクレジット表記（M489）: 「Composed by :」「Arranged by 〜」「Lyrics: 〜」など
+    private val enCreditRegex = Regex(
+        """^(compos(?:ed|er)|arrang(?:ed|er)|produc(?:ed|er)|written|lyrics?|music|vocals?|mastering)\s*(by\b|[:：]|$)""",
+        RegexOption.IGNORE_CASE
+    )
+
     private fun isCreditLine(text: String): Boolean {
         val t = text.trim()
-        return LyricEffectsData.creditKeywords.any { t.contains(it) }
+        return LyricEffectsData.creditKeywords.any { t.contains(it) } || enCreditRegex.containsMatchIn(t)
     }
 
     /** 文のまとまり（次の行が小文字で始まる間は同じ文）の行indexグループを返す */
