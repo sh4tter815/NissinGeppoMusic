@@ -49,7 +49,17 @@ data class SettingNodeDef(
 data class SettingsTreeDef(
     val version: Int,
     val items: Map<String, SettingItemDef>,
-    val tree: List<SettingNodeDef>
+    val tree: List<SettingNodeDef>,
+    // 長押しオプションのカテゴリ構成（M435）。古い定義には無いので空が既定
+    val longPressOptions: List<OptionCategoryDef> = emptyList()
+)
+
+/** 長押しオプションのカテゴリ定義（M435）。構造はJSONが持ち、動作は AppOptionDialog 側の対応表が持つ */
+data class OptionCategoryDef(
+    val kind: String,
+    val label: String,
+    val desc: String = "",
+    val actions: List<String> = emptyList()
 )
 
 object SettingsTreeData {
@@ -63,6 +73,17 @@ object SettingsTreeData {
         private set
 
     private val VALID_TYPES = setOf("toggle", "choices", "slider", "action", "special")
+
+    /** longPressOptions が無い古い定義向けの既定構成（M435）。同梱JSONの同セクションと一致させる */
+    val DEFAULT_LONG_PRESS_OPTIONS: List<OptionCategoryDef> = listOf(
+        OptionCategoryDef("basic", "基本操作", "次に再生と、この曲のアルバム・アーティストへの移動", listOf("playnext", "album", "artist", "nigate")),
+        OptionCategoryDef("playlist", "プレイリスト", "マイプレイリストへの追加・取り外しをします", listOf("playlistNew", "playlistItems")),
+        OptionCategoryDef("library", "ライブラリ", "読み仮名と検索用別名を登録・変更します", listOf("yomi", "yomiDelete", "aliasAdd", "aliasItems")),
+        OptionCategoryDef("hide", "非表示", "この曲を一覧に表示しないようにします", listOf("hide")),
+        OptionCategoryDef("remove", "ライブラリから削除", "この曲の登録とキャッシュを削除します（音声ファイルは消えません）", listOf("remove")),
+        OptionCategoryDef("path", "楽曲パス", "ファイルの保存場所を確認します", listOf("pathCopy")),
+        OptionCategoryDef("close", "閉じる", "この画面を閉じます", listOf("close"))
+    )
 
     // キャッシュ→同梱アセットの順に読み、検証を通った定義を返す。最後の砦は空定義（画面は空になるが落とさない）
     fun load(context: Context): SettingsTreeDef {
@@ -187,7 +208,27 @@ object SettingsTreeData {
                 tree += parseNode(treeArr.getJSONObject(i)) ?: return null
             }
             if (tree.isEmpty()) return null
-            SettingsTreeDef(version, items, tree)
+            // 長押しオプション構成（M435、任意セクション）。壊れていても本体は落とさず、セクションだけ読み飛ばす
+            val lpOptions = mutableListOf<OptionCategoryDef>()
+            val lpArr = root.optJSONArray("longPressOptions")
+            if (lpArr != null) {
+                for (i in 0 until lpArr.length()) {
+                    val o = lpArr.optJSONObject(i) ?: continue
+                    val kind = o.optString("kind")
+                    val label = o.optString("label")
+                    if (kind.isBlank() || label.isBlank()) continue
+                    val acts = mutableListOf<String>()
+                    val aArr = o.optJSONArray("actions")
+                    if (aArr != null) {
+                        for (j in 0 until aArr.length()) {
+                            val a = aArr.optString(j)
+                            if (a.isNotBlank()) acts.add(a)
+                        }
+                    }
+                    lpOptions.add(OptionCategoryDef(kind, label, o.optString("desc", ""), acts))
+                }
+            }
+            SettingsTreeDef(version, items, tree, lpOptions)
         } catch (_: Exception) {
             null
         }

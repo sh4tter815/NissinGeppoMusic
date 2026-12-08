@@ -23,5 +23,6 @@ data class AppInfo(
     val searchAliases: List<String> = emptyList(), // 検索可能な別名（複数保存可能）
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
+    val isNigate: Boolean = false, // 苦手（曲一覧には出すが、自動でキューに入れない。M435）
     val sourceAppIcon: Bitmap? = null // 外部お気に入りの出典アプリアイコン（円盤の右上バッジ用、M253）
 )

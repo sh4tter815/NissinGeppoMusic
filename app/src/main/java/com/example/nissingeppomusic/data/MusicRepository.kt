@@ -395,6 +395,7 @@ class MusicRepository(private val context: Context) {
     private fun buildAppInfoList(records: List<TrackRecord>): List<AppInfo> {
         val favoritesSet = prefManager.getFavoritePackages()
         val hiddenSet = prefManager.getHiddenPackages()
+        val nigateSet = prefManager.getNigatePackages()
         val yomiMap = prefManager.getYomiMap()
         val aliasesMap = prefManager.getAliasesMap()
         val sortMode = prefManager.getLibrarySortMode()
@@ -404,6 +405,7 @@ class MusicRepository(private val context: Context) {
 
         val tracks = visibleRecords.map { rec ->
             val isHidden = hiddenSet.contains(rec.uriString)
+            val isNigate = nigateSet.contains(rec.uriString)
             val isFavorite = favoritesSet.contains(rec.uriString)
             val customYomi = yomiMap[rec.uriString] ?: ""
             val searchAliases = aliasesMap[rec.uriString] ?: emptyList()
@@ -434,7 +436,8 @@ class MusicRepository(private val context: Context) {
                 customYomi = customYomi,
                 searchAliases = searchAliases,
                 isFavorite = isFavorite,
-                isHidden = isHidden
+                isHidden = isHidden,
+                isNigate = isNigate
             )
         }
 
@@ -783,6 +786,11 @@ class MusicRepository(private val context: Context) {
 
     fun setHidden(songUri: String, isHidden: Boolean) {
         prefManager.setHiddenPackage(songUri, isHidden)
+        invalidateCache()
+    }
+
+    fun setNigate(songUri: String, isNigate: Boolean) {
+        prefManager.setNigatePackage(songUri, isNigate)
         invalidateCache()
     }
 

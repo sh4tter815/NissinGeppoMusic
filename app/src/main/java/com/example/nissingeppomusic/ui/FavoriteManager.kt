@@ -159,3 +159,45 @@ fun handleExtFavoriteTap(
         }
     }
 }
+
+/** お気に入りから再生する時のキューの範囲（M435） */
+enum class FavoritePlayScope { FAVORITES, ALL, ARTIST, ALBUM }
+
+/**
+ * お気に入り再生ポップアップの状態ホルダー（M435）。
+ * MergeScreen の最大ラムダの捕捉を増やさないため、対象曲とお気に入り一覧の控えをここに集約する
+ */
+class FavoritePlayState {
+    var target by mutableStateOf<AppInfo?>(null)
+    var favorites: List<AppInfo> = emptyList()
+    fun open(song: AppInfo, favoritesList: List<AppInfo>) {
+        target = song
+        favorites = favoritesList
+    }
+    fun clear() {
+        target = null
+        favorites = emptyList()
+    }
+}
+
+/**
+ * 選んだ範囲で再生キューの元になる曲リストを作る（M435）。タップした曲は必ず含む。
+ * 苦手の曲は自動でキューに入れない（M435。タップした曲自身は自分で選んだので例外）
+ */
+fun buildFavoritePlayQueue(scope: FavoritePlayScope, song: AppInfo, favorites: List<AppInfo>, all: List<AppInfo>): List<AppInfo> {
+    fun isTrack(a: AppInfo): Boolean =
+        !a.packageName.startsWith("artist::") && !a.packageName.startsWith("album::") && !a.packageName.startsWith("ext|")
+    val tracks = all.filter { isTrack(it) && !it.isHidden }
+    val base = when (scope) {
+        FavoritePlayScope.FAVORITES -> favorites.filter { isTrack(it) }
+        FavoritePlayScope.ALL -> tracks
+        FavoritePlayScope.ARTIST -> {
+            val names = splitArtists(song.artist)
+            tracks.filter { t -> splitArtists(t.artist).any { it in names } }
+                .sortedWith(compareBy({ it.album }, { it.trackNumber }, { it.label }))
+        }
+        FavoritePlayScope.ALBUM -> tracks.filter { song.album.isNotBlank() && it.album == song.album }
+            .sortedWith(compareBy({ if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }, { it.label }))
+    }
+    return base.filter { !it.isNigate || it.packageName == song.packageName }
+}

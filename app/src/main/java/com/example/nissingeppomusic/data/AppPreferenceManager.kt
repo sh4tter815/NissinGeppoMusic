@@ -251,6 +251,36 @@ class AppPreferenceManager(private val context: Context) {
         prefs.edit().putStringSet("hidden_packages", current).apply()
     }
 
+    fun getNigatePackages(): Set<String> {
+        // M435: 非表示と同じ合成方式（設定側＋DB）
+        val base = (prefs.getStringSet("nigate_packages", emptySet()) ?: emptySet()).toMutableSet()
+        try {
+            libraryDb?.nigateUris()?.let { base.addAll(it) }
+        } catch (e: Exception) {
+        }
+        return base
+    }
+
+    fun setNigatePackage(packageName: String, isNigate: Boolean) {
+        val id = dbTrackIdByUri(packageName)
+        if (id != null) {
+            try {
+                libraryDb?.updateUserData(id, isNigate = isNigate)
+            } catch (e: Exception) {
+            }
+            val cur = (prefs.getStringSet("nigate_packages", emptySet()) ?: emptySet()).toMutableSet()
+            if (cur.remove(packageName)) prefs.edit().putStringSet("nigate_packages", cur).apply()
+            return
+        }
+        val current = (prefs.getStringSet("nigate_packages", emptySet()) ?: emptySet()).toMutableSet()
+        if (isNigate) {
+            current.add(packageName)
+        } else {
+            current.remove(packageName)
+        }
+        prefs.edit().putStringSet("nigate_packages", current).apply()
+    }
+
     // 読み仮名マップのパース結果を使い回す（M379: 呼ばれるたびに JSON をパースし直さない。
     // 保存内容が変わったら自動で読み直す）
     @Volatile private var yomiMapCacheRaw: String? = null

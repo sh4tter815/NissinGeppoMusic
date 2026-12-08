@@ -358,6 +358,26 @@ class MusicPlayerManager(context: Context) {
         playQueue(listOf(QueueItem(uriString, title, artist, album, albumArt, filePath)), 0)
     }
 
+    /**
+     * 次に再生（M435）: キューを作り直さず、再生中の曲の直後に1曲だけ差し込む。
+     * キューが空ならその曲だけを再生する
+     */
+    fun playNext(item: QueueItem) {
+        try {
+            if (queue.isEmpty() || currentQueueIndex < 0) {
+                playQueue(listOf(item), 0)
+                return
+            }
+            val insertAt = (currentQueueIndex + 1).coerceIn(0, queue.size)
+            val updated = queue.toMutableList()
+            updated.add(insertAt, item)
+            queue = updated
+            val playerIndex = (exoPlayer.currentMediaItemIndex + 1).coerceIn(0, exoPlayer.mediaItemCount)
+            exoPlayer.addMediaItem(playerIndex, buildMediaItem(item, withArtwork = false))
+            refreshPlayOrder()
+        } catch (_: Exception) {}
+    }
+
     // リピート切替: オフ → 全曲 → 1曲 → オフ…
     fun cycleRepeatMode() {
         repeatMode = (repeatMode + 1) % 3

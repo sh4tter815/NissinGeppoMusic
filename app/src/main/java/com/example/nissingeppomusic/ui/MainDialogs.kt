@@ -52,7 +52,12 @@ import com.example.nissingeppomusic.data.ThumbnailManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogButtonRow
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
+import com.example.nissingeppomusic.ui.components.LucideDisc
+import com.example.nissingeppomusic.ui.components.LucideDraw
 import com.example.nissingeppomusic.ui.components.LucideFolder
+import com.example.nissingeppomusic.ui.components.LucideHeart
+import com.example.nissingeppomusic.ui.components.LucideListMusic
+import com.example.nissingeppomusic.ui.components.LucideUser
 import com.example.nissingeppomusic.ui.components.LucideTrash
 import com.example.nissingeppomusic.ui.components.LucideIcon
 import com.example.nissingeppomusic.ui.components.LucideMusic
@@ -429,5 +434,48 @@ fun NewFolderDialog(
             dismissText = "キャンセル",
             onDismiss = onDismiss
         )
+    }
+}
+
+/**
+ * お気に入りから再生する時の範囲選択（M435）: 選んだ曲の後に、
+ * 次の曲をどう自動再生するか（キューに入れる曲の範囲）を選ばせる
+ */
+@Composable
+fun FavoritePlayScopeDialog(
+    song: AppInfo,
+    onSelect: (FavoritePlayScope) -> Unit,
+    onDismiss: () -> Unit
+) {
+    BlurDialog(onDismissRequest = onDismiss) {
+        BlurDialogTitle("次の曲はどう再生しますか", icon = LucidePlay, onClose = onDismiss)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "「${song.label}」から再生します",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        FavoritePlayScopeRow(LucideHeart, "お気に入りだけで再生") { onSelect(FavoritePlayScope.FAVORITES) }
+        FavoritePlayScopeRow(LucideListMusic, "すべての曲で再生") { onSelect(FavoritePlayScope.ALL) }
+        FavoritePlayScopeRow(LucideUser, "同じアーティストだけで再生") { onSelect(FavoritePlayScope.ARTIST) }
+        FavoritePlayScopeRow(LucideDisc, "同じアルバムだけで再生") { onSelect(FavoritePlayScope.ALBUM) }
+    }
+}
+
+@Composable
+private fun FavoritePlayScopeRow(icon: LucideDraw, label: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .pressScale()
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 12.dp)
+    ) {
+        LucideIcon(icon = icon, size = 20.dp, color = Color.White)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(text = label, color = Color.White, fontSize = 15.sp)
     }
 }

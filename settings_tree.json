@@ -1,5 +1,5 @@
 {
- "version": 99,
+ "version": 100,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -2496,6 +2496,71 @@
     }
    ],
    "desc": "更新やバックアップなど、その他の設定です"
+  }
+ ],
+ "longPressOptions": [
+  {
+   "kind": "basic",
+   "label": "基本操作",
+   "desc": "次に再生と、この曲のアルバム・アーティストへの移動",
+   "actions": [
+    "playnext",
+    "album",
+    "artist",
+    "nigate"
+   ]
+  },
+  {
+   "kind": "playlist",
+   "label": "プレイリスト",
+   "desc": "マイプレイリストへの追加・取り外しをします",
+   "actions": [
+    "playlistNew",
+    "playlistItems"
+   ]
+  },
+  {
+   "kind": "library",
+   "label": "ライブラリ",
+   "desc": "読み仮名と検索用別名を登録・変更します",
+   "actions": [
+    "yomi",
+    "yomiDelete",
+    "aliasAdd",
+    "aliasItems"
+   ]
+  },
+  {
+   "kind": "hide",
+   "label": "非表示",
+   "desc": "この曲を一覧に表示しないようにします",
+   "actions": [
+    "hide"
+   ]
+  },
+  {
+   "kind": "remove",
+   "label": "ライブラリから削除",
+   "desc": "この曲の登録とキャッシュを削除します（音声ファイルは消えません）",
+   "actions": [
+    "remove"
+   ]
+  },
+  {
+   "kind": "path",
+   "label": "楽曲パス",
+   "desc": "ファイルの保存場所を確認します",
+   "actions": [
+    "pathCopy"
+   ]
+  },
+  {
+   "kind": "close",
+   "label": "閉じる",
+   "desc": "この画面を閉じます",
+   "actions": [
+    "close"
+   ]
   }
  ]
 }

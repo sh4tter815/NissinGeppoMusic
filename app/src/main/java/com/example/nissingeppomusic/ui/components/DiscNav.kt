@@ -714,6 +714,26 @@ fun DiscGlyph(kind: String, accentColor: Color) {
                 drawCircle(color = ink, radius = 10f * sc, center = Offset(12f * sc, 12f * sc), style = ls)
                 drawCircle(color = ink, radius = 2f * sc, center = Offset(12f * sc, 12f * sc), style = ls)
             }
+            "play" -> {
+                // Lucide "play"
+                val ls = Stroke(width = w * (2f / 24f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val sc = w / 24f
+                drawPath(lucidePath("M6 3l14 9-14 9V3z", sc), color = ink, style = ls)
+            }
+            "skip-forward" -> {
+                // Lucide "skip-forward"
+                val ls = Stroke(width = w * (2f / 24f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val sc = w / 24f
+                drawPath(lucidePath("M5 3l14 9-14 9V3z", sc), color = ink, style = ls)
+                drawLine(color = ink, start = Offset(19f * sc, 5f * sc), end = Offset(19f * sc, 19f * sc), strokeWidth = w * (2f / 24f), cap = StrokeCap.Round)
+            }
+            "nigate" -> {
+                // 苦手の印（M435）: ハートに斜線
+                val ls = Stroke(width = w * (2f / 24f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val sc = w / 24f
+                drawPath(lucidePath("M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5", sc), color = ink, style = ls)
+                drawLine(color = ink, start = Offset(6f * sc, 19f * sc), end = Offset(19f * sc, 6f * sc), strokeWidth = w * (2f / 24f), cap = StrokeCap.Round)
+            }
             "update" -> {
                 drawArc(color = ink, startAngle = -60f, sweepAngle = 260f, useCenter = false, topLeft = Offset(w * 0.14f, h * 0.14f), size = Size(w * 0.72f, h * 0.72f), style = Stroke(width = w * 0.06f, cap = StrokeCap.Round))
                 val tri = Path()
@@ -1374,6 +1394,15 @@ fun DiscAppItem(
                                 .align(Alignment.TopEnd)
                                 .size(14.dp)
                                 .clip(RoundedCornerShape(4.dp))
+                        )
+                    }
+                    // お気に入り登録済みの曲はピンクの♡をアイコン右上に付ける（M435）
+                    if (app.isFavorite && sourceAppIconBmp == null) {
+                        LucideIcon(
+                            icon = LucideHeart,
+                            size = 13.dp,
+                            color = Color(0xFFFF5C8A),
+                            modifier = Modifier.align(Alignment.TopEnd)
                         )
                     }
                 }
