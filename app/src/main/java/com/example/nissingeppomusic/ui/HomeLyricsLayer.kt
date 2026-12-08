@@ -47,6 +47,7 @@ fun HomeLyricsLayer(
     lyricsDisplayMode: String,
     lines: List<LyricLine>?,
     positionMs: Long,
+    isPlaying: Boolean = true,
     lyricOffsetMs: Long,
     lyricsLoading: Boolean,
     translations: List<String>?,
@@ -158,12 +159,14 @@ fun HomeLyricsLayer(
                     darkVeil = darkVeil,
                     songTitle = songTitle,
                     songArtist = songArtist,
-                    songSubTitle = songSubTitle
+                    songSubTitle = songSubTitle,
+                    isPlaying = isPlaying
                 )
             }
             // 間奏アート（枠外・画面幅いっぱい）。縦位置は枠内アートと同じ（枠の上端＋枠高さの20%）
             if (pvInterludeArt && pvInterludeNow) {
                 PvInterludeArt(
+                    isPlaying = isPlaying,
                     accentColor = effectiveAccent,
                     modifier = Modifier
                         .fillMaxWidth()
