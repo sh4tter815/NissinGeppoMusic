@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +94,7 @@ fun ArtistInfoPopup(
     artistName: String? = null,
     descSource: String? = null,
     browseFocus: BrowseFocusState? = null,
+    onJumpToArtist: ((String) -> Unit)? = null,
     trackTitle: String? = null,
     trackArtist: String? = null
 ) {
@@ -154,6 +156,20 @@ fun ArtistInfoPopup(
                     .clickable { pickerOpen = true }
                     .padding(vertical = 4.dp)
             )
+        }
+        if (artistName != null && onJumpToArtist != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                    .clickable { onJumpToArtist(artistName); onDismiss() }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "このアーティストへジャンプ",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.5.sp
+                )
+            }
         }
         if (trackTitle != null) {
             Spacer(modifier = Modifier.height(10.dp))
