@@ -30,6 +30,7 @@ fun rememberAutoFolderContent(
     foldersMap: Map<String, Pair<String, List<String>>>,
     folderPackages: List<String>,
     rankingArtist: String?,
+    favoriteOrder: List<String> = emptyList(),
     yomiMap: Map<String, String> = emptyMap(),
     estimatedYomiKeys: Set<String> = emptySet()
 ): AutoFolderContent {
@@ -85,7 +86,7 @@ val discApps = when {
             }
         }
     }
-    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, yomiMap, estimatedYomiKeys, extArtworks, extSourceIcons)
+    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, favoriteOrder, yomiMap, estimatedYomiKeys, extArtworks, extSourceIcons)
     selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
     else -> {
         // 手動フォルダの中身: 曲に混ざっている "folder::<id>" は子フォルダ項目として出す（入れ子、M274）
