@@ -393,6 +393,27 @@ class YomiEditState {
         index++
         return index < queue.size
     }
+    /**
+     * 長押し経由の開始（M433）: 対象が読み仮名なし一覧に含まれていれば、その一覧をキューにして
+     * 対象から始める（読み仮名なしフォルダでタップした時と同じ連続登録になる）。
+     * 含まれていなければ対象だけの単発にする
+     */
+    fun startLongPress(tracks: List<AppInfo>, yomiMap: Map<String, String>, estimatedYomiKeys: Set<String>, target: AppInfo) {
+        val backlog = smartFolderTracks(
+            "smart::noruby", tracks,
+            stats = emptyMap(),
+            lyricsPresence = emptyMap(),
+            favorites = emptySet(),
+            yomiMap = yomiMap,
+            estimatedYomiKeys = estimatedYomiKeys
+        )
+        if (backlog.any { it.packageName == target.packageName }) {
+            start(backlog, target)
+        } else {
+            queue = listOf(target)
+            index = 0
+        }
+    }
     fun clear() {
         queue = emptyList()
         index = 0
