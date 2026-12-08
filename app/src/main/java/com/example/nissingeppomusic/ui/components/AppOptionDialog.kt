@@ -32,13 +32,22 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.app.Activity
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.TagValues
+import com.example.nissingeppomusic.data.TagWriter
 import com.example.nissingeppomusic.data.SettingsTreeData
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.ui.SongHeaderInfo
 import com.example.nissingeppomusic.ui.SongInfoHeader
 import com.example.nissingeppomusic.ui.TrackYomiDialog
 import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppOptionDialog(
@@ -62,9 +71,12 @@ fun AppOptionDialog(
     onPlayNext: (AppInfo) -> Unit = {},
     // 苦手の登録・解除（M435）
     onToggleNigate: (AppInfo) -> Unit = {},
+    // タグ編集の保存後にライブラリを読み直す（M437）
+    onTagsEdited: (AppInfo) -> Unit = {},
     status: com.example.nissingeppomusic.ui.SongHeaderStatus = com.example.nissingeppomusic.ui.SongHeaderStatus.SELECTED
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     var showYomiInputDialog by remember { mutableStateOf(false) }
     var showAliasDialog by remember { mutableStateOf(false) }
@@ -72,6 +84,33 @@ fun AppOptionDialog(
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
     var showRemoveConfirmDialog by remember { mutableStateOf(false) }
     var newPlaylistNameInput by remember { mutableStateOf("") }
+    // タグ編集（M437）
+    var showTagEditDialog by remember { mutableStateOf(false) }
+    var tagTitleInput by remember { mutableStateOf(app.label) }
+    var tagArtistInput by remember { mutableStateOf(app.artist) }
+    var tagAlbumInput by remember { mutableStateOf(app.album) }
+    var pendingTagSave by remember { mutableStateOf<TagValues?>(null) }
+    // 他アプリ所有ファイルへの書き込み許可（MediaStore）を取るランチャー。許可後に一時ファイル経由で書き戻す
+    val writeRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val pending = pendingTagSave
+        pendingTagSave = null
+        if (pending != null) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                scope.launch {
+                    val ok = TagWriter.writeTagsViaStore(context, Uri.parse(app.packageName), app.filePath, pending)
+                    if (ok) {
+                        android.widget.Toast.makeText(context, "タグを保存しました", android.widget.Toast.LENGTH_SHORT).show()
+                        TagWriter.rescan(context, app.filePath) { onTagsEdited(app) }
+                        onDismiss()
+                    } else {
+                        android.widget.Toast.makeText(context, "タグの保存に失敗しました", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else {
+                android.widget.Toast.makeText(context, "書き込みが許可されませんでした", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     // 楽曲ファイルのタグ情報（作曲者・リリース年など）。ローカルファイルのときだけ読み込む
     var tagInfo by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
@@ -305,6 +344,99 @@ fun AppOptionDialog(
                 fontWeight = fontWeight
             )
         }
+    } else if (showTagEditDialog) {
+        BlurDialog(onDismissRequest = { showTagEditDialog = false }) {
+            BlurDialogTitle("タグを編集", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucidePencil, onClose = { showTagEditDialog = false })
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "保存すると、音声ファイル自体に書き込まれます。空欄にした項目はタグが削除されます。",
+                color = Color.LightGray,
+                fontSize = 13.sp,
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(text = "曲名", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedTextField(
+                value = tagTitleInput,
+                onValueChange = { tagTitleInput = it },
+                singleLine = true,
+                textStyle = textStyle,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Gray
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(text = "アーティスト名", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedTextField(
+                value = tagArtistInput,
+                onValueChange = { tagArtistInput = it },
+                singleLine = true,
+                textStyle = textStyle,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Gray
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(text = "アルバム名", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+            Spacer(modifier = Modifier.height(4.dp))
+            OutlinedTextField(
+                value = tagAlbumInput,
+                onValueChange = { tagAlbumInput = it },
+                singleLine = true,
+                textStyle = textStyle,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.Gray
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            BlurDialogButtonRow(
+                confirmText = "保存",
+                onConfirm = {
+                    val values = TagValues(tagTitleInput.trim(), tagArtistInput.trim(), tagAlbumInput.trim())
+                    showTagEditDialog = false
+                    if (TagWriter.canWriteDirectly(app.filePath)) {
+                        scope.launch {
+                            val ok = TagWriter.writeTagsToFile(java.io.File(app.filePath), values)
+                            if (ok) {
+                                android.widget.Toast.makeText(context, "タグを保存しました", android.widget.Toast.LENGTH_SHORT).show()
+                                TagWriter.rescan(context, app.filePath) { onTagsEdited(app) }
+                                onDismiss()
+                            } else {
+                                android.widget.Toast.makeText(context, "タグの保存に失敗しました", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } else {
+                        // 他アプリ所有のファイルは MediaStore の書き込み許可を取ってから書き戻す
+                        pendingTagSave = values
+                        try {
+                            val sender = MediaStore.createWriteRequest(context.contentResolver, listOf(Uri.parse(app.packageName))).intentSender
+                            writeRequestLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                        } catch (e: Exception) {
+                            pendingTagSave = null
+                            android.widget.Toast.makeText(context, "タグの保存に失敗しました", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                dismissText = "キャンセル",
+                onDismiss = { showTagEditDialog = false },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
     } else if (showRemoveConfirmDialog) {
         BlurDialog(onDismissRequest = { showRemoveConfirmDialog = false }) {
             BlurDialogTitle("ライブラリから削除", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideTrash, onClose = { showRemoveConfirmDialog = false })
@@ -453,7 +585,7 @@ fun AppOptionDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 102.dp)
-                            .height(128.dp)
+                            .height(100.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -494,7 +626,7 @@ fun AppOptionDialog(
                         // スクロールできることが分かるよう、左端にスクロールバーを出す（M350）
                         val tagMax = tagScrollState.maxValue
                         if (tagMax in 1 until Int.MAX_VALUE) {
-                            val boxHPx = 128f * density
+                            val boxHPx = 100f * density
                             val thumbHPx = maxOf(boxHPx * boxHPx / (boxHPx + tagMax), 24f * density)
                             val thumbYPx = (boxHPx - thumbHPx) * (tagScrollState.value.toFloat() / tagMax)
                             Box(
@@ -507,7 +639,27 @@ fun AppOptionDialog(
                         }
                     }
                 }
-                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 236.dp else 100.dp)) {
+                if (hasTagArea) {
+                    // タグ編集ボタン（M437）: 詳細情報の下に横長で置く。保存するとファイル自体に書き込まれる
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 208.dp, start = 20.dp, end = 20.dp)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .pressScale()
+                            .clickable { showTagEditDialog = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LucideIcon(LucidePencil, size = 15.dp, color = Color.White)
+                            Spacer(Modifier.width(8.dp))
+                            Text(text = "タグを編集", color = Color.White, fontSize = 13.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                        }
+                    }
+                }
+                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 248.dp else 100.dp)) {
                     DiscWheel(
                         entries = categories.map { cat ->
                             DiscEntry(
