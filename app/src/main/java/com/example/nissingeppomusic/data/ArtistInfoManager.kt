@@ -472,6 +472,51 @@ object ArtistInfoManager {
         }
     }
 
+    /** 説明文の候補（M488）: 出典ラベルと本文 */
+    data class DescCandidate(val source: String, val text: String)
+
+    /** 説明文の候補を全ソースから集める（M488）: VocaDB → 初音ミクWiki → Wikipedia（日→英） */
+    suspend fun fetchArtistDescriptionCandidates(context: Context, name: String): List<DescCandidate> = withContext(Dispatchers.IO) {
+        val out = mutableListOf<DescCandidate>()
+        fun add(source: String, text: String?) {
+            val t = text?.trim()?.takeIf { it.isNotBlank() } ?: return
+            if (out.any { it.text == t }) return
+            out += DescCandidate(source, t)
+        }
+        try { add("VocaDB", VocaDbManager.fetchArtistDescription(name)) } catch (e: Exception) { }
+        try { add("初音ミクWiki", mikuWikiDescription(name)) } catch (e: Exception) { }
+        val ja = try { wikiSummary("ja", name) } catch (e: Exception) { null }
+        add("Wikipedia", ja?.text)
+        val en = try { wikiSummary("en", name) } catch (e: Exception) { null }
+        if (en?.text != null && en.text != ja?.text) add("Wikipedia（英語）", en.text)
+        out
+    }
+
+    /**
+     * 説明文を手動で選んで保存する（M488）。日本語でない文は翻訳してから保存する（M486と同じ方針）。
+     * 保存した最終テキストを返す（失敗したら null）。手動の印を付けるので、以後の自動取得では上書きされない
+     */
+    suspend fun setArtistDescriptionManually(context: Context, name: String, text: String, source: String): String? = withContext(Dispatchers.IO) {
+        var finalText = text
+        if (finalText.none { it in '\u3040'..'\u30FF' }) {
+            val translated = try { translateDescription(finalText) } catch (e: Exception) { null }
+            if (!translated.isNullOrBlank()) finalText = translated
+        }
+        val prevImageUrl = try {
+            libraryDb(context).readArtistInfo(name)?.imageUrl?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            null
+        }
+        writeArtistMeta(context, name, finalText, prevImageUrl, preserveFetchedAt = false, descSource = source)
+        try { AppPreferenceManager(context).setManualDescArtist(name, true) } catch (e: Exception) { }
+        finalText
+    }
+
+    /** 説明文の手動選択をやめて自動選択に戻す（M488） */
+    fun clearArtistDescriptionManual(context: Context, name: String) {
+        try { AppPreferenceManager(context).setManualDescArtist(name, false) } catch (e: Exception) { }
+    }
+
     suspend fun fetchArtistInfo(context: Context, name: String): Info? = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext null
         val key = keyOf("artist|$name")
@@ -489,15 +534,20 @@ object ArtistInfoManager {
         var fresh = false
         // 説明の取得順（M431）: VocaDB → 初音ミクWiki（atwiki、M336）→ Wikipedia。
         // 取れた順に採用し、引用元も一緒に記録する。どれも取れなければキャッシュの説明を使う
-        val vocaDesc = try {
+        // 説明文を手動で選んだアーティストは、自動取得で上書きしない（M488）
+        val descManual = try { AppPreferenceManager(context).isManualDescArtist(name) } catch (e: Exception) { false }
+        val vocaDesc = if (descManual) null else try {
             VocaDbManager.fetchArtistDescription(name)
         } catch (e: Exception) {
             null
         }
-        val mikuDesc = if (vocaDesc == null) mikuWikiDescription(name) else null
+        val mikuDesc = if (!descManual && vocaDesc == null) mikuWikiDescription(name) else null
         val wikiJa = wikiSummary("ja", name)
         val wiki = wikiJa ?: wikiSummary("en", name)
         when {
+            descManual -> {
+                // 手動で選んだ説明をそのまま使う
+            }
             vocaDesc != null -> {
                 desc = vocaDesc
                 descSource = "VocaDB"
