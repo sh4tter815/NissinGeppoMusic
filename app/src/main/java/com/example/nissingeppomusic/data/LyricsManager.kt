@@ -173,11 +173,11 @@ object LyricsManager {
      *  曲名行・歌手名行はキーワードに当たらないので、最初のクレジット行より前は丸ごと落とす。
      *  クレジットに挟まれた短い行（歌手名行など）と、「作詞：」のように値が空の行に続く
      *  名前だけの行（2行に分かれたクレジット）も一緒に落とす。
-     *  対象は冒頭だけ: 最初のクレジットが10秒より後にある曲は、途中・最後尾のクレジットとして残す */
+     *  対象は冒頭だけ: 最初のクレジットが30秒より後にある曲は、途中・最後尾のクレジットとして残す */
     private val creditLabelOnlyRegex = Regex("""^(作詞|作曲|編曲|作词|编曲|詞|曲|作詞・作曲|作詞作曲|词|Lyrics|Composer|Arranger|Music)[：:・/／、\s]*$""")
     private fun stripCreditLines(lines: List<LyricLine>): List<LyricLine> {
         val first = lines.take(7).indexOfFirst { isCreditLine(it.text) }
-        if (first < 0 || lines[first].timeMs > 10000L) return lines
+        if (first < 0 || lines[first].timeMs > 30000L) return lines
         var i = first
         var expectNameLine = false
         while (i < lines.size) {
@@ -657,7 +657,7 @@ object LyricsManager {
                         } catch (e: Exception) {
                             emptyList()
                         }
-                        if (krcParsed2.isNotEmpty() && krcParsed2.any { it.words.isNotEmpty() } && lastKugouKrcArtistMatched && !bodyHasSimplified(krcText)) {
+                        if (krcParsed2.isNotEmpty() && krcParsed2.any { it.words.isNotEmpty() } && lastKugouKrcArtistMatched) {
                             try {
                                 cache.writeText(linesToLrc(krcParsed2), Charsets.UTF_8)
                                 File(cache.absolutePath + ".krc").writeText(krcText, Charsets.UTF_8)
@@ -705,9 +705,8 @@ object LyricsManager {
                 emptyList()
             }
             if (parsedKrcFirst.isNotEmpty() && parsedKrcFirst.any { it.words.isNotEmpty() }) {
-                // 本文に簡体字が混ざっているKRCも即採用しない（LRCLIBを優先する）
-                val krcSimplified = bodyHasSimplified(kugouKrcFirst)
-                if (lastKugouKrcArtistMatched && !krcSimplified) {
+                // アーティストが一致していれば、本文に簡体字が混ざっていても即採用する（M453）
+                if (lastKugouKrcArtistMatched) {
                     try {
                         cache.writeText(linesToLrc(parsedKrcFirst), Charsets.UTF_8)
                         File(cache.absolutePath + ".krc").writeText(kugouKrcFirst, Charsets.UTF_8)
@@ -718,9 +717,8 @@ object LyricsManager {
                     return@withContext parsedKrcFirst
                 } else {
                     pendingKrc = kugouKrcFirst to parsedKrcFirst
-                    // LRCLIB側にアーティスト一致を要求するのは「アーティスト不一致だけ」が理由のとき。
-                    // 簡体字が理由のときは、LRCLIBの通常の採用基準で優先する
-                    pendingStrict = !lastKugouKrcArtistMatched && !krcSimplified
+                    // ここへ来るのはアーティスト不一致のときだけ（M453）
+                    pendingStrict = true
                 }
             }
         }
