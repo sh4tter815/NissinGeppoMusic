@@ -424,6 +424,21 @@ private fun splitArtistsUncached(artist: String): List<String> {
     return if (out.isEmpty()) listOf(artist.trim()) else out.distinct()
 }
 
+private val FEAT_MARKER_REGEX = Regex("""\b(?:featuring|feat|ft)\.?\s*""", RegexOption.IGNORE_CASE)
+
+/**
+ * アーティスト表記の feat. 以降に書かれた名前だけを取り出す（M462）。
+ * 例: "wowaka feat. 初音ミク" → ["初音ミク"]。feat が無ければ空。
+ * メイン側に既にいる名前は除く
+ */
+fun featArtistNames(artist: String): List<String> {
+    val m = FEAT_MARKER_REGEX.find(artist) ?: return emptyList()
+    val tail = artist.substring(m.range.last + 1)
+    if (tail.isBlank()) return emptyList()
+    val mainNames = splitArtists(artist.substring(0, m.range.first))
+    return splitArtists(tail).filter { it !in mainNames }
+}
+
 /**
  * アーティストを「本人（メイン名＋（）内の別名）」の組で返す（M363）。
  * 例: "wowaka （現実逃避P） Feat. 初音ミク" → [("wowaka", ["現実逃避P"]), ("初音ミク", [])]
@@ -705,69 +720,65 @@ private fun computeDisplayedAppsBaseUncached(
             ))
     }
     searchQuery.isNotBlank() -> {
-        // 検索は並び替えモードごとに分ける: 曲名／アーティスト名／アルバム名、
-        // それぞれのインデックスで探せるようにする（M459）
+        // 検索は並び替えモードに関係なく全部を対象にし、曲→アーティスト→アルバムの
+        // インデックス順に並べる（M465。M459のモード別検索を置き換え、曲名優先）
         val yomiMap = prefs.getYomiMap()
-        when (librarySortMode) {
-            "artist" -> artistGrouping(allApps).entries
-                .filter { (name, _) ->
-                    name.contains(searchQuery, ignoreCase = true) ||
-                            (yomiMap["artist::$name"] ?: "").contains(searchQuery, ignoreCase = true)
-                }
-                .map { (name, artistTracks) ->
-                    val first = artistTracks.first()
-                    val artistYomi = yomiMap["artist::$name"] ?: ""
-                    val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else name)
-                    val infoArt = context?.let { ArtistInfoManager.cachedArtistImage(it, name) }
-                    first.copy(
-                        label = name,
-                        packageName = "artist::" + name,
-                        initialJapanese = jp,
-                        initialEnglish = en,
-                        customYomi = artistYomi,
-                        albumArt = infoArt ?: first.albumArt,
-                        iconBitmap = infoArt?.let { artistIconBitmap(name, it) } ?: first.iconBitmap
-                    )
-                }
-                .sortedWith(compareBy(
-                    { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
-                    { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
-                    { it.label.lowercase() }
-                ))
-            "album" -> allApps.filter { !it.isHidden }
-                .groupBy { it.album }
-                .values
-                .filter { albumTracks ->
-                    val album = albumTracks.first().album
-                    album.isNotBlank() && (album.contains(searchQuery, ignoreCase = true) ||
-                            (yomiMap["album::$album"] ?: "").contains(searchQuery, ignoreCase = true))
-                }
-                .map { albumTracks ->
-                    val first = albumTracks.first()
-                    val albumYomi = yomiMap["album::" + first.album] ?: ""
-                    val (jp, en) = initialsOfLabel(if (albumYomi.isNotBlank()) albumYomi else first.album)
-                    first.copy(
-                        label = first.album,
-                        packageName = "album::" + first.album,
-                        initialJapanese = jp,
-                        initialEnglish = en,
-                        customYomi = albumYomi
-                    )
-                }
-                .sortedWith(compareBy(
-                    { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
-                    { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
-                    { it.label.lowercase() }
-                ))
-            else -> allApps.filter {
-                (it.label.contains(searchQuery, ignoreCase = true) ||
-                        it.artist.contains(searchQuery, ignoreCase = true) ||
-                        it.album.contains(searchQuery, ignoreCase = true) ||
-                        it.customYomi.contains(searchQuery, ignoreCase = true) ||
-                        it.initialJapanese.contains(searchQuery, ignoreCase = true) ||
-                        it.searchAliases.any { alias -> alias.contains(searchQuery, ignoreCase = true) }) && !it.isHidden
+        val initialOrder = compareBy<AppInfo>(
+            { val i = INDEX_ITEMS.indexOf(it.initialJapanese); if (i < 0) INDEX_ITEMS.size else i },
+            { hiraganaSortKey(if (it.customYomi.isNotBlank()) it.customYomi else it.label) },
+            { it.label.lowercase() }
+        )
+        val artistItems = artistGrouping(allApps).entries
+            .filter { (name, _) ->
+                name.contains(searchQuery, ignoreCase = true) ||
+                        (yomiMap["artist::$name"] ?: "").contains(searchQuery, ignoreCase = true)
             }
+            .map { (name, artistTracks) ->
+                val first = artistTracks.first()
+                val artistYomi = yomiMap["artist::$name"] ?: ""
+                val (jp, en) = initialsOfLabel(if (artistYomi.isNotBlank()) artistYomi else name)
+                val infoArt = context?.let { ArtistInfoManager.cachedArtistImage(it, name) }
+                first.copy(
+                    label = name,
+                    packageName = "artist::" + name,
+                    initialJapanese = jp,
+                    initialEnglish = en,
+                    customYomi = artistYomi,
+                    albumArt = infoArt ?: first.albumArt,
+                    iconBitmap = infoArt?.let { artistIconBitmap(name, it) } ?: first.iconBitmap
+                )
+            }
+            .sortedWith(initialOrder)
+        val albumItems = allApps.filter { !it.isHidden }
+            .groupBy { it.album }
+            .values
+            .filter { albumTracks ->
+                val album = albumTracks.first().album
+                album.isNotBlank() && (album.contains(searchQuery, ignoreCase = true) ||
+                        (yomiMap["album::$album"] ?: "").contains(searchQuery, ignoreCase = true))
+            }
+            .map { albumTracks ->
+                val first = albumTracks.first()
+                val albumYomi = yomiMap["album::" + first.album] ?: ""
+                val (jp, en) = initialsOfLabel(if (albumYomi.isNotBlank()) albumYomi else first.album)
+                first.copy(
+                    label = first.album,
+                    packageName = "album::" + first.album,
+                    initialJapanese = jp,
+                    initialEnglish = en,
+                    customYomi = albumYomi
+                )
+            }
+            .sortedWith(initialOrder)
+        val trackItems = allApps.filter {
+            (it.label.contains(searchQuery, ignoreCase = true) ||
+                    it.artist.contains(searchQuery, ignoreCase = true) ||
+                    it.album.contains(searchQuery, ignoreCase = true) ||
+                    it.customYomi.contains(searchQuery, ignoreCase = true) ||
+                    it.initialJapanese.contains(searchQuery, ignoreCase = true) ||
+                    it.searchAliases.any { alias -> alias.contains(searchQuery, ignoreCase = true) }) && !it.isHidden
         }
+        trackItems + artistItems + albumItems
     }
     librarySortMode == "album" -> {
         val yomiMap = prefs.getYomiMap()
