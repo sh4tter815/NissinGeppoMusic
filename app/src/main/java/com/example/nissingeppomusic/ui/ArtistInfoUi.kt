@@ -53,6 +53,8 @@ import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.data.ThumbnailManager
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideImage
+import com.example.nissingeppomusic.ui.components.LucidePencil
 import com.example.nissingeppomusic.ui.components.LucideUser
 import com.example.nissingeppomusic.ui.components.LucideX
 import com.example.nissingeppomusic.ui.components.pressScale
