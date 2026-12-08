@@ -2682,9 +2682,14 @@ DisposableEffect(overlayLifecycleOwner) {
                     repo.setNigate(targetApp.packageName, !targetApp.isNigate)
                     refreshApps()
                 },
-                onTagsEdited = { refreshApps(true) },
+                onTagsEdited = {
+                    // タグ編集後は即更新し、MediaStore への反映遅れに備えて少し置いてもう一度更新する（M461）
+                    refreshApps(true)
+                    coroutineScope.launch { delay(1500); refreshApps(true) }
+                },
                 onSaveCredits = { targetApp, credits ->
                     repo.setTrackCredits(targetApp, credits)
+                    CacheWarmupManager.warmupCreditArtists(context, credits.map { it.name })
                     refreshApps(true)
                 },
                 onSetYomi = { targetApp, yomi ->
