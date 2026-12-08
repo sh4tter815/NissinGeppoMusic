@@ -671,12 +671,16 @@ object LyricsManager {
                     if (krcParsed.isNotEmpty()) return@withContext krcParsed
                 }
                 // 文字同期なしのキャッシュ（LRCLIB由来など）の場合は、Kugouに文字同期（KRC）が
-                // ないか一度だけ確認し、あればそちらへ差し替える。無いことを確認したら
-                // .nokrc マーカーを残し、次回からは確認しない
+                // ないか確認し、あればそちらへ差し替える。無いことを確認したら
+                // .nokrc マーカーを残すが、印を永久に信じると、確認に失敗した時や
+                // 後からKRCが用意された時に一生差し替わらなくなる（M482）。
+                // 印が24時間より古ければ確認し直す
                 val noKrcFile = File(cache.absolutePath + ".nokrc")
+                val noKrcFresh = noKrcFile.exists() &&
+                    System.currentTimeMillis() - noKrcFile.lastModified() < 24L * 60 * 60 * 1000
                 // 手動で選んだ歌詞（M422の .manual）は自動の文字同期差し替えの対象にしない（M427）。
                 // ここで差し替えると、候補から選んだ行同期バージョンが次回読み込みで別バージョンに化ける
-                if (netAllowed && !noKrcFile.exists() && title.isNotBlank() && !isManualLyrics(context, title, artist, album)) {
+                if (netAllowed && !noKrcFresh && title.isNotBlank() && !isManualLyrics(context, title, artist, album)) {
                     val qTitle = title.replace(Regex("""^\\s*\\d{1,3}\\s*[.．、:：_\\-]\\s*"""), "").ifBlank { title }
                     val krcText = try {
                         fetchKugouKrc(stripFeatForSearch(qTitle).ifBlank { qTitle }, stripFeatForSearch(artist).ifBlank { artist }, durationMs)
@@ -693,6 +697,7 @@ object LyricsManager {
                             try {
                                 cache.writeText(linesToLrc(krcParsed2), Charsets.UTF_8)
                                 File(cache.absolutePath + ".krc").writeText(krcText, Charsets.UTF_8)
+                                noKrcFile.delete()
                             } catch (e: Exception) {
                                 // キャッシュ保存失敗は無視する
                             }
