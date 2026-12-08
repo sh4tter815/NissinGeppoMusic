@@ -2094,9 +2094,14 @@ object LyricsManager {
         RegexOption.IGNORE_CASE
     )
 
+    // 短いラベル＋コロンのクレジット（M490）: 「歌：VY1」「曲：VY1」のような形。
+    // キーワード一致では拾えず、冒頭に残って歌詞として出てしまっていた
+    private val labelCreditRegex = Regex("""^(歌唱|作詞|作曲|編曲|演唱|作词|编曲|歌|唄|詞|曲)[：:]""")
+
     private fun isCreditLine(text: String): Boolean {
         val t = text.trim()
-        return LyricEffectsData.creditKeywords.any { t.contains(it) } || enCreditRegex.containsMatchIn(t)
+        return LyricEffectsData.creditKeywords.any { t.contains(it) } ||
+            enCreditRegex.containsMatchIn(t) || labelCreditRegex.containsMatchIn(t)
     }
 
     /** 文のまとまり（次の行が小文字で始まる間は同じ文）の行indexグループを返す */
