@@ -803,7 +803,6 @@ DisposableEffect(overlayLifecycleOwner) {
 
     var selectedAppForOption by remember { mutableStateOf<AppInfo?>(null) }
     // アルバム／アーティストの読み仮名登録ダイアログの対象（packageName に "album::名前" / "artist::名前"、customYomi に現在の読みが入る）
-    var nameYomiTarget by remember { mutableStateOf<AppInfo?>(null) }
     val yomiEditState = remember { YomiEditState() }
     var yomiVersion by remember { mutableIntStateOf(0) }
 
@@ -1669,7 +1668,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 },
                                 onLongClick = { app ->
                                     if (app.packageName.startsWith("album::") || app.packageName.startsWith("artist::")) {
-                                        nameYomiTarget = app
+                                        yomiEditState.startLongPress(allApps, repo.prefManager.getYomiMap(), repo.prefManager.getEstimatedYomiKeys(), app)
                                     } else {
                                         selectedAppForOption = app
                                     }
@@ -1956,7 +1955,12 @@ DisposableEffect(overlayLifecycleOwner) {
                                 },
                                 onLongClick = { app ->
                                     if (!isEditingFolder) {
-                                        selectedAppForOption = app
+                                        if (selectedNavId == "smart::noruby") {
+                                            // 読み仮名なしフォルダでは長押しでもタップと同じ連続登録を開く（M433）
+                                            yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
+                                        } else {
+                                            selectedAppForOption = app
+                                        }
                                     }
                                 }
                             )
@@ -2585,22 +2589,17 @@ DisposableEffect(overlayLifecycleOwner) {
             )
         }
 
-        // 3.5 読み仮名登録ダイアログ（M403: 読み仮名なしフォルダでは連続登録、他は単発）
-        val yomiDialogTarget = if (yomiEditState.active) yomiEditState.current else nameYomiTarget
+        // 3.5 読み仮名登録ダイアログ（M403: 連続登録。M433で長押し経由も同じ開始方法に統一）
+        val yomiDialogTarget = yomiEditState.current
         yomiDialogTarget?.let { target ->
-            val continuousYomi = yomiEditState.active
-            val yomiConfirmText = if (continuousYomi && yomiEditState.remaining > 0) "保存して次へ（残り${yomiEditState.remaining}件）" else "保存"
+            val yomiConfirmText = if (yomiEditState.remaining > 0) "保存して次へ（残り${yomiEditState.remaining}件）" else "保存"
             val saveYomi: (String) -> Unit = { yomi ->
                 repo.setYomi(target.packageName, yomi)
                 yomiVersion++
-                if (continuousYomi) {
-                    if (!yomiEditState.advance()) yomiEditState.clear()
-                } else {
-                    nameYomiTarget = null
-                }
+                if (!yomiEditState.advance()) yomiEditState.clear()
             }
             val dismissYomi: () -> Unit = {
-                if (continuousYomi) yomiEditState.clear() else nameYomiTarget = null
+                yomiEditState.clear()
             }
             val targetEstimated = repo.prefManager.getEstimatedYomiKeys().contains(target.packageName)
             if (!target.packageName.startsWith("artist::") && !target.packageName.startsWith("album::")) {
@@ -2635,6 +2634,9 @@ DisposableEffect(overlayLifecycleOwner) {
                 onToggleFavorite = { targetApp ->
                     repo.setFavorite(targetApp.packageName, !targetApp.isFavorite)
                     refreshApps()
+                },
+                onOpenYomiEditor = { targetApp ->
+                    yomiEditState.startLongPress(allApps, repo.prefManager.getYomiMap(), repo.prefManager.getEstimatedYomiKeys(), targetApp)
                 },
                 onSetYomi = { targetApp, yomi ->
                     repo.setYomi(targetApp.packageName, yomi)
