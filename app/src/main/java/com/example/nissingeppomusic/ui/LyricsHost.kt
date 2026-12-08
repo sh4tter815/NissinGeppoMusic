@@ -514,6 +514,8 @@ fun BoxScope.LyricsBrowseChrome(
                 vocalCancelHighCut = karaokeVcHighCut,
                 onVocalCancelHighCutChange = { karaokeVcHighCut = it; repo.prefManager.setVocalCancelHighCut(it) },
                 interludeBypass = karaokeInterludeBypass,
+                interludeArtEnabled = repo.prefManager.isPvInterludeArtEnabled(),
+                isPlaying = musicPlayerManager.isPlaying,
                 onToggleInterludeBypass = { val v = !karaokeInterludeBypass; karaokeInterludeBypass = v; repo.prefManager.setInterludeBypassEnabled(v) },
                 vocalCancelEnabled = karaokeVcEnabled,
                 onToggleVocalCancel = { val v = !karaokeVcEnabled; karaokeVcEnabled = v; repo.prefManager.setVocalCancelEnabled(v) },
