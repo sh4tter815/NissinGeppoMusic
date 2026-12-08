@@ -834,25 +834,38 @@ fun AppOptionDialog(
                     if (uiStylePopup == "list") {
                         // リスト式（M441）: カテゴリはチップで切り替え、項目は説明付きの行で並べる
                         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            // カテゴリタブ（M474）: 丸チップをやめ、歌詞ページの切り替えバーや
+                            // 画像ビューアと同じ「背景なし・縦の区切り線だけ＋アイコン」の様式に統一
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                 categories.forEachIndexed { idx, cat ->
+                                    if (idx > 0) {
+                                        Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                                    }
                                     val selected = idx == focusIdx
-                                    Box(
+                                    val tint = if (selected) Color.White else Color.White.copy(alpha = 0.55f)
+                                    val tabIcon = when (cat.kind) {
+                                        "basic" -> LucidePlay
+                                        "playlist" -> LucideListMusic
+                                        "library" -> LucideDisc
+                                        else -> LucideMenu
+                                    }
+                                    Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .background(if (selected) Color(0xFF88C0FF) else Color.White.copy(alpha = 0.10f))
+                                            .pressScale()
                                             .clickable { focusIdx = idx }
-                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        LucideIcon(icon = tabIcon, size = 16.dp, color = tint)
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = cat.label,
-                                            color = if (selected) Color(0xFF10233C) else Color.White,
+                                            color = tint,
                                             fontSize = 13.sp,
                                             fontFamily = fontFamily,
                                             fontWeight = fontWeight
                                         )
                                     }
-                                    Spacer(Modifier.width(8.dp))
                                 }
                             }
                             Spacer(Modifier.height(14.dp))
