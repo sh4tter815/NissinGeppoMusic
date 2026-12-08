@@ -462,6 +462,20 @@ fun BoxScope.LyricsBrowseChrome(
         }
     }
 
+    // 歌詞ページの再生コントロール（M468）: ヘッダーの真下に控えめに置く。
+    // カラオケは専用の操作系があるため出さず、外部再生（Spotify等）でも出さない
+    if (isLyricsBrowsing && !browseFullscreen && !karaokeMode && isLocalPlayback) {
+        LyricsPlaybackBar(
+            player = musicPlayerManager,
+            accentColor = accentColor,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .padding(start = 28.dp, end = 28.dp, top = topPaddingDp + if (chromeLandscape) 104.dp else 122.dp)
+                .zIndex(295f)
+        )
+    }
+
     // カラオケモード: テロップ表示（下部2行・ワイプ）
     if (isLyricsBrowsing && karaokeMode) {
         Box(modifier = Modifier.fillMaxSize().zIndex(290f)) {
