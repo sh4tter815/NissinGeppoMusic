@@ -166,7 +166,29 @@ object LyricsManager {
         }
         // クレジット行（作詞・作曲・制作人など）は歌詞ではないので、パース時点で取り除く（M438。
         // 表示側の冒頭スキップだけでは、途中・最後尾のクレジットや判定をすり抜けた表記が歌詞として出てしまうため）
-        return splitLongLines(withEnds.filter { !isCreditLine(it.text) })
+        return splitLongLines(stripCreditLines(withEnds))
+    }
+
+    /** クレジット行を取り除く（M438）。「作詞：」のように値が空で終わる行やラベルだけの行は、
+     *  次の短い行が名前の続き（2行に分かれたクレジット）なので、そちらも一緒に取り除く */
+    private val creditLabelOnlyRegex = Regex("""^(作詞|作曲|編曲|作词|编曲|詞|曲|作詞・作曲|作詞作曲|词|Lyrics|Composer|Arranger|Music)[：:・/／、\s]*$""")
+    private fun stripCreditLines(lines: List<LyricLine>): List<LyricLine> {
+        val out = ArrayList<LyricLine>(lines.size)
+        var expectNameLine = false
+        for (line in lines) {
+            val t = line.text.trim()
+            if (isCreditLine(t)) {
+                expectNameLine = t.endsWith("：") || t.endsWith(":") || creditLabelOnlyRegex.matches(t)
+                continue
+            }
+            if (expectNameLine && t.length <= 24 && !t.contains('。') && !t.contains('、')) {
+                expectNameLine = false
+                continue
+            }
+            expectNameLine = false
+            out.add(line)
+        }
+        return out
     }
 
     /** KRC形式（文字単位の同期情報つき）をパースする。1行 = [開始ms,長さms]<オフセット,長さ,0>文字… の形式 */
@@ -208,7 +230,7 @@ object LyricsManager {
             }
         } else raw
         // クレジット行はパース時点で取り除く（M438。parseLrc と同じ）
-        return splitLongLines(result.sortedBy { it.timeMs }.filter { !isCreditLine(it.text) })
+        return splitLongLines(stripCreditLines(result.sortedBy { it.timeMs }))
     }
 
     /** KRC の暗号化（先頭4バイト "krc1" ＋ 16バイト周期XOR ＋ zlib）を復号してテキストに戻す。失敗したら null */

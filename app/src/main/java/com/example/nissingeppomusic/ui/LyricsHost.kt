@@ -242,6 +242,7 @@ fun BoxScope.LyricsBrowseChrome(
     activeOffsetMs: Long,
     activeTitle: String,
     activeArtist: String,
+    activeTitleEn: String,
     bottomPaddingDp: androidx.compose.ui.unit.Dp,
     topPaddingDp: androidx.compose.ui.unit.Dp,
     effectiveSub: androidx.compose.ui.graphics.Color,
@@ -926,6 +927,7 @@ fun LyricsBrowseLayer(
     if (!timingEditorOpenState.value) {
         Box(modifier = Modifier.fillMaxSize().zIndex(300f)) {
             LyricsBrowseChrome(
+            activeTitleEn = activeTitleEn,
             isLyricsBrowsingState = isLyricsBrowsingState,
             browsePvModeState = browsePvModeState,
             browseFullscreenState = browseFullscreenState,
