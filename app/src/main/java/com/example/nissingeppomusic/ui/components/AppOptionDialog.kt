@@ -47,6 +47,7 @@ import com.example.nissingeppomusic.data.TrackCredit
 import com.example.nissingeppomusic.data.TrackCreditRoles
 import com.example.nissingeppomusic.data.TagValues
 import com.example.nissingeppomusic.data.TagWriter
+import com.example.nissingeppomusic.ui.splitArtists
 import com.example.nissingeppomusic.data.NetworkGate
 import com.example.nissingeppomusic.data.VocaDbManager
 import com.example.nissingeppomusic.data.SettingsTreeData
@@ -87,6 +88,7 @@ fun AppOptionDialog(
     onTagsEdited: (AppInfo) -> Unit = {},
     // 関係者クレジットの保存（M454）
     onSaveCredits: (AppInfo, List<TrackCredit>) -> Unit = { _, _ -> },
+    onShowArtistInfo: (String) -> Unit = {},
     status: com.example.nissingeppomusic.ui.SongHeaderStatus = com.example.nissingeppomusic.ui.SongHeaderStatus.SELECTED
 ) {
     val context = LocalContext.current
@@ -715,6 +717,8 @@ fun AppOptionDialog(
                         album = app.album
                     ),
                     isFavorite = favState,
+                    onInfoClick = { splitArtists(app.artist).firstOrNull()?.let { onShowArtistInfo(it) } },
+                    onArtworkClick = { splitArtists(app.artist).firstOrNull()?.let { onShowArtistInfo(it) } },
                     accentGlow = true,
                     status = status,
                     onFavoriteClick = { favState = !favState; onToggleFavorite(app) },
@@ -784,7 +788,7 @@ fun AppOptionDialog(
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     rowCredits.forEach { cr ->
                                         Box(modifier = Modifier.weight(1f)) {
-                                            CreditRow(name = cr.name, roleLabel = TrackCreditRoles.labelOf(cr.role))
+                                            CreditRow(name = cr.name, roleLabel = TrackCreditRoles.labelOf(cr.role), onClick = { onShowArtistInfo(cr.name) })
                                         }
                                     }
                                     if (rowCredits.size == 1) Spacer(modifier = Modifier.weight(1f))
@@ -1205,7 +1209,7 @@ private class OptionEntry(
 
 /** クレジット欄の1行（M454）: アーティストアイコン＋役割＋名前 */
 @Composable
-private fun CreditRow(name: String, roleLabel: String) {
+private fun CreditRow(name: String, roleLabel: String, onClick: () -> Unit = {}) {
     val context = LocalContext.current
     val fontFamily = LocalLauncherFontFamily.current
     val fontWeight = LocalLauncherFontWeight.current
@@ -1215,7 +1219,7 @@ private fun CreditRow(name: String, roleLabel: String) {
             try { ArtistInfoManager.cachedArtistImage(context, name)?.asImageBitmap() } catch (e: Exception) { null }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = Modifier.clickable { onClick() }, verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
