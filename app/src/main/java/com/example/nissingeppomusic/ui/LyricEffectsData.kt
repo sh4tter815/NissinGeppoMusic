@@ -490,7 +490,9 @@ object LyricEffectsData {
             if (newStretchH != null) stretchHorizontalWords = newStretchH
             if (newAmbient != null) ambientWords = newAmbient
             if (newKanji != null) kanjiMap = newKanji
-            if (newCredit != null) creditKeywords = newCredit
+            // クレジット判定は組み込み既定と合算する: データ側の不足で「制作人」等が
+            // すり抜けた実績があるため、読み込んだ一覧は既定を置き換えず追加分として扱う（M470）
+            if (newCredit != null) creditKeywords = (DEFAULT_CREDIT_KEYWORDS + newCredit).distinct()
             if (newPlaceholder != null) placeholderMarkers = newPlaceholder
             if (newChorus != null) chorusSyllables = newChorus
             appliedVersion = version
