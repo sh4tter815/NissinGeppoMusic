@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.nissingeppomusic.ui.baseArtistName
+import com.example.nissingeppomusic.ui.featArtistNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -480,7 +482,19 @@ class MusicRepository(private val context: Context) {
                 isFavorite = isFavorite,
                 isHidden = isHidden,
                 isNigate = isNigate,
-                credits = creditsMap[rec.id] ?: emptyList()
+                credits = run {
+                    val dbCredits = creditsMap[rec.id] ?: emptyList()
+                    val featNames = featArtistNames(rec.artist)
+                    if (featNames.isEmpty()) {
+                        dbCredits
+                    } else {
+                        // feat. の自動登録（M462）: VocaDB でヒットした曲は歌唱、それ以外はその他。
+                        // 既に登録済みの名前（基底名が同じ場合も）は自動分を出さない
+                        val role = if (rec.vocadbState == 1) TrackCreditRoles.VOCAL else TrackCreditRoles.OTHER
+                        val existingBase = dbCredits.map { baseArtistName(it.name) }.toSet()
+                        dbCredits + featNames.filter { baseArtistName(it) !in existingBase }.map { TrackCredit(role, it) }
+                    }
+                }
             )
         }
 
