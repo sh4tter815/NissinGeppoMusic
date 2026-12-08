@@ -175,6 +175,10 @@ object CacheWarmupManager {
             val vocaNow = System.currentTimeMillis()
             val vocaWork = records.filter { it.vocadbState == 0 || (it.vocadbState == 2 && vocaNow - it.vocadbMissAt >= 30L * 24 * 60 * 60 * 1000) }
             if (vocaWork.isNotEmpty()) {
+                // VocaDBクレジットの自動登録は1曲につき1回だけ（M462）: 手動で消した分を復活させない
+                val vocaCreditDone = (libraryDb.getMetaValue("vocadb_credits_done_v1") ?: "")
+                    .split(',').mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
+                var vocaCreditDoneChanged = false
                 for ((i, r) in vocaWork.withIndex()) {
                     statusText = "VocaDBデータを更新中…（${i + 1}/${vocaWork.size}）"
                     if (NetworkGate.isMetered(context)) return
@@ -182,6 +186,11 @@ object CacheWarmupManager {
                         val meta = VocaDbManager.fetchSongMeta(r.title, r.artist)
                         if (meta != null) {
                             libraryDb.updateVocadbInfo(r.id, meta.vocadbId, meta.titleEn, meta.tags.joinToString(","), 1, 0L)
+                            if (meta.credits.isNotEmpty() && r.id !in vocaCreditDone) {
+                                libraryDb.addCreditsIgnore(r.id, meta.credits)
+                                vocaCreditDone.add(r.id)
+                                vocaCreditDoneChanged = true
+                            }
                         } else {
                             libraryDb.updateVocadbInfo(r.id, 0, "", "", 2, System.currentTimeMillis())
                         }
@@ -189,6 +198,9 @@ object CacheWarmupManager {
                         // 通信失敗は未発見にせず、次回また試す
                     }
                     delay(150)
+                }
+                if (vocaCreditDoneChanged) {
+                    libraryDb.setMetaValue("vocadb_credits_done_v1", vocaCreditDone.joinToString(","))
                 }
             }
         }
