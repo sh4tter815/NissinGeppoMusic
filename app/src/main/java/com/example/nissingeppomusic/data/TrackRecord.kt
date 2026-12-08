@@ -47,3 +47,24 @@ data class TrackRecord(
     fun artKey(): String = "track_$id"
     fun memKey(): Long = id
 }
+
+/** 関係者クレジット1件（M454。曲に紐づく役割つきの名前） */
+data class TrackCredit(val role: String, val name: String)
+
+/** 関係者クレジットの役割定義（M454） */
+object TrackCreditRoles {
+    const val VOCAL = "vocal"
+    const val LYRICS = "lyrics"
+    const val COMPOSE = "compose"
+    const val ARRANGE = "arrange"
+    const val OTHER = "other"
+    val ALL = listOf(VOCAL, LYRICS, COMPOSE, ARRANGE, OTHER)
+    fun labelOf(role: String): String = when (role) {
+        VOCAL -> "歌唱"
+        LYRICS -> "作詞"
+        COMPOSE -> "作曲"
+        ARRANGE -> "編曲"
+        else -> "関係者"
+    }
+    fun orderOf(role: String): Int = ALL.indexOf(role).let { if (it < 0) ALL.size else it }
+}

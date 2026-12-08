@@ -24,5 +24,6 @@ data class AppInfo(
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
     val isNigate: Boolean = false, // 苦手（曲一覧には出すが、自動でキューに入れない。M435）
+    val credits: List<TrackCredit> = emptyList(), // 関係者クレジット（歌唱・作詞・作曲・編曲・関係者。M454）
     val sourceAppIcon: Bitmap? = null // 外部お気に入りの出典アプリアイコン（円盤の右上バッジ用、M253）
 )

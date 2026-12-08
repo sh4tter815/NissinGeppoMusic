@@ -46,10 +46,23 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                 "trackId INTEGER NOT NULL, artistId INTEGER NOT NULL, position INTEGER NOT NULL DEFAULT 0, " +
                 "PRIMARY KEY (trackId, artistId))"
         )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS track_credits (" +
+                "trackId INTEGER NOT NULL, role TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', " +
+                "PRIMARY KEY (trackId, role, name))"
+        )
         db.exec_sql_playlists()
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 9) {
+            // M454: 関係者クレジット
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS track_credits (" +
+                    "trackId INTEGER NOT NULL, role TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', " +
+                    "PRIMARY KEY (trackId, role, name))"
+            )
+        }
         if (oldVersion < 8) {
             // M435: 苦手フラグ（自動でキューに入れない曲）
             db.execSQL("ALTER TABLE tracks ADD COLUMN isNigate INTEGER NOT NULL DEFAULT 0")
@@ -514,6 +527,43 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         writableDatabase.update("tracks", cv, "id = ?", arrayOf(id.toString()))
     }
 
+    // ---------------- 関係者クレジット（M454） ----------------
+
+    /** 全曲分のクレジットを trackId → クレジット一覧 で返す */
+    fun loadAllCredits(): Map<Long, List<TrackCredit>> {
+        val out = mutableMapOf<Long, MutableList<TrackCredit>>()
+        try {
+            readableDatabase.query("track_credits", arrayOf("trackId", "role", "name"), null, null, null, null, "trackId, rowid").use { c ->
+                while (c.moveToNext()) {
+                    out.getOrPut(c.getLong(0)) { mutableListOf() }
+                        .add(TrackCredit(c.getString(1) ?: "", c.getString(2) ?: ""))
+                }
+            }
+        } catch (e: Exception) {
+            // テーブルが無い旧DBなどでは空扱い
+        }
+        return out
+    }
+
+    /** 1曲分のクレジットを丸ごと差し替える */
+    fun replaceCredits(trackId: Long, credits: List<TrackCredit>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("track_credits", "trackId = ?", arrayOf(trackId.toString()))
+            for (cr in credits) {
+                val cv = ContentValues()
+                cv.put("trackId", trackId)
+                cv.put("role", cr.role)
+                cv.put("name", cr.name)
+                db.insert("track_credits", null, cv)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** 再生回数を1つ増やし、最終再生日時を更新する */
     fun incrementPlay(id: Long, now: Long) {
         writableDatabase.execSQL(
@@ -705,7 +755,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 8
+        private const val DB_VERSION = 9
     }
 }
 

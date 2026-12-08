@@ -440,6 +440,7 @@ class MusicRepository(private val context: Context) {
         val yomiMap = prefManager.getYomiMap()
         val aliasesMap = prefManager.getAliasesMap()
         val sortMode = prefManager.getLibrarySortMode()
+        val creditsMap = try { libraryDb.loadAllCredits() } catch (e: Exception) { emptyMap() }
 
         // 除外フォルダ配下の曲はライブラリに表示しない
         val visibleRecords = records.filter { !isExcluded(it.filePath) }
@@ -478,7 +479,8 @@ class MusicRepository(private val context: Context) {
                 searchAliases = searchAliases,
                 isFavorite = isFavorite,
                 isHidden = isHidden,
-                isNigate = isNigate
+                isNigate = isNigate,
+                credits = creditsMap[rec.id] ?: emptyList()
             )
         }
 
@@ -494,6 +496,12 @@ class MusicRepository(private val context: Context) {
                 { toHiragana(stripIndexPrefix(if (it.customYomi.isNotBlank()) it.customYomi else it.label).lowercase()) }
             )
         )
+    }
+
+    /** 関係者クレジットを保存する（M454） */
+    fun setTrackCredits(app: AppInfo, credits: List<TrackCredit>) {
+        val id = try { libraryDb.findTrackIdByUri(app.packageName) } catch (e: Exception) { null } ?: return
+        try { libraryDb.replaceCredits(id, credits) } catch (e: Exception) { }
     }
 
     // ---------------- 永続化（メタデータ） ----------------

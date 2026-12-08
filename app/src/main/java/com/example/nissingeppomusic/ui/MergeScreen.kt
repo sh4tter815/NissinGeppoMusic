@@ -2683,6 +2683,10 @@ DisposableEffect(overlayLifecycleOwner) {
                     refreshApps()
                 },
                 onTagsEdited = { refreshApps(true) },
+                onSaveCredits = { targetApp, credits ->
+                    repo.setTrackCredits(targetApp, credits)
+                    refreshApps(true)
+                },
                 onSetYomi = { targetApp, yomi ->
                     repo.setYomi(targetApp.packageName, yomi)
                     refreshApps()

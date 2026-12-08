@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -40,6 +42,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.ArtistInfoManager
+import com.example.nissingeppomusic.data.TrackCredit
+import com.example.nissingeppomusic.data.TrackCreditRoles
 import com.example.nissingeppomusic.data.TagValues
 import com.example.nissingeppomusic.data.TagWriter
 import com.example.nissingeppomusic.data.SettingsTreeData
@@ -48,7 +53,10 @@ import com.example.nissingeppomusic.ui.SongHeaderInfo
 import com.example.nissingeppomusic.ui.SongInfoHeader
 import com.example.nissingeppomusic.ui.TrackYomiDialog
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AppOptionDialog(
@@ -74,6 +82,8 @@ fun AppOptionDialog(
     onToggleNigate: (AppInfo) -> Unit = {},
     // タグ編集の保存後にライブラリを読み直す（M437）
     onTagsEdited: (AppInfo) -> Unit = {},
+    // 関係者クレジットの保存（M454）
+    onSaveCredits: (AppInfo, List<TrackCredit>) -> Unit = { _, _ -> },
     status: com.example.nissingeppomusic.ui.SongHeaderStatus = com.example.nissingeppomusic.ui.SongHeaderStatus.SELECTED
 ) {
     val context = LocalContext.current
@@ -91,6 +101,15 @@ fun AppOptionDialog(
     var tagArtistInput by remember { mutableStateOf(app.artist) }
     var tagAlbumInput by remember { mutableStateOf(app.album) }
     var pendingTagSave by remember { mutableStateOf<TagValues?>(null) }
+    // 関係者クレジット（M454）
+    var showCreditEditDialog by remember { mutableStateOf(false) }
+    var showAllTagsDialog by remember { mutableStateOf(false) }
+    var creditsState by remember(app.packageName) { mutableStateOf(app.credits) }
+    var creditVocalInput by remember { mutableStateOf("") }
+    var creditLyricsInput by remember { mutableStateOf("") }
+    var creditComposeInput by remember { mutableStateOf("") }
+    var creditArrangeInput by remember { mutableStateOf("") }
+    var creditOtherInput by remember { mutableStateOf("") }
     // 他アプリ所有ファイルへの書き込み許可（MediaStore）を取るランチャー。許可後に一時ファイル経由で書き戻す
     val writeRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val pending = pendingTagSave
@@ -438,6 +457,70 @@ fun AppOptionDialog(
                 fontWeight = fontWeight
             )
         }
+    } else if (showAllTagsDialog) {
+        BlurDialog(onDismissRequest = { showAllTagsDialog = false }) {
+            BlurDialogTitle("ファイル情報", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideFileText, onClose = { showAllTagsDialog = false })
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                tagInfo.forEach { (label, value) ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LucideIcon(tagIconFor(label), size = 15.dp, color = Color.White.copy(alpha = 0.55f))
+                        Spacer(Modifier.width(9.dp))
+                        Text(text = label, color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, fontFamily = fontFamily, fontWeight = fontWeight, modifier = Modifier.width(96.dp))
+                        Text(text = value, color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                    }
+                }
+            }
+            BlurDialogButtonRow(
+                confirmText = "閉じる",
+                onConfirm = { showAllTagsDialog = false },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
+    } else if (showCreditEditDialog) {
+        BlurDialog(onDismissRequest = { showCreditEditDialog = false }) {
+            BlurDialogTitle("関係者を編集", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideUser, onClose = { showCreditEditDialog = false })
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "アーティストとは別に登録できます。複数の名前は「、」で区切ってください。",
+                color = Color.LightGray,
+                fontSize = 13.sp,
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                CreditField("歌唱", creditVocalInput, { creditVocalInput = it }, textStyle)
+                CreditField("作詞", creditLyricsInput, { creditLyricsInput = it }, textStyle)
+                CreditField("作曲", creditComposeInput, { creditComposeInput = it }, textStyle)
+                CreditField("編曲", creditArrangeInput, { creditArrangeInput = it }, textStyle)
+                CreditField("関係者", creditOtherInput, { creditOtherInput = it }, textStyle)
+            }
+            BlurDialogButtonRow(
+                confirmText = "保存",
+                onConfirm = {
+                    val newCredits = mutableListOf<TrackCredit>()
+                    listOf(
+                        TrackCreditRoles.VOCAL to creditVocalInput,
+                        TrackCreditRoles.LYRICS to creditLyricsInput,
+                        TrackCreditRoles.COMPOSE to creditComposeInput,
+                        TrackCreditRoles.ARRANGE to creditArrangeInput,
+                        TrackCreditRoles.OTHER to creditOtherInput
+                    ).forEach { (role, raw) ->
+                        raw.split('、', '・', '，', ',', '\n').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                            .forEach { n -> newCredits.add(TrackCredit(role, n)) }
+                    }
+                    creditsState = newCredits
+                    onSaveCredits(app, newCredits)
+                    showCreditEditDialog = false
+                },
+                dismissText = "キャンセル",
+                onDismiss = { showCreditEditDialog = false },
+                fontFamily = fontFamily,
+                fontWeight = fontWeight
+            )
+        }
     } else if (showRemoveConfirmDialog) {
         BlurDialog(onDismissRequest = { showRemoveConfirmDialog = false }) {
             BlurDialogTitle("ライブラリから削除", fontFamily = fontFamily, fontWeight = fontWeight, icon = LucideTrash, onClose = { showRemoveConfirmDialog = false })
@@ -556,6 +639,8 @@ fun AppOptionDialog(
         ) {
             DialogBlurBehind()
             val hasTagArea = app.filePath.isNotBlank()
+            // ヘッダーの下端（M454: クレジット欄の有無で変わる）
+            val headerContentTop = if (creditsState.isNotEmpty()) 276.dp else 210.dp
             // M315: 内容を上寄せにする（従来は画面中央配置でヘッダーが下がって見えた）
             Box(
                 modifier = Modifier.fillMaxSize().padding(top = 48.dp),
@@ -583,86 +668,104 @@ fun AppOptionDialog(
                     modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp)
                 )
                 if (hasTagArea) {
-                    val tagScrollState = rememberScrollState()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 102.dp)
-                            .height(100.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = 20.dp, end = 20.dp)
-                                .verticalScroll(tagScrollState),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                    // 主要タグ（M454）: ジャンル・形式・リリース年・ビットレートだけを1行で出す
+                    val mainTagLabels = listOf("ジャンル", "形式", "リリース年", "ビットレート")
+                    val mainTags = mainTagLabels.mapNotNull { l -> tagInfo.firstOrNull { it.first == l } }
+                    if (mainTags.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 102.dp, start = 20.dp, end = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
-                            // M236: タグ情報は2列グリッド（ラベル上・値下）で表示する。M350: 各項目にアイコンを添える
-                            tagInfo.chunked(2).forEach { rowItems ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                    rowItems.forEach { (label, value) ->
-                                        Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                            LucideIcon(tagIconFor(label), size = 14.dp, color = Color.White.copy(alpha = 0.55f))
-                                            Spacer(Modifier.width(7.dp))
-                                            Column {
-                                                Text(
-                                                    text = label,
-                                                    color = Color.White.copy(alpha = 0.45f),
-                                                    fontSize = 10.sp,
-                                                    fontFamily = fontFamily,
-                                                    fontWeight = fontWeight
-                                                )
-                                                Text(
-                                                    text = value,
-                                                    color = Color.White.copy(alpha = 0.92f),
-                                                    fontSize = 11.5.sp,
-                                                    fontFamily = fontFamily,
-                                                    fontWeight = fontWeight
-                                                )
-                                            }
-                                        }
+                            mainTags.forEach { (label, value) ->
+                                Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    LucideIcon(tagIconFor(label), size = 14.dp, color = Color.White.copy(alpha = 0.55f))
+                                    Spacer(Modifier.width(7.dp))
+                                    Column {
+                                        Text(
+                                            text = label,
+                                            color = Color.White.copy(alpha = 0.45f),
+                                            fontSize = 10.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = fontWeight
+                                        )
+                                        Text(
+                                            text = value,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 11.5.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = fontWeight,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                    if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
+                            repeat(4 - mainTags.size) { Spacer(modifier = Modifier.weight(1f)) }
                         }
-                        // スクロールできることが分かるよう、左端にスクロールバーを出す（M350）
-                        val tagMax = tagScrollState.maxValue
-                        if (tagMax in 1 until Int.MAX_VALUE) {
-                            val boxHPx = 100f * density
-                            val thumbHPx = maxOf(boxHPx * boxHPx / (boxHPx + tagMax), 24f * density)
-                            val thumbYPx = (boxHPx - thumbHPx) * (tagScrollState.value.toFloat() / tagMax)
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = 5.dp, y = (thumbYPx / density).dp)
-                                    .width(3.dp)
-                                    .height((thumbHPx / density).dp)
-                                    .background(Color.White.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
+                    }
+                    // 主要タグ以外の項目があるときは「さらに表示」から全項目ポップアップへ（M454）
+                    if (tagInfo.size > mainTags.size) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(top = 144.dp, end = 20.dp),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            Text(
+                                text = "さらに表示",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 11.5.sp,
+                                fontFamily = fontFamily,
+                                fontWeight = fontWeight,
+                                modifier = Modifier.pressScale().clickable { showAllTagsDialog = true }
                             )
                         }
                     }
-                }
-                if (hasTagArea) {
-                    // タグ編集ボタン（M437）: 詳細情報の下に横長で置く。保存するとファイル自体に書き込まれる
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 208.dp, start = 20.dp, end = 20.dp)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .pressScale()
-                            .clickable { showTagEditDialog = true },
-                        contentAlignment = Alignment.Center
+                    // クレジット欄（M454）: 登録された関係者をアーティストアイコン＋役割＋名前で並べる
+                    if (creditsState.isNotEmpty()) {
+                        val creditScrollState = rememberScrollState()
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 166.dp, start = 20.dp, end = 20.dp).height(62.dp).verticalScroll(creditScrollState),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            creditsState.sortedWith(compareBy({ TrackCreditRoles.orderOf(it.role) }, { it.name })).forEach { cr ->
+                                CreditRow(name = cr.name, roleLabel = TrackCreditRoles.labelOf(cr.role))
+                            }
+                        }
+                    }
+                    // ボタン行（M454）: タグを編集 / 関係者を編集
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = if (creditsState.isNotEmpty()) 234.dp else 168.dp, start = 20.dp, end = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LucideIcon(LucidePencil, size = 15.dp, color = Color.White)
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = "タグを編集", color = Color.White, fontSize = 13.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                        Box(
+                            modifier = Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f)).pressScale().clickable { showTagEditDialog = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LucideIcon(LucidePencil, size = 15.dp, color = Color.White)
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = "タグを編集", color = Color.White, fontSize = 13.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f)).pressScale().clickable {
+                                creditVocalInput = creditsState.filter { it.role == TrackCreditRoles.VOCAL }.joinToString("、") { it.name }
+                                creditLyricsInput = creditsState.filter { it.role == TrackCreditRoles.LYRICS }.joinToString("、") { it.name }
+                                creditComposeInput = creditsState.filter { it.role == TrackCreditRoles.COMPOSE }.joinToString("、") { it.name }
+                                creditArrangeInput = creditsState.filter { it.role == TrackCreditRoles.ARRANGE }.joinToString("、") { it.name }
+                                creditOtherInput = creditsState.filter { it.role == TrackCreditRoles.OTHER }.joinToString("、") { it.name }
+                                showCreditEditDialog = true
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LucideIcon(LucideUser, size = 15.dp, color = Color.White)
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = "関係者を編集", color = Color.White, fontSize = 13.sp, fontFamily = fontFamily, fontWeight = fontWeight)
+                            }
                         }
                     }
                 }
-                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) 248.dp else 100.dp)) {
+                Box(modifier = Modifier.fillMaxSize().padding(top = if (hasTagArea) headerContentTop else 100.dp)) {
                     if (uiStylePopup == "list") {
                         // リスト式（M441）: カテゴリはチップで切り替え、項目は説明付きの行で並べる
                         Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -1038,3 +1141,54 @@ private class OptionEntry(
     val valueText: String?,
     val actions: List<OptionAction>
 )
+
+/** クレジット欄の1行（M454）: アーティストアイコン＋役割＋名前 */
+@Composable
+private fun CreditRow(name: String, roleLabel: String) {
+    val context = LocalContext.current
+    val fontFamily = LocalLauncherFontFamily.current
+    val fontWeight = LocalLauncherFontWeight.current
+    var icon by remember(name) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(name) {
+        icon = withContext(Dispatchers.IO) {
+            try { ArtistInfoManager.cachedArtistImage(context, name)?.asImageBitmap() } catch (e: Exception) { null }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier.size(22.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            val bmp = icon
+            if (bmp != null) {
+                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                LucideIcon(LucideUser, size = 13.dp, color = Color.White.copy(alpha = 0.6f))
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(text = roleLabel, color = Color.White.copy(alpha = 0.5f), fontSize = 10.5.sp, fontFamily = fontFamily, fontWeight = fontWeight, modifier = Modifier.width(40.dp))
+        Text(text = name, color = Color.White.copy(alpha = 0.92f), fontSize = 12.5.sp, fontFamily = fontFamily, fontWeight = fontWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 関係者編集の入力欄1つ（M454。タグ編集と同じ見た目） */
+@Composable
+private fun CreditField(label: String, value: String, onValueChange: (String) -> Unit, textStyle: androidx.compose.ui.text.TextStyle) {
+    Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontFamily = textStyle.fontFamily, fontWeight = textStyle.fontWeight)
+    Spacer(modifier = Modifier.height(4.dp))
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = textStyle,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedBorderColor = Color.White,
+            unfocusedBorderColor = Color.Gray
+        ),
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+}
