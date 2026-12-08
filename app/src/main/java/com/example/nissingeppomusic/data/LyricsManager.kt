@@ -164,7 +164,9 @@ object LyricsManager {
                 LyricLine(line.timeMs, line.text, ws)
             }
         }
-        return splitLongLines(withEnds)
+        // クレジット行（作詞・作曲・制作人など）は歌詞ではないので、パース時点で取り除く（M438。
+        // 表示側の冒頭スキップだけでは、途中・最後尾のクレジットや判定をすり抜けた表記が歌詞として出てしまうため）
+        return splitLongLines(withEnds.filter { !isCreditLine(it.text) })
     }
 
     /** KRC形式（文字単位の同期情報つき）をパースする。1行 = [開始ms,長さms]<オフセット,長さ,0>文字… の形式 */
@@ -205,7 +207,8 @@ object LyricsManager {
                 )
             }
         } else raw
-        return splitLongLines(result.sortedBy { it.timeMs })
+        // クレジット行はパース時点で取り除く（M438。parseLrc と同じ）
+        return splitLongLines(result.sortedBy { it.timeMs }.filter { !isCreditLine(it.text) })
     }
 
     /** KRC の暗号化（先頭4バイト "krc1" ＋ 16バイト周期XOR ＋ zlib）を復号してテキストに戻す。失敗したら null */

@@ -480,6 +480,7 @@ fun BoxScope.LyricsBrowseChrome(
                 artwork = if (isLocalPlayback) musicPlayerManager.currentAlbumArt else music.art,
                 title = activeTitle,
                 artist = activeArtist,
+                subTitle = activeTitleEn,
                 album = activeAlbum,
                 isFavorite = isFavorite,
                 onFavoriteClick = onFavoriteClick,
