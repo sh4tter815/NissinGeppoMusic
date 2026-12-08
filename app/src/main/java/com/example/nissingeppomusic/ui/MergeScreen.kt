@@ -2601,6 +2601,10 @@ DisposableEffect(overlayLifecycleOwner) {
             val dismissYomi: () -> Unit = {
                 yomiEditState.clear()
             }
+            // M434: 複数件の連続登録の時だけ「スキップ」（保存せず次へ。残りは未登録のまま残る）
+            val skipYomi: (() -> Unit)? = if (yomiEditState.queue.size > 1) {
+                { if (!yomiEditState.advance()) yomiEditState.clear() }
+            } else null
             val targetEstimated = repo.prefManager.getEstimatedYomiKeys().contains(target.packageName)
             if (!target.packageName.startsWith("artist::") && !target.packageName.startsWith("album::")) {
                 TrackYomiDialog(
@@ -2610,7 +2614,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     onSave = saveYomi,
                     onDismiss = dismissYomi,
                     confirmText = yomiConfirmText,
-                    estimated = targetEstimated
+                    estimated = targetEstimated,
+                    onSkip = skipYomi
                 )
             } else {
                 NameYomiDialog(
@@ -2620,7 +2625,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     onSave = saveYomi,
                     onDismiss = dismissYomi,
                     confirmText = yomiConfirmText,
-                    estimated = targetEstimated
+                    estimated = targetEstimated,
+                    onSkip = skipYomi
                 )
             }
         }
