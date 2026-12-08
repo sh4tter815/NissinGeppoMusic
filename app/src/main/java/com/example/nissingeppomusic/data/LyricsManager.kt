@@ -401,6 +401,16 @@ object LyricsManager {
         return c.startsWith(a) || a.startsWith(c)
     }
 
+    /** 検索用に feat. 表記を落とす（M481）: 括弧内の feat. は括弧ごと、
+     *  括弧の外の feat. は以降を落とす。タイトルとアーティスト名の両方に使う。
+     *  照合側は従来どおり前方一致などで吸収するので、落とすのは検索クエリだけ */
+    private fun stripFeatForSearch(text: String): String {
+        var t = text
+        t = t.replace(Regex("""(?i)[（(][^）)]*feat[^）)]*[）)]"""), " ")
+        t = t.replace(Regex("""(?i)\s+(feat\.?|ft\.|featuring)\s+.*$"""), "")
+        return t.replace(Regex("""\s+"""), " ").trim()
+    }
+
     fun lyricsCacheSizeBytes(context: Context): Long {
         val dir = File(context.filesDir, "lyrics")
         if (!dir.exists()) return 0L
@@ -669,7 +679,7 @@ object LyricsManager {
                 if (netAllowed && !noKrcFile.exists() && title.isNotBlank() && !isManualLyrics(context, title, artist, album)) {
                     val qTitle = title.replace(Regex("""^\\s*\\d{1,3}\\s*[.．、:：_\\-]\\s*"""), "").ifBlank { title }
                     val krcText = try {
-                        fetchKugouKrc(qTitle, artist, durationMs)
+                        fetchKugouKrc(stripFeatForSearch(qTitle).ifBlank { qTitle }, stripFeatForSearch(artist).ifBlank { artist }, durationMs)
                     } catch (e: Exception) {
                         null
                     }
@@ -708,7 +718,9 @@ object LyricsManager {
         // 検索用タイトル: 先頭のトラック番号（"11. " など）を落とす。
         // データベース側の曲名には番号が付いていないため、そのままだと照合で不利になる。
         // 表示やキャッシュのキーは元のタイトルのままにする
-        val queryTitle = title.replace(Regex("""^\\s*\\d{1,3}\\s*[.．、:：_\\-]\\s*"""), "").ifBlank { title }
+        val queryTitle = stripFeatForSearch(title.replace(Regex("""^\\s*\\d{1,3}\\s*[.．、:：_\\-]\\s*"""), "")).ifBlank { title }
+        // 検索用アーティスト名（M481）: 「A feat. B」は A だけで検索する。照合には元の名前を使う
+        val queryArtist = stripFeatForSearch(artist).ifBlank { artist }
 
         // 2.5) Kugouに文字同期（KRC）がある場合は、LRCLIBより優先する。
         // ただしアーティストが一致していないKRCは即採用せず保留し、LRCLIBにアーティスト一致の
@@ -716,7 +728,7 @@ object LyricsManager {
         var pendingKrc: Pair<String, List<LyricLine>>? = null
         var pendingStrict = false
         val kugouKrcFirst = try {
-            fetchKugouKrc(queryTitle, artist, durationMs)
+            fetchKugouKrc(queryTitle, queryArtist, durationMs)
         } catch (e: Exception) {
             null
         }
@@ -747,7 +759,7 @@ object LyricsManager {
 
         // 3) LRCLIB /api/get（タイトル・アーティスト・アルバム・長さで照合）
         val durationSec = if (durationMs > 0) durationMs / 1000 else 0
-        val getUrl = "https://lrclib.net/api/get?track_name=${enc(queryTitle)}&artist_name=${enc(artist)}" +
+        val getUrl = "https://lrclib.net/api/get?track_name=${enc(queryTitle)}&artist_name=${enc(queryArtist)}" +
             "&album_name=${enc(album)}&duration=$durationSec"
         val getJson = httpGetJson(getUrl)
         val wantJapanese = containsJapanese(title) || containsJapanese(artist)
@@ -770,7 +782,7 @@ object LyricsManager {
         }
 
         // 4) LRCLIB /api/search フォールバック（候補の中で曲の長さが一番近いものを選ぶ）
-        val searchUrl = "https://lrclib.net/api/search?track_name=${enc(queryTitle)}&artist_name=${enc(artist)}"
+        val searchUrl = "https://lrclib.net/api/search?track_name=${enc(queryTitle)}&artist_name=${enc(queryArtist)}"
         var bestText: String? = null
         var bestDiffSec = Long.MAX_VALUE
         var bestArtistText: String? = null
@@ -845,7 +857,7 @@ object LyricsManager {
 
         // 5) Kugou（酷狗）: さらにマニアックな曲の候補（KRCは 2.5 で試し済みなので、ここではLRCのみ）
         val kugouLrc = try {
-            fetchKugouLrc(queryTitle, artist, durationMs)
+            fetchKugouLrc(queryTitle, queryArtist, durationMs)
         } catch (e: Exception) {
             null
         }
@@ -864,7 +876,7 @@ object LyricsManager {
 
         // 6) NetEase（网易云）: 中国系サービスで、ボカロ曲の同期歌詞が比較的厚い
         val neteaseLrc = try {
-            fetchNetEaseLrc(queryTitle, artist, durationMs)
+            fetchNetEaseLrc(queryTitle, queryArtist, durationMs)
         } catch (e: Exception) {
             null
         }
@@ -881,7 +893,7 @@ object LyricsManager {
         // 7) VocaDB: 同期歌詞は無いが、ボカロ曲の原文歌詞が揃っている（M425）。
         // 行時刻は曲の長さで均等に割り付ける。手動スクロールとタイミング作成の土台にする
         val vocaText = try {
-            VocaDbManager.fetchOriginalLyrics(queryTitle, artist)
+            VocaDbManager.fetchOriginalLyrics(queryTitle, queryArtist)
         } catch (e: Exception) {
             null
         }
