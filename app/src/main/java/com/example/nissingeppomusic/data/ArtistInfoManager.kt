@@ -404,6 +404,27 @@ object ArtistInfoManager {
      * 手動の読み仮名が未登録の場合だけ自動登録する（M371）。
      * 記事の主語が本人でない場合（別記事を引いた場合）は登録しない。
      */
+    /** 説明文の翻訳（M486）: 段落ごとに分けて翻訳し、つなぎ直す。1つでも失敗したら全体を諦めて null */
+    private fun translateDescription(text: String): String? {
+        val chunks = mutableListOf<String>()
+        for (para in text.split("\n")) {
+            var rest = para
+            while (rest.length > 1500) {
+                chunks.add(rest.substring(0, 1500))
+                rest = rest.substring(1500)
+            }
+            chunks.add(rest)
+        }
+        val out = StringBuilder()
+        for ((i, c) in chunks.withIndex()) {
+            if (i > 0) out.append("\n")
+            if (c.isBlank()) continue
+            val t = LyricsManager.translatePlainText(c) ?: return null
+            out.append(t)
+        }
+        return out.toString()
+    }
+
     private fun autoRegisterYomi(context: Context, name: String, wikiText: String) {
         try {
             val head = wikiText.take(80)
@@ -487,6 +508,18 @@ object ArtistInfoManager {
                 descSource = "Wikipedia"
                 fresh = true
             }
+        }
+        // 説明が日本語でない場合は翻訳してから採用する（M486）: VocaDBや英語版Wikipediaの
+        // 説明が英語のまま出るため。かなを含む文は日本語とみなしてそのまま使う。
+        // 翻訳に失敗したら原文のままにする
+        val descNow = desc
+        if (fresh && descNow != null && descNow.none { it in '\u3040'..'\u30FF' }) {
+            val translated = try {
+                translateDescription(descNow)
+            } catch (e: Exception) {
+                null
+            }
+            if (!translated.isNullOrBlank()) desc = translated
         }
         // Wikipedia の書き出しに読み仮名があれば、未登録の場合だけ自動で登録する（M371）
         wikiJa?.text?.let { autoRegisterYomi(context, name, it) }
