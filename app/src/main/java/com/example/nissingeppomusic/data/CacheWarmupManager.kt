@@ -75,6 +75,25 @@ object CacheWarmupManager {
         }
     }
 
+    /** 関係者クレジットで新規に現れたアーティストの情報を、Wi-Fi（非従量回線）接続時だけ即取得する（M460） */
+    fun warmupCreditArtists(context: Context, names: List<String>) {
+        val appContext = context.applicationContext
+        if (NetworkGate.isMetered(appContext)) return
+        val targets = names.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (targets.isEmpty()) return
+        scope.launch {
+            for (name in targets) {
+                try {
+                    if (ArtistInfoManager.artistInfoCompleteness(appContext, name) < 2) {
+                        ArtistInfoManager.fetchArtistInfo(appContext, name)
+                    }
+                } catch (e: Exception) {
+                    // 1人の失敗で残りを止めない
+                }
+            }
+        }
+    }
+
     private suspend fun runPass(context: Context) {
         try {
             runPassInternal(context)
