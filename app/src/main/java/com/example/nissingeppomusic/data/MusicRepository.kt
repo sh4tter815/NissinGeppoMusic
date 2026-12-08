@@ -370,6 +370,8 @@ class MusicRepository(private val context: Context) {
 
     private fun queryTrackRecords(extraSelection: String?, selectionArgs: Array<String>?): List<TrackRecord> {
         val collection = audioCollection()
+        // COMPOSER 列は API 30 以降のみ（古い端末では列ごと無いので投影に入れない）
+        val hasComposer = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
@@ -380,7 +382,7 @@ class MusicRepository(private val context: Context) {
         MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.DATE_ADDED
-        )
+        ) + if (hasComposer) arrayOf(MediaStore.Audio.Media.COMPOSER) else emptyArray()
         val selection = if (extraSelection == null) {
             "${MediaStore.Audio.Media.IS_MUSIC} != 0"
         } else {
@@ -399,6 +401,7 @@ class MusicRepository(private val context: Context) {
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val trackCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
             val addedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val composerCol = if (hasComposer) cursor.getColumnIndex(MediaStore.Audio.Media.COMPOSER) else -1
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
@@ -415,7 +418,8 @@ class MusicRepository(private val context: Context) {
                             uriString = ContentUris.withAppendedId(collection, id).toString(),
                             dateModified = cursor.getLong(dateCol),
                             track = cursor.getInt(trackCol),
-                            dateAdded = cursor.getLong(addedCol)
+                            dateAdded = cursor.getLong(addedCol),
+                            composer = if (composerCol >= 0) cursor.getString(composerCol) ?: "" else ""
                         )
                     )
                 }
@@ -548,6 +552,31 @@ class MusicRepository(private val context: Context) {
         // リレーショナルDBへも保存する（M398: 移行期の併記。読み込みはDB優先）
         try {
             libraryDb.saveTracks(records, prefManager.getYomiMap())
+        } catch (_: Exception) {}
+        registerTagComposerCredits(records)
+    }
+
+    /** ファイルタグに作曲者が入っている曲は、関係者の「作曲」へ自動登録する（M473）。
+     *  1曲につき初回だけ（実施済みを meta に記録）。手動で消した分が
+     *  ライブラリ更新のたびに復活しないようにするため */
+    private fun registerTagComposerCredits(records: List<TrackRecord>) {
+        try {
+            val done = (libraryDb.getMetaValue("tag_composer_done_v1") ?: "")
+                .split(",").mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
+            var changed = false
+            for (rec in records) {
+                if (rec.composer.isBlank() || rec.id in done) continue
+                val names = rec.composer.split('/', '／', ';', '；')
+                    .map { baseArtistName(it) }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                if (names.isNotEmpty()) {
+                    libraryDb.addCreditsIgnore(rec.id, names.map { TrackCredit(TrackCreditRoles.COMPOSE, it) })
+                }
+                done.add(rec.id)
+                changed = true
+            }
+            if (changed) libraryDb.setMetaValue("tag_composer_done_v1", done.joinToString(","))
         } catch (_: Exception) {}
     }
 
