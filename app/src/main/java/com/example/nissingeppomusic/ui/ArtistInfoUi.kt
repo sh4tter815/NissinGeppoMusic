@@ -108,6 +108,12 @@ fun ArtistInfoPopup(
     var overrideSet by remember { mutableStateOf(false) }
     val shownImage = if (overrideSet) imageOverride else image
     var pickerOpen by remember { mutableStateOf(false) }
+    // 説明文を候補から選び直したら、その場で表示も差し替える（M488）
+    var descPickerOpen by remember { mutableStateOf(false) }
+    var descOverride by remember { mutableStateOf<String?>(null) }
+    var descSourceOverride by remember { mutableStateOf<String?>(null) }
+    val shownDescription = descOverride ?: description
+    val shownDescSource = if (descOverride != null) descSourceOverride else descSource
     BlurDialog(onDismissRequest = onDismiss) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Text(
@@ -202,14 +208,14 @@ fun ArtistInfoPopup(
                     fontSize = 14.sp
                 )
             }
-        } else if (!description.isNullOrBlank()) {
+        } else if (!shownDescription.isNullOrBlank()) {
             // キャッシュ由来の情報なら、最後の行に小さく取得日時を添える（M355）
             val cacheNote = if (browseFocus?.infoFromCache == true) {
                 browseFocus?.infoFetchedAt?.let { formatCacheNote(it) }
             } else null
             if (cacheNote != null) {
                 val annotated = buildAnnotatedString {
-                    append(description)
+                    append(shownDescription)
                     append("\n")
                     withStyle(SpanStyle(fontSize = 11.sp, color = Color.White.copy(alpha = 0.55f))) {
                         append(cacheNote)
@@ -227,7 +233,7 @@ fun ArtistInfoPopup(
                 )
             } else {
                 Text(
-                    text = description,
+                    text = shownDescription ?: "",
                     color = Color.White.copy(alpha = 0.9f),
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
@@ -249,14 +255,45 @@ fun ArtistInfoPopup(
                     .verticalScroll(scrollState)
             )
         }
-        if (!description.isNullOrBlank() && descSource != null) {
+        if (!shownDescription.isNullOrBlank() && shownDescSource != null) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "（${descSource}から引用）",
+                text = "（${shownDescSource}から引用）",
                 color = Color.White.copy(alpha = 0.55f),
                 fontSize = 11.sp
             )
         }
+        if (artistName != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                    .pressScale()
+                    .clickable { descPickerOpen = true }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LucideIcon(LucidePencil, size = 15.dp, color = Color.White.copy(alpha = 0.9f))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "説明を変更",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+        }
+    }
+    if (descPickerOpen && artistName != null) {
+        ArtistDescPickerDialog(
+            artistName = artistName,
+            onDismiss = { descPickerOpen = false },
+            onApplied = { text, source ->
+                descOverride = text
+                descSourceOverride = source
+                descPickerOpen = false
+            },
+            onAutoReset = { descPickerOpen = false }
+        )
     }
     if (pickerOpen && artistName != null) {
         ArtistImagePickerDialog(
@@ -354,6 +391,134 @@ private fun PickerSearchButton(onSearch: () -> Unit) {
  * 「画像を使わない」を選ぶと自動画像を外して曲のアートワーク表示に戻る。
  */
 @Composable
+/**
+ * 説明文の候補ピッカー（M488）: VocaDB／初音ミクWiki／Wikipediaの説明を並べ、
+ * タップでそのアーティストの説明として保存する（手動の印が付き、自動取得で上書きされなくなる）
+ */
+@Composable
+fun ArtistDescPickerDialog(
+    artistName: String,
+    onDismiss: () -> Unit,
+    onApplied: (String, String) -> Unit,
+    onAutoReset: () -> Unit
+) {
+    val pickerContext = LocalContext.current
+    val pickerScope = rememberCoroutineScope()
+    var candidates by remember { mutableStateOf<List<ArtistInfoManager.DescCandidate>?>(null) }
+    var applying by remember { mutableStateOf(false) }
+    LaunchedEffect(artistName) {
+        candidates = try {
+            ArtistInfoManager.fetchArtistDescriptionCandidates(pickerContext, artistName)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = "説明を選ぶ",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            LucideIcon(
+                icon = LucideX,
+                size = 20.dp,
+                color = Color.White,
+                modifier = Modifier.pressScale().clickable { onDismiss() }
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = artistName,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.5.sp
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        val list = candidates
+        if (list == null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "候補を取得中…",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.5.sp
+                )
+            }
+        } else if (list.isEmpty()) {
+            Text(
+                text = "候補が見つかりませんでした",
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 13.5.sp
+            )
+        } else {
+            Column(modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                list.forEach { cand ->
+                    Box(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .pressScale()
+                            .clickable(enabled = !applying) {
+                                applying = true
+                                pickerScope.launch {
+                                    val saved = try {
+                                        ArtistInfoManager.setArtistDescriptionManually(pickerContext, artistName, cand.text, cand.source)
+                                    } catch (e: Exception) {
+                                        null
+                                    }
+                                    if (saved != null) onApplied(saved, cand.source) else applying = false
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = cand.source,
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = cand.text,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                .pressScale()
+                .clickable {
+                    ArtistInfoManager.clearArtistDescriptionManual(pickerContext, artistName)
+                    onAutoReset()
+                }
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "おまかせ（自動で選ぶ）に戻す",
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 13.sp
+            )
+        }
+    }
+}
+
 fun ArtistImagePickerDialog(
     artistName: String,
     onDismiss: () -> Unit,
