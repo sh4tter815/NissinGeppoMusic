@@ -83,25 +83,28 @@ object SettingsTreeData {
 
     // キャッシュ→同梱アセットの順に読み、検証を通った定義を返す。最後の砦は空定義（画面は空になるが落とさない）
     fun load(context: Context): SettingsTreeDef {
-        val cacheFile = File(context.filesDir, CACHE_FILE)
-        if (cacheFile.exists()) {
-            try {
-                parse(cacheFile.readText())?.let {
-                    appliedVersion = it.version
-                    return it
-                }
-            } catch (_: Exception) {
-            }
-        }
-        try {
-            val text = context.assets.open(ASSET_FILE).bufferedReader().use { it.readText() }
-            parse(text)?.let {
-                appliedVersion = it.version
-                return it
-            }
+        val cacheDef = try {
+            val cacheFile = File(context.filesDir, CACHE_FILE)
+            if (cacheFile.exists()) parse(cacheFile.readText()) else null
         } catch (_: Exception) {
+            null
         }
-        return SettingsTreeDef(0, emptyMap(), emptyList())
+        val assetDef = try {
+            val text = context.assets.open(ASSET_FILE).bufferedReader().use { it.readText() }
+            parse(text)
+        } catch (_: Exception) {
+            null
+        }
+        // キャッシュより同梱版の方が新しければ同梱版を使う（アプリ更新後も古いキャッシュが
+        // 残り続けて、新しいカテゴリ構成などが反映されない問題の対策。M458）
+        val chosen = when {
+            cacheDef != null && assetDef != null -> if (assetDef.version > cacheDef.version) assetDef else cacheDef
+            cacheDef != null -> cacheDef
+            assetDef != null -> assetDef
+            else -> SettingsTreeDef(0, emptyMap(), emptyList())
+        }
+        appliedVersion = chosen.version
+        return chosen
     }
 
     // リモートの最新を取りに行き、今より新しい正当な定義ならキャッシュして返す
