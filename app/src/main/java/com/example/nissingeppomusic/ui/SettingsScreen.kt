@@ -743,6 +743,10 @@ fun SettingsScreen(
     var overlayDiscDoubleTap by remember { mutableStateOf(repo.prefManager.getOverlayDiscDoubleTap()) }
     var liquidBackground by remember { mutableStateOf(repo.prefManager.isLiquidBackgroundEnabled()) }
     var homeDiscLayout by remember { mutableStateOf(repo.prefManager.getHomeDiscLayout()) }
+    var uiStyleLibrary by remember { mutableStateOf(repo.prefManager.getUiStyleLibrary()) }
+    var uiStyleFolder by remember { mutableStateOf(repo.prefManager.getUiStyleFolder()) }
+    var uiStyleSettings by remember { mutableStateOf(repo.prefManager.getUiStyleSettings()) }
+    var uiStylePopup by remember { mutableStateOf(repo.prefManager.getUiStylePopup()) }
     var disc3d by remember { mutableStateOf(repo.prefManager.isDisc3dEnabled()) }
     var disc3dTilt by remember { mutableStateOf(repo.prefManager.isDisc3dTiltEnabled()) }
     var dateDisplayMode by remember { mutableStateOf(repo.prefManager.getDateDisplayMode()) }
@@ -1407,6 +1411,10 @@ fun SettingsScreen(
         "boldScope" to Pair({ lyricsBoldScope }, { v: String -> lyricsBoldScope = v; repo.prefManager.setLyricsBoldScope(v); onChanged() }),
         "librarySort" to Pair({ librarySort }, { v: String -> librarySort = v; repo.prefManager.setLibrarySortMode(v); onChanged(); onAppsUpdated() }),
         "homeDiscLayout" to Pair({ homeDiscLayout }, { v: String -> homeDiscLayout = v; repo.prefManager.setHomeDiscLayout(v); onChanged() }),
+        "uiStyleLibrary" to Pair({ uiStyleLibrary }, { v: String -> uiStyleLibrary = v; repo.prefManager.setUiStyleLibrary(v); onChanged() }),
+        "uiStyleFolder" to Pair({ uiStyleFolder }, { v: String -> uiStyleFolder = v; repo.prefManager.setUiStyleFolder(v); onChanged() }),
+        "uiStyleSettings" to Pair({ uiStyleSettings }, { v: String -> uiStyleSettings = v; repo.prefManager.setUiStyleSettings(v); onChanged() }),
+        "uiStylePopup" to Pair({ uiStylePopup }, { v: String -> uiStylePopup = v; repo.prefManager.setUiStylePopup(v); onChanged() }),
         "dateDisplayMode" to Pair({ dateDisplayMode }, { v: String -> dateDisplayMode = v; repo.prefManager.setDateDisplayMode(v); onChanged() }),
         "bgMode" to Pair({ bgMode }, { v: String -> bgMode = v; repo.prefManager.setBackgroundMode(v); onChanged() }),
         "bgOverlay" to Pair({ bgOverlay }, { v: String -> bgOverlay = v; repo.prefManager.setBackgroundOverlay(v); onChanged() }),
