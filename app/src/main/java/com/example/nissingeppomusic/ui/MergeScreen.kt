@@ -2004,6 +2004,13 @@ DisposableEffect(overlayLifecycleOwner) {
                 "prev" -> LucideSkipBack
                 else -> LucidePlay
             },
+            // M436: ソート変更と同じく、アイコンの下に文字を出す
+            label = when (centerBursts.playback.first) {
+                "pause" -> "一時停止"
+                "next" -> "次の曲"
+                "prev" -> "前の曲"
+                else -> "再生"
+            },
             color = Color.White
         )
         // ソート変更のフィードバック（M375）: アイコン＋現在の並び順を中央にポンと出す
