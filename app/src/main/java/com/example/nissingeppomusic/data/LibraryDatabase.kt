@@ -564,6 +564,24 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         }
     }
 
+    /** クレジットを既存と重ならない分だけ追加する（自動登録用。M462） */
+    fun addCreditsIgnore(trackId: Long, credits: List<TrackCredit>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (cr in credits) {
+                val cv = ContentValues()
+                cv.put("trackId", trackId)
+                cv.put("role", cr.role)
+                cv.put("name", cr.name)
+                db.insertWithOnConflict("track_credits", null, cv, android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** 再生回数を1つ増やし、最終再生日時を更新する */
     fun incrementPlay(id: Long, now: Long) {
         writableDatabase.execSQL(
