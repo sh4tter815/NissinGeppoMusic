@@ -47,6 +47,8 @@ import com.example.nissingeppomusic.data.TrackCredit
 import com.example.nissingeppomusic.data.TrackCreditRoles
 import com.example.nissingeppomusic.data.TagValues
 import com.example.nissingeppomusic.data.TagWriter
+import com.example.nissingeppomusic.data.NetworkGate
+import com.example.nissingeppomusic.data.VocaDbManager
 import com.example.nissingeppomusic.data.SettingsTreeData
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.ui.SongHeaderInfo
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -108,8 +111,45 @@ fun AppOptionDialog(
     var creditVocalInput by remember { mutableStateOf("") }
     var creditLyricsInput by remember { mutableStateOf("") }
     var creditComposeInput by remember { mutableStateOf("") }
-    var creditArrangeInput by remember { mutableStateOf("") }
+    var creditMasteringInput by remember { mutableStateOf("") }
     var creditOtherInput by remember { mutableStateOf("") }
+    var creditFetching by remember { mutableStateOf(false) }
+    // VocaDB からクレジットを取り直して入力欄へ足す（M462）。手動で消した分の復活用
+    val fetchVocadbCredits: () -> Unit = {
+        if (!creditFetching) {
+            creditFetching = true
+            scope.launch {
+                try {
+                    if (NetworkGate.confirmIfNeeded(context)) {
+                        val meta = withContext(Dispatchers.IO) {
+                            try {
+                                VocaDbManager.fetchSongMeta(app.label, app.artist)
+                            } catch (e: Exception) {
+                                null
+                            }
+                        }
+                        if (meta == null || meta.credits.isEmpty()) {
+                            android.widget.Toast.makeText(context, "VocaDBでクレジットが見つかりませんでした", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            fun merged(current: String, role: String): String {
+                                val cur = current.split('、', '・', '，', ',', '\n').map { it.trim() }.filter { it.isNotBlank() }
+                                val add = meta.credits.filter { it.role == role }.map { it.name }.filter { it !in cur }
+                                return (cur + add).joinToString("、")
+                            }
+                            creditVocalInput = merged(creditVocalInput, TrackCreditRoles.VOCAL)
+                            creditLyricsInput = merged(creditLyricsInput, TrackCreditRoles.LYRICS)
+                            creditComposeInput = merged(creditComposeInput, TrackCreditRoles.COMPOSE)
+                            creditMasteringInput = merged(creditMasteringInput, TrackCreditRoles.MASTERING)
+                            creditOtherInput = merged(creditOtherInput, TrackCreditRoles.OTHER)
+                            android.widget.Toast.makeText(context, "VocaDBから取り込みました", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } finally {
+                    creditFetching = false
+                }
+            }
+        }
+    }
     // 他アプリ所有ファイルへの書き込み許可（MediaStore）を取るランチャー。許可後に一時ファイル経由で書き戻す
     val writeRequestLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         val pending = pendingTagSave
@@ -494,8 +534,22 @@ fun AppOptionDialog(
                 CreditField("歌唱", creditVocalInput, { creditVocalInput = it }, textStyle)
                 CreditField("作詞", creditLyricsInput, { creditLyricsInput = it }, textStyle)
                 CreditField("作曲", creditComposeInput, { creditComposeInput = it }, textStyle)
-                CreditField("編曲", creditArrangeInput, { creditArrangeInput = it }, textStyle)
-                CreditField("関係者", creditOtherInput, { creditOtherInput = it }, textStyle)
+                CreditField("マスタリング", creditMasteringInput, { creditMasteringInput = it }, textStyle)
+                CreditField("その他", creditOtherInput, { creditOtherInput = it }, textStyle)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                    .clickable(enabled = !creditFetching) { fetchVocadbCredits() }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (creditFetching) "VocaDBから取得中…" else "VocaDBから自動取得",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 13.5.sp,
+                    fontFamily = fontFamily,
+                    fontWeight = fontWeight
+                )
             }
             BlurDialogButtonRow(
                 confirmText = "保存",
@@ -505,7 +559,7 @@ fun AppOptionDialog(
                         TrackCreditRoles.VOCAL to creditVocalInput,
                         TrackCreditRoles.LYRICS to creditLyricsInput,
                         TrackCreditRoles.COMPOSE to creditComposeInput,
-                        TrackCreditRoles.ARRANGE to creditArrangeInput,
+                        TrackCreditRoles.MASTERING to creditMasteringInput,
                         TrackCreditRoles.OTHER to creditOtherInput
                     ).forEach { (role, raw) ->
                         raw.split('、', '・', '，', ',', '\n').map { it.trim() }.filter { it.isNotBlank() }.distinct()
@@ -758,7 +812,7 @@ fun AppOptionDialog(
                                 creditVocalInput = creditsState.filter { it.role == TrackCreditRoles.VOCAL }.joinToString("、") { it.name }
                                 creditLyricsInput = creditsState.filter { it.role == TrackCreditRoles.LYRICS }.joinToString("、") { it.name }
                                 creditComposeInput = creditsState.filter { it.role == TrackCreditRoles.COMPOSE }.joinToString("、") { it.name }
-                                creditArrangeInput = creditsState.filter { it.role == TrackCreditRoles.ARRANGE }.joinToString("、") { it.name }
+                                creditMasteringInput = creditsState.filter { it.role == TrackCreditRoles.MASTERING }.joinToString("、") { it.name }
                                 creditOtherInput = creditsState.filter { it.role == TrackCreditRoles.OTHER }.joinToString("、") { it.name }
                                 showCreditEditDialog = true
                             },

@@ -56,15 +56,15 @@ object TrackCreditRoles {
     const val VOCAL = "vocal"
     const val LYRICS = "lyrics"
     const val COMPOSE = "compose"
-    const val ARRANGE = "arrange"
+    const val MASTERING = "mastering"
     const val OTHER = "other"
-    val ALL = listOf(VOCAL, LYRICS, COMPOSE, ARRANGE, OTHER)
+    val ALL = listOf(VOCAL, LYRICS, COMPOSE, MASTERING, OTHER)
     fun labelOf(role: String): String = when (role) {
         VOCAL -> "歌唱"
         LYRICS -> "作詞"
         COMPOSE -> "作曲"
-        ARRANGE -> "編曲"
-        else -> "関係者"
+        MASTERING -> "マスタリング"
+        else -> "その他"
     }
     fun orderOf(role: String): Int = ALL.indexOf(role).let { if (it < 0) ALL.size else it }
 }

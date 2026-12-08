@@ -1,5 +1,6 @@
 package com.example.nissingeppomusic.data
 
+import com.example.nissingeppomusic.ui.baseArtistName
 import com.example.nissingeppomusic.ui.splitArtists
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -20,7 +21,8 @@ object VocaDbManager {
     data class SongMeta(
         val vocadbId: Int,
         val titleEn: String,
-        val tags: List<String>
+        val tags: List<String>,
+        val credits: List<TrackCredit> = emptyList()
     )
 
     /**
@@ -50,7 +52,31 @@ object VocaDbManager {
             }
         }
         val tagNames = tags.sortedByDescending { it.second }.take(12).map { it.first }
-        return SongMeta(item.optInt("id"), titleEn, tagNames)
+        // クレジット（M462）: Vocalist→歌唱、roles 明示分→作曲／作詞／マスタリング、編曲→その他。
+        // Producer の Default は作詞・作曲の両方をその人が担っていることがほとんどなので両方に登録する
+        val credits = mutableListOf<TrackCredit>()
+        val artistsArr = item.optJSONArray("artists")
+        if (artistsArr != null) {
+            for (i in 0 until artistsArr.length()) {
+                val link = artistsArr.optJSONObject(i) ?: continue
+                val rawName = link.optJSONObject("artist")?.optString("name")?.takeIf { it.isNotBlank() }
+                    ?: link.optString("name")
+                if (rawName.isBlank()) continue
+                val name = baseArtistName(rawName)
+                val categories = link.optString("categories")
+                val roles = link.optString("roles")
+                if (categories.contains("Vocalist")) credits += TrackCredit(TrackCreditRoles.VOCAL, name)
+                if (roles.contains("Composer")) credits += TrackCredit(TrackCreditRoles.COMPOSE, name)
+                if (roles.contains("Lyricist")) credits += TrackCredit(TrackCreditRoles.LYRICS, name)
+                if (roles.contains("Arranger")) credits += TrackCredit(TrackCreditRoles.OTHER, name)
+                if (roles.contains("Mastering")) credits += TrackCredit(TrackCreditRoles.MASTERING, name)
+                if (categories.contains("Producer") && (roles == "Default" || roles.isBlank())) {
+                    credits += TrackCredit(TrackCreditRoles.COMPOSE, name)
+                    credits += TrackCredit(TrackCreditRoles.LYRICS, name)
+                }
+            }
+        }
+        return SongMeta(item.optInt("id"), titleEn, tagNames, credits.distinct())
     }
 
     /**
