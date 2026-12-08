@@ -2120,6 +2120,9 @@ object LyricsManager {
         result
     }
 
+    /** 短いテキストを日本語に翻訳する（M486: アーティスト説明文用に公開） */
+    fun translatePlainText(text: String): String? = translateTextGoogle(text)
+
     /** Google翻訳の非公式エンドポイントでテキストを日本語に翻訳する */
     private fun translateTextGoogle(text: String): String? {
         return try {
