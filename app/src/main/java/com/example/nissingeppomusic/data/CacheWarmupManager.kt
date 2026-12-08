@@ -205,6 +205,39 @@ object CacheWarmupManager {
             }
         }
 
+        // VocaDBクレジットの一括自動登録（M485）: メタ取得済み（vocadbState=1）なのに
+        // クレジット登録がまだの曲をまとめて対象にする。M462の自動登録はメタ取得と
+        // 同じ周回でしか走らなかったため、それより前にメタ取得済みの曲が漏れていた。
+        // 1曲につき1回だけ（手動で消した分は復活させない）
+        if (libraryDb != null) {
+            val creditDone = (libraryDb.getMetaValue("vocadb_credits_done_v1") ?: "")
+                .split(',').mapNotNull { it.trim().toLongOrNull() }.toMutableSet()
+            val creditWork = records.filter { it.vocadbState == 1 && it.id !in creditDone }
+            if (creditWork.isNotEmpty()) {
+                var creditChanged = false
+                for ((i, r) in creditWork.withIndex()) {
+                    statusText = "VocaDBクレジットを登録中…（${i + 1}/${creditWork.size}）"
+                    if (NetworkGate.isMetered(context)) return
+                    try {
+                        val meta = VocaDbManager.fetchSongMeta(r.title, r.artist)
+                        if (meta != null) {
+                            if (meta.credits.isNotEmpty()) {
+                                libraryDb.addCreditsIgnore(r.id, meta.credits)
+                            }
+                            creditDone.add(r.id)
+                            creditChanged = true
+                        }
+                    } catch (e: Exception) {
+                        // 通信失敗は次回また試す
+                    }
+                    delay(150)
+                }
+                if (creditChanged) {
+                    libraryDb.setMetaValue("vocadb_credits_done_v1", creditDone.joinToString(","))
+                }
+            }
+        }
+
         // 読み仮名の自動推定（M405）: 未登録で登録が必要な名前（曲・アーティスト・アルバム）に推定を付ける。
         // Kuromoji（オフライン）を先に試し、ダメなら Wikipedia の読みを引く。どちらも「推定」印つきで登録し、
         // 読み仮名なしフォルダに残してユーザーの確認を待つ。推定できなかった名前は30日あけて再挑戦する
