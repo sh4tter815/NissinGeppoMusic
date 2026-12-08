@@ -322,7 +322,7 @@ private fun loadCandidateThumb(urlString: String): Bitmap? = try {
  * 「画像を使わない」を選ぶと自動画像を外して曲のアートワーク表示に戻る。
  */
 @Composable
-private fun ArtistImagePickerDialog(
+fun ArtistImagePickerDialog(
     artistName: String,
     onDismiss: () -> Unit,
     onPicked: (String?) -> Unit,
