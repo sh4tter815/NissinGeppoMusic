@@ -2680,6 +2680,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     repo.setNigate(targetApp.packageName, !targetApp.isNigate)
                     refreshApps()
                 },
+                onTagsEdited = { refreshApps() },
                 onSetYomi = { targetApp, yomi ->
                     repo.setYomi(targetApp.packageName, yomi)
                     refreshApps()

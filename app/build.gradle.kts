@@ -80,6 +80,8 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     // 読み仮名の推定（M405。IPADIC辞書同梱でオフライン動作）
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
+    // タグ編集（M437。音声ファイルへの曲名・アーティスト名・アルバム名の書き込み）
+    implementation("net.jthink:jaudiotagger:3.0.1")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
