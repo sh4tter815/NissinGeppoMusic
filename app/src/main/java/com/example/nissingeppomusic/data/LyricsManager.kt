@@ -785,10 +785,19 @@ object LyricsManager {
         // 2) 端末内キャッシュ
         val cache = cacheFile(context, title, artist, album)
         if (cache.exists()) {
-            val parsed = try {
-                parseLrc(cache.readText(Charsets.UTF_8))
+            val cacheText = try {
+                cache.readText(Charsets.UTF_8)
+            } catch (e: Exception) {
+                ""
+            }
+            var parsed = try {
+                parseLrc(cacheText)
             } catch (e: Exception) {
                 emptyList()
+            }
+            // 同期なし歌詞のキャッシュ（M491）: [untimed] マーカー付きの平文なら時刻なし行として読む
+            if (parsed.isEmpty() && cacheText.lineSequence().firstOrNull()?.trim() == "[untimed]") {
+                parsed = buildUntimedLines(cacheText)
             }
             if (parsed.isNotEmpty()) {
                 lastFetchSource = "キャッシュ"
@@ -1028,44 +1037,37 @@ object LyricsManager {
         }
 
         // 7) VocaDB: 同期歌詞は無いが、ボカロ曲の原文歌詞が揃っている（M425）。
-        // 行時刻は曲の長さで均等に割り付ける。手動スクロールとタイミング作成の土台にする
+        // タイミングは付けず「同期なし」として返す（M491）。均等割り付けの時刻だと
+        // 行同期と見分けがつかず、一定速度で進むように見えるため。表示側は手動スクロールになる
         val vocaText = try {
             VocaDbManager.fetchOriginalLyrics(queryTitle, queryArtist)
         } catch (e: Exception) {
             null
         }
         if (!vocaText.isNullOrBlank()) {
-            val timed = buildUntimedLrc(vocaText, durationMs)
-            val parsed = parseLrc(timed)
-            if (parsed.isNotEmpty()) {
+            val untimed = buildUntimedLines(vocaText)
+            if (untimed.isNotEmpty()) {
                 try {
-                    cache.writeText(timed, Charsets.UTF_8)
+                    cache.writeText("[untimed]\n" + vocaText, Charsets.UTF_8)
                 } catch (e: Exception) {
                     // キャッシュ保存失敗は無視する
                 }
                 lastFetchSource = "VocaDB"
-                return@withContext parsed
+                return@withContext untimed
             }
         }
 
         null
     }
 
-    /** 同期情報のない歌詞テキストを、曲の長さで均等に割り付けたLRCにする（M425: VocaDB歌詞用） */
-    private fun buildUntimedLrc(plainText: String, durationMs: Long): String {
-        val body = plainText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (body.isEmpty()) return ""
-        val total = if (durationMs > 0) durationMs else body.size * 5000L
-        val sb = StringBuilder()
-        body.forEachIndexed { i, text ->
-            val t = total * i / body.size
-            sb.append('[').append(formatLrcTime(t)).append(']').append(text).append('\n')
-        }
-        return sb.toString()
+    /** 同期情報のない歌詞テキストを行リストにする（M491: 時刻は -1 = 同期なし。クレジット行は除く） */
+    private fun buildUntimedLines(plainText: String): List<LyricLine> {
+        val raw = plainText.lines().map { it.trim() }
+            .filter { it.isNotEmpty() && it != "[untimed]" }
+            .map { LyricLine(-1L, it) }
+        if (raw.isEmpty()) return emptyList()
+        return stripCreditLines(raw)
     }
-
-    private val desktopUa =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
     /** NetEase の非公式Web APIから同期歌詞（LRCテキスト）を取得する。見つからなければ null */
     private fun fetchNetEaseLrc(title: String, artist: String, durationMs: Long): String? {
