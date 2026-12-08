@@ -4978,6 +4978,8 @@ fun KaraokeTelopOverlay(
     vocalCancelHighCut: Float = 0.25f,
     onVocalCancelHighCutChange: (Float) -> Unit = {},
     interludeBypass: Boolean = false,
+    interludeArtEnabled: Boolean = true,
+    isPlaying: Boolean = true,
     onToggleInterludeBypass: () -> Unit = {},
     vocalCancelEnabled: Boolean = true,
     onToggleVocalCancel: () -> Unit = {},
@@ -5178,6 +5180,15 @@ fun KaraokeTelopOverlay(
             curIdx % 2 == 0 -> { topLine = curLine; bottomLine = nextLine }
             else -> { topLine = nextLine; bottomLine = curLine }
         }
+        // 間奏アート（M469）: 間奏の判定はPVと同じ（行間が平均+10秒を超え、前の行から10秒経過）。
+        // ただしカラオケは、次の行の5秒前で間奏を抜けてテロップに戻る（歌い出しに備えるため）
+        val karaokeInterludeThreshold = remember(lines) { lyricInterludeThresholdMs(lines) }
+        val inKaraokeInterlude = interludeArtEnabled && when {
+            curLine == null -> nextLine != null && nextLine.timeMs > 5000L && pos >= 5000L
+            isNoteOnlyLyricLine(curLine.text) -> true
+            nextLine != null -> (nextLine.timeMs - curLine.timeMs) > karaokeInterludeThreshold && (pos - curLine.timeMs) > 10000L
+            else -> false
+        } && !(nextLine != null && nextLine.timeMs - pos <= 5000L)
         // タイトルコール（M421）: 前奏区間（最初のクレジットでない行まで・2秒以上ある場合）だけ、
         // 約5秒を上限に表示する。表示中はスロットを隠す
         val telopCreditCount = remember(lines, title) { pvLeadingCreditCount(lines, title) }
@@ -5243,6 +5254,13 @@ fun KaraokeTelopOverlay(
                 }
             }
         }
+        if (inKaraokeInterlude) {
+            PvInterludeArt(
+                accentColor = accentColor,
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(start = 32.dp, end = 32.dp).height(230.dp),
+                isPlaying = isPlaying
+            )
+        }
         Column(
             modifier = (if (isLandscape) {
                 // 横画面（M415）: テロップは全幅に出し、上下スロットの左右ずらしは維持。
@@ -5256,7 +5274,7 @@ fun KaraokeTelopOverlay(
                     .align(Alignment.CenterStart)
                     .fillMaxWidth()
                     .padding(start = 24.dp, end = 24.dp)
-            }).graphicsLayer { alpha = if (telopCallShown && !telopCallExiting) 0f else 1f }
+            }).graphicsLayer { alpha = if ((telopCallShown && !telopCallExiting) || inKaraokeInterlude) 0f else 1f }
         ) {
             KaraokeTelopSlot(
                 line = topLine,
