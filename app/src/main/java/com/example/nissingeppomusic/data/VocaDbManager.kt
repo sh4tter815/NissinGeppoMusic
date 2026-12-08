@@ -120,6 +120,48 @@ object VocaDbManager {
         return null
     }
 
+    /**
+     * アーティストの説明文（M431）。名前が完全一致したアーティストの description を返す。
+     * 日本語を含む方を優先し、無ければ description → descriptionEng の順で採る。
+     * VocaDB の説明欄は空のことが多いので、呼び出し側はフォールバック前提で使うこと
+     */
+    fun fetchArtistDescription(name: String): String? {
+        val q = URLEncoder.encode(name, "UTF-8")
+        val url = "$VOCADB_BASE/artists?query=$q&fields=Names&maxResults=10&nameMatchMode=Auto"
+        val json = httpGetText(url) ?: throw IllegalStateException("vocadb artist search failed")
+        val items = JSONObject(json).optJSONArray("items") ?: return null
+        val target = normalize(name)
+        if (target.isEmpty()) return null
+        var artistId = 0
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val names = mutableListOf(item.optString("defaultName"))
+            val namesArr = item.optJSONArray("names")
+            if (namesArr != null) {
+                for (j in 0 until namesArr.length()) {
+                    namesArr.optJSONObject(j)?.optString("value")?.let { names.add(it) }
+                }
+            }
+            item.optString("additionalNames").split(",").forEach { names.add(it.trim()) }
+            if (names.none { normalize(it) == target }) continue
+            artistId = item.optInt("id")
+            break
+        }
+        if (artistId == 0) return null
+        val detail = httpGetText("$VOCADB_BASE/artists/$artistId?fields=Description") ?: return null
+        val entry = JSONObject(detail)
+        val desc = entry.optString("description").trim()
+        val descEng = entry.optString("descriptionEng").trim()
+        val jp = Regex("[\u3040-\u30FF\u4E00-\u9FFF]")
+        return when {
+            desc.isNotEmpty() && jp.containsMatchIn(desc) -> desc
+            descEng.isNotEmpty() && jp.containsMatchIn(descEng) -> descEng
+            desc.isNotEmpty() -> desc
+            descEng.isNotEmpty() -> descEng
+            else -> null
+        }
+    }
+
     private fun findEntry(title: String, artist: String, songTypes: String?, maxResults: Int): JSONObject? {
         val q = URLEncoder.encode(title, "UTF-8")
         val typePart = if (songTypes != null) "&songTypes=$songTypes" else ""

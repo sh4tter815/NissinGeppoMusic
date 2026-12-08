@@ -27,7 +27,7 @@ import java.security.MessageDigest
  */
 object ArtistInfoManager {
 
-    data class Info(val image: Bitmap?, val description: String?, val fetchedAt: Long? = null, val fromCache: Boolean = false)
+    data class Info(val image: Bitmap?, val description: String?, val fetchedAt: Long? = null, val fromCache: Boolean = false, val descSource: String? = null)
 
     private const val MAX_IMAGE_PX = 1000
 
@@ -134,6 +134,7 @@ object ArtistInfoManager {
         if (meta == null) return null
         val json = JSONObject()
         json.put("desc", meta.desc)
+        if (meta.descSource.isNotBlank()) json.put("descSource", meta.descSource)
         json.put("imageUrl", meta.imageUrl)
         if (meta.imageManual) json.put("imageManual", true)
         val at = maxOf(meta.descFetchedAt, meta.imageFetchedAt)
@@ -151,7 +152,7 @@ object ArtistInfoManager {
         return try { metaJson(libraryDb(context).readAlbumInfo(album, artist)) } catch (e: Exception) { null }
     }
 
-    private fun writeArtistMeta(context: Context, name: String, desc: String?, imageUrl: String?, preserveFetchedAt: Boolean = false) {
+    private fun writeArtistMeta(context: Context, name: String, desc: String?, imageUrl: String?, preserveFetchedAt: Boolean = false, descSource: String? = null) {
         try {
             ensureMetaMigrated(context)
             val db = libraryDb(context)
@@ -160,15 +161,24 @@ object ArtistInfoManager {
             // 取得日時（M355）。新しい取得でない書き直しでは、元の日時を引き継ぐ
             val prevAt = maxOf(prev?.descFetchedAt ?: 0L, prev?.imageFetchedAt ?: 0L).takeIf { it > 0 }
             val at = if (preserveFetchedAt && prevAt != null) prevAt else now
+            // 説明が未指定なら既存の説明を消さない（M431）。引用元は、明示があればそれを、
+            // 説明が変わっていなければ既存を、変わったのに不明なら付けない
+            val finalDesc = desc ?: prev?.desc?.takeIf { it.isNotBlank() }
+            val finalSource = when {
+                descSource != null -> descSource
+                desc == null || desc == prev?.desc -> prev?.descSource ?: ""
+                else -> ""
+            }
             db.writeArtistInfo(
                 name,
                 LibraryDatabase.InfoMeta(
-                    desc = desc ?: "",
+                    desc = finalDesc ?: "",
                     imageUrl = imageUrl ?: "",
                     // 手動で選んだ画像の印は引き継ぐ（M340）
                     imageManual = prev?.imageManual == true,
                     descFetchedAt = at,
-                    imageFetchedAt = at
+                    imageFetchedAt = at,
+                    descSource = finalSource
                 ),
                 imagePath = imageFile(context, keyOf("artist|$name")).takeIf { it.exists() }?.absolutePath
             )
@@ -192,7 +202,8 @@ object ArtistInfoManager {
                     imageUrl = imageUrl ?: "",
                     imageManual = prev?.imageManual == true,
                     descFetchedAt = at,
-                    imageFetchedAt = at
+                    imageFetchedAt = at,
+                    descSource = prev?.descSource ?: ""
                 ),
                 imagePath = imageFile(context, keyOf("album|$album|$artist")).takeIf { it.exists() }?.absolutePath
             )
@@ -363,7 +374,7 @@ object ArtistInfoManager {
         val meta = readArtistMeta(context, name) ?: return null
         val desc = meta.optString("desc")?.takeIf { it.isNotBlank() }
         val image = readCachedImage(context, key)
-        return if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
+        return if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true, descSource = meta.optString("descSource")?.takeIf { it.isNotBlank() })
     }
 
     /** アーティスト画像ファイルの更新時刻（M379: 一覧キャッシュの鮮度判定用。無ければ0） */
@@ -440,20 +451,42 @@ object ArtistInfoManager {
         val key = keyOf("artist|$name")
         val meta = readArtistMeta(context, name)
         var desc = meta?.optString("desc")?.takeIf { it.isNotBlank() }
+        var descSource = meta?.optString("descSource")?.takeIf { it.isNotBlank() }
         var imageUrl = meta?.optString("imageUrl")?.takeIf { it.isNotBlank() }
         var image = readCachedImage(context, key)
 
         // モバイルデータ制限（M348）: 制限中は取り直さず、キャッシュだけを返す
         if (!NetworkGate.allowAuto(context)) {
-            return@withContext if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
+            return@withContext if (desc == null && image == null) null else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true, descSource = descSource)
         }
 
         var fresh = false
+        // 説明の取得順（M431）: VocaDB → 初音ミクWiki（atwiki、M336）→ Wikipedia。
+        // 取れた順に採用し、引用元も一緒に記録する。どれも取れなければキャッシュの説明を使う
+        val vocaDesc = try {
+            VocaDbManager.fetchArtistDescription(name)
+        } catch (e: Exception) {
+            null
+        }
+        val mikuDesc = if (vocaDesc == null) mikuWikiDescription(name) else null
         val wikiJa = wikiSummary("ja", name)
         val wiki = wikiJa ?: wikiSummary("en", name)
-        if (wiki?.text != null) {
-            desc = wiki.text
-            fresh = true
+        when {
+            vocaDesc != null -> {
+                desc = vocaDesc
+                descSource = "VocaDB"
+                fresh = true
+            }
+            mikuDesc != null -> {
+                desc = mikuDesc
+                descSource = "初音ミクWiki"
+                fresh = true
+            }
+            wiki?.text != null -> {
+                desc = wiki.text
+                descSource = "Wikipedia"
+                fresh = true
+            }
         }
         // Wikipedia の書き出しに読み仮名があれば、未登録の場合だけ自動で登録する（M371）
         wikiJa?.text?.let { autoRegisterYomi(context, name, it) }
@@ -478,12 +511,6 @@ object ArtistInfoManager {
                 }
                 imageUrl = aliasHit
             }
-        }
-
-        // Wikipedia で説明が取れなければ、初音ミクWiki（atwiki）を引く（M336。ボカロP の収録が多い）
-        if (desc == null) {
-            desc = mikuWikiDescription(name)
-            if (desc != null) fresh = true
         }
 
         if (imageUrl != null) {
@@ -511,10 +538,10 @@ object ArtistInfoManager {
                 }
             }
         }
-        if (desc != null || imageUrl != null) writeArtistMeta(context, name, desc, imageUrl, preserveFetchedAt = !fresh)
+        if (desc != null || imageUrl != null) writeArtistMeta(context, name, desc, imageUrl, preserveFetchedAt = !fresh, descSource = descSource)
         if (desc == null && image == null) null
-        else if (fresh) Info(image, desc)
-        else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true)
+        else if (fresh) Info(image, desc, descSource = descSource)
+        else Info(image, desc, metaFetchedAt(context, key, meta), fromCache = true, descSource = descSource)
     }
 
     /**
@@ -533,8 +560,12 @@ object ArtistInfoManager {
     /** 画像の候補（Deezer の検索結果。アーティスト名と画像URL、M340） */
     data class ImageCandidate(val name: String, val imageUrl: String)
 
-    /** アーティスト画像の候補を検索する（M340。ポップアップの手動選択用） */
-    suspend fun fetchImageCandidates(name: String, context: Context): List<ImageCandidate> = withContext(Dispatchers.IO) {
+    /**
+     * アーティスト画像の候補を検索する（M340。ポップアップの手動選択用）。
+     * 並びは自動取得と同じ VocaDB → Wikipedia → Deezer（M431）。
+     * M432: 取れた段階ごとに onUpdate へ途中結果を渡し、「取得中」のまま固まらないようにする
+     */
+    suspend fun fetchImageCandidates(name: String, context: Context, onUpdate: ((List<ImageCandidate>) -> Unit)? = null): List<ImageCandidate> = withContext(Dispatchers.IO) {
         if (name.isBlank()) return@withContext emptyList()
         // 手動の候補取得はモバイルデータ制限の確認対象（M348）
         if (!NetworkGate.confirmIfNeeded(context)) return@withContext emptyList()
@@ -548,6 +579,17 @@ object ArtistInfoManager {
         } catch (e: Exception) {
             // 候補が1つ減るだけなので続行する
         }
+        onUpdate?.invoke(out.toList())
+        // Wikipedia の画像も候補に出す（M431）
+        try {
+            val wiki = wikiSummary("ja", name) ?: wikiSummary("en", name)
+            wiki?.imageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                if (seenUrls.add(url)) out.add(ImageCandidate("Wikipedia", url))
+            }
+        } catch (e: Exception) {
+            // 候補が1つ減るだけなので続行する
+        }
+        onUpdate?.invoke(out.toList())
         val enc = URLEncoder.encode(name, "UTF-8")
         val json = httpGetJson("https://api.deezer.com/search/artist?q=$enc&limit=25") ?: return@withContext out
         val arr = json.optJSONArray("data") ?: return@withContext out
@@ -560,6 +602,7 @@ object ArtistInfoManager {
             out.add(ImageCandidate(item.optString("name"), url))
             if (out.size >= 25) break
         }
+        onUpdate?.invoke(out.toList())
         out
     }
 
@@ -609,7 +652,8 @@ object ArtistInfoManager {
                     imageUrl = imageUrl ?: "",
                     imageManual = true,
                     descFetchedAt = now,
-                    imageFetchedAt = now
+                    imageFetchedAt = now,
+                    descSource = oldMeta?.optString("descSource") ?: ""
                 ),
                 imagePath = cacheFile.takeIf { it.exists() }?.absolutePath ?: ""
             )
@@ -776,7 +820,7 @@ object ArtistInfoManager {
                         }
                     }
                     if (wiki?.text != null || imageUrl != null) {
-                        writeArtistMeta(appCtx, name, wiki?.text, imageUrl)
+                        writeArtistMeta(appCtx, name, wiki?.text, imageUrl, descSource = if (wiki?.text != null) "Wikipedia" else null)
                     }
                 } catch (e: Exception) {
                     // 1件の失敗で全体を止めない

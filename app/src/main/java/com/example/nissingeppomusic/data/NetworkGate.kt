@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * モバイルデータでの取得制限（M348）。
@@ -50,11 +51,23 @@ object NetworkGate {
         if (!isRestrictedNow(context)) return true
         if (System.currentTimeMillis() - lastApprovedAtMs < 60_000L) return true
         val existing = pendingDeferred
-        if (existing != null) return existing.await()
+        if (existing != null) {
+            // 既に表示中の確認に相乗りする。待ち続けで固まらないよう60秒で諦める（M432）
+            return withTimeoutOrNull(60_000L) { existing.await() } ?: false
+        }
         val deferred = CompletableDeferred<Boolean>()
         pendingDeferred = deferred
         pendingVisible = true
-        return deferred.await()
+        // 確認ポップアップに届かない状況でも永久に待たない（M432）
+        val result = withTimeoutOrNull(60_000L) { deferred.await() }
+        if (result == null) {
+            if (pendingDeferred === deferred) {
+                pendingDeferred = null
+                pendingVisible = false
+            }
+            return false
+        }
+        return result
     }
 
     /** 確認ポップアップのボタン・閉じる操作から呼ばれる */

@@ -11,6 +11,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -232,15 +233,16 @@ data class ThumbCandidate(val source: String, val videoId: String, val thumbUrl:
 * 背景画像の候補を探す（M414。M417で VocaDB の登録PVと MusicBrainz 掘り下げを追加）。
 * YouTube 候補を先に並べ、ニコニコ候補を続ける。重複する動画は除く。
 * thumbUrl は候補表示用（YouTube は hqdefault）。保存時は applyThumbCandidate が実画像を取り直す。
+* M432: 段階ごとに onUpdate へ途中結果を渡し、各段階に制限時間を付けて「取得中」のまま固まらないようにした。
 */
-suspend fun findThumbCandidates(title: String, artist: String): List<ThumbCandidate> {
+suspend fun findThumbCandidates(title: String, artist: String, onUpdate: ((List<ThumbCandidate>) -> Unit)? = null): List<ThumbCandidate> {
 val ytOut = mutableListOf<ThumbCandidate>()
 val nicoOut = mutableListOf<ThumbCandidate>()
 val seenYt = mutableSetOf<String>()
 val seenNico = mutableSetOf<String>()
 // VocaDB の登録PV（M417）
 try {
-for (c in findVocaDbCandidates(title, artist)) {
+for (c in withTimeoutOrNull(20_000L) { findVocaDbCandidates(title, artist) } ?: emptyList()) {
 if (c.source == "YouTube") {
 if (seenYt.add(c.videoId)) ytOut.add(c)
 } else {
@@ -250,9 +252,10 @@ if (seenNico.add(c.videoId)) nicoOut.add(c)
 } catch (e: Exception) {
 // 通信失敗時は候補なしとして扱う
 }
+onUpdate?.invoke(ytOut + nicoOut)
 // MusicBrainz の掘り下げ（M417。ピッカー候補専用）
 try {
-for ((vid, label) in findVideoIdsDeep(title, artist)) {
+for ((vid, label) in withTimeoutOrNull(35_000L) { findVideoIdsDeep(title, artist) } ?: emptyList()) {
 if (seenYt.add(vid)) {
 ytOut.add(ThumbCandidate("YouTube", vid, "https://i.ytimg.com/vi/$vid/hqdefault.jpg", label))
 }
@@ -260,9 +263,10 @@ ytOut.add(ThumbCandidate("YouTube", vid, "https://i.ytimg.com/vi/$vid/hqdefault.
 } catch (e: Exception) {
 // 通信失敗時は候補なしとして扱う
 }
+onUpdate?.invoke(ytOut + nicoOut)
 // ニコニコ検索
 try {
-for ((cid, turl, vtitle) in findNicoVideos(title, artist)) {
+for ((cid, turl, vtitle) in withTimeoutOrNull(20_000L) { findNicoVideos(title, artist) } ?: emptyList()) {
 if (seenNico.add(cid)) {
 nicoOut.add(ThumbCandidate("ニコニコ", cid, nicoHiResUrl(turl), vtitle))
 }
@@ -270,6 +274,7 @@ nicoOut.add(ThumbCandidate("ニコニコ", cid, nicoHiResUrl(turl), vtitle))
 } catch (e: Exception) {
 // 通信失敗時は候補なしとして扱う
 }
+onUpdate?.invoke(ytOut + nicoOut)
 return ytOut + nicoOut
 }
 

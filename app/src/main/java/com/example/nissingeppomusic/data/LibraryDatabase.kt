@@ -27,7 +27,8 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                 "id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, yomi TEXT NOT NULL DEFAULT '', " +
                 "imagePath TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', " +
                 "imageUrl TEXT NOT NULL DEFAULT '', imageManual INTEGER NOT NULL DEFAULT 0, " +
-                "imageFetchedAt INTEGER NOT NULL DEFAULT 0, descFetchedAt INTEGER NOT NULL DEFAULT 0)"
+                "imageFetchedAt INTEGER NOT NULL DEFAULT 0, descFetchedAt INTEGER NOT NULL DEFAULT 0, " +
+                "descSource TEXT NOT NULL DEFAULT '')"
         )
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS albums (" +
@@ -36,6 +37,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
                 "imagePath TEXT NOT NULL DEFAULT '', imageUrl TEXT NOT NULL DEFAULT '', " +
                 "imageManual INTEGER NOT NULL DEFAULT 0, " +
                 "imageFetchedAt INTEGER NOT NULL DEFAULT 0, descFetchedAt INTEGER NOT NULL DEFAULT 0, " +
+                "descSource TEXT NOT NULL DEFAULT '', " +
                 "UNIQUE(name, artistName))"
         )
         db.exec_sql_tracks()
@@ -48,6 +50,11 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 7) {
+            // M431: 説明の引用元（VocaDB／初音ミクWiki／Wikipedia）
+            db.execSQL("ALTER TABLE artists ADD COLUMN descSource TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE albums ADD COLUMN descSource TEXT NOT NULL DEFAULT ''")
+        }
         if (oldVersion < 6) {
             // M424: VocaDBメタデータ（曲ID・英題・タグ・取得状態）
             db.execSQL("ALTER TABLE tracks ADD COLUMN vocadbId INTEGER NOT NULL DEFAULT 0")
@@ -574,7 +581,9 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         val imageUrl: String,
         val imageManual: Boolean,
         val descFetchedAt: Long,
-        val imageFetchedAt: Long
+        val imageFetchedAt: Long,
+        // 説明の引用元（M431: "VocaDB" / "初音ミクWiki" / "Wikipedia"。不明なら空）
+        val descSource: String = ""
     )
 
     private fun infoMetaFrom(cursor: android.database.Cursor): InfoMeta = InfoMeta(
@@ -582,13 +591,14 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
         imageUrl = cursor.getString(1) ?: "",
         imageManual = cursor.getInt(2) != 0,
         descFetchedAt = cursor.getLong(3),
-        imageFetchedAt = cursor.getLong(4)
+        imageFetchedAt = cursor.getLong(4),
+        descSource = cursor.getString(5) ?: ""
     )
 
     private fun InfoMeta.isEmptyInfo(): Boolean =
-        desc.isEmpty() && imageUrl.isEmpty() && !imageManual && descFetchedAt == 0L && imageFetchedAt == 0L
+        desc.isEmpty() && imageUrl.isEmpty() && !imageManual && descFetchedAt == 0L && imageFetchedAt == 0L && descSource.isEmpty()
 
-    private val infoColumns = arrayOf("description", "imageUrl", "imageManual", "descFetchedAt", "imageFetchedAt")
+    private val infoColumns = arrayOf("description", "imageUrl", "imageManual", "descFetchedAt", "imageFetchedAt", "descSource")
 
     /** アーティスト情報を読む。行が無い／情報が空なら null（旧メタファイルが無い状態に相当） */
     fun readArtistInfo(name: String): InfoMeta? {
@@ -609,6 +619,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             put("imageManual", if (meta.imageManual) 1 else 0)
             put("descFetchedAt", meta.descFetchedAt)
             put("imageFetchedAt", meta.imageFetchedAt)
+            put("descSource", meta.descSource)
             if (imagePath != null) put("imagePath", imagePath)
         }
         db.update("artists", cv, "name = ?", arrayOf(name))
@@ -636,6 +647,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
             put("imageManual", if (meta.imageManual) 1 else 0)
             put("descFetchedAt", meta.descFetchedAt)
             put("imageFetchedAt", meta.imageFetchedAt)
+            put("descSource", meta.descSource)
             if (imagePath != null) put("imagePath", imagePath)
         }
         db.update("albums", cv, "name = ? AND artistName = ?", arrayOf(album, artist))
@@ -680,7 +692,7 @@ class LibraryDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, nul
 
     companion object {
         private const val DB_NAME = "library.db"
-        private const val DB_VERSION = 6
+        private const val DB_VERSION = 7
     }
 }
 

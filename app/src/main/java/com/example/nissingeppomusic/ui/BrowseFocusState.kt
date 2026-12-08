@@ -38,6 +38,8 @@ class BrowseFocusState {
     var infoSubject by mutableStateOf<InfoSubject?>(null)
     var infoImage by mutableStateOf<Bitmap?>(null)
     var infoDesc by mutableStateOf<String?>(null)
+    // 説明の引用元（M431: "VocaDB" / "初音ミクWiki" / "Wikipedia"。不明なら null）
+    var infoDescSource by mutableStateOf<String?>(null)
     // 情報を取得中かどうか（M354。説明欄の「取得中」表示用）
     var infoLoading by mutableStateOf(false)
     // 表示中の情報がキャッシュ由来かどうかと、その取得日時（M355。拡大ポップアップの注記用）
@@ -76,11 +78,13 @@ suspend fun applyImmediateBrowseFocus(focus: BrowseFocusState, context: Context,
         // M374: 背景（artwork／palette）はここでは触らない。背景はスクロールが落ち着いてから
         // だけ更新する（即時反映するとチカチカするため）。ヘッダー用の情報だけ即時反映する
         focus.infoDesc = info.description
+        focus.infoDescSource = info.descSource
         focus.infoImage = info.image
         focus.infoFromCache = info.fromCache
         focus.infoFetchedAt = info.fetchedAt
     } else {
         focus.infoDesc = null
+        focus.infoDescSource = null
         focus.infoImage = null
         focus.infoFromCache = false
         focus.infoFetchedAt = null
@@ -151,6 +155,7 @@ fun BrowseFocusEffects(
                         is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
                     }
                     browseFocus.infoDesc = info?.description
+                    browseFocus.infoDescSource = info?.descSource
                     browseFocus.infoImage = info?.image
                     browseFocus.infoFromCache = info?.fromCache == true
                     browseFocus.infoFetchedAt = info?.fetchedAt
@@ -167,6 +172,7 @@ fun BrowseFocusEffects(
                 } else {
                     browseFocus.infoLoading = false
                     browseFocus.infoDesc = null
+                    browseFocus.infoDescSource = null
                     browseFocus.infoImage = null
                     browseFocus.infoFromCache = false
                     browseFocus.infoFetchedAt = null
@@ -191,6 +197,7 @@ fun BrowseFocusEffects(
                 browseFocus.thumbnail = null
                 browseFocus.thumbnailPalette = null
                 browseFocus.infoDesc = null
+                browseFocus.infoDescSource = null
                 browseFocus.infoImage = null
                 browseFocus.infoFromCache = false
                 browseFocus.infoFetchedAt = null
@@ -209,6 +216,7 @@ fun BrowseFocusEffects(
                     is InfoSubject.Album -> ArtistInfoManager.cachedAlbumInfo(context, subj.name, subj.artist)
                 }
                 browseFocus.infoDesc = info?.description
+                browseFocus.infoDescSource = info?.descSource
                 browseFocus.infoImage = info?.image
                 browseFocus.infoFromCache = info?.fromCache == true
                 browseFocus.infoFetchedAt = info?.fetchedAt
