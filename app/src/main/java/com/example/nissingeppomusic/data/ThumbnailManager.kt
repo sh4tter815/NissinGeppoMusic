@@ -240,6 +240,33 @@ val ytOut = mutableListOf<ThumbCandidate>()
 val nicoOut = mutableListOf<ThumbCandidate>()
 val seenYt = mutableSetOf<String>()
 val seenNico = mutableSetOf<String>()
+collectThumbCandidates(title, artist, ytOut, nicoOut, seenYt, seenNico, onUpdate)
+// 括弧書きや feat. を省いた素のタイトルでも検索し、ヒットした候補を足す（M478）
+// 例: 「コピイキャット（Irreversible mix）」→「コピイキャット」だけの候補も出す
+val stripped = strippedSearchTitle(title)
+if (stripped.isNotBlank() && stripped != title.trim()) {
+collectThumbCandidates(stripped, artist, ytOut, nicoOut, seenYt, seenNico, onUpdate)
+}
+return ytOut + nicoOut
+}
+
+/** 検索用にタイトルから括弧書きと feat. 以降を省いた素のタイトルを返す（M478） */
+private fun strippedSearchTitle(title: String): String {
+var t = title
+t = t.replace(Regex("""（[^）]*）|\([^)]*\)|【[^】]*】|［[^］]*］|\[[^\]]*\]"""), " ")
+t = t.replace(Regex("""(?i)\b(feat\.|feat|ft\.|featuring)\b.*"""), " ")
+return t.replace(Regex("""\s+"""), " ").trim()
+}
+
+private suspend fun collectThumbCandidates(
+title: String,
+artist: String,
+ytOut: MutableList<ThumbCandidate>,
+nicoOut: MutableList<ThumbCandidate>,
+seenYt: MutableSet<String>,
+seenNico: MutableSet<String>,
+onUpdate: ((List<ThumbCandidate>) -> Unit)?
+) {
 // VocaDB の登録PV（M417）
 try {
 for (c in withTimeoutOrNull(20_000L) { findVocaDbCandidates(title, artist) } ?: emptyList()) {
@@ -275,7 +302,6 @@ nicoOut.add(ThumbCandidate("ニコニコ", cid, nicoHiResUrl(turl), vtitle))
 // 通信失敗時は候補なしとして扱う
 }
 onUpdate?.invoke(ytOut + nicoOut)
-return ytOut + nicoOut
 }
 
 /**
