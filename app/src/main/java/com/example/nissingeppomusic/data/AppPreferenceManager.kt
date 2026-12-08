@@ -1206,6 +1206,18 @@ class AppPreferenceManager(private val context: Context) {
     fun getBandwidthExtensionLevel(): Float = prefs.getFloat("bandwidth_extension_level", 0.5f)
 
     // お気に入り曲（ファイルパスの集合。M401でローカル曲分はDBと合成）
+    /** 説明文を手動で選んだアーティスト（M488）: 自動取得で上書きしない */
+    fun getManualDescArtists(): Set<String> =
+        prefs.getStringSet("manual_desc_artists", emptySet()) ?: emptySet()
+
+    fun isManualDescArtist(name: String): Boolean = name in getManualDescArtists()
+
+    fun setManualDescArtist(name: String, manual: Boolean) {
+        val cur = getManualDescArtists().toMutableSet()
+        if (manual) cur.add(name) else cur.remove(name)
+        prefs.edit().putStringSet("manual_desc_artists", cur).apply()
+    }
+
     fun getFavoritePaths(): Set<String> {
         val base = (prefs.getStringSet("favorite_paths", emptySet()) ?: emptySet()).toMutableSet()
         try {
