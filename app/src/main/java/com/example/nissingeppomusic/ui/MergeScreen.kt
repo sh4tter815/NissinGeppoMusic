@@ -804,6 +804,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var selectedAppForOption by remember { mutableStateOf<AppInfo?>(null) }
     // アルバム／アーティストの読み仮名登録ダイアログの対象（packageName に "album::名前" / "artist::名前"、customYomi に現在の読みが入る）
     val yomiEditState = remember { YomiEditState() }
+    val favoritePlayState = remember { FavoritePlayState() }
     var yomiVersion by remember { mutableIntStateOf(0) }
 
     var showSettingsScreen by remember { mutableStateOf(false) }
@@ -1091,7 +1092,9 @@ DisposableEffect(overlayLifecycleOwner) {
             if (song != null) {
                 val queueApps = contextList.filter {
                     !it.packageName.startsWith("album::") && !it.packageName.startsWith("artist::") &&
-                        !it.packageName.startsWith("ext|")
+                        !it.packageName.startsWith("ext|") &&
+                        // 苦手の曲は自動でキューに入れない（M435。タップした曲自身は自分で選んだので例外）
+                        (!it.isNigate || it.packageName == songUri)
                 }
                 val startIndex = queueApps.indexOfFirst { it.packageName == songUri }
                 if (queueApps.size > 1 && startIndex >= 0) {
@@ -1947,6 +1950,10 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 // 読み仮名なしフォルダでは曲タップでも読み仮名登録を開く（M403）
                                                 yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
                                             }
+                                            selectedNavId == "smart::favorites" && !app.packageName.startsWith("ext|") -> {
+                                                // お気に入りからの再生は範囲ポップアップを出す（M435）
+                                                favoritePlayState.open(app, discApps)
+                                            }
                                             else -> onAppClick(app.packageName, discApps)
                                         }
                                     } else {
@@ -2631,6 +2638,19 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
+        // 3.6 お気に入り再生の範囲ポップアップ（M435）
+        favoritePlayState.target?.let { song ->
+            FavoritePlayScopeDialog(
+                song = song,
+                onSelect = { scope ->
+                    val q = buildFavoritePlayQueue(scope, song, favoritePlayState.favorites, allApps)
+                    favoritePlayState.clear()
+                    onAppClick(song.packageName, q)
+                },
+                onDismiss = { favoritePlayState.clear() }
+            )
+        }
+
         // 4. アプリ長押し設定ダイアログ
         selectedAppForOption?.let { app ->
             AppOptionDialog(
@@ -2643,6 +2663,15 @@ DisposableEffect(overlayLifecycleOwner) {
                 },
                 onOpenYomiEditor = { targetApp ->
                     yomiEditState.startLongPress(allApps, repo.prefManager.getYomiMap(), repo.prefManager.getEstimatedYomiKeys(), targetApp)
+                },
+                onPlayNext = { targetApp ->
+                    musicPlayerManager.playNext(
+                        MusicPlayerManager.QueueItem(targetApp.packageName, targetApp.label, targetApp.artist, targetApp.album, targetApp.albumArt, targetApp.filePath)
+                    )
+                },
+                onToggleNigate = { targetApp ->
+                    repo.setNigate(targetApp.packageName, !targetApp.isNigate)
+                    refreshApps()
                 },
                 onSetYomi = { targetApp, yomi ->
                     repo.setYomi(targetApp.packageName, yomi)
