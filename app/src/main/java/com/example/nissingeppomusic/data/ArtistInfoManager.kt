@@ -318,6 +318,11 @@ object ArtistInfoManager {
     private fun bytesHash(bytes: ByteArray): String =
         MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
 
+    // アーティスト画像の版数（M487）: キャッシュ画像が差し替わったら増やす。
+    // クレジット欄などのアイコンが、読み込み済みの古い画像を掴んだままにならないようにするため
+    var artistImageVersion by androidx.compose.runtime.mutableStateOf(0)
+        private set
+
     // 円盤アイコン用の小さな画像キャッシュ（M334。最大64件、LRU）
     private val discImageCache = object : LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean = size > 64
@@ -566,6 +571,7 @@ object ArtistInfoManager {
                             // 保存失敗時はメモリ上の画像だけ使う
                         }
                         synchronized(discImageCache) { discImageCache.remove(name) }
+                        artistImageVersion++
                     }
                     image = bmp
                 }
@@ -694,6 +700,7 @@ object ArtistInfoManager {
             return false
         }
         synchronized(discImageCache) { discImageCache.remove(name) }
+                        artistImageVersion++
         return true
     }
 
