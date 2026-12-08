@@ -250,7 +250,7 @@ private val LucideSmartphoneLandscape = LucideDraw(
     )
 )
 
-private val PV_CREDIT_WORDS = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：")
+private val PV_CREDIT_WORDS = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：", "混音", "录音", "錄音", "制作人", "製作人", "监制", "監製", "填词", "填詞", "编配", "編配", "和声", "和聲", "母带", "母帶", "合声", "合聲", "コーラス", "Chorus", "伴奏", "出品", "发行", "發行", "Mastering", "Produced by")
 
 /** クレジット行（作詞・作曲などの表記行）かどうか */
 fun isPvCreditLine(text: String): Boolean {
@@ -4934,55 +4934,6 @@ private fun KaraokeTelopSlot(
 // カラオケ用タイトルコール（M421）: PVの文字バラバラ配置を動きなしで流用し、フェードインだけで出す。
 // 文字は白枠線＋中はアクセントカラー（お試し仕様。合わなければ塗りだけに戻せるよう、この部品内に閉じ込める）
 @Composable
-private fun KaraokeTitleCall(
-    title: String,
-    fontFamily: FontFamily?,
-    enFontFamily: FontFamily?,
-    accentColor: Color,
-    alpha: Float,
-    maxWidthDp: Float,
-    modifier: Modifier = Modifier
-) {
-    val chunks = remember(title) { splitLyricUnits(title, "") }
-    // 1行に収まる最大サイズ（em概算: 英字は約0.6em、日本語は1em）
-    val totalEm = remember(chunks) {
-        chunks.sumOf { c -> c.sumOf { ch -> if (ch.code < 128) 0.6 else 1.0 }.toDouble() }.toFloat() + 0.1f * (chunks.size - 1).coerceAtLeast(0)
-    }
-    val fontSizeSp = minOf(46f, (maxWidthDp - 32f) / totalEm.coerceAtLeast(1f))
-    val density = LocalDensity.current
-    val strokePx = with(density) { (fontSizeSp * 0.18f).sp.toPx() }
-    Row(
-        modifier = modifier.graphicsLayer { this.alpha = alpha },
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        chunks.forEachIndexed { idx, chunk ->
-            val seed = title.hashCode() * 31 + idx * 131
-            val dx = ((seed / 7) % 13 - 6)
-            val dy = ((seed / 11) % 11 - 5)
-            val rot = ((seed / 13) % 9 - 4).toFloat()
-            val isLatin = chunk.isNotEmpty() && chunk.all { it.code < 128 }
-            Box(modifier = Modifier.offset(x = dx.dp, y = dy.dp).graphicsLayer { rotationZ = rot }) {
-                Text(
-                    text = chunk,
-                    fontFamily = if (isLatin) (enFontFamily ?: fontFamily) else fontFamily,
-                    fontSize = fontSizeSp.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    style = TextStyle(drawStyle = Stroke(width = strokePx, join = StrokeJoin.Round))
-                )
-                Text(
-                    text = chunk,
-                    fontFamily = if (isLatin) (enFontFamily ?: fontFamily) else fontFamily,
-                    fontSize = fontSizeSp.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor
-                )
-            }
-        }
-    }
-}
-
 @Composable
 fun KaraokeTelopOverlay(
     lines: List<LyricLine>,
@@ -5000,6 +4951,8 @@ fun KaraokeTelopOverlay(
     artwork: Bitmap? = null,
     title: String = "",
     artist: String = "",
+    // タイトルコール用の英題（M438。PVのタイトルコールと共通化したため、PVと同じく下に小さく出す）
+    subTitle: String = "",
     // 自前の共通ヘッダー用（M415。土台ページのヘッダーが歌詞表示中は隠れるため、テロップ側で描く）
     album: String = "",
     isFavorite: Boolean = false,
@@ -5240,37 +5193,44 @@ fun KaraokeTelopOverlay(
         LaunchedEffect(telopCallShown, telopCallExiting) {
             telopCallAlpha.animateTo(if (telopCallShown && !telopCallExiting) 1f else 0f, animationSpec = tween(500))
         }
-        val telopCreditTexts = remember(lines, telopCreditCount) {
-            lines.take(telopCreditCount).map { it.text.trim() }.filter { isPvCreditLine(it) }.take(3)
-        }
         if (telopCallShown && title.isNotBlank()) {
-            KaraokeTitleCall(
-                title = title,
-                fontFamily = fontFamily,
-                enFontFamily = enFontFamily,
-                accentColor = accentColor,
-                alpha = telopCallAlpha.value,
-                maxWidthDp = maxWidth.value,
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth()
-            )
-            // 右下クレジット: 作詞・作曲クレジットがあればそれ、無ければアーティスト名
-            val telopCreditLines = if (telopCreditTexts.isNotEmpty()) telopCreditTexts else listOfNotNull(artist.takeIf { it.isNotBlank() })
-            if (telopCreditLines.isNotEmpty()) {
-                Column(
+            // タイトルコールは PV と同じものを使う（M438）: 曲名は通常のPV行と同じ文字バラバラアニメで出し、
+            // アーティスト名と英題は下に小さくフェードで出す。旧カラオケ専用の中央タイトル＋右下クレジットは廃止
+            Column(
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(start = 32.dp, end = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PvLyricLine(
+                    bold = true,
+                    text = title,
+                    baseSeed = Math.floorMod(title.hashCode(), 997),
+                    fontFamily = fontFamily,
+                    accentColor = accentColor,
+                    screenWidthDp = maxWidth.value,
+                    bigText = true,
+                    singleLine = true,
+                    exiting = telopCallExiting,
+                    effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
+                    lineDurationMs = telopIntroEndMs,
+                    lineStartMs = 0L,
+                    enFontFamily = enFontFamily,
+                    camFlow = Math.floorMod(Math.floorMod(title.hashCode(), 997), 7),
+                    tilt3d = false, fontScale = 1f, baseColor = Color.White, songTitle = "",
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 26.dp, bottom = 24.dp)
-                        .graphicsLayer { alpha = telopCallAlpha.value },
-                    horizontalAlignment = Alignment.End
-                ) {
-                    telopCreditLines.forEach { creditText ->
-                        Text(
-                            text = creditText,
-                            color = Color.White.copy(alpha = 0.92f),
-                            fontSize = 13.sp,
-                            fontFamily = fontFamily,
-                            style = TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset = Offset(1.5f, 1.5f), blurRadius = 4f))
-                        )
+                )
+                if (artist.isNotBlank() || subTitle.isNotBlank()) {
+                    Column(
+                        modifier = Modifier.graphicsLayer { alpha = telopCallAlpha.value },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (artist.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(text = artist, color = Color.White.copy(alpha = 0.75f), fontSize = 16.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (subTitle.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = subTitle, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
