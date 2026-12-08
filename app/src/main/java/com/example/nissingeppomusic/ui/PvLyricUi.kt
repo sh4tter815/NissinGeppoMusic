@@ -305,13 +305,21 @@ fun lyricInterludeThresholdMs(lines: List<LyricLine>): Long {
 
 /** 間奏中に出す、曲線がいろんな方向に交差するビジュアルアート */
 @Composable
-fun PvInterludeArt(accentColor: Color, modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "pvart")
-    val t by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing), RepeatMode.Restart),
-        label = "pvartT"
-    )
+fun PvInterludeArt(accentColor: Color, modifier: Modifier = Modifier, isPlaying: Boolean = true) {
+    // 位相は再生中だけ進める（一時停止で波打ちが止まり、再開すると続きから動き出す。M440）
+    var phase by remember { mutableStateOf(0f) }
+    LaunchedEffect(isPlaying) {
+        if (isPlaying) {
+            var lastMs = -1L
+            while (true) {
+                withFrameMillis { ms ->
+                    if (lastMs >= 0L) phase += (ms - lastMs) / 16000f
+                    lastMs = ms
+                }
+            }
+        }
+    }
+    val t = phase % 1f
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -3047,6 +3055,7 @@ fun LyricsPvLayer(
     lines: List<LyricLine>,
     positionMs: Long,
     lyricOffsetMs: Long,
+    isPlaying: Boolean = true,
     bold: Boolean,
     fontFamily: FontFamily?,
     accentColor: Color,
@@ -3340,7 +3349,7 @@ fun LyricsPvLayer(
             }
         }
         if (pvDisplayIndex == -2) {
-            if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height((230f * stageScale).dp))
+            if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height((230f * stageScale).dp), isPlaying = isPlaying)
             // 前奏区間はタイトルコールを重ねる（M418。本体は pvTitleCallContent）
             pvTitleCallContent()
             // スキップ表示は Main 側の最前面オーバーレイに移設した（円盤レイヤーにタップを奪われないため）
@@ -4456,7 +4465,8 @@ fun LyricsFullscreenOverlay(
     contentLeftFraction: Float = 0f,
     contentRightFraction: Float = 1f,
     // タイトルコールの英題サブタイトル（M418。データはVocaDB展開便で供給する）
-    subTitle: String = ""
+    subTitle: String = "",
+    isPlaying: Boolean = true
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize().zIndex(96f)) {
         val fsWidth = maxWidth.value
@@ -4653,7 +4663,7 @@ fun LyricsFullscreenOverlay(
                 }
                 if (fsDisplayIndex == -2) {
                     // 間奏アートの線は画面の両端まで伸ばす（M418。左右の余白で止めない）
-                    if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(top = 60.dp, bottom = 60.dp))
+                    if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxSize().padding(top = 60.dp, bottom = 60.dp), isPlaying = isPlaying)
                     // 前奏区間はタイトルコールを重ねる（M418）: 曲名は通常のPV行と同じ
                     // 文字バラバラアニメで出し、アーティスト名と英題は下に小さくフェードで出す
                     if (fsTitleCall && title.isNotBlank()) {
