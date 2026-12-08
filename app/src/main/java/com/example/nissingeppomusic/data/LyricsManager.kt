@@ -593,6 +593,28 @@ object LyricsManager {
         album: String,
         durationMs: Long,
         filePath: String?
+    ): List<LyricLine>? {
+        val result = getSyncedLyricsInternal(context, title, artist, album, durationMs, filePath)
+        // Kugou の歌詞は全体に約0.5秒遅れているので、未調整（オフセット0）の曲は
+        // 最初から +0.5秒（歌詞を早める）を既定として保存する（M475）。
+        // 手動で調整済みの曲（0以外）は尊重する。先行キャッシュ経由の取得でも
+        // 効くよう、再生側ではなく取得側のここに寄せる
+        if (result != null && lastFetchSource == "Kugou") {
+            try {
+                val pm = AppPreferenceManager(context)
+                if (pm.getLyricOffsetMs(title, artist) == 0L) pm.setLyricOffsetMs(title, artist, 500L)
+            } catch (_: Exception) {}
+        }
+        return result
+    }
+
+    private suspend fun getSyncedLyricsInternal(
+        context: Context,
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        filePath: String?
     ): List<LyricLine>? = withContext(Dispatchers.IO) {
         lastFetchSource = ""
         // 1) 音源と同じ場所の .lrc ファイル（M327: 無視指定されたファイルは飛ばす）
