@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import java.io.File
 import java.security.MessageDigest
