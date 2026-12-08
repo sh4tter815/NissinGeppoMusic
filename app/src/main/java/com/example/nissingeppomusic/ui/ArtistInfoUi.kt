@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.ui.text.SpanStyle
@@ -38,10 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -317,6 +320,44 @@ private fun loadCandidateThumb(urlString: String): Bitmap? = try {
     null
 }
 
+/** 候補ピッカーの検索欄（M477）: 小さなラベル＋入力欄 */
+@Composable
+private fun PickerSearchField(label: String, value: String, onValueChange: (String) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(text = label, color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .padding(horizontal = 10.dp, vertical = 9.dp)
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                cursorBrush = SolidColor(Color(0xFF88C0FF)),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/** 候補ピッカーの検索ボタン（M477） */
+@Composable
+private fun PickerSearchButton(onSearch: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .pressScale()
+            .clickable { onSearch() }
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = "この条件で検索", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp)
+    }
+}
+
 /**
  * アーティスト画像の候補ピッカー（M340）: Deezer の検索結果から選ぶ。
  * 「画像を使わない」を選ぶと自動画像を外して曲のアートワーク表示に戻る。
@@ -347,8 +388,14 @@ fun ArtistImagePickerDialog(
     var candidates by remember { mutableStateOf<List<ArtistInfoManager.ImageCandidate>?>(null) }
     var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
     var fetchDone by remember { mutableStateOf(false) }
-    LaunchedEffect(artistName) {
-        val list = ArtistInfoManager.fetchImageCandidates(artistName, dialogContext) { partial ->
+    // 検索欄（M477）: 初期値は対象アーティスト名。書き換えて検索すると候補を取り直す
+    var queryName by remember { mutableStateOf(artistName) }
+    var searchSeq by remember { mutableStateOf(0) }
+    LaunchedEffect(searchSeq) {
+        candidates = null
+        thumbs = emptyMap()
+        fetchDone = false
+        val list = ArtistInfoManager.fetchImageCandidates(queryName, dialogContext) { partial ->
             candidates = partial
         }
         candidates = list
@@ -377,6 +424,10 @@ fun ArtistImagePickerDialog(
                     .clickable { onDismiss() }
             )
         }
+        Spacer(modifier = Modifier.height(12.dp))
+        PickerSearchField("アーティスト名", queryName) { queryName = it }
+        Spacer(modifier = Modifier.height(10.dp))
+        PickerSearchButton { searchSeq++ }
         Spacer(modifier = Modifier.height(12.dp))
         val list = candidates
         if (list == null) {
@@ -483,11 +534,19 @@ fun ThumbPickerDialog(
     var applying by remember { mutableStateOf(false) }
     var thumbState by remember { mutableStateOf(-1) }
     var fetchDone by remember { mutableStateOf(false) }
-    LaunchedEffect(trackTitle, trackArtist) {
+    // 検索欄（M477）: 初期値はこの曲の曲名・アーティスト名。候補の検索条件だけを変え、
+    // 適用先は常にこの曲のまま
+    var queryTitle by remember { mutableStateOf(trackTitle) }
+    var queryArtist by remember { mutableStateOf(trackArtist) }
+    var searchSeq by remember { mutableStateOf(0) }
+    LaunchedEffect(searchSeq) {
+        candidates = null
+        thumbs = emptyMap()
+        fetchDone = false
         thumbState = withContext(Dispatchers.IO) { ThumbnailManager.thumbStateOf(dialogContext, trackTitle, trackArtist) }
         current = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(dialogContext, trackTitle, trackArtist) }
         val list = withContext(Dispatchers.IO) {
-            ThumbnailManager.findThumbCandidates(trackTitle, trackArtist) { partial ->
+            ThumbnailManager.findThumbCandidates(queryTitle, queryArtist) { partial ->
                 candidates = partial
             }
         }
@@ -525,6 +584,12 @@ fun ThumbPickerDialog(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        Spacer(modifier = Modifier.height(12.dp))
+        PickerSearchField("曲名", queryTitle) { queryTitle = it }
+        Spacer(modifier = Modifier.height(8.dp))
+        PickerSearchField("アーティスト名", queryArtist) { queryArtist = it }
+        Spacer(modifier = Modifier.height(10.dp))
+        PickerSearchButton { searchSeq++ }
         if (current != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
