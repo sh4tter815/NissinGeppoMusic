@@ -250,7 +250,7 @@ private val LucideSmartphoneLandscape = LucideDraw(
     )
 )
 
-private val PV_CREDIT_WORDS = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：", "混音", "录音", "錄音", "制作人", "製作人", "监制", "監製", "填词", "填詞", "编配", "編配", "和声", "和聲", "母带", "母帶", "合声", "合聲", "コーラス", "Chorus", "伴奏", "出品", "发行", "發行", "Mastering", "Produced by")
+private val PV_CREDIT_WORDS = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：", "混音", "录音", "錄音", "制作人", "製作人", "监制", "監製", "填词", "填詞", "编配", "編配", "和声", "和聲", "母带", "母帶", "合声", "合聲", "コーラス", "Chorus", "伴奏", "出品", "发行", "發行", "Mastering", "Produced by", "詞:", "曲:", "词：", "词:")
 
 /** クレジット行（作詞・作曲などの表記行）かどうか */
 fun isPvCreditLine(text: String): Boolean {
@@ -4931,9 +4931,6 @@ private fun KaraokeTelopSlot(
 /** カラオケモードのテロップ表示: 画面中央に2行を大きく出す。上=左揃え・下=右揃えの固定スロットへ行番号の偶奇で交互に入れ、歌う行はワイプで歌唱色、待機行は予告表示にする */
 
 
-// カラオケ用タイトルコール（M421）: PVの文字バラバラ配置を動きなしで流用し、フェードインだけで出す。
-// 文字は白枠線＋中はアクセントカラー（お試し仕様。合わなければ塗りだけに戻せるよう、この部品内に閉じ込める）
-@Composable
 @Composable
 fun KaraokeTelopOverlay(
     lines: List<LyricLine>,
@@ -5193,6 +5190,7 @@ fun KaraokeTelopOverlay(
         LaunchedEffect(telopCallShown, telopCallExiting) {
             telopCallAlpha.animateTo(if (telopCallShown && !telopCallExiting) 1f else 0f, animationSpec = tween(500))
         }
+        val telopStageWidthDp = maxWidth.value
         if (telopCallShown && title.isNotBlank()) {
             // タイトルコールは PV と同じものを使う（M438）: 曲名は通常のPV行と同じ文字バラバラアニメで出し、
             // アーティスト名と英題は下に小さくフェードで出す。旧カラオケ専用の中央タイトル＋右下クレジットは廃止
@@ -5206,7 +5204,7 @@ fun KaraokeTelopOverlay(
                     baseSeed = Math.floorMod(title.hashCode(), 997),
                     fontFamily = fontFamily,
                     accentColor = accentColor,
-                    screenWidthDp = maxWidth.value,
+                    screenWidthDp = telopStageWidthDp,
                     bigText = true,
                     singleLine = true,
                     exiting = telopCallExiting,
