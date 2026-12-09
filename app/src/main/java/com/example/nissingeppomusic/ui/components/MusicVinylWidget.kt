@@ -105,6 +105,8 @@ fun MusicVinylWidget(
     // 再生操作のフィードバック通知（M208）: "play" / "pause" / "next" / "prev"。中央バースト表示に使う
     onPlaybackFeedback: ((String) -> Unit)? = null
 ) {
+    // M499: ラックの文字を正面へ戻すための傾き共有
+    val tiltSrc = LocalDiscTilt.current
     val context = LocalContext.current
     val effAccent = accentColor
     val effSub = subColor
@@ -1708,6 +1710,11 @@ private fun RackDiscLayer(
                     .graphicsLayer {
                         val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
                         alpha = (1f - (abs(relPos) - 4.2f) / 2f).coerceIn(0f, 1f)
+                        if (tiltSrc != null) {
+                            rotationX = -(tiltSrc.baseX + (tiltSrc.x?.value ?: 0f))
+                            rotationY = -(tiltSrc.y?.value ?: 0f)
+                            cameraDistance = 6.5f * density
+                        }
                     }
                     .width(105.dp)
             )
@@ -1731,6 +1738,11 @@ private fun RackDiscLayer(
                     .graphicsLayer {
                         val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
                         alpha = (1f - (abs(relPos) - 4.2f) / 2f).coerceIn(0f, 1f)
+                        if (tiltSrc != null) {
+                            rotationX = -(tiltSrc.baseX + (tiltSrc.x?.value ?: 0f))
+                            rotationY = -(tiltSrc.y?.value ?: 0f)
+                            cameraDistance = 6.5f * density
+                        }
                     }
                     .size(36.dp)
                     .clip(CircleShape)

@@ -691,11 +691,11 @@ fun AppOptionDialog(
         val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
         var leftHeld by remember { mutableStateOf(false) }
         val density = LocalDensity.current.density
-        // M496: 円盤3Dが有効ならポップアップの円盤にも同じ傾き（27度）を付ける
+        // M496: 円盤3Dが有効ならポップアップの円盤にも同じ傾きを付ける（M499: 40度へ）
         val disc3dOn = remember { AppPreferenceManager(context).isDisc3dEnabled() }
         val discTiltModifier = if (disc3dOn) Modifier.graphicsLayer {
             transformOrigin = TransformOrigin(0.5f, 0.5f)
-            rotationX = 27f
+            rotationX = 40f
             cameraDistance = 6.5f * density
         } else Modifier
         Dialog(
@@ -931,6 +931,7 @@ fun AppOptionDialog(
                         accentColor = Color(0xFF88C0FF),
                         modifier = Modifier.fillMaxSize().then(discTiltModifier),
                         state = categoryDiscState,
+                        tiltBaseX = if (disc3dOn) 40f else 0f,
                         gesturesEnabled = false,
                         stepAngle = 30f,
                         discCenterXDp = -80f,
@@ -956,6 +957,7 @@ fun AppOptionDialog(
                         accentColor = Color(0xFF88C0FF),
                         modifier = Modifier.fillMaxSize().then(discTiltModifier),
                         state = actionDiscState,
+                        tiltBaseX = if (disc3dOn) 40f else 0f,
                         stepAngle = 30f,
                         centerOffsetYDp = 10f,
                         contentKey = focusIdx,

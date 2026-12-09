@@ -4251,7 +4251,7 @@ fun LyricsBrowseOverlay(
                         modifier = Modifier.fillMaxSize().padding(top = 76.dp)
                             .then(
                                 if (menuDisc3d) Modifier.graphicsLayer {
-                                    rotationX = 27f
+                                    rotationX = 40f
                                     cameraDistance = 6.5f * density
                                 } else Modifier
                             )
@@ -4268,6 +4268,7 @@ fun LyricsBrowseOverlay(
                             accentColor = accentColor,
                             modifier = Modifier.fillMaxSize(),
                             state = menuDiscState,
+                            tiltBaseX = if (menuDisc3d) 40f else 0f,
                             gesturesEnabled = false,
                             stepAngle = 30f,
                             discCenterXDp = -80f,
@@ -4292,6 +4293,7 @@ fun LyricsBrowseOverlay(
                             accentColor = accentColor,
                             modifier = Modifier.fillMaxSize(),
                             state = menuActionDiscState,
+                            tiltBaseX = if (menuDisc3d) 40f else 0f,
                             stepAngle = 30f,
                             contentKey = menuFocusIdx,
                             tapToApply = true,

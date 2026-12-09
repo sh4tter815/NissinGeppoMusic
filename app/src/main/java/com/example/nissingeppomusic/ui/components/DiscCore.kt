@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -107,6 +110,26 @@ fun rememberDiscCarouselState(initialIndex: Int = 0, stepAngle: Float = 20f): Di
     return remember { DiscCarouselState(scope, initialIndex, stepAngle) }
 }
 
+/**
+ * 円盤の実効傾き（M499）。傾いた円盤面の中で、項目（アイコン・文字）だけを
+ * 正面へ戻すために共有する。値は graphicsLayer の中だけで読むので再コンポーズは走らない
+ */
+class DiscTiltSource(val x: State<Float>?, val y: State<Float>?, val baseX: Float)
+
+val LocalDiscTilt = compositionLocalOf<DiscTiltSource?> { null }
+
+/** 傾いた円盤の中の項目を正面へ戻す（M499）。傾きが共有されていない場所では何もしない */
+@Composable
+fun Modifier.discCounterTilt(): Modifier {
+    val src = LocalDiscTilt.current ?: return this
+    val density = LocalDensity.current.density
+    return this.graphicsLayer {
+        rotationX = -(src.baseX + (src.x?.value ?: 0f))
+        rotationY = -(src.y?.value ?: 0f)
+        cameraDistance = 6.5f * density
+    }
+}
+
 @Composable
 fun DiscCarousel(
     itemCount: Int,
@@ -130,6 +153,10 @@ fun DiscCarousel(
     state: DiscCarouselState = rememberDiscCarouselState(0, stepAngle),
     onSelectedIndexChange: (Int) -> Unit = {},
     centerContent: (@Composable BoxScope.() -> Unit)? = null,
+    // M499: 親が付けている円盤の傾き。項目側の正面戻し（discCounterTilt）に使う
+    tiltX: State<Float>? = null,
+    tiltY: State<Float>? = null,
+    tiltBaseX: Float = 0f,
     itemContent: @Composable (index: Int, rad: Float, labelAlpha: Float, isSelected: Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -140,6 +167,9 @@ fun DiscCarousel(
     val hapticsEnabled = prefManager.isHapticsEnabled()
 
     val density = LocalDensity.current
+    val tiltSource = remember(tiltX, tiltY, tiltBaseX) {
+        if (tiltX != null || tiltY != null || tiltBaseX != 0f) DiscTiltSource(tiltX, tiltY, tiltBaseX) else null
+    }
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val longPressEmptyCb by rememberUpdatedState(onLongPressEmpty)
@@ -366,6 +396,7 @@ fun DiscCarousel(
             .fillMaxSize()
             .then(discDragModifier)
     ) {
+        CompositionLocalProvider(LocalDiscTilt provides tiltSource) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -454,6 +485,7 @@ fun DiscCarousel(
                     content = centerContent
                 )
             }
+        }
         }
     }
 }

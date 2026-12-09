@@ -192,21 +192,26 @@ fun BoxScope.PageSwitchLayer(
                 alpha = dialAnim
                 if (disc3d) {
                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    rotationX = 27f + discTiltX.value
+                    rotationX = 40f + discTiltX.value
                     rotationY = discTiltY.value
                     cameraDistance = 6.5f * density
                 }
             }
         if (pageSwitchStyle == "dial") {
             // ダイヤルは6ストップ: 0=設定, 1=ホーム(再生中), 2=曲名, 3=アーティスト, 4=アルバム, 5=プレイリスト(フォルダ)
-            PeekPageDial(
-                currentStop = currentPage,
-                onStopSelected = { stop -> onPageSelected(stop) },
-                accentColor = accentColor,
-                modifier = dialModifier,
-                switchState = state,
-                accentGlow = accentGlow
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.example.nissingeppomusic.ui.components.LocalDiscTilt provides
+                    if (disc3d) com.example.nissingeppomusic.ui.components.DiscTiltSource(discTiltX, discTiltY, 40f) else null
+            ) {
+                PeekPageDial(
+                    currentStop = currentPage,
+                    onStopSelected = { stop -> onPageSelected(stop) },
+                    accentColor = accentColor,
+                    modifier = dialModifier,
+                    switchState = state,
+                    accentGlow = accentGlow
+                )
+            }
         } else {
             BottomPageDial(
                 currentPage = currentPage,

@@ -21,6 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -170,8 +174,12 @@ fun MusicSeekBarDisc(
         parseNativeTypeface(context, fontChoice, customFontPath)
     }
 
+    // M499: 中央の時刻表示を正面へ戻すための傾き共有と、逆回転の支点計算用の実寸
+    val tiltSrc = LocalDiscTilt.current
+    var rootSize by remember { mutableStateOf(IntSize.Zero) }
+
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier.fillMaxSize().onSizeChanged { rootSize = it }
     ) {
         // 画面右側（幅の半分）専用のタッチ入力エリア（空状態では操作できない）
         // M247: 下部はページダイヤルの帯と重なるため除外する（ダイヤル操作で再生/停止が暴発しないように）
@@ -324,63 +332,6 @@ fun MusicSeekBarDisc(
             nativeCanvas.drawPath(triPath, iconPaint)
             nativeCanvas.restore()
 
-            // 右の円の画面に見えているアーチエリアの中に「経過時間」と「曲の長さ」を2行で直線区切り表示
-            val activeMin = activeSeconds.toInt() / 60
-            val activeSec = activeSeconds.toInt() % 60
-            val totalMin = totalSeconds.toInt() / 60
-            val totalSec = totalSeconds.toInt() % 60
-
-            val elapsedText = String.format(Locale.getDefault(), "%d:%02d", activeMin, activeSec)
-            val totalText = String.format(Locale.getDefault(), "%d:%02d", totalMin, totalSec)
-
-            // 画面右端（size.width）から左へ38dpの位置（円の中）
-            val textX = size.width - 38.dp.toPx()
-
-            val elapsedPaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.WHITE
-                textSize = 13.sp.toPx()
-                isAntiAlias = true
-                textAlign = android.graphics.Paint.Align.CENTER
-                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
-                if (customTypeface != null) typeface = customTypeface
-            }
-
-            // M497: 間の横棒だけアクセント色で発光させる（2行表示自体は従来のまま）
-            // M498: 発光を強める（シャドウを広げ、下に半透明の太線を重ねてハローにする）
-            val accentArgb = accentColor.toArgb()
-            val linePaint = android.graphics.Paint().apply {
-                color = accentArgb
-                strokeWidth = 1.2f.dp.toPx()
-                isAntiAlias = true
-                setShadowLayer(14f, 0f, 0f, accentArgb)
-            }
-            val lineHaloPaint = android.graphics.Paint().apply {
-                color = accentArgb
-                alpha = 90
-                strokeWidth = 3.5f.dp.toPx()
-                isAntiAlias = true
-                setShadowLayer(12f, 0f, 0f, accentArgb)
-            }
-
-            val totalPaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.LTGRAY
-                textSize = 11.sp.toPx()
-                isAntiAlias = true
-                textAlign = android.graphics.Paint.Align.CENTER
-                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
-                if (customTypeface != null) typeface = customTypeface
-            }
-
-            // 1行目: 現在の経過時間 (例: "1:23")
-            nativeCanvas.drawText(elapsedText, textX, cy - 5.dp.toPx(), elapsedPaint)
-
-            // 直線区切り線（M498: ハローを先に描いてから芯の線を重ねる）
-            val lineWidth = 34.dp.toPx()
-            nativeCanvas.drawLine(textX - lineWidth / 2f, cy, textX + lineWidth / 2f, cy, lineHaloPaint)
-            nativeCanvas.drawLine(textX - lineWidth / 2f, cy, textX + lineWidth / 2f, cy, linePaint)
-
-            // 2行目: 曲の長さ (例: "3:45")
-            nativeCanvas.drawText(totalText, textX, cy + 13.dp.toPx(), totalPaint)
 
             val paint = android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE
@@ -497,6 +448,81 @@ fun MusicSeekBarDisc(
                 }
             )
             }
+        }
+
+        // M499: 時刻表示だけを別キャンバスに分け、円盤の傾きと逆向きに回して正面へ戻す
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (tiltSrc != null) Modifier.graphicsLayer {
+                        if (rootSize.width > 0 && rootSize.height > 0) {
+                            transformOrigin = TransformOrigin(centerPx.x / rootSize.width, centerPx.y / rootSize.height)
+                        }
+                        rotationX = -(tiltSrc.baseX + (tiltSrc.x?.value ?: 0f))
+                        rotationY = -(tiltSrc.y?.value ?: 0f)
+                        cameraDistance = 8f * density.density
+                    } else Modifier
+                )
+        ) {
+            val nativeCanvas = drawContext.canvas.nativeCanvas
+            // 右の円の画面に見えているアーチエリアの中に「経過時間」と「曲の長さ」を2行で直線区切り表示
+            val activeMin = activeSeconds.toInt() / 60
+            val activeSec = activeSeconds.toInt() % 60
+            val totalMin = totalSeconds.toInt() / 60
+            val totalSec = totalSeconds.toInt() % 60
+
+            val elapsedText = String.format(Locale.getDefault(), "%d:%02d", activeMin, activeSec)
+            val totalText = String.format(Locale.getDefault(), "%d:%02d", totalMin, totalSec)
+
+            // 画面右端（size.width）から左へ38dpの位置（円の中）
+            val textX = size.width - 38.dp.toPx()
+
+            val elapsedPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.WHITE
+                textSize = 13.sp.toPx()
+                isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
+                if (customTypeface != null) typeface = customTypeface
+            }
+
+            // M497: 間の横棒だけアクセント色で発光させる（2行表示自体は従来のまま）
+            // M498: 発光を強める（シャドウを広げ、下に半透明の太線を重ねてハローにする）
+            val accentArgb = accentColor.toArgb()
+            val linePaint = android.graphics.Paint().apply {
+                color = accentArgb
+                strokeWidth = 1.2f.dp.toPx()
+                isAntiAlias = true
+                setShadowLayer(14f, 0f, 0f, accentArgb)
+            }
+            val lineHaloPaint = android.graphics.Paint().apply {
+                color = accentArgb
+                alpha = 90
+                strokeWidth = 3.5f.dp.toPx()
+                isAntiAlias = true
+                setShadowLayer(12f, 0f, 0f, accentArgb)
+            }
+
+            val totalPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.LTGRAY
+                textSize = 11.sp.toPx()
+                isAntiAlias = true
+                textAlign = android.graphics.Paint.Align.CENTER
+                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
+                if (customTypeface != null) typeface = customTypeface
+            }
+
+            // 1行目: 現在の経過時間 (例: "1:23")
+            nativeCanvas.drawText(elapsedText, textX, centerPx.y - 5.dp.toPx(), elapsedPaint)
+
+            // 直線区切り線（M498: ハローを先に描いてから芯の線を重ねる）
+            val lineWidth = 34.dp.toPx()
+            nativeCanvas.drawLine(textX - lineWidth / 2f, centerPx.y, textX + lineWidth / 2f, centerPx.y, lineHaloPaint)
+            nativeCanvas.drawLine(textX - lineWidth / 2f, centerPx.y, textX + lineWidth / 2f, centerPx.y, linePaint)
+
+            // 2行目: 曲の長さ (例: "3:45")
+            nativeCanvas.drawText(totalText, textX, centerPx.y + 13.dp.toPx(), totalPaint)
         }
     }
 }
