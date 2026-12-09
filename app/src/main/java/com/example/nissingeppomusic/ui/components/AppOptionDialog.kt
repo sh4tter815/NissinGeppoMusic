@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Path
@@ -689,6 +691,13 @@ fun AppOptionDialog(
         val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
         var leftHeld by remember { mutableStateOf(false) }
         val density = LocalDensity.current.density
+        // M496: 円盤3Dが有効ならポップアップの円盤にも同じ傾き（27度）を付ける
+        val disc3dOn = remember { AppPreferenceManager(context).isDisc3dEnabled() }
+        val discTiltModifier = if (disc3dOn) Modifier.graphicsLayer {
+            transformOrigin = TransformOrigin(0.5f, 0.5f)
+            rotationX = 27f
+            cameraDistance = 6.5f * density
+        } else Modifier
         Dialog(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -920,7 +929,7 @@ fun AppOptionDialog(
                         },
                         side = DiscSide.LEFT,
                         accentColor = Color(0xFF88C0FF),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(discTiltModifier),
                         state = categoryDiscState,
                         gesturesEnabled = false,
                         stepAngle = 30f,
@@ -945,7 +954,7 @@ fun AppOptionDialog(
                         },
                         side = DiscSide.RIGHT,
                         accentColor = Color(0xFF88C0FF),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().then(discTiltModifier),
                         state = actionDiscState,
                         stepAngle = 30f,
                         centerOffsetYDp = 10f,
