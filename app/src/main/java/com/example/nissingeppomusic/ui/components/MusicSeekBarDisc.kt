@@ -466,6 +466,7 @@ fun MusicSeekBarDisc(
                     } else Modifier
                 )
         ) {
+            if (!emptyState) { // M506: 未再生（空状態）では時刻を出さない
             val nativeCanvas = drawContext.canvas.nativeCanvas
             // 右の円の画面に見えているアーチエリアの中に「経過時間」と「曲の長さ」を2行で直線区切り表示
             val activeMin = activeSeconds.toInt() / 60
@@ -524,6 +525,7 @@ fun MusicSeekBarDisc(
 
             // 2行目: 曲の長さ (例: "3:45")
             nativeCanvas.drawText(totalText, textX, centerPx.y + 13.dp.toPx(), totalPaint)
+            }
         }
     }
 }
