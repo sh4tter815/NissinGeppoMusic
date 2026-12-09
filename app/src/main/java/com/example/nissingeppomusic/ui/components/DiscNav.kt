@@ -226,7 +226,11 @@ fun DiscWheel(
     centerOffsetXDp: Float = 0f,
     centerOffsetYDp: Float = 0f,
     dotMarkers: Boolean = false,
-    restLabelText: String? = null
+    restLabelText: String? = null,
+    // M499: 親が付けている円盤の傾き（項目の正面戻し用に DiscCarousel へ渡す）
+    tiltX: androidx.compose.runtime.State<Float>? = null,
+    tiltY: androidx.compose.runtime.State<Float>? = null,
+    tiltBaseX: Float = 0f
 ) {
     if (entries.isEmpty()) return
     var focusIdx by remember { mutableStateOf(initialFocus) }
@@ -262,6 +266,9 @@ fun DiscWheel(
             state = carouselState,
             onSelectedIndexChange = { idx -> focusIdx = idx; onFocusChange(idx) },
             centerContent = centerContent,
+            tiltX = tiltX,
+            tiltY = tiltY,
+            tiltBaseX = tiltBaseX,
             modifier = Modifier.fillMaxSize()
         ) { index, rad, labelAlpha, isSelected ->
             val entry = entries[index]
@@ -287,7 +294,8 @@ fun DiscWheel(
                         modifier = Modifier
                             .offset(x = (if (side == DiscSide.LEFT) ax else ax - 240f).dp, y = (ay - 22f).dp)
                             .width(240.dp)
-                            .height(44.dp),
+                            .height(44.dp)
+                            .discCounterTilt(),
                         contentAlignment = if (side == DiscSide.LEFT) Alignment.CenterStart else Alignment.CenterEnd
                     ) {
                         Text(
@@ -309,6 +317,7 @@ fun DiscWheel(
                 modifier = Modifier
                     .offset(x = (iconX - iconSize / 2f).dp, y = (iconY - iconSize / 2f).dp)
                     .size(iconSize.dp)
+                    .discCounterTilt()
                     .clickable {
                         carouselState.pulseTap(index)
                         when {
@@ -331,6 +340,7 @@ fun DiscWheel(
                     .offset(x = (if (side == DiscSide.LEFT) ax else ax - 240f).dp, y = (ay - 22f).dp)
                     .width(240.dp)
                     .height(44.dp)
+                    .discCounterTilt()
                     .graphicsLayer { this.alpha = (if (focusedLabelOnly && !isSelected && !carouselState.isScrolling) 0f else labelAlpha) * dimFactor * (if (verticalRestLabel && side == DiscSide.LEFT && isSelected) (1f - restP) else 1f) },
                 contentAlignment = if (side == DiscSide.LEFT) Alignment.CenterStart else Alignment.CenterEnd
             ) {
@@ -1255,7 +1265,8 @@ fun DiscAppItem(
                 modifier = Modifier
                     .offset(x = (appXDp - 240f).dp, y = (appYDp - 22f).dp)
                     .width(240.dp)
-                    .height(44.dp),
+                    .height(44.dp)
+                    .discCounterTilt(),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Text(
@@ -1288,6 +1299,7 @@ fun DiscAppItem(
                     modifier = Modifier
                         .offset(x = (iconXDp - ((iconSizeDp + 14f) / 2f)).dp, y = (iconYDp - ((iconSizeDp + 14f) / 2f)).dp)
                         .size((iconSizeDp + 14f).dp)
+                        .discCounterTilt()
                         .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -1308,6 +1320,7 @@ fun DiscAppItem(
                     modifier = Modifier
                         .offset(x = (iconXDp - ((iconSizeDp + 14f) / 2f)).dp, y = (iconYDp - ((iconSizeDp + 14f) / 2f)).dp)
                         .size((iconSizeDp + 14f).dp)
+                        .discCounterTilt()
                         .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -1419,7 +1432,8 @@ fun DiscAppItem(
                 modifier = Modifier
                     .offset(x = ((if (hideIcons) iconXDp else appXDp) - 240f).dp, y = ((if (hideIcons) iconYDp else appYDp) - 22f).dp)
                     .width(240.dp)
-                    .height(44.dp),
+                    .height(44.dp)
+                    .discCounterTilt(),
                 contentAlignment = Alignment.CenterEnd
             ) {
                 Row(
@@ -1511,6 +1525,7 @@ fun DiscFolderItem(
         modifier = Modifier
             .offset(x = (iconXDp - ((iconSizeDp + 14f) / 2f)).dp, y = (iconYDp - ((iconSizeDp + 14f) / 2f)).dp)
             .size((iconSizeDp + 14f).dp)
+            .discCounterTilt()
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1558,7 +1573,8 @@ fun DiscFolderItem(
         modifier = Modifier
             .offset(x = ((if (entry is FolderDiscEntry.App && AppPreferenceManager(LocalContext.current).isAppIconHidden()) iconXDp else appXDp) - 240f).dp, y = ((if (entry is FolderDiscEntry.App && AppPreferenceManager(LocalContext.current).isAppIconHidden()) iconYDp else appYDp) - 22f).dp)
             .width(240.dp)
-            .height(44.dp),
+            .height(44.dp)
+            .discCounterTilt(),
         contentAlignment = Alignment.CenterEnd
     ) {
         Row(

@@ -163,7 +163,8 @@ fun PeekPageDial(
                     Box(
                         modifier = Modifier
                             .offset(x = (iconXDp - 22f).dp, y = (iconYDp - 22f).dp)
-                            .size(44.dp),
+                            .size(44.dp)
+                            .discCounterTilt(),
                         contentAlignment = Alignment.Center
                     ) {
                         // コントラストが低い配色のときは、選択中アイコンの後ろに
@@ -198,6 +199,7 @@ fun PeekPageDial(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = labelOffsetYDp.dp)
+                    .discCounterTilt()
             )
         }
     }
