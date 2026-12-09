@@ -807,6 +807,8 @@ fun PvLyricLine(
     bigText: Boolean = false,
     // タイトルコール用: 行分割をせず、幅に合わせて縮小して1行で出す（M418fix）
     singleLine: Boolean = false,
+    // M507: タイトルコール用: 括弧付きで長いタイトルだけ、括弧の手前で2行に割る
+    titleCallSplit: Boolean = false,
     lineDurationMs: Long = Long.MAX_VALUE,
     screenWidthDp: Float,
     exiting: Boolean,
@@ -1065,7 +1067,9 @@ fun PvLyricLine(
         fixed
     }
     // タイトルコール用（M418fix）: 曲名は極力1行で出すため、分割した行を1行に戻す
-    val rowsDisp = if (singleLine) listOf(chunks) else rows
+    // M507: ただし括弧付きで長いタイトル（全体15em超）は、括弧の手前で割れる通常分割の行を使う
+    val totalEmAll = chunks.sumOf { chunkEm(it).toDouble() }.toFloat() + gapEm * (chunks.size - 1).coerceAtLeast(0)
+    val rowsDisp = if (titleCallSplit && totalEmAll > 15f && rows.size >= 2) rows else if (singleLine) listOf(chunks) else rows
     fun rowEm(row: List<String>): Float = row.sumOf { chunkEm(it).toDouble() }.toFloat() + gapEm * (row.size - 1).coerceAtLeast(0)
     // ユニットごとの英字フォント適用フラグ。半角でも英字・数字を含むユニットだけを英字フォントにし、
     // 記号だけのユニット（() 等）は直前のユニットの扱いに合わせる（先頭にある場合は直後を見る）。
@@ -3166,6 +3170,7 @@ fun LyricsPvLayer(
                     screenWidthDp = screenWidthDp,
                     bigText = bigText,
                     singleLine = true,
+                    titleCallSplit = true,
                     exiting = pvTitleExiting,
                     effectKind = Math.floorMod(Math.floorMod(songTitle.hashCode(), 997), 8),
                     lineDurationMs = pvIntroEndMs,
@@ -4724,6 +4729,7 @@ fun LyricsFullscreenOverlay(
                                 screenWidthDp = fsContentWidth,
                                 bigText = true,
                                 singleLine = true,
+                                titleCallSplit = true,
                                 exiting = fsTitleExiting,
                                 effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
                                 lineDurationMs = fsIntroEndMs,
@@ -5256,6 +5262,7 @@ fun KaraokeTelopOverlay(
                     screenWidthDp = telopStageWidthDp,
                     bigText = true,
                     singleLine = true,
+                    titleCallSplit = true,
                     exiting = telopCallExiting,
                     effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
                     lineDurationMs = telopIntroEndMs,
