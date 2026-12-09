@@ -740,6 +740,8 @@ DisposableEffect(overlayLifecycleOwner) {
         settings.matchWallpaper =  repo.prefManager.isMatchWallpaperColor()
         settings.homeDiscLayout =  repo.prefManager.getHomeDiscLayout()
         settings.disc3d =  repo.prefManager.isDisc3dEnabled()
+        settings.uiStyleLibrary =  repo.prefManager.getUiStyleLibrary()
+        settings.uiStyleFolder =  repo.prefManager.getUiStyleFolder()
         settings.disc3dTilt =  repo.prefManager.isDisc3dTiltEnabled()
         settings.liquidBackground =  repo.prefManager.isLiquidBackgroundEnabled()
         settings.lyricsDisplayMode =  repo.prefManager.getLyricsDisplayMode()
@@ -1638,6 +1640,35 @@ DisposableEffect(overlayLifecycleOwner) {
                             }
                         }
                     }
+                    if (settings.uiStyleLibrary == "list") {
+                        TrackListColumn(
+                            items = trackDiscItems,
+                            jumpChar = selectedIndexChar,
+                            jumpEnabled = selectedAlbumFilter == null || librarySortState.albumByTitle,
+                            groupOf = indexGroupOf,
+                            playingKey = musicPlayerManager.currentSongUri,
+                            accentColor = accentColor,
+                            onItemClick = { app ->
+                                if (app.packageName.startsWith("album::")) {
+                                    selectedAlbumFilter = app.packageName.removePrefix("album::")
+                                } else if (app.packageName.startsWith("artist::")) {
+                                    selectedArtistFilter = app.packageName.removePrefix("artist::")
+                                } else if (searchQuery.isNotBlank() && !isHideMode) {
+                                    onAppClick(app.packageName, allApps.filter { !it.isHidden })
+                                } else {
+                                    onAppClick(app.packageName, displayedApps)
+                                }
+                            },
+                            onItemLongClick = { app ->
+                                if (app.packageName.startsWith("album::") || app.packageName.startsWith("artist::")) {
+                                    yomiEditState.startLongPress(allApps, repo.prefManager.getYomiMap(), repo.prefManager.getEstimatedYomiKeys(), app)
+                                } else {
+                                    selectedAppForOption = app
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize().padding(start = 150.dp, top = topPaddingDp + 148.dp, end = 14.dp, bottom = 88.dp)
+                        )
+                    } else {
                     DiscCarousel(
                         itemCount = trackDiscItems.size,
                         modifier = Modifier.fillMaxSize()
@@ -1703,6 +1734,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             )
                         }
                     }
+                    }
                 }
                 3 -> {
                     // --- 3: フォルダ画面 ---
@@ -1744,6 +1776,15 @@ DisposableEffect(overlayLifecycleOwner) {
                     )
                     } else {
                         // 左側: フォルダ選択ダイヤル
+                        if (settings.uiStyleFolder == "list") {
+                            FolderListColumn(
+                                entries = folderEntries,
+                                selectedIndex = folderSelectedIndex,
+                                accentColor = accentColor,
+                                onSelect = { folderSelectedIndex = it },
+                                modifier = Modifier.padding(start = 20.dp, top = topPaddingDp + 150.dp, bottom = 90.dp).width(240.dp).fillMaxHeight()
+                            )
+                        } else {
                         DiscWheel(
                             entries = folderEntries,
                             iconSizeDp = appDiscIconSize,
@@ -1777,6 +1818,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             contentKey = folderNavPath.joinToString("/") + "|" + (rankingArtist ?: ""),
                             onFocusChange = { folderSelectedIndex = it },
                         )
+                        }
                     }
 
                     // 右側: 通常時はフォルダ内アプリ、編集時は全アプリ（チェック付き）
