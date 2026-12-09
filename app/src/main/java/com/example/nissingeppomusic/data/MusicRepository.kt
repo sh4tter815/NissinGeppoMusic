@@ -778,6 +778,33 @@ class MusicRepository(private val context: Context) {
         }
     }
 
+    /** 候補ピッカー等から受け取った画像をこの曲のジャケットとして保存する（M510）。自動取得より優先される */
+    fun saveCustomArtworkBitmap(filePath: String, uriString: String, source: Bitmap): Boolean {
+        val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return false
+        if (isExcluded(rec.filePath)) return false
+        val decoded = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) ?: source else source
+        val maxDim = maxOf(decoded.width, decoded.height)
+        val scaled = if (maxDim > 1000) {
+            val ratio = 1000f / maxDim
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * ratio).toInt().coerceAtLeast(1),
+                (decoded.height * ratio).toInt().coerceAtLeast(1),
+                true
+            )
+        } else decoded
+        return try {
+            FileOutputStream(customArtFile(rec.artKey())).use { out ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            albumArtCache.remove(rec.memKey())
+            hiResArtCache.remove(rec.artKey())
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /** 手動ジャケットを外して自動取得に戻す（M429） */
     fun deleteCustomArtwork(filePath: String, uriString: String) {
         val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return
