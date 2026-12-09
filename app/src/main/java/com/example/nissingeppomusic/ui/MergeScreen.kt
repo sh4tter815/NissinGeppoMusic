@@ -2395,7 +2395,15 @@ DisposableEffect(overlayLifecycleOwner) {
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
                         onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else ({ val t = bt; if (t != null) { selectedAppForOption = t } else if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } }),
                         onArtworkClick = if (browseFocus.track != null) ({ lyricsUi.browseViewerTrack = browseFocus.track }) else null,
-                        modifier = Modifier.padding(start = 28.dp, top = topPaddingDp + 48.dp)
+                        modifier = Modifier
+                            .padding(start = 28.dp, top = topPaddingDp + 48.dp)
+                            .graphicsLayer {
+                                // M501: 一覧・フォルダのヘッダーも端末の傾きに連動させる（ホームのヘッダーと同じ0.4倍、横方向含む）
+                                rotationX = discTiltX.value * 0.4f
+                                rotationY = discTiltY.value * 0.4f
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                cameraDistance = 8f * density
+                            }
                     )
                 }
                 }
