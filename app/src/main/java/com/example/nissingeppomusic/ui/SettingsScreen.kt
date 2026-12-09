@@ -2062,6 +2062,7 @@ fun SettingsScreen(
         settingsScope = settingsScope,
         excludedFolderPickerLauncher = excludedFolderPickerLauncher,
         leftEntryClick = leftEntryClick,
+        uiStyleList = repo.prefManager.getUiStyleSettings() == "list",
         goBack = { goBack() },
         startBackFlight = { startBackFlight() },
         refreshCacheSizes = { refreshCacheSizes() },
@@ -2154,6 +2155,7 @@ private fun SettingsMainBody(
     settingsScope: kotlinx.coroutines.CoroutineScope,
     excludedFolderPickerLauncher: androidx.activity.compose.ManagedActivityResultLauncher<android.net.Uri?, android.net.Uri?>,
     leftEntryClick: (Int) -> Unit,
+    uiStyleList: Boolean,
     goBack: () -> Unit,
     startBackFlight: () -> Unit,
     refreshCacheSizes: () -> Unit,
@@ -2193,6 +2195,34 @@ private fun SettingsMainBody(
             // --- 階層ツリーの2円ナビ（左=現在の階層の一覧, 右=フォーカス中の子一覧 or 選択肢） ---
             val statusTopDp = with(LocalDensity.current) { WindowInsets.statusBars.getTop(LocalDensity.current).toDp() }
             val discDensity = LocalDensity.current
+            if (uiStyleList) {
+                SettingsListBody(
+                    currentList = currentList,
+                    focusedNode = focusedNode,
+                    currentItem = currentItemOuter,
+                    focusId = focusId,
+                    showBack = navPath.isNotEmpty() && searchQuery.isBlank(),
+                    accentColor = currentAccentColor,
+                    onRowClick = leftEntryClick,
+                    onBackClick = { leftEntryClick(currentList.size) },
+                    onChildClick = { child ->
+                        val act = child.item?.onAction
+                        if (act != null) {
+                            act.invoke()
+                        } else {
+                            val parent = focusedNode
+                            if (parent != null) {
+                                navigateAnimated {
+                                    navPath = navPath + parent.id
+                                    focusId = child.id
+                                }
+                            }
+                        }
+                    },
+                    onChoiceClick = { choice -> choice.onSelect() },
+                    modifier = Modifier.fillMaxSize().padding(top = statusTopDp + 104.dp, bottom = 72.dp, start = 20.dp, end = 20.dp)
+                )
+            } else {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2342,12 +2372,14 @@ key("disc-choices-${currentItem.id}") {
                 }
                 }
             }
+            }
 
         // --- タッチ操作パネル（左円駆動＋タップ判定＋ホールド信号。円盤レイヤーの上） ---
         val panelRadiusPx = with(LocalDensity.current) { 165.dp.toPx() }
         val discCenterXPx = with(LocalDensity.current) { (-80f + discOffX).dp.toPx() }
         val screenHDp = LocalConfiguration.current.screenHeightDp.toFloat()
         val discCenterYPx = with(LocalDensity.current) { (screenHDp / 2f - statusTopDp.value - 104f + discOffY).dp.toPx() }
+        if (!uiStyleList) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -2367,6 +2399,7 @@ key("disc-choices-${currentItem.id}") {
                 )
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight())
+        }
         }
 
         // --- 検索ボタン／検索欄（M343: ライブラリ・ホームと同じ出現式） ---
