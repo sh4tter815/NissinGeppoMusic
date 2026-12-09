@@ -1125,6 +1125,13 @@ DisposableEffect(overlayLifecycleOwner) {
         label = "TransitionAlpha"
     )
 
+    // M504: ページ遷移パララックス（ヘッダーは円盤より小さく・遅れて動く）
+    val headerParallaxX by animateFloatAsState(
+        targetValue = if (isTransitioning) -26f * pageSwitchState.transitionDirection else 0f,
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "HeaderParallaxX"
+    )
+
     val appDiscIconSize = repo.prefManager.getAppDiscIconSizeDp()
     val appDiscTextSize = repo.prefManager.getAppDiscTextSizeSp()
     val appDiscLetterSpacing = repo.prefManager.getAppDiscLetterSpacingSp()
@@ -1415,6 +1422,8 @@ DisposableEffect(overlayLifecycleOwner) {
                     topPaddingDp = topPaddingDp,
                     translationEnabled = translationEnabled,
                     changePageWithTransition = ::changePageWithTransition,
+                    isTransitioning = isTransitioning,
+                    pageTransitionDirection = pageSwitchState.transitionDirection,
                     bandwidthExtEnabled = aq.bandwidthExtEnabled,
                     onLyricsButtonTap = {
                         val lines = activeLyricsLines
@@ -2361,6 +2370,8 @@ DisposableEffect(overlayLifecycleOwner) {
                         modifier = Modifier
                             .padding(start = 28.dp, top = topPaddingDp + 48.dp)
                             .graphicsLayer {
+                                // M504: ページ遷移パララックス
+                                translationX = headerParallaxX * density
                                 // M501: 一覧・フォルダのヘッダーも端末の傾きに連動させる（ホームのヘッダーと同じ0.4倍、横方向含む）
                                 rotationX = discTiltX.value * 0.4f
                                 rotationY = discTiltY.value * 0.4f
