@@ -252,7 +252,15 @@ fun MusicSeekBarDisc(
             val cy = centerPx.y
             val r = radiusPx
 
-            // 外周リング
+            // 外周リング（M498: 後ろに薄いハローを敷いて軌道全体をほんのり光らせる）
+            if (!emptyState) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.14f),
+                    radius = r,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 8f)
+                )
+            }
             drawCircle(
                 color = Color.White.copy(alpha = if (emptyState) 0.35f else 0.85f),
                 radius = r,
@@ -263,18 +271,16 @@ fun MusicSeekBarDisc(
             if (!emptyState) {
             // 内側の進行状況インジケーターリング（300度スパン）
             val progressSweepAngle = activeSeconds * anglePerSecond
-            if (accentGlow) {
-                // コントラストが低い配色のときは太い半透明の弧を下に敷いてグローさせる
-                drawArc(
-                    color = accentColor.copy(alpha = 0.28f),
-                    startAngle = rotationDegrees,
-                    sweepAngle = progressSweepAngle,
-                    useCenter = false,
-                    topLeft = Offset(cx - r + 8f, cy - r + 8f),
-                    size = androidx.compose.ui.geometry.Size((r - 8f) * 2f, (r - 8f) * 2f),
-                    style = Stroke(width = 13f)
-                )
-            }
+            // M498: 進行アークのグローは常時かける（太い半透明の弧を下に敷く）
+            drawArc(
+                color = accentColor.copy(alpha = 0.30f),
+                startAngle = rotationDegrees,
+                sweepAngle = progressSweepAngle,
+                useCenter = false,
+                topLeft = Offset(cx - r + 8f, cy - r + 8f),
+                size = androidx.compose.ui.geometry.Size((r - 8f) * 2f, (r - 8f) * 2f),
+                style = Stroke(width = 15f)
+            )
             drawArc(
                 color = accentColor,
                 startAngle = rotationDegrees,
@@ -340,12 +346,20 @@ fun MusicSeekBarDisc(
             }
 
             // M497: 間の横棒だけアクセント色で発光させる（2行表示自体は従来のまま）
+            // M498: 発光を強める（シャドウを広げ、下に半透明の太線を重ねてハローにする）
             val accentArgb = accentColor.toArgb()
             val linePaint = android.graphics.Paint().apply {
                 color = accentArgb
                 strokeWidth = 1.2f.dp.toPx()
                 isAntiAlias = true
-                setShadowLayer(9f, 0f, 0f, accentArgb)
+                setShadowLayer(14f, 0f, 0f, accentArgb)
+            }
+            val lineHaloPaint = android.graphics.Paint().apply {
+                color = accentArgb
+                alpha = 90
+                strokeWidth = 3.5f.dp.toPx()
+                isAntiAlias = true
+                setShadowLayer(12f, 0f, 0f, accentArgb)
             }
 
             val totalPaint = android.graphics.Paint().apply {
@@ -360,8 +374,9 @@ fun MusicSeekBarDisc(
             // 1行目: 現在の経過時間 (例: "1:23")
             nativeCanvas.drawText(elapsedText, textX, cy - 5.dp.toPx(), elapsedPaint)
 
-            // 直線区切り線
+            // 直線区切り線（M498: ハローを先に描いてから芯の線を重ねる）
             val lineWidth = 34.dp.toPx()
+            nativeCanvas.drawLine(textX - lineWidth / 2f, cy, textX + lineWidth / 2f, cy, lineHaloPaint)
             nativeCanvas.drawLine(textX - lineWidth / 2f, cy, textX + lineWidth / 2f, cy, linePaint)
 
             // 2行目: 曲の長さ (例: "3:45")
