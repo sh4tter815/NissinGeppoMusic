@@ -318,8 +318,7 @@ fun MusicSeekBarDisc(
             nativeCanvas.drawPath(triPath, iconPaint)
             nativeCanvas.restore()
 
-            // 右の円の画面に見えているアーチエリアの中に「経過時間 / 曲の長さ」を1行で表示（M496）
-            // 中央のスラッシュだけアクセント色で発光させる。下の区切り線は置かない
+            // 右の円の画面に見えているアーチエリアの中に「経過時間」と「曲の長さ」を2行で直線区切り表示
             val activeMin = activeSeconds.toInt() / 60
             val activeSec = activeSeconds.toInt() % 60
             val totalMin = totalSeconds.toInt() / 60
@@ -327,50 +326,46 @@ fun MusicSeekBarDisc(
 
             val elapsedText = String.format(Locale.getDefault(), "%d:%02d", activeMin, activeSec)
             val totalText = String.format(Locale.getDefault(), "%d:%02d", totalMin, totalSec)
-            val slashText = " / "
 
             // 画面右端（size.width）から左へ38dpの位置（円の中）
             val textX = size.width - 38.dp.toPx()
-            val accentArgb = accentColor.toArgb()
 
             val elapsedPaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE
-                textSize = 12.sp.toPx()
+                textSize = 13.sp.toPx()
                 isAntiAlias = true
-                textAlign = android.graphics.Paint.Align.LEFT
+                textAlign = android.graphics.Paint.Align.CENTER
                 setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
                 if (customTypeface != null) typeface = customTypeface
             }
 
-            val slashPaint = android.graphics.Paint().apply {
+            // M497: 間の横棒だけアクセント色で発光させる（2行表示自体は従来のまま）
+            val accentArgb = accentColor.toArgb()
+            val linePaint = android.graphics.Paint().apply {
                 color = accentArgb
-                textSize = 12.sp.toPx()
+                strokeWidth = 1.2f.dp.toPx()
                 isAntiAlias = true
-                textAlign = android.graphics.Paint.Align.LEFT
                 setShadowLayer(9f, 0f, 0f, accentArgb)
-                if (customTypeface != null) typeface = customTypeface
             }
 
             val totalPaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.LTGRAY
-                textSize = 12.sp.toPx()
+                textSize = 11.sp.toPx()
                 isAntiAlias = true
-                textAlign = android.graphics.Paint.Align.LEFT
+                textAlign = android.graphics.Paint.Align.CENTER
                 setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
                 if (customTypeface != null) typeface = customTypeface
             }
 
-            // 3要素を連結した幅で中央寄せし、左から 経過 / スラッシュ / 全長 の順に描く
-            val wElapsed = elapsedPaint.measureText(elapsedText)
-            val wSlash = slashPaint.measureText(slashText)
-            val wTotal = totalPaint.measureText(totalText)
-            var segX = textX - (wElapsed + wSlash + wTotal) / 2f
-            val baselineY = cy + 4.dp.toPx()
-            nativeCanvas.drawText(elapsedText, segX, baselineY, elapsedPaint)
-            segX += wElapsed
-            nativeCanvas.drawText(slashText, segX, baselineY, slashPaint)
-            segX += wSlash
-            nativeCanvas.drawText(totalText, segX, baselineY, totalPaint)
+            // 1行目: 現在の経過時間 (例: "1:23")
+            nativeCanvas.drawText(elapsedText, textX, cy - 5.dp.toPx(), elapsedPaint)
+
+            // 直線区切り線
+            val lineWidth = 34.dp.toPx()
+            nativeCanvas.drawLine(textX - lineWidth / 2f, cy, textX + lineWidth / 2f, cy, linePaint)
+
+            // 2行目: 曲の長さ (例: "3:45")
+            nativeCanvas.drawText(totalText, textX, cy + 13.dp.toPx(), totalPaint)
 
             val paint = android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE
