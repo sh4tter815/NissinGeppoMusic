@@ -23,9 +23,10 @@ import org.json.JSONObject
 * 背景モード「MVサムネ」（内部値 youtube）の画像を用意する。取得元の順番（M417）:
 * 1. VocaDB（ボカロ専門DB。公式公開API・キー不要）で照合できた曲の登録PVから、
 * YouTube（最大1280x720）またはニコニコを取る。
-* 2. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
+* 2. iTunes Search API（キー不要）で公式MVを検索し、照合できた候補のアートワーク（1200px）を取る（M509）。
+* 3. MusicBrainz で曲名から recording を検索し、アーティスト名が一致する候補について
 * url-rels（YouTube リンク）を見て動画 ID を得て、i.ytimg.com のサムネイルを保存する（最大1280x720）。
-* 3. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
+* 4. ニコニコ動画スナップショット検索API v2（キー不要・公式公開API）で曲名を検索し、
 * まず説明文の YouTube リンクを横取りし、ダメならサムネイルを保存する。
 * thumbnailUrl そのままだと 130x100 しかないため、.M 版（320x180）を取る（M416）。
 * 照合できた動画ID（sm番号）はDBの nicoId 列にも残す。
@@ -181,7 +182,20 @@ saveFetchedThumb(context, id, bmp, voca.nicoId.ifEmpty { null })?.let { return i
 } catch (e: Exception) {
 // 通信失敗時は未発見にせず、次へ進む
 }
-// 2) MusicBrainz → YouTube（高画質を優先。M414）
+// 2) iTunes（M509）: 公式MVのアートワーク（1200px）
+try {
+val itunesUrl = findItunesMvArtwork(title, artist)
+searchCompleted = true
+if (itunesUrl != null) {
+val bmp = downloadUrlImage(itunesUrl)
+if (bmp != null) {
+saveFetchedThumb(context, id, bmp, null)?.let { return it }
+}
+}
+} catch (e: Exception) {
+// 通信失敗時は未発見にせず、次へ進む
+}
+// 3) MusicBrainz → YouTube（高画質を優先。M414）
 try {
 val videoId = findVideoId(title, artist)
 searchCompleted = true
@@ -194,7 +208,7 @@ saveFetchedThumb(context, id, bmp, null)?.let { return it }
 } catch (e: Exception) {
 // 通信失敗時は未発見にせず、ニコニコへ進む
 }
-// 3) ニコニコ: 説明文の YouTube リンク横取り（M417）→ ダメなら .M 画像（M416）
+// 4) ニコニコ: 説明文の YouTube リンク横取り（M417）→ ダメなら .M 画像（M416）
 try {
 val hit = nicoHint?: findNicoVideo(title, artist)
 searchCompleted = true
@@ -238,16 +252,18 @@ data class ThumbCandidate(val source: String, val videoId: String, val thumbUrl:
 suspend fun findThumbCandidates(title: String, artist: String, onUpdate: ((List<ThumbCandidate>) -> Unit)? = null): List<ThumbCandidate> {
 val ytOut = mutableListOf<ThumbCandidate>()
 val nicoOut = mutableListOf<ThumbCandidate>()
+val itunesOut = mutableListOf<ThumbCandidate>()
 val seenYt = mutableSetOf<String>()
 val seenNico = mutableSetOf<String>()
-collectThumbCandidates(title, artist, ytOut, nicoOut, seenYt, seenNico, onUpdate)
+val seenItunes = mutableSetOf<String>()
+collectThumbCandidates(title, artist, ytOut, nicoOut, seenYt, seenNico, onUpdate, itunesOut, seenItunes)
 // 括弧書きや feat. を省いた素のタイトルでも検索し、ヒットした候補を足す（M478）
 // 例: 「コピイキャット（Irreversible mix）」→「コピイキャット」だけの候補も出す
 val stripped = strippedSearchTitle(title)
 if (stripped.isNotBlank() && stripped != title.trim()) {
-collectThumbCandidates(stripped, artist, ytOut, nicoOut, seenYt, seenNico, onUpdate)
+collectThumbCandidates(stripped, artist, ytOut, nicoOut, seenYt, seenNico, onUpdate, itunesOut, seenItunes)
 }
-return ytOut + nicoOut
+return ytOut + itunesOut + nicoOut
 }
 
 /** 検索用にタイトルから括弧書きと feat. 以降を省いた素のタイトルを返す（M478） */
@@ -265,7 +281,9 @@ ytOut: MutableList<ThumbCandidate>,
 nicoOut: MutableList<ThumbCandidate>,
 seenYt: MutableSet<String>,
 seenNico: MutableSet<String>,
-onUpdate: ((List<ThumbCandidate>) -> Unit)?
+onUpdate: ((List<ThumbCandidate>) -> Unit)?,
+itunesOut: MutableList<ThumbCandidate>? = null,
+seenItunes: MutableSet<String>? = null
 ) {
 // VocaDB の登録PV（M417）
 try {
@@ -280,6 +298,17 @@ if (seenNico.add(c.videoId)) nicoOut.add(c)
 // 通信失敗時は候補なしとして扱う
 }
 onUpdate?.invoke(ytOut + nicoOut)
+// iTunes の公式MV（M509。ピッカー候補）
+if (itunesOut != null && seenItunes != null) {
+try {
+for (c in withTimeoutOrNull(20_000L) { findItunesMvCandidates(title, artist) } ?: emptyList()) {
+if (seenItunes.add(c.videoId)) itunesOut.add(c)
+}
+} catch (e: Exception) {
+// 通信失敗時は候補なしとして扱う
+}
+onUpdate?.invoke(ytOut + itunesOut + nicoOut)
+}
 // MusicBrainz の掘り下げ（M417。ピッカー候補専用）
 try {
 for ((vid, label) in withTimeoutOrNull(35_000L) { findVideoIdsDeep(title, artist) } ?: emptyList()) {
@@ -325,6 +354,107 @@ legacyMissFile(context, title, artist).delete()
 }
 thumbRevision++
 return true
+}
+
+/** ジャケット（アートワーク）の候補（M510） */
+data class ArtworkCandidate(val source: String, val imageUrl: String, val label: String)
+
+/**
+* ジャケットの候補を探す（M510）: iTunes（曲検索→アルバム画像）→ MusicBrainz（Cover Art Archive）。
+* 段階ごとに onUpdate へ途中結果を渡す。
+*/
+suspend fun findArtworkCandidates(title: String, artist: String, onUpdate: ((List<ArtworkCandidate>) -> Unit)? = null): List<ArtworkCandidate> {
+val out = mutableListOf<ArtworkCandidate>()
+try {
+for (c in withTimeoutOrNull(20_000L) { findItunesArtworkCandidates(title, artist) } ?: emptyList()) {
+if (out.none { it.imageUrl == c.imageUrl }) out.add(c)
+}
+} catch (e: Exception) {
+// 通信失敗時は候補なしとして扱う
+}
+onUpdate?.invoke(out.toList())
+try {
+for (c in withTimeoutOrNull(35_000L) { findMbArtworkCandidates(title, artist) } ?: emptyList()) {
+if (out.none { it.imageUrl == c.imageUrl }) out.add(c)
+}
+} catch (e: Exception) {
+// 通信失敗時は候補なしとして扱う
+}
+onUpdate?.invoke(out.toList())
+return out
+}
+
+/** iTunes で曲を検索し、照合できた曲のアルバム画像（1200px）を候補にする（M510） */
+private fun findItunesArtworkCandidates(title: String, artist: String): List<ArtworkCandidate> {
+val term = URLEncoder.encode("$title $artist", "UTF-8")
+val url = "https://itunes.apple.com/search?term=$term&media=music&entity=song&limit=8&country=JP"
+val json = httpGetText(url)?: throw IllegalStateException("itunes search failed")
+val results = JSONObject(json).optJSONArray("results")?: return emptyList()
+val nts = listOf(normalize(title), normalize(strippedSearchTitle(title))).filter { it.isNotEmpty() }.distinct()
+val na = normalize(artist)
+val out = mutableListOf<ArtworkCandidate>()
+for (i in 0 until results.length()) {
+val item = results.optJSONObject(i)?: continue
+val track = normalize(item.optString("trackName"))
+val art = normalize(item.optString("artistName"))
+if (track.isEmpty() || art.isEmpty()) continue
+val titleOk = nts.any { nt -> track == nt || track.contains(nt) || nt.contains(track) }
+val artistOk = art == na || art.contains(na) || na.contains(art)
+if (!titleOk || !artistOk) continue
+val aw = item.optString("artworkUrl100")
+if (aw.isEmpty()) continue
+val hi = aw.replace("100x100bb.jpg", "1200x1200bb.jpg")
+if (out.any { it.imageUrl == hi }) continue
+out.add(ArtworkCandidate("iTunes", hi, item.optString("collectionName")))
+}
+return out
+}
+
+/**
+* MusicBrainz で曲を検索し、照合できた recording の release について
+* Cover Art Archive のジャケット（front）を候補にする（M510）。
+* カバーが無い release は画像が取れず、候補のサムネイルが空になる。
+*/
+private fun findMbArtworkCandidates(title: String, artist: String): List<ArtworkCandidate> {
+val escaped = title.replace("\\", "\\\\").replace("\"", "\\\"")
+val query = URLEncoder.encode("recording:\\"$escaped\\"", "UTF-8")
+val searchJson = httpGetText("$MB_BASE/recording/?query=$query&fmt=json&limit=25")
+?: throw IllegalStateException("musicbrainz search failed")
+val recordings = JSONObject(searchJson).optJSONArray("recordings")?: return emptyList()
+val artistParts = splitArtists(artist).map { normalize(it) }.filter { it.isNotEmpty() }
+val nt = normalize(title)
+val out = mutableListOf<ArtworkCandidate>()
+val seenRel = mutableSetOf<String>()
+for (i in 0 until recordings.length()) {
+val rec = recordings.optJSONObject(i)?: continue
+val rt = normalize(rec.optString("title"))
+if (rt.isEmpty() || !(rt == nt || rt.contains(nt) || nt.contains(rt))) continue
+val credit = rec.optJSONArray("artist-credit")
+val names = StringBuilder()
+if (credit != null) {
+for (j in 0 until credit.length()) {
+names.append(credit.optJSONObject(j)?.optString("name")?: "")
+}
+}
+val creditNorm = normalize(names.toString())
+val isMatch = creditNorm.isNotEmpty() && artistParts.any { part -> creditNorm.contains(part) || part.contains(creditNorm) }
+if (!isMatch) continue
+val releases = rec.optJSONArray("releases")?: continue
+for (j in 0 until releases.length()) {
+val rel = releases.optJSONObject(j)?: continue
+val relId = rel.optString("id")
+if (relId.isEmpty() || !seenRel.add(relId)) continue
+out.add(ArtworkCandidate("MusicBrainz", "https://coverartarchive.org/release/$relId/front-1200", rel.optString("title")))
+if (out.size >= 4) return out
+}
+}
+return out
+}
+
+/** 選んだジャケット候補をダウンロードして、この曲の手動ジャケットとして保存する（M510） */
+suspend fun applyArtworkCandidate(context: Context, filePath: String, uriString: String, candidate: ArtworkCandidate): Boolean {
+val bmp = downloadUrlImage(candidate.imageUrl)?: return false
+return MusicRepository(context).saveCustomArtworkBitmap(filePath, uriString, bmp)
 }
 
 /**
@@ -547,6 +677,45 @@ private data class VocaPvs(val youtubeId: String, val nicoId: String, val nicoTh
 * 有名曲はカバーが検索上位を埋めて原曲が5件に入らないため、まず原曲（Original）だけで
 * 検索し、照合できなければ種別なしで探し直す（M417fix2。東京テディベアで実発生）。
 */
+/**
+* iTunes Search API（キー不要）で公式MVを検索し、タイトルとアーティストが照合できた候補の
+* 高解像度アートワークURL（1200px）を返す（M509）。照合は素のタイトル（括弧・feat.除去）でも試す。
+* 通信に失敗したら例外。
+*/
+private fun findItunesMvArtwork(title: String, artist: String): String? {
+for (c in findItunesMvCandidates(title, artist)) {
+return c.thumbUrl
+}
+return null
+}
+
+/** iTunes の公式MV候補を照合できた順に返す（M509。候補ピッカー共用） */
+private fun findItunesMvCandidates(title: String, artist: String): List<ThumbCandidate> {
+val term = URLEncoder.encode("$title $artist", "UTF-8")
+val url = "https://itunes.apple.com/search?term=$term&media=musicVideo&entity=musicVideo&limit=5&country=JP"
+val json = httpGetText(url)?: throw IllegalStateException("itunes search failed")
+val results = JSONObject(json).optJSONArray("results")?: return emptyList()
+val nts = listOf(normalize(title), normalize(strippedSearchTitle(title))).filter { it.isNotEmpty() }.distinct()
+val na = normalize(artist)
+val out = mutableListOf<ThumbCandidate>()
+for (i in 0 until results.length()) {
+val item = results.optJSONObject(i)?: continue
+val trackName = item.optString("trackName")
+val artistName = item.optString("artistName")
+val track = normalize(trackName)
+val art = normalize(artistName)
+if (track.isEmpty() || art.isEmpty()) continue
+val titleOk = nts.any { nt -> track == nt || track.contains(nt) || nt.contains(track) }
+val artistOk = art == na || art.contains(na) || na.contains(art)
+if (!titleOk || !artistOk) continue
+val aw = item.optString("artworkUrl100")
+if (aw.isEmpty()) continue
+val hi = aw.replace("100x100bb.jpg", "1200x1200bb.jpg")
+out.add(ThumbCandidate("iTunes", "itunes:" + item.optLong("trackId", i.toLong()), hi, "$trackName / $artistName"))
+}
+return out
+}
+
 private fun findVocaDbEntry(title: String, artist: String): JSONObject? {
 findVocaDbEntryFiltered(title, artist, "Original", 5)?.let { return it }
 return findVocaDbEntryFiltered(title, artist, null, 10)

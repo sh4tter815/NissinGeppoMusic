@@ -7,6 +7,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -874,6 +876,180 @@ fun ThumbPickerDialog(
                 color = Color.White.copy(alpha = 0.6f),
                 fontSize = 12.sp
             )
+        }
+    }
+}
+
+/**
+ * ジャケットの候補ピッカー（M510）: iTunes と MusicBrainz（Cover Art Archive）から
+ * アルバム画像の候補を探して選ばせる。読み込み中はスピナーを出す。
+ * 端末の画像から選ぶ従来の方法もここから入れる
+ */
+@Composable
+fun ArtworkPickerDialog(
+    trackTitle: String,
+    trackArtist: String,
+    filePath: String,
+    uriString: String,
+    onDismiss: () -> Unit,
+    onPickFromDevice: () -> Unit,
+    onApplied: () -> Unit
+) {
+    val dialogContext = LocalContext.current
+    val dialogScope = rememberCoroutineScope()
+    var candidates by remember { mutableStateOf<List<ThumbnailManager.ArtworkCandidate>?>(null) }
+    var thumbs by remember { mutableStateOf<Map<String, Bitmap>>(emptyMap()) }
+    var applying by remember { mutableStateOf(false) }
+    var fetchDone by remember { mutableStateOf(false) }
+    var queryTitle by remember { mutableStateOf(trackTitle) }
+    var queryArtist by remember { mutableStateOf(trackArtist) }
+    var searchSeq by remember { mutableStateOf(0) }
+    LaunchedEffect(searchSeq) {
+        candidates = null
+        thumbs = emptyMap()
+        fetchDone = false
+        val list = withContext(Dispatchers.IO) {
+            ThumbnailManager.findArtworkCandidates(queryTitle, queryArtist) { partial ->
+                candidates = partial
+            }
+        }
+        candidates = list
+        fetchDone = true
+        for (c in list) {
+            val bmp = withContext(Dispatchers.IO) { loadCandidateThumb(c.imageUrl.replace("front-1200", "front-500")) }
+            if (bmp != null) thumbs = thumbs + (c.imageUrl to bmp)
+        }
+    }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Text(
+                text = "ジャケットの候補",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            LucideIcon(
+                icon = LucideX,
+                size = 20.dp,
+                color = Color.White,
+                modifier = Modifier
+                    .pressScale()
+                    .clickable { onDismiss() }
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = trackTitle,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        PickerSearchField("曲名", queryTitle) { queryTitle = it }
+        Spacer(modifier = Modifier.height(8.dp))
+        PickerSearchField("アーティスト名", queryArtist) { queryArtist = it }
+        Spacer(modifier = Modifier.height(10.dp))
+        PickerSearchButton { searchSeq++ }
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.10f))
+                .pressScale()
+                .clickable { onPickFromDevice() }.padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("端末の画像から選ぶ", color = Color.White.copy(alpha = 0.92f), fontSize = 13.5.sp)
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        val list = candidates
+        when {
+            applying -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "適用中…",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 14.sp
+                )
+            }
+            list == null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "候補を取得中…",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 14.sp
+                )
+            }
+            list.isEmpty() -> Text(
+                text = "候補が見つかりませんでした",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp
+            )
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+            ) {
+                items(list) { cand ->
+                    Column(
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .pressScale()
+                            .clickable {
+                                if (!applying) {
+                                    applying = true
+                                    dialogScope.launch {
+                                        val ok = withContext(Dispatchers.IO) {
+                                            ThumbnailManager.applyArtworkCandidate(dialogContext, filePath, uriString, cand)
+                                        }
+                                        if (ok) onApplied() else applying = false
+                                    }
+                                }
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                        ) {
+                            val bmp = thumbs[cand.imageUrl]
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (cand.label.isNotBlank()) cand.source + "：" + cand.label else cand.source,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        if (list != null && !applying && !fetchDone) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "残りの候補を取得中…",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+            }
         }
     }
 }

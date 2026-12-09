@@ -280,6 +280,7 @@ fun ArtworkViewerDialog(
     var bgImage by remember { mutableStateOf<Bitmap?>(null) }
     var hasCustom by remember { mutableStateOf(false) }
     var bgPickerOpen by remember { mutableStateOf(false) }
+    var jacketPickerOpen by remember { mutableStateOf(false) }
     var artistPickerOpen by remember { mutableStateOf(false) }
     var artistInfo by remember { mutableStateOf<ArtistInfoManager.Info?>(null) }
     val mainArtist = remember(track.artist) { splitArtists(track.artist).firstOrNull() ?: "" }
@@ -409,7 +410,7 @@ fun ArtworkViewerDialog(
         when {
             showingArtist -> wideChangeButton("アーティスト画像を変更") { if (mainArtist.isNotBlank()) artistPickerOpen = true }
             showingBg -> wideChangeButton("背景画像を変更") { bgPickerOpen = true }
-            else -> wideChangeButton("ジャケットを変更") { jacketPicker.launch(arrayOf("image/*")) }
+            else -> wideChangeButton("ジャケットを変更") { jacketPickerOpen = true }
         }
         if (!showingBg && !showingArtist && hasCustom) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -480,6 +481,29 @@ fun ArtworkViewerDialog(
                         artistInfo = withContext(Dispatchers.IO) { ArtistInfoManager.cachedArtistInfo(viewerContext, mainArtist) }
                     }
                     artistPickerOpen = false
+                }
+            }
+        )
+    }
+    if (jacketPickerOpen) {
+        ArtworkPickerDialog(
+            trackTitle = track.label,
+            trackArtist = track.artist,
+            filePath = track.filePath,
+            uriString = track.packageName,
+            onDismiss = { jacketPickerOpen = false },
+            onPickFromDevice = {
+                jacketPickerOpen = false
+                jacketPicker.launch(arrayOf("image/*"))
+            },
+            onApplied = {
+                jacketPickerOpen = false
+                viewerScope.launch {
+                    jacket = withContext(Dispatchers.IO) {
+                        MusicRepository(viewerContext).loadArtworkForTrack(track.filePath, track.packageName)
+                    } ?: jacket
+                    hasCustom = true
+                    onArtworkChanged()
                 }
             }
         )
