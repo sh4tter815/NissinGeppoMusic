@@ -52,6 +52,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -401,13 +402,19 @@ fun HomePageSection(
         label = "rackTiltFactor"
     )
 
+    // M499: ホーム円盤の項目・時刻表示を正面へ戻すための傾き共有
+    val homeTiltSource = remember(discTiltX, discTiltY, disc3d) {
+        if (disc3d) DiscTiltSource(discTiltX, discTiltY, 40f) else null
+    }
+
     if (rackChromeFade > 0.001f && !pvFullscreen && !hideDiscs) {
+        CompositionLocalProvider(LocalDiscTilt provides homeTiltSource) {
         MusicSeekBarDisc(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                                                 alpha = rackChromeFade
                                                 if (disc3d) {
                                                 transformOrigin = TransformOrigin((animatedDisc2CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc2CenterY / screenHeightDp).coerceIn(-2f, 3f))
-                                                rotationX = 27f + discTiltX.value * rackTiltFactor
+                                                rotationX = 40f + discTiltX.value * rackTiltFactor
                                                 rotationY = discTiltY.value * rackTiltFactor
                                                 cameraDistance = 6.5f * density
                                             }
@@ -427,6 +434,7 @@ fun HomePageSection(
             accentGlow = accentGlow,
             emptyState = musicPlayerManager.currentSongUri == null && music.trackTitle.isBlank()
         )
+        }
     }
 
     if (!hideDiscs) {
@@ -437,7 +445,7 @@ fun HomePageSection(
             .graphicsLayer {
                                                                                 if (disc3d) {
                                                 transformOrigin = TransformOrigin((animatedDisc1CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc1CenterY / screenHeightDp).coerceIn(-2f, 3f))
-                                                rotationX = 27f + discTiltX.value * rackTiltFactor
+                                                rotationX = 40f + discTiltX.value * rackTiltFactor
                                                 rotationY = discTiltY.value * rackTiltFactor
                                                 cameraDistance = 6.5f * density
                                             }
@@ -468,6 +476,7 @@ fun HomePageSection(
                 )
             }
         }
+        CompositionLocalProvider(LocalDiscTilt provides homeTiltSource) {
         MusicVinylWidget(
             modifier = Modifier.fillMaxSize(),
             discCenterXDp = animatedDisc1CenterX,
@@ -488,6 +497,7 @@ fun HomePageSection(
                 changePageWithTransition(0)
             }
         )
+        }
     }
     }
 

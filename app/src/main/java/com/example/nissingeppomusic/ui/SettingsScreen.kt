@@ -2199,7 +2199,7 @@ private fun SettingsMainBody(
                     .then(
                         if (disc3d) Modifier.graphicsLayer {
                             transformOrigin = TransformOrigin(0.5f, 0.5f)
-                            rotationX = 27f + (tiltX?.value ?: 0f)
+                            rotationX = 40f + (tiltX?.value ?: 0f)
                             rotationY = tiltY?.value ?: 0f
                             cameraDistance = 6.5f * discDensity.density
                         } else Modifier
@@ -2229,6 +2229,7 @@ private fun SettingsMainBody(
                         centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                         modifier = Modifier.fillMaxSize(),
                         state = lState, gesturesEnabled = false, stepAngle = stepAngle, iconSizeDp = iconSize, textSizeSp = textSize, letterSpacingSp = letterSpacing,
+                        tiltX = tiltX, tiltY = tiltY, tiltBaseX = 40f,
                         focusedLabelOnly = true, fadeLabelsOnScroll = false, showValues = false, verticalRestLabel = true,
                         forceSlideOut = discExiting, holdExpand = true, holdActive = leftHeld,
                         contentKey = navPath.joinToString("/") + "-" + searchQuery,
@@ -2259,6 +2260,7 @@ private fun SettingsMainBody(
                             centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                             modifier = Modifier.fillMaxSize(),
                             state = rState, gesturesEnabled = true, stepAngle = stepAngle, iconSizeDp = iconSize, textSizeSp = textSize, letterSpacingSp = letterSpacing,
+                            tiltX = tiltX, tiltY = tiltY, tiltBaseX = 40f,
                             accentSelectedLabel = true, fadeLabelsOnScroll = false, dimmed = leftDiscState?.isScrolling == true,
                             forceSlideOut = discExiting,
                             contentKey = "r-${navPath.joinToString("/")}-${fNode.id}",
@@ -2332,6 +2334,7 @@ key("disc-choices-${currentItem.id}") {
                         centerOffsetXDp = discOffX, centerOffsetYDp = discOffY,
                         modifier = Modifier.fillMaxSize(),
                         state = choiceState, gesturesEnabled = true, stepAngle = stepAngle, iconSizeDp = iconSize, textSizeSp = textSize, letterSpacingSp = letterSpacing, accentSelectedLabel = true, fadeLabelsOnScroll = false, tapToApply = true, dimmed = leftDiscState?.isScrolling == true, contentKey = "c-${currentItem.id}", forceSlideOut = discExiting,
+                        tiltX = tiltX, tiltY = tiltY, tiltBaseX = 40f,
                         initialFocus = currentItem.choices.indexOfFirst { it.checked }.coerceAtLeast(0),
                         onFocusChange = { },
                         onEntryClick = { idx -> currentItem.choices[idx].onSelect() },

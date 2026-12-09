@@ -1469,12 +1469,15 @@ DisposableEffect(overlayLifecycleOwner) {
                             .graphicsLayer {
                                 if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    rotationX = 27f + discTiltX.value
+                                    rotationX = 40f + discTiltX.value
                                     rotationY = discTiltY.value
                                     cameraDistance = 6.5f * density
                                 }
                             },
                         state = indexDiscState,
+                        tiltX = discTiltX,
+                        tiltY = discTiltY,
+                        tiltBaseX = 40f,
                         iconSizeDp = appDiscIconSize,
                         gesturesEnabled = false,
                         holdExpand = true,
@@ -1632,7 +1635,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             .graphicsLayer {
                                 if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    rotationX = 27f + discTiltX.value
+                                    rotationX = 40f + discTiltX.value
                                     rotationY = discTiltY.value
                                     cameraDistance = 6.5f * density
                                 }
@@ -1646,6 +1649,9 @@ DisposableEffect(overlayLifecycleOwner) {
                         fadeLabelsOnScroll = false,
                         state = trackDiscState,
                         onHoldingChanged = { isHoldingRight = it }
+                        tiltX = discTiltX,
+                        tiltY = discTiltY,
+                        tiltBaseX = 40f
                     ) { index, rad, labelAlpha, isSelected ->
                         val di = trackDiscItems.getOrNull(index)
                         if (di != null) {
@@ -1701,12 +1707,15 @@ DisposableEffect(overlayLifecycleOwner) {
                             .graphicsLayer {
                                 if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    rotationX = 27f + discTiltX.value
+                                    rotationX = 40f + discTiltX.value
                                     rotationY = discTiltY.value
                                     cameraDistance = 6.5f * density
                                 }
                             },
                         state = indexDiscState,
+                        tiltX = discTiltX,
+                        tiltY = discTiltY,
+                        tiltBaseX = 40f,
                         iconSizeDp = appDiscIconSize,
                         gesturesEnabled = false,
                         holdExpand = true,
@@ -1735,12 +1744,15 @@ DisposableEffect(overlayLifecycleOwner) {
                             .graphicsLayer {
                                 if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    rotationX = 27f + discTiltX.value
+                                    rotationX = 40f + discTiltX.value
                                     rotationY = discTiltY.value
                                     cameraDistance = 6.5f * density
                                 }
                             },
                             state = folderDiscState,
+                            tiltX = discTiltX,
+                            tiltY = discTiltY,
+                            tiltBaseX = 40f,
                             gesturesEnabled = false,
                             holdExpand = true,
                             holdActive = isHoldingFolderWheel,
@@ -1868,7 +1880,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             .graphicsLayer {
                                 if (settings.disc3d) {
                                     transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    rotationX = 27f + discTiltX.value
+                                    rotationX = 40f + discTiltX.value
                                     rotationY = discTiltY.value
                                     cameraDistance = 6.5f * density
                                 }
@@ -1883,6 +1895,9 @@ DisposableEffect(overlayLifecycleOwner) {
                         state = folderAppDiscState,
                         contentKey = "f|" + folderNavPath.joinToString("/") + "|" + (selectedNavId ?: "") + "|" + (rankingArtist ?: ""),
                         onHoldingChanged = { isHoldingRight = it }
+                        tiltX = discTiltX,
+                        tiltY = discTiltY,
+                        tiltBaseX = 40f
                     ) { index, rad, labelAlpha, isSelected ->
                         val di = folderDiscItems.getOrNull(index)
                         if (di != null) {
