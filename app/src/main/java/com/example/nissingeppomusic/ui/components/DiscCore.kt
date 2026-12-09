@@ -35,9 +35,6 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -55,7 +52,6 @@ import com.example.nissingeppomusic.data.AppPreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -123,38 +119,6 @@ class DiscTiltSource(val x: State<Float>?, val y: State<Float>?, val baseX: Floa
 
 val LocalDiscTilt = compositionLocalOf<DiscTiltSource?> { null }
 
-// M503: 円盤の傾きで点が画面上のどこへ動くか（ビルボード配置用）。
-// 土台の graphicsLayer（cameraDistance = 6.5 * density）と同じ射影になるよう、
-// カメラ距離は 6.5 * 72 dp として計算する（72 は Camera の単位換算の見積もり）
-private const val DISC_PROJECT_CAM_DP = 468f
-
-fun projectDiscPoint(
-    xDp: Float,
-    yDp: Float,
-    widthDp: Float,
-    heightDp: Float,
-    tiltXDeg: Float,
-    tiltYDeg: Float,
-    baseXDeg: Float
-): Offset {
-    val ox = widthDp / 2f
-    val oy = heightDp / 2f
-    val dx = xDp - ox
-    val dy = yDp - oy
-    val rx = Math.toRadians((baseXDeg + tiltXDeg).toDouble())
-    val ry = Math.toRadians(tiltYDeg.toDouble())
-    val cosRx = cos(rx).toFloat()
-    val sinRx = sin(rx).toFloat()
-    val cosRy = cos(ry).toFloat()
-    val sinRy = sin(ry).toFloat()
-    val y1 = dy * cosRx
-    val z1 = dy * sinRx
-    val x2 = dx * cosRy + z1 * sinRy
-    val z2 = -dx * sinRy + z1 * cosRy
-    val s = DISC_PROJECT_CAM_DP / (DISC_PROJECT_CAM_DP - z2)
-    return Offset(ox + x2 * s, oy + y1 * s)
-}
-
 /**
  * 傾いた円盤の中の項目を正面へ戻す（M499→M500）。傾きが共有されていない場所では何もしない。
  * 当初は逆回転で打ち消したが、DiscCarousel が各項目を alpha 付きレイヤーで包むため
@@ -202,8 +166,6 @@ fun DiscCarousel(
     tiltX: State<Float>? = null,
     tiltY: State<Float>? = null,
     tiltBaseX: Float = 0f,
-    // M503: true のとき土台だけを傾け、項目は傾けず射影位置へ置く（ビルボード）
-    billboard: Boolean = false,
     itemContent: @Composable (index: Int, rad: Float, labelAlpha: Float, isSelected: Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -214,8 +176,6 @@ fun DiscCarousel(
     val hapticsEnabled = prefManager.isHapticsEnabled()
 
     val density = LocalDensity.current
-    // M503: ビルボード射影に使う要素サイズ
-    var elementSize by remember { mutableStateOf(IntSize.Zero) }
     val tiltSource = remember(tiltX, tiltY, tiltBaseX) {
         if (tiltX != null || tiltY != null || tiltBaseX != 0f) DiscTiltSource(tiltX, tiltY, tiltBaseX) else null
     }
@@ -444,9 +404,8 @@ fun DiscCarousel(
         modifier = modifier
             .fillMaxSize()
             .then(discDragModifier)
-            .onSizeChanged { elementSize = it }
     ) {
-        CompositionLocalProvider(LocalDiscTilt provides if (billboard) null else tiltSource) {
+        CompositionLocalProvider(LocalDiscTilt provides tiltSource) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -463,18 +422,6 @@ fun DiscCarousel(
                     }
                 }
         ) {
-            // M503: ビルボード時は土台（軌道・中心）だけを傾け、項目は傾けずに射影位置へ置く
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (billboard) Modifier.graphicsLayer {
-                            rotationX = tiltBaseX + (tiltX?.value ?: 0f)
-                            rotationY = tiltY?.value ?: 0f
-                            cameraDistance = 6.5f * density.density
-                        } else Modifier
-                    )
-            ) {
             if (showOutline && outlineEnabled) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(
@@ -499,20 +446,6 @@ fun DiscCarousel(
                 )
             }
 
-            if (centerContent != null && itemCount > 0) {
-                val previewCx = if (isRightDisc) discCenterXDp - 128f else discCenterXDp
-                Box(
-                    modifier = Modifier
-                        .offset(x = (previewCx - 52f).dp, y = (discCenterYDp - 52f).dp)
-                        .size(104.dp),
-                    contentAlignment = Alignment.Center,
-                    content = centerContent
-                )
-            }
-            }
-
-
-
             if (itemCount <= 0) return@Box
 
             val textAlpha = 1.0f
@@ -532,28 +465,7 @@ fun DiscCarousel(
                         val edgeFade = (1.0f - (angleDiffFromCenter / 80f).coerceIn(0f, 1f).pow(2)).coerceIn(0f, 1f)
                         val labelAlpha = textAlpha * scrollAlpha * edgeFade
 
-                        if (billboard) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .offset {
-                                        val wDp = elementSize.width / density.density
-                                        val hDp = elementSize.height / density.density
-                                        if (wDp <= 0f || hDp <= 0f) {
-                                            IntOffset.Zero
-                                        } else {
-                                            val ax = discCenterXDp + discRadiusDp * cos(rad)
-                                            val ay = discCenterYDp + discRadiusDp * sin(rad)
-                                            val p = projectDiscPoint(ax, ay, wDp, hDp, tiltX?.value ?: 0f, tiltY?.value ?: 0f, tiltBaseX)
-                                            IntOffset(((p.x - ax) * density.density).roundToInt(), ((p.y - ay) * density.density).roundToInt())
-                                        }
-                                    }
-                            ) {
-                                itemContent(itemIndex, rad, labelAlpha, itemIndex == selectedIndex)
-                            }
-                        } else {
-                            itemContent(itemIndex, rad, labelAlpha, itemIndex == selectedIndex)
-                        }
+                        itemContent(itemIndex, rad, labelAlpha, itemIndex == selectedIndex)
                     }
                 }
             } else {
@@ -567,32 +479,21 @@ fun DiscCarousel(
                         val edgeFade = (1.0f - (angleDiffFromCenter / 80f).coerceIn(0f, 1f).pow(2)).coerceIn(0f, 1f)
                         val labelAlpha = textAlpha * scrollAlpha * edgeFade
 
-                        if (billboard) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .offset {
-                                        val wDp = elementSize.width / density.density
-                                        val hDp = elementSize.height / density.density
-                                        if (wDp <= 0f || hDp <= 0f) {
-                                            IntOffset.Zero
-                                        } else {
-                                            val ax = discCenterXDp + discRadiusDp * cos(rad)
-                                            val ay = discCenterYDp + discRadiusDp * sin(rad)
-                                            val p = projectDiscPoint(ax, ay, wDp, hDp, tiltX?.value ?: 0f, tiltY?.value ?: 0f, tiltBaseX)
-                                            IntOffset(((p.x - ax) * density.density).roundToInt(), ((p.y - ay) * density.density).roundToInt())
-                                        }
-                                    }
-                            ) {
-                                itemContent(index, rad, labelAlpha, index == selectedIndex)
-                            }
-                        } else {
-                            itemContent(index, rad, labelAlpha, index == selectedIndex)
-                        }
+                        itemContent(index, rad, labelAlpha, index == selectedIndex)
                     }
                 }
             }
 
+            if (centerContent != null) {
+                val previewCx = if (isRightDisc) discCenterXDp - 128f else discCenterXDp
+                Box(
+                    modifier = Modifier
+                        .offset(x = (previewCx - 52f).dp, y = (discCenterYDp - 52f).dp)
+                        .size(104.dp),
+                    contentAlignment = Alignment.Center,
+                    content = centerContent
+                )
+            }
         }
         }
     }

@@ -154,7 +154,7 @@ fun MusicSeekBarDisc(
     val infiniteTransition = rememberInfiniteTransition(label = "DotPulse")
     // 現在地点マーカーの三角の向き（M467）: 再生中は進行方向（上向き）、一時停止したら右向きへ回転する
     val markerRotation by animateFloatAsState(
-        targetValue = if (isPlaying) -90f else 0f,
+        targetValue = if (isPlaying && !isDragging) -90f else 0f, // M505: シーク中は一時停止と同じ右向き（▶）
         animationSpec = tween(durationMillis = 250),
         label = "seekMarkerRotation"
     )
@@ -305,7 +305,7 @@ fun MusicSeekBarDisc(
             // 鼓動する外側の光のリング
             drawCircle(
                 color = Color.White.copy(alpha = 0.35f),
-                radius = 12.dp.toPx() * pulseScale,
+                radius = 12.dp.toPx() * if (isPlaying) pulseScale else 1.0f, // M505: 脈動は再生中だけ（停止中は静止）
                 center = Offset(leftDotX, leftDotY)
             )
 

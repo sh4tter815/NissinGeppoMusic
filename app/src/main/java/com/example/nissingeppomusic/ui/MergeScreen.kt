@@ -1473,12 +1473,20 @@ DisposableEffect(overlayLifecycleOwner) {
                         entries = indexEntries,
                         side = DiscSide.LEFT,
                         accentColor = accentColor,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (settings.disc3d) {
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    rotationX = 40f + discTiltX.value
+                                    rotationY = discTiltY.value
+                                    cameraDistance = 6.5f * density
+                                }
+                            },
                         state = indexDiscState,
                         tiltX = discTiltX,
                         tiltY = discTiltY,
-                        tiltBaseX = if (settings.disc3d) 40f else 0f,
-                        billboard = true,
+                        tiltBaseX = 40f,
                         iconSizeDp = appDiscIconSize,
                         gesturesEnabled = false,
                         holdExpand = true,
@@ -1632,7 +1640,15 @@ DisposableEffect(overlayLifecycleOwner) {
                     }
                     DiscCarousel(
                         itemCount = trackDiscItems.size,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                if (settings.disc3d) {
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    rotationX = 40f + discTiltX.value
+                                    rotationY = discTiltY.value
+                                    cameraDistance = 6.5f * density
+                                }
+                            },
                         discCenterXDp = animatedDisc2CenterX,
                         discCenterYDp = disc2CenterY,
                         discRadiusDp = disc2RadiusDp,
@@ -1644,8 +1660,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         onHoldingChanged = { isHoldingRight = it },
                         tiltX = discTiltX,
                         tiltY = discTiltY,
-                        tiltBaseX = if (settings.disc3d) 40f else 0f,
-                        billboard = true,
+                        tiltBaseX = 40f
                     ) { index, rad, labelAlpha, isSelected ->
                         val di = trackDiscItems.getOrNull(index)
                         if (di != null) {
@@ -1696,12 +1711,20 @@ DisposableEffect(overlayLifecycleOwner) {
                         entries = indexEntries,
                         side = DiscSide.LEFT,
                         accentColor = accentColor,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                if (settings.disc3d) {
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    rotationX = 40f + discTiltX.value
+                                    rotationY = discTiltY.value
+                                    cameraDistance = 6.5f * density
+                                }
+                            },
                         state = indexDiscState,
                         tiltX = discTiltX,
                         tiltY = discTiltY,
-                        tiltBaseX = if (settings.disc3d) 40f else 0f,
-                        billboard = true,
+                        tiltBaseX = 40f,
                         iconSizeDp = appDiscIconSize,
                         gesturesEnabled = false,
                         holdExpand = true,
@@ -1726,12 +1749,19 @@ DisposableEffect(overlayLifecycleOwner) {
                             iconSizeDp = appDiscIconSize,
                             side = DiscSide.LEFT,
                             accentColor = accentColor,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                if (settings.disc3d) {
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    rotationX = 40f + discTiltX.value
+                                    rotationY = discTiltY.value
+                                    cameraDistance = 6.5f * density
+                                }
+                            },
                             state = folderDiscState,
                             tiltX = discTiltX,
                             tiltY = discTiltY,
-                            tiltBaseX = if (settings.disc3d) 40f else 0f,
-                            billboard = true,
+                            tiltBaseX = 40f,
                             gesturesEnabled = false,
                             holdExpand = true,
                             holdActive = isHoldingFolderWheel,
@@ -1855,7 +1885,15 @@ DisposableEffect(overlayLifecycleOwner) {
 
                     DiscCarousel(
                         itemCount = folderDiscItems.size,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                if (settings.disc3d) {
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    rotationX = 40f + discTiltX.value
+                                    rotationY = discTiltY.value
+                                    cameraDistance = 6.5f * density
+                                }
+                            },
                         discCenterXDp = animatedDisc2CenterX,
                         discCenterYDp = disc2CenterY,
                         discRadiusDp = disc2RadiusDp,
@@ -1868,8 +1906,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         onHoldingChanged = { isHoldingRight = it },
                         tiltX = discTiltX,
                         tiltY = discTiltY,
-                        tiltBaseX = if (settings.disc3d) 40f else 0f,
-                        billboard = true,
+                        tiltBaseX = 40f
                     ) { index, rad, labelAlpha, isSelected ->
                         val di = folderDiscItems.getOrNull(index)
                         if (di != null) {
