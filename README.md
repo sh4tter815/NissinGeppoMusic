@@ -73,6 +73,8 @@ VocaDB, MusicBrainz, ニコニコ動画からミュージックビデオのサ�
 
 <img src="images/section_audio.jpg" width="100%">
 
+<img src="images/section_karaoke.jpg" width="100%">
+
 ## 🔊 対応形式・再生方法
 
 - 対応形式: FLAC / MP3 / WAV / AAC（M4A）/ OGG
