@@ -1711,9 +1711,11 @@ private fun RackDiscLayer(
                         val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
                         alpha = (1f - (abs(relPos) - 4.2f) / 2f).coerceIn(0f, 1f)
                         if (tiltSrc != null) {
-                            rotationX = -(tiltSrc.baseX + (tiltSrc.x?.value ?: 0f))
-                            rotationY = -(tiltSrc.y?.value ?: 0f)
-                            cameraDistance = 6.5f * density
+                            // M500: 逆回転ではなくスケール補正（DiscCore の discCounterTilt と同じ理由）
+                            val rx = tiltSrc.baseX + (tiltSrc.x?.value ?: 0f)
+                            val ry = tiltSrc.y?.value ?: 0f
+                            scaleY = 1f / cos(Math.toRadians(rx.toDouble())).toFloat().coerceIn(0.5f, 1f)
+                            scaleX = 1f / cos(Math.toRadians(ry.toDouble())).toFloat().coerceIn(0.5f, 1f)
                         }
                     }
                     .width(105.dp)
@@ -1739,9 +1741,11 @@ private fun RackDiscLayer(
                         val relPos = targetIdx - (rackCurrentIndex + rackScrollAnim.value)
                         alpha = (1f - (abs(relPos) - 4.2f) / 2f).coerceIn(0f, 1f)
                         if (tiltSrc != null) {
-                            rotationX = -(tiltSrc.baseX + (tiltSrc.x?.value ?: 0f))
-                            rotationY = -(tiltSrc.y?.value ?: 0f)
-                            cameraDistance = 6.5f * density
+                            // M500: 逆回転ではなくスケール補正（DiscCore の discCounterTilt と同じ理由）
+                            val rx = tiltSrc.baseX + (tiltSrc.x?.value ?: 0f)
+                            val ry = tiltSrc.y?.value ?: 0f
+                            scaleY = 1f / cos(Math.toRadians(rx.toDouble())).toFloat().coerceIn(0.5f, 1f)
+                            scaleX = 1f / cos(Math.toRadians(ry.toDouble())).toFloat().coerceIn(0.5f, 1f)
                         }
                     }
                     .size(36.dp)

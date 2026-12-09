@@ -450,7 +450,7 @@ fun MusicSeekBarDisc(
             }
         }
 
-        // M499: 時刻表示だけを別キャンバスに分け、円盤の傾きと逆向きに回して正面へ戻す
+        // M499→M500: 時刻表示だけを別キャンバスに分け、円盤の傾きで潰れる分を引き伸ばして正面の形に戻す
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -459,9 +459,10 @@ fun MusicSeekBarDisc(
                         if (rootSize.width > 0 && rootSize.height > 0) {
                             transformOrigin = TransformOrigin(centerPx.x / rootSize.width, centerPx.y / rootSize.height)
                         }
-                        rotationX = -(tiltSrc.baseX + (tiltSrc.x?.value ?: 0f))
-                        rotationY = -(tiltSrc.y?.value ?: 0f)
-                        cameraDistance = 8f * density.density
+                        val rx = tiltSrc.baseX + (tiltSrc.x?.value ?: 0f)
+                        val ry = tiltSrc.y?.value ?: 0f
+                        scaleY = 1f / cos(Math.toRadians(rx.toDouble())).toFloat().coerceIn(0.5f, 1f)
+                        scaleX = 1f / cos(Math.toRadians(ry.toDouble())).toFloat().coerceIn(0.5f, 1f)
                     } else Modifier
                 )
         ) {
