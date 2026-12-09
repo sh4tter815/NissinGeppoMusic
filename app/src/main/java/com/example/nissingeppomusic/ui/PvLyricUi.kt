@@ -809,6 +809,8 @@ fun PvLyricLine(
     singleLine: Boolean = false,
     // M507: タイトルコール用: 括弧付きで長いタイトルだけ、括弧の手前で2行に割る
     titleCallSplit: Boolean = false,
+    // M508: 歌詞の波を枠外レイヤーで描く場合に、行内の波を止める
+    suppressWave: Boolean = false,
     lineDurationMs: Long = Long.MAX_VALUE,
     screenWidthDp: Float,
     exiting: Boolean,
@@ -1319,7 +1321,7 @@ fun PvLyricLine(
                 }
             }
         }
-        if (WAVE_WORDS.any { text.contains(it) }) {
+        if (!suppressWave && WAVE_WORDS.any { text.contains(it) }) {
             // 流・波・海は、間奏アートと同じベジェ曲線の波を文字の後ろに敷く
             val waveFade = if (exiting) 1f - exitProgress.value else fxAnim.value
             PvInterludeArt(
@@ -3105,6 +3107,8 @@ fun LyricsPvLayer(
     pvFontScale: Float = 1f,
     pvBaseColor: Color = Color.White,
     pvInterludeArt: Boolean = true,
+    // M508: 行内の波を止めて枠外レイヤーで描く（ホームPV用）
+    suppressLineWave: Boolean = false,
     bigText: Boolean = false,
     // ホームの枠フィット用: エフェクト帯や間奏アートの固定寸法を枠の高さに比例させる倍率（歌詞ページでは1）
     stageScale: Float = 1f,
@@ -3336,6 +3340,7 @@ fun LyricsPvLayer(
                         screenWidthDp = screenWidthDp,
                         bigText = bigText,
                         exiting = true,
+                        suppressWave = suppressLineWave,
                         effectKind = pvKindFor(exIdx, exText),
                         lineDurationMs = lines.getOrNull(exIdx + 1)?.let { it.timeMs - lines[exIdx].timeMs } ?: Long.MAX_VALUE,
                         startsInParen = pvStartsInParen(lines, exIdx),
@@ -3360,6 +3365,7 @@ fun LyricsPvLayer(
                                 screenWidthDp = screenWidthDp,
                                 bigText = bigText,
                                 exiting = false,
+                                suppressWave = suppressLineWave,
                                 words = lines[curIdx].words,
                                 lineStartMs = lines[curIdx].timeMs,
                                 partsEntry = partsEntry,
