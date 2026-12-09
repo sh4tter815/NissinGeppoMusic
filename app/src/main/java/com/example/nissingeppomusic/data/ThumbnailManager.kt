@@ -417,7 +417,7 @@ return out
 */
 private fun findMbArtworkCandidates(title: String, artist: String): List<ArtworkCandidate> {
 val escaped = title.replace("\\", "\\\\").replace("\"", "\\\"")
-val query = URLEncoder.encode("recording:\\"$escaped\\"", "UTF-8")
+val query = URLEncoder.encode("recording:\"$escaped\"", "UTF-8")
 val searchJson = httpGetText("$MB_BASE/recording/?query=$query&fmt=json&limit=25")
 ?: throw IllegalStateException("musicbrainz search failed")
 val recordings = JSONObject(searchJson).optJSONArray("recordings")?: return emptyList()
