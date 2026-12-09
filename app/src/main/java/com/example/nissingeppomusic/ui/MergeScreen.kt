@@ -1648,7 +1648,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         isLoopable = (!isHideMode && searchQuery.isBlank() && (librarySortState.mode == "title" || librarySortState.mode == "usage" || librarySortState.mode == "recent" || librarySortState.mode == "added" || (librarySortState.mode == "artist" && selectedArtistFilter == null) || (librarySortState.mode == "album" && selectedAlbumFilter == null))),
                         fadeLabelsOnScroll = false,
                         state = trackDiscState,
-                        onHoldingChanged = { isHoldingRight = it }
+                        onHoldingChanged = { isHoldingRight = it },
                         tiltX = discTiltX,
                         tiltY = discTiltY,
                         tiltBaseX = 40f
@@ -1894,7 +1894,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         fadeLabelsOnScroll = false,
                         state = folderAppDiscState,
                         contentKey = "f|" + folderNavPath.joinToString("/") + "|" + (selectedNavId ?: "") + "|" + (rankingArtist ?: ""),
-                        onHoldingChanged = { isHoldingRight = it }
+                        onHoldingChanged = { isHoldingRight = it },
                         tiltX = discTiltX,
                         tiltY = discTiltY,
                         tiltBaseX = 40f
