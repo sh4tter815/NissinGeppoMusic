@@ -67,6 +67,8 @@ class PageSwitchState(initialDialVisibility: String) {
      *  高速でページを切り替えると遷移側がリクエストを取りこぼし、ダイヤルの表示と
      *  実際のページがずれる問題への対策。changePageWithTransition が読み書きする */
     var pendingPage by mutableIntStateOf(-1)
+    /** M504: ページ遷移の方向（+1: 後ろのページへ / -1: 前のページへ）。ヘッダーのパララックス用 */
+    var transitionDirection by mutableIntStateOf(0)
 
     // 追跡中の指の状態（再コンポーズ不要なので通常の var で持つ）
     private var dialActivePointerId: PointerId? = null
@@ -246,6 +248,7 @@ fun requestPageChange(
     if (pageState.intValue == targetPage) return
     scope.launch {
         clearHolds()
+        switchState.transitionDirection = if (targetPage > pageState.intValue) 1 else -1
         transitionState.value = true
         delay((220 / speed).toLong().coerceAtLeast(0L))
         pageState.intValue = targetPage
