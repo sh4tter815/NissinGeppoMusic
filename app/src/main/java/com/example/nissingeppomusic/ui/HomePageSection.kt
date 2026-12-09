@@ -200,6 +200,13 @@ fun HomePageSection(
         modifier = Modifier
             .padding(start = 28.dp, top = topPaddingDp + 48.dp)
             .zIndex(10f)
+            .graphicsLayer {
+                // M496: ヘッダーも端末の傾きに弱く連動させる（円盤の4割。傾き連動オフ時は値が0で無効）
+                rotationX = discTiltX.value * 0.4f
+                rotationY = discTiltY.value * 0.4f
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                cameraDistance = 8f * density
+            }
             .fillMaxWidth()
             .heightIn(min = 190.dp)
             // 画面上部（ヘッダー帯）の長押しでレイアウト編集モードに入る（ランチャーと同じ入り方）
@@ -233,6 +240,7 @@ fun HomePageSection(
         }
         // M248: 3ボタン（ラック／歌詞／エフェクト）をヘッダー内のバーに移設。見た目はラックのリピート｜シャッフルバーに統一（背景なし・区切り線）
         // M252: 文字ラベルを無くしてアイコンだけにし、色も白に統一してシンプルな見た目にした
+        // M496: 小さい英字ラベル（QUEUE／LYRICS／EFFECTS）をアイコン下へ復活。発光や選択ドットは付けない
         if (rackChromeFade > 0.001f && !isLyricsBrowsing && !pvFullscreen) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(
@@ -240,29 +248,41 @@ fun HomePageSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f).clickable { rackOpenRequest++ }.padding(vertical = 8.dp),
+                    modifier = Modifier.weight(1f).clickable { rackOpenRequest++ }.padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LucideIcon(icon = LucideListVideo, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        LucideIcon(icon = LucideListVideo, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = "QUEUE", color = Color.White.copy(alpha = 0.65f), fontSize = 8.5.sp, letterSpacing = 1.5.sp)
+                    }
                 }
-                Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                Box(modifier = Modifier.width(1.dp).height(30.dp).background(Color.White.copy(alpha = 0.25f)))
                 Row(
                     modifier = Modifier.weight(1f).pointerInput(Unit) {
                         detectTapGestures(onTap = { onLyricsButtonTap() }, onLongPress = { onLyricsButtonLongPress() })
-                    }.padding(vertical = 8.dp),
+                    }.padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        LucideIcon(icon = LucideListMusic, size = 24.dp, color = Color.White.copy(alpha = 0.85f))
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = "LYRICS", color = Color.White.copy(alpha = 0.65f), fontSize = 8.5.sp, letterSpacing = 1.5.sp)
+                    }
                 }
-                Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                Box(modifier = Modifier.width(1.dp).height(30.dp).background(Color.White.copy(alpha = 0.25f)))
                 Row(
-                    modifier = Modifier.weight(1f).clickable { onAudioQualityClick() }.padding(vertical = 8.dp),
+                    modifier = Modifier.weight(1f).clickable { onAudioQualityClick() }.padding(vertical = 6.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = if (effectsActive) accentColor else Color.White.copy(alpha = 0.85f))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        LucideIcon(icon = LucideSlidersHorizontal, size = 24.dp, color = if (effectsActive) accentColor else Color.White.copy(alpha = 0.85f))
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(text = "EFFECTS", color = Color.White.copy(alpha = 0.65f), fontSize = 8.5.sp, letterSpacing = 1.5.sp)
+                    }
                 }
             }
         }
@@ -423,6 +443,31 @@ fun HomePageSection(
                                             }
             }
     ) {
+        if (!isRackShown) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val discC = Offset(animatedDisc1CenterX.dp.toPx(), disc1CenterY.dp.toPx())
+                val discR = disc1RadiusDp.dp.toPx()
+                // M496: 奥行き。円盤の下に落ちる柔らかい影と、ディスクだけにかけるアクセントのグロー
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.38f), Color.Transparent),
+                        center = Offset(discC.x, discC.y + 16.dp.toPx()),
+                        radius = discR * 1.05f
+                    ),
+                    radius = discR * 1.05f,
+                    center = Offset(discC.x, discC.y + 16.dp.toPx())
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(accentColor.copy(alpha = 0.30f), Color.Transparent),
+                        center = discC,
+                        radius = discR * 1.28f
+                    ),
+                    radius = discR * 1.28f,
+                    center = discC
+                )
+            }
+        }
         MusicVinylWidget(
             modifier = Modifier.fillMaxSize(),
             discCenterXDp = animatedDisc1CenterX,
