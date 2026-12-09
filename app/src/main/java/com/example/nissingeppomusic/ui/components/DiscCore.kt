@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -118,15 +119,23 @@ class DiscTiltSource(val x: State<Float>?, val y: State<Float>?, val baseX: Floa
 
 val LocalDiscTilt = compositionLocalOf<DiscTiltSource?> { null }
 
-/** 傾いた円盤の中の項目を正面へ戻す（M499）。傾きが共有されていない場所では何もしない */
+/**
+ * 傾いた円盤の中の項目を正面へ戻す（M499→M500）。傾きが共有されていない場所では何もしない。
+ * 当初は逆回転で打ち消したが、DiscCarousel が各項目を alpha 付きレイヤーで包むため
+ * 項目側の3D回転は平らに潰されて効かなかった。代わりに、円盤の傾きで潰れる分を
+ * あらかじめ引き伸ばす（縦横のスケール補正）ことで文字の形を正面と同じにする。
+ * 傾きは graphicsLayer の中だけで読むので、センサー更新で再コンポーズは走らない
+ */
 @Composable
 fun Modifier.discCounterTilt(): Modifier {
     val src = LocalDiscTilt.current ?: return this
-    val density = LocalDensity.current.density
     return this.graphicsLayer {
-        rotationX = -(src.baseX + (src.x?.value ?: 0f))
-        rotationY = -(src.y?.value ?: 0f)
-        cameraDistance = 6.5f * density
+        val rx = src.baseX + (src.x?.value ?: 0f)
+        val ry = src.y?.value ?: 0f
+        val cx = cos(Math.toRadians(rx.toDouble())).toFloat().coerceIn(0.5f, 1f)
+        val cy = cos(Math.toRadians(ry.toDouble())).toFloat().coerceIn(0.5f, 1f)
+        scaleY = 1f / cx
+        scaleX = 1f / cy
     }
 }
 
