@@ -301,7 +301,7 @@ fun DiscWheel(
                         Text(
                             entry.label,
                             color = if (isSelected) accentColor else Color.White.copy(alpha = 0.9f),
-                            fontSize = textSizeSp.sp,
+                            fontSize = (if (isSelected) textSizeSp * 1.2f else textSizeSp).sp,
                             letterSpacing = letterSpacingSp.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             modifier = Modifier.graphicsLayer { this.alpha = labelAlpha }
@@ -362,7 +362,7 @@ fun DiscWheel(
                             color = if (entry.checked || ((focusedLabelOnly || accentSelectedLabel) && isSelected)) accentColor else Color.White.copy(alpha = 0.9f),
                             fontWeight = if (isSelected || entry.checked) FontWeight.Bold else FontWeight.Medium,
                             alignEnd = side == DiscSide.RIGHT,
-                            fontSizeSp = textSizeSp,
+                            fontSizeSp = textSizeSp * 1.2f,
                             letterSpacingSp = letterSpacingSp
                         )
                     } else {
@@ -382,7 +382,7 @@ fun DiscWheel(
                         DiscMiniSwitch(entry.toggleState, accentColor)
                     } else if ((side == DiscSide.RIGHT || showValues) && entry.valueText != null) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(entry.valueText, color = accentColor.copy(alpha = 0.75f), fontSize = 10.sp, maxLines = 1)
+                        Text(entry.valueText, color = accentColor.copy(alpha = 0.75f), fontSize = if (isSelected) 12.sp else 10.sp, maxLines = 1)
                     }
                 }
             }
@@ -1272,7 +1272,7 @@ fun DiscAppItem(
                 Text(
                     text = item.char,
                     color = effAccent.copy(alpha = labelAlpha),
-                    fontSize = textSizeSp.sp,
+                    fontSize = (if (isFocused) textSizeSp * 1.2f else textSizeSp).sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = letterSpacingSp.sp,
                     textAlign = TextAlign.End
@@ -1453,7 +1453,7 @@ fun DiscAppItem(
                         text = displayText,
                         modifier = Modifier.widthIn(max = 140.dp),
                         color = textColor,
-                        fontSize = textSizeSp.sp,
+                        fontSize = (if (isFocused) textSizeSp * 1.2f else textSizeSp).sp,
                         fontWeight = textWeight,
                         letterSpacing = letterSpacingSp.sp,
                         textAlign = TextAlign.End,
@@ -1601,7 +1601,7 @@ fun DiscFolderItem(
                 Text(
                     text = "★ ",
                     color = accentColor.copy(alpha = labelAlpha),
-                    fontSize = textSizeSp.sp,
+                    fontSize = (if (isFocused) textSizeSp * 1.2f else textSizeSp).sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = letterSpacingSp.sp
                 )
@@ -1610,7 +1610,7 @@ fun DiscFolderItem(
                 text = label,
                 modifier = Modifier.widthIn(max = 140.dp),
                 color = if (isFocused) accentColor.copy(alpha = labelAlpha) else Color.White.copy(alpha = 0.9f * labelAlpha),
-                fontSize = textSizeSp.sp,
+                fontSize = (if (isFocused) textSizeSp * 1.2f else textSizeSp).sp,
                 fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
                 letterSpacing = letterSpacingSp.sp,
                 textAlign = TextAlign.End,
