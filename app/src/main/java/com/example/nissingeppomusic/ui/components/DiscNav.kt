@@ -230,7 +230,9 @@ fun DiscWheel(
     // M499: 親が付けている円盤の傾き（項目の正面戻し用に DiscCarousel へ渡す）
     tiltX: androidx.compose.runtime.State<Float>? = null,
     tiltY: androidx.compose.runtime.State<Float>? = null,
-    tiltBaseX: Float = 0f
+    tiltBaseX: Float = 0f,
+    // M503: ビルボード（土台だけ傾け、項目は傾けず射影位置へ）
+    billboard: Boolean = false
 ) {
     if (entries.isEmpty()) return
     var focusIdx by remember { mutableStateOf(initialFocus) }
@@ -269,6 +271,7 @@ fun DiscWheel(
             tiltX = tiltX,
             tiltY = tiltY,
             tiltBaseX = tiltBaseX,
+            billboard = billboard,
             modifier = Modifier.fillMaxSize()
         ) { index, rad, labelAlpha, isSelected ->
             val entry = entries[index]
