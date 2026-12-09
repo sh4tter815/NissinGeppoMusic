@@ -120,6 +120,22 @@ fun HomeLyricsLayer(
                 pvNext278 == null -> (pvPos278 - pvCur278.timeMs) > 15000
                 else -> (pvNext278.timeMs - pvCur278.timeMs) > pvThreshold278 && (pvPos278 - pvCur278.timeMs) > 10000
             }
+            // M508: 歌詞の波（流・波・海）も枠に収めず画面幅いっぱいに広げて出す（間奏アートのM278と同じ方式）。
+            // 枠内の波は suppressLineWave で止め、こちらを枠より下の層に敷いて文字の後ろへ回す。
+            // 退場中の行の波も残すため、行が切り替わって800msの間は前の行の波も対象にする
+            val pvWaveWordNow = pvCur278?.text?.let { t -> WAVE_WORDS.any { t.contains(it) } } == true ||
+                (pvCur278 != null && pvPos278 - pvCur278.timeMs < 800L && pvLines.getOrNull(pvIndex278 - 1)?.text?.let { t -> WAVE_WORDS.any { t.contains(it) } } == true)
+            if (pvWaveWordNow) {
+                PvInterludeArt(
+                    isPlaying = isPlaying,
+                    accentColor = effectiveAccent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = (topPaddingDp + 150.dp + pvTopOffset.dp + (pvEffHeight * 0.28f).dp - 40.dp).coerceAtLeast(0.dp))
+                        .height((230f * stageScale).dp)
+                        .graphicsLayer { alpha = rackFade }
+                )
+            }
             Box(
                 modifier = Modifier
                     .padding(start = (28f + pvOffsetX).coerceAtLeast(0f).dp, top = (topPaddingDp + 150.dp + pvTopOffset.dp).coerceAtLeast(0.dp))
@@ -156,6 +172,7 @@ fun HomeLyricsLayer(
                         else -> Color.White
                     },
                     pvInterludeArt = pvInterludeArt && !pvInterludeNow,
+                    suppressLineWave = true,
                     darkVeil = darkVeil,
                     songTitle = songTitle,
                     songArtist = songArtist,
