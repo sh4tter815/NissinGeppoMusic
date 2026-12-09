@@ -166,6 +166,9 @@ fun HomePageSection(
     topPaddingDp: Dp,
     translationEnabled: Boolean,
     changePageWithTransition: (Int) -> Unit,
+    // M504: ページ遷移パララックス用
+    isTransitioning: Boolean = false,
+    pageTransitionDirection: Int = 0,
     onEnterLayoutEdit: () -> Unit = {},
     onLyricsButtonTap: () -> Unit = {},
     onLyricsButtonLongPress: () -> Unit = {},
@@ -193,6 +196,25 @@ fun HomePageSection(
     // ホームのラックボタンから MusicVinylWidget のラックを開くための要求カウンタ（M213）
     var rackOpenRequest by remember { mutableIntStateOf(0) }
     var rackCloseRequest by remember { mutableIntStateOf(0) }
+    // M504: ページ遷移パララックス（ヘッダーは円盤より小さく・遅れて動く）
+    val headerParallaxX by animateFloatAsState(
+        targetValue = if (isTransitioning) -26f * pageTransitionDirection else 0f,
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "HomeHeaderParallaxX"
+    )
+    // M504: 再生中だけアートワーク円盤のグローをゆっくり明滅させる
+    val glowPulse = remember { Animatable(0f) }
+    val isPlayingNow = if (isLocalPlayback) musicPlayerManager.isPlaying else music.isPlaying
+    LaunchedEffect(isPlayingNow) {
+        if (isPlayingNow) {
+            while (true) {
+                glowPulse.animateTo(1f, tween(durationMillis = 2600, easing = FastOutSlowInEasing))
+                glowPulse.animateTo(0f, tween(durationMillis = 2600, easing = FastOutSlowInEasing))
+            }
+        } else {
+            glowPulse.animateTo(0f, tween(durationMillis = 700))
+        }
+    }
     val displayTitle = focusedTrackPreview?.label ?: (if (isLocalPlayback) musicPlayerManager.currentTitle else music.trackTitle).ifBlank { "楽曲未選択" }
     val displayArtist = focusedTrackPreview?.artist ?: (if (isLocalPlayback) musicPlayerManager.currentArtist else music.trackArtist).ifBlank { "アーティスト名" }
     val displayAlbum = focusedTrackPreview?.album ?: (if (isLocalPlayback) musicPlayerManager.currentAlbum else music.trackAlbum).ifBlank { "アルバム名" }
@@ -202,6 +224,8 @@ fun HomePageSection(
             .padding(start = 28.dp, top = topPaddingDp + 48.dp)
             .zIndex(10f)
             .graphicsLayer {
+                // M504: ページ遷移パララックス
+                translationX = headerParallaxX * density
                 // M496: ヘッダーも端末の傾きに弱く連動させる（円盤の4割。傾き連動オフ時は値が0で無効）
                 rotationX = discTiltX.value * 0.4f
                 rotationY = discTiltY.value * 0.4f
@@ -467,11 +491,11 @@ fun HomePageSection(
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(accentColor.copy(alpha = 0.30f), Color.Transparent),
+                        colors = listOf(accentColor.copy(alpha = 0.30f + 0.16f * glowPulse.value), Color.Transparent),
                         center = discC,
-                        radius = discR * 1.28f
+                        radius = discR * (1.28f + 0.06f * glowPulse.value)
                     ),
-                    radius = discR * 1.28f,
+                    radius = discR * (1.28f + 0.06f * glowPulse.value),
                     center = discC
                 )
             }
