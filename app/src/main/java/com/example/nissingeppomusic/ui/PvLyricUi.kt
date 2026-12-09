@@ -4244,7 +4244,17 @@ fun LyricsBrowseOverlay(
                             LucideIcon(LucideX, size = 20.dp, color = Color.White)
                         }
                     }
-                    Box(modifier = Modifier.fillMaxSize().padding(top = 76.dp)) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(top = 76.dp)
+                            .then(
+                                if (pvTilt3d) Modifier.graphicsLayer {
+                                    // M496: 歌詞メニューの円盤にも円盤3Dの傾きを効かせる（他の円盤と同じ27度＋端末傾き）
+                                    rotationX = 27f + (tiltX?.value ?: 0f)
+                                    rotationY = tiltY?.value ?: 0f
+                                    cameraDistance = 6.5f * density
+                                } else Modifier
+                            )
+                    ) {
                         DiscWheel(
                             entries = menuEntries.map { e ->
                                 DiscEntry(
