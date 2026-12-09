@@ -4244,13 +4244,14 @@ fun LyricsBrowseOverlay(
                             LucideIcon(LucideX, size = 20.dp, color = Color.White)
                         }
                     }
+                    // M496fix: 歌詞メニューの円盤にも円盤3Dの傾き（27度）を付ける。
+                    // この関数には傾き値（State）が渡されていないため、設定の有効/無効だけを見て静的な傾きにする
+                    val menuDisc3d = remember { AppPreferenceManager(toastCtx).isDisc3dEnabled() }
                     Box(
                         modifier = Modifier.fillMaxSize().padding(top = 76.dp)
                             .then(
-                                if (pvTilt3d) Modifier.graphicsLayer {
-                                    // M496: 歌詞メニューの円盤にも円盤3Dの傾きを効かせる（他の円盤と同じ27度＋端末傾き）
-                                    rotationX = 27f + (tiltX?.value ?: 0f)
-                                    rotationY = tiltY?.value ?: 0f
+                                if (menuDisc3d) Modifier.graphicsLayer {
+                                    rotationX = 27f
                                     cameraDistance = 6.5f * density
                                 } else Modifier
                             )
