@@ -4258,6 +4258,86 @@ fun LyricsBrowseOverlay(
                     // M496fix: 歌詞メニューの円盤にも円盤3Dの傾き（27度）を付ける。
                     // この関数には傾き値（State）が渡されていないため、設定の有効/無効だけを見て静的な傾きにする
                     val menuDisc3d = remember { AppPreferenceManager(toastCtx).isDisc3dEnabled() }
+                    val menuListStyle = remember { AppPreferenceManager(toastCtx).getUiStylePopup() == "list" }
+                    if (menuListStyle) {
+                        // リスト式（M514。UIの形=ポップアップのリスト式に追随）: カテゴリを見出しに、
+                        // その配下のアクションを行として並べる。タップで円盤と同じ run() を実行する
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(top = 76.dp, start = 20.dp, end = 20.dp, bottom = 24.dp)
+                        ) {
+                            for (entry in menuEntries) {
+                                item(key = "lmh-" + entry.id) {
+                                    Column(modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            DiscGlyph(entry.glyph, accentColor)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = entry.label,
+                                                color = accentColor,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = LocalLauncherFontFamily.current
+                                            )
+                                        }
+                                        if (entry.desc.isNotBlank()) {
+                                            Text(
+                                                text = entry.desc,
+                                                color = Color.White.copy(alpha = 0.55f),
+                                                fontSize = 11.sp,
+                                                fontFamily = LocalLauncherFontFamily.current,
+                                                modifier = Modifier.padding(top = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                items(entry.actions, key = { "lma-" + entry.id + "-" + it.label }) { a ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                a.run()
+                                                if (!a.keepOpen) showBrowseMenu = false
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(modifier = Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                                            if (a.switchState != null) DiscMiniSwitch(on = a.switchState, accentColor = accentColor)
+                                            else DiscGlyph(a.glyph, accentColor)
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = a.label,
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontFamily = LocalLauncherFontFamily.current,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (a.desc.isNotBlank()) {
+                                                Text(
+                                                    text = a.desc,
+                                                    color = Color.White.copy(alpha = 0.5f),
+                                                    fontSize = 11.sp,
+                                                    fontFamily = LocalLauncherFontFamily.current,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        a.valueText?.let {
+                                            Text(
+                                                text = it,
+                                                color = Color.White.copy(alpha = 0.55f),
+                                                fontSize = 11.5.sp,
+                                                fontFamily = LocalLauncherFontFamily.current
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
                     Box(
                         modifier = Modifier.fillMaxSize().padding(top = 76.dp)
                             .then(
@@ -4358,6 +4438,7 @@ fun LyricsBrowseOverlay(
                             }
                             Box(modifier = Modifier.weight(1f).fillMaxHeight())
                         }
+                    }
                     }
                 }
             }
