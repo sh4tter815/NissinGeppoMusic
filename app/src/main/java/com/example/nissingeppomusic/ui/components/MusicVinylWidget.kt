@@ -105,8 +105,6 @@ fun MusicVinylWidget(
     // 再生操作のフィードバック通知（M208）: "play" / "pause" / "next" / "prev"。中央バースト表示に使う
     onPlaybackFeedback: ((String) -> Unit)? = null
 ) {
-    // M499: ラックの文字を正面へ戻すための傾き共有
-    val tiltSrc = LocalDiscTilt.current
     val context = LocalContext.current
     val effAccent = accentColor
     val effSub = subColor
@@ -1466,6 +1464,8 @@ private fun RackDiscLayer(
     caseCircleClip: Boolean,
     onPlayIndex: (Int) -> Unit
 ) {
+    // M499: ラックの文字を正面へ戻すための傾き共有
+    val tiltSrc = LocalDiscTilt.current
     val stillSpinState = remember { mutableFloatStateOf(0f) }
     val rackFocusedIndex = if (rackSize == 0) 0 else (rackCurrentIndex + rackScrollAnim.value.roundToInt()).coerceIn(rackMinIndex, rackSize - 1)
     var rackLastHapticIndex by remember { mutableIntStateOf(-1) }
