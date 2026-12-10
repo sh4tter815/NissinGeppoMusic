@@ -252,15 +252,19 @@ fun IndexListColumn(
     LazyColumn(modifier = modifier) {
         itemsIndexed(chars, key = { idx, c -> "ix-$idx-$c" }) { idx, ch ->
             val selected = idx == selectedIndex
-            Box(
+            // M522: 行の組み立てを FolderListColumn と同じにする（左に30dpのアイコン枠ぶんの余白を取り、
+            // 文字の開始位置・行の幅感をフォルダ側のラベル位置に揃える）
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
                     .clickable { onSelect(idx) }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                contentAlignment = Alignment.CenterStart
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(modifier = Modifier.size(30.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = ch,
                     color = if (selected) accentColor else Color.White.copy(alpha = 0.75f),
