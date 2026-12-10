@@ -225,7 +225,9 @@ fun HomePageSection(
             .zIndex(10f)
             .graphicsLayer {
                 // M504: ページ遷移パララックス
-                translationX = headerParallaxX * density
+                // M525: 端末の傾きでも動かす（背景0.8/0.6より大きく動く手前レイヤーとして）
+                translationX = (headerParallaxX - discTiltY.value * 1.4f) * density
+                translationY = discTiltX.value * 1.0f * density
                 // M496: ヘッダーも端末の傾きに弱く連動させる（円盤の4割。傾き連動オフ時は値が0で無効）
                 rotationX = discTiltX.value * 0.4f
                 rotationY = discTiltY.value * 0.4f
