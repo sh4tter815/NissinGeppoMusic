@@ -644,6 +644,8 @@ class AppPreferenceManager(private val context: Context) {
     fun setUiStyleSettings(v: String) { prefs.edit().putString("ui_style_settings", v).apply() }
     fun getUiStylePopup(): String = prefs.getString("ui_style_popup", "disc") ?: "disc"
     fun setUiStylePopup(v: String) { prefs.edit().putString("ui_style_popup", v).apply() }
+    fun isStyleOnboardingDone(): Boolean = prefs.getBoolean("style_onboarding_done", false)
+    fun setStyleOnboardingDone(v: Boolean) { prefs.edit().putBoolean("style_onboarding_done", v).apply() }
     fun isDisc3dEnabled(): Boolean = prefs.getBoolean("disc_3d", false)
     fun setDisc3dEnabled(enabled: Boolean) { prefs.edit().putBoolean("disc_3d", enabled).apply() }
     fun isDisc3dTiltEnabled(): Boolean = prefs.getBoolean("disc_3d_tilt", false)
