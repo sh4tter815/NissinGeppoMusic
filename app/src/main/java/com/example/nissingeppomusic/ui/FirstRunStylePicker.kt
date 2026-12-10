@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,75 +40,87 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 初回起動時の見た目選択（M516）。円盤／リストのプレビューカードを並べ、
- * タップで選んで「はじめる」で確定する。選んだ値は全エリア（ライブラリ／フォルダ／
- * 設定／ポップアップ）の UI の形へ一括で書き込まれる（あとから設定で個別に変更できる）
+ * 初回起動時の見た目選択（M516／M517でエリア別に変更）。エリア（ライブラリ／フォルダ／
+ * 設定／ポップアップ）ごとに、円盤／リストのプレビューカードから個別に選ぶ。
+ * 既定は全エリア円盤。「はじめる」で各エリアの UI の形へ個別に書き込む
+ * （あとから設定でも画面ごとに変更できる）
  */
 @Composable
 fun FirstRunStylePickerScreen(
     accentColor: Color,
     fontFamily: FontFamily?,
-    onChosen: (String) -> Unit
+    onChosen: (library: String, folder: String, settingsStyle: String, popup: String) -> Unit
 ) {
-    var selected by remember { mutableStateOf("disc") }
+    var library by remember { mutableStateOf("disc") }
+    var folder by remember { mutableStateOf("disc") }
+    var settingsStyle by remember { mutableStateOf("disc") }
+    var popup by remember { mutableStateOf("disc") }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0B0B0F))
-            .padding(start = 24.dp, end = 24.dp, top = 72.dp, bottom = 32.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 56.dp, bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "どちらの見た目で始める？",
+            text = "見た目のスタイルを選んでください",
             color = Color.White,
-            fontSize = 22.sp,
+            fontSize = 21.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = fontFamily,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "あとから設定で、画面ごとに変更できます",
+            text = "画面ごとに円盤／リストを選べます。あとから設定でも変更できます",
             color = Color.White.copy(alpha = 0.6f),
-            fontSize = 13.sp,
+            fontSize = 12.5.sp,
             fontFamily = fontFamily,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(36.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Spacer(modifier = Modifier.height(24.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
-            StylePreviewCard(
-                title = "円盤",
-                desc = "回して選ぶスタイル",
-                selected = selected == "disc",
+            StyleAreaSection(
+                areaLabel = "ライブラリ",
+                selected = library,
                 accentColor = accentColor,
                 fontFamily = fontFamily,
-                onClick = { selected = "disc" },
-                modifier = Modifier.weight(1f)
-            ) {
-                DiscPreview(accentColor)
-            }
-            StylePreviewCard(
-                title = "リスト",
-                desc = "一覧でサッと選ぶスタイル",
-                selected = selected == "list",
+                onSelect = { library = it }
+            )
+            StyleAreaSection(
+                areaLabel = "フォルダ",
+                selected = folder,
                 accentColor = accentColor,
                 fontFamily = fontFamily,
-                onClick = { selected = "list" },
-                modifier = Modifier.weight(1f)
-            ) {
-                ListPreview(accentColor)
-            }
+                onSelect = { folder = it }
+            )
+            StyleAreaSection(
+                areaLabel = "設定",
+                selected = settingsStyle,
+                accentColor = accentColor,
+                fontFamily = fontFamily,
+                onSelect = { settingsStyle = it }
+            )
+            StyleAreaSection(
+                areaLabel = "ポップアップ",
+                selected = popup,
+                accentColor = accentColor,
+                fontFamily = fontFamily,
+                onSelect = { popup = it }
+            )
         }
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(20.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(accentColor)
-                .clickable { onChosen(selected) }
+                .clickable { onChosen(library, folder, settingsStyle, popup) }
                 .padding(vertical = 16.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -121,10 +135,55 @@ fun FirstRunStylePickerScreen(
     }
 }
 
+/** エリア1つ分の選択セクション: 見出し＋円盤／リストのプレビューカード2枚 */
+@Composable
+private fun StyleAreaSection(
+    areaLabel: String,
+    selected: String,
+    accentColor: Color,
+    fontFamily: FontFamily?,
+    onSelect: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = areaLabel,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = fontFamily
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            StylePreviewCard(
+                title = "円盤",
+                selected = selected == "disc",
+                accentColor = accentColor,
+                fontFamily = fontFamily,
+                onClick = { onSelect("disc") },
+                modifier = Modifier.weight(1f)
+            ) {
+                DiscPreview(accentColor)
+            }
+            StylePreviewCard(
+                title = "リスト",
+                selected = selected == "list",
+                accentColor = accentColor,
+                fontFamily = fontFamily,
+                onClick = { onSelect("list") },
+                modifier = Modifier.weight(1f)
+            ) {
+                ListPreview(accentColor)
+            }
+        }
+    }
+}
+
 @Composable
 private fun StylePreviewCard(
     title: String,
-    desc: String,
     selected: Boolean,
     accentColor: Color,
     fontFamily: FontFamily?,
@@ -134,38 +193,30 @@ private fun StylePreviewCard(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(if (selected) accentColor.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.04f))
             .border(
                 width = if (selected) 2.dp else 1.dp,
                 color = if (selected) accentColor else Color.White.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(18.dp)
+                shape = RoundedCornerShape(16.dp)
             )
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 18.dp),
+            .padding(horizontal = 10.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.height(160.dp),
+            modifier = Modifier.height(104.dp),
             contentAlignment = Alignment.Center
         ) {
             preview()
         }
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = title,
             color = if (selected) accentColor else Color.White,
-            fontSize = 17.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = fontFamily
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = desc,
-            color = Color.White.copy(alpha = 0.55f),
-            fontSize = 11.5.sp,
-            fontFamily = fontFamily,
-            textAlign = TextAlign.Center
         )
     }
 }
@@ -173,7 +224,7 @@ private fun StylePreviewCard(
 /** 円盤のプレビュー: リング状の項目ドット＋中央のレコード */
 @Composable
 private fun DiscPreview(accentColor: Color) {
-    Canvas(modifier = Modifier.size(150.dp)) {
+    Canvas(modifier = Modifier.size(100.dp)) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val ringR = size.minDimension / 2f * 0.94f
@@ -189,14 +240,14 @@ private fun DiscPreview(accentColor: Color) {
             val dx = cx + (cos(ang) * dotOrbit).toFloat()
             val dy = cy + (sin(ang) * dotOrbit).toFloat()
             if (i == 0) {
-                drawCircle(color = accentColor, radius = 9.dp.toPx(), center = Offset(dx, dy))
+                drawCircle(color = accentColor, radius = 7.dp.toPx(), center = Offset(dx, dy))
             } else {
-                drawCircle(color = Color.White.copy(alpha = 0.45f), radius = 5.5.dp.toPx(), center = Offset(dx, dy))
+                drawCircle(color = Color.White.copy(alpha = 0.45f), radius = 4.5.dp.toPx(), center = Offset(dx, dy))
             }
         }
         drawCircle(color = accentColor.copy(alpha = 0.9f), radius = ringR * 0.36f, center = Offset(cx, cy))
         drawCircle(color = Color(0xFF0B0B0F), radius = ringR * 0.13f, center = Offset(cx, cy))
-        drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 2.5.dp.toPx(), center = Offset(cx, cy))
+        drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 2.dp.toPx(), center = Offset(cx, cy))
     }
 }
 
@@ -204,30 +255,30 @@ private fun DiscPreview(accentColor: Color) {
 @Composable
 private fun ListPreview(accentColor: Color) {
     Column(
-        modifier = Modifier.width(132.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.width(108.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         for (i in 0 until 4) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(if (i == 0) accentColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.16f))
                 )
-                Spacer(modifier = Modifier.width(9.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(
                         modifier = Modifier
-                            .width(if (i == 0) 78.dp else 64.dp)
-                            .height(7.dp)
+                            .width(if (i == 0) 62.dp else 52.dp)
+                            .height(6.dp)
                             .clip(CircleShape)
                             .background(if (i == 0) accentColor.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.5f))
                     )
                     Box(
                         modifier = Modifier
-                            .width(44.dp)
-                            .height(6.dp)
+                            .width(36.dp)
+                            .height(5.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.25f))
                     )
