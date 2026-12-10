@@ -1135,8 +1135,9 @@ DisposableEffect(overlayLifecycleOwner) {
     )
 
     // M524: 背景パララックスのページ遷移ぶん（背景は一番奥なので、ヘッダーより小さく・もっと遅れて動く）
+    // M528: 拡大による粗さが目立つため、動きも拡大も最低限に弱めた（少しだけ視差がかかる程度）
     val bgParallaxX by animateFloatAsState(
-        targetValue = if (isTransitioning) -14f * pageSwitchState.transitionDirection else 0f,
+        targetValue = if (isTransitioning) -6f * pageSwitchState.transitionDirection else 0f,
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
         label = "BgParallaxX"
     )
@@ -1239,10 +1240,10 @@ DisposableEffect(overlayLifecycleOwner) {
             // 傾きぶんは graphicsLayer 内で傾き状態を直接読む（再コンポーズなし）。
             // ディゾルブの2枚とも同じ変換で一緒に動かす。傾き値は円盤3D＋傾き連動がONのときだけ流れる
             val bgParallaxModifier = Modifier.graphicsLayer {
-                translationX = (bgParallaxX - discTiltY.value * 0.8f) * density
-                translationY = discTiltX.value * 0.6f * density
-                scaleX = 1.14f
-                scaleY = 1.14f
+                translationX = (bgParallaxX - discTiltY.value * 0.3f) * density
+                translationY = discTiltX.value * 0.25f * density
+                scaleX = 1.06f
+                scaleY = 1.06f
             }
             if (dissolve.hasPrev && dissolve.fade.value < 1f) {
                 WallpaperBackground(
