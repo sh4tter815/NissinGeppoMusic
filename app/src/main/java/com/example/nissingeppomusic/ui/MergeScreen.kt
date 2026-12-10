@@ -1811,7 +1811,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 selectedIndex = folderSelectedIndex,
                                 accentColor = accentColor,
                                 onSelect = { folderSelectedIndex = it },
-                                modifier = Modifier.padding(start = 20.dp, top = topPaddingDp + 150.dp, bottom = 90.dp).width(240.dp).fillMaxHeight()
+                                modifier = Modifier.padding(start = 16.dp, top = topPaddingDp + 196.dp, bottom = 90.dp).width(160.dp).fillMaxHeight()
                             )
                         } else {
                         DiscWheel(
@@ -2029,7 +2029,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                     selectedAppForOption = app
                                 }
                             },
-                            modifier = Modifier.fillMaxSize().padding(start = 284.dp, top = topPaddingDp + 150.dp, end = 14.dp, bottom = 88.dp)
+                            modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = topPaddingDp + 196.dp, end = 10.dp, bottom = 88.dp)
                         )
                     } else {
                     DiscCarousel(
