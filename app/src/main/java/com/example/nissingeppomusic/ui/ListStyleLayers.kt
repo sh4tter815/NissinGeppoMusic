@@ -258,8 +258,8 @@ fun IndexListColumn(
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (selected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
                     .clickable { onSelect(idx) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = ch,
