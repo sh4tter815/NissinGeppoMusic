@@ -189,6 +189,9 @@ fun LibraryFolderLayer(
     newFolderNameInputState: MutableState<String>,
     isHoldingFolderWheelState: MutableState<Boolean>,
     isHoldingLeftState: MutableState<Boolean>,
+    // リスト式のときは左のリスト自身がタップを受けるため、左半分のジェスチャを無効化する（M518）
+    libraryListStyle: Boolean = false,
+    folderListStyle: Boolean = false,
 ) {
     var searchQuery by searchQueryState
     var searchPanelOpen by searchPanelOpenState
@@ -231,6 +234,13 @@ fun LibraryFolderLayer(
                             try {
                                 while (true) {
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    // リスト式（M518）: 左のリストがタップを受けるので、このジェスチャは消費せず見送る
+                                    if ((currentLauncherPage == 2 && libraryListStyle) ||
+                                        (currentLauncherPage == 3 && !isEditingFolder && folderListStyle)
+                                    ) {
+                                        drag(down.id) { }
+                                        continue
+                                    }
                                     val isIndexWheel = (currentLauncherPage == 2 || (currentLauncherPage == 3 && isEditingFolder))
                                     if (isIndexWheel) {
                                         isHoldingLeft = true
