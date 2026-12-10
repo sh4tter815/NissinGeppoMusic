@@ -1154,6 +1154,25 @@ DisposableEffect(overlayLifecycleOwner) {
     val homeLyricWeight = if (lyricsBold && boldScope != "pages") FontWeight.Bold else FontWeight.Normal
     val pagesLyricWeight = if (lyricsBold && boldScope != "home") FontWeight.Bold else FontWeight.Normal
 
+    // 初回起動時の見た目選択（M516）: 選ぶまで本体へ入らない。選択は全エリアへ一括適用
+    if (!settings.styleOnboardingDone) {
+        FirstRunStylePickerScreen(
+            accentColor = accentColor,
+            fontFamily = currentFontFamily,
+            onChosen = { style ->
+                repo.prefManager.setUiStyleLibrary(style)
+                repo.prefManager.setUiStyleFolder(style)
+                repo.prefManager.setUiStyleSettings(style)
+                repo.prefManager.setUiStylePopup(style)
+                repo.prefManager.setStyleOnboardingDone(true)
+                settings.uiStyleLibrary = style
+                settings.uiStyleFolder = style
+                settings.styleOnboardingDone = true
+            }
+        )
+        return
+    }
+
     CompositionLocalProvider(
         LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = currentFontFamily),
         LocalLauncherFontFamily provides currentFontFamily
