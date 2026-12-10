@@ -234,11 +234,16 @@ fun LibraryFolderLayer(
                             try {
                                 while (true) {
                                     val down = awaitFirstDown(requireUnconsumed = false)
-                                    // リスト式（M518）: 左のリストがタップを受けるので、このジェスチャは消費せず見送る
+                                    // リスト式（M518／M519）: 左のリストがタップを受けるので、このジェスチャは
+                                    // 一切消費せず、指が離れるまで素通しで待つ（drag() は内部で消費するため使わない）
                                     if ((currentLauncherPage == 2 && libraryListStyle) ||
                                         (currentLauncherPage == 3 && !isEditingFolder && folderListStyle)
                                     ) {
-                                        drag(down.id) { }
+                                        var allUp = false
+                                        while (!allUp) {
+                                            val ev = awaitPointerEvent()
+                                            allUp = ev.changes.none { it.pressed }
+                                        }
                                         continue
                                     }
                                     val isIndexWheel = (currentLauncherPage == 2 || (currentLauncherPage == 3 && isEditingFolder))
