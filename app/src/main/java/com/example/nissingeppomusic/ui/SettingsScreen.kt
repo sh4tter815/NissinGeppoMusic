@@ -2473,8 +2473,8 @@ key("disc-choices-${currentItem.id}") {
             }
         }
 
-        // --- 説明エリア（チップの下。最後に触った側の説明を出す） ---
-        if (descText.isNotBlank()) {
+        // --- 説明エリア（チップの下。最後に触った側の説明を出す。リスト式では行内に説明があるため出さない：M521） ---
+        if (!uiStyleList && descText.isNotBlank()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
