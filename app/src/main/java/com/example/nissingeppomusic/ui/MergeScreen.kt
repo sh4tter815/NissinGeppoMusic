@@ -1490,6 +1490,15 @@ DisposableEffect(overlayLifecycleOwner) {
                 )
                 2 -> {
                     // --- 2: アプリ一覧画面 ---
+                    if (settings.uiStyleLibrary == "list") {
+                        IndexListColumn(
+                            chars = indexItems,
+                            selectedIndex = indexSelected,
+                            accentColor = accentColor,
+                            onSelect = { indexSelected = it },
+                            modifier = Modifier.padding(start = 16.dp, top = topPaddingDp + 150.dp, bottom = 90.dp).width(56.dp).fillMaxHeight()
+                        )
+                    } else {
                     DiscWheel(
                         entries = indexEntries,
                         side = DiscSide.LEFT,
@@ -1528,6 +1537,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             WhiteSearchIcon(size = 24.dp)
                         }
                     )
+                    }
 
                                         val displayedAppsBase = remember(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, librarySortState.albumByTitle, yomiVersion, playCounts, lastPlayedMap, browseFocus.artistInfoVersion) {
                                             computeDisplayedAppsBase(searchQuery, allApps, isHideMode, librarySortState.mode, selectedAlbumFilter, selectedArtistFilter, playCounts, lastPlayedMap, repo.prefManager, librarySortState.albumByTitle, context)
@@ -1685,7 +1695,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                     selectedAppForOption = app
                                 }
                             },
-                            modifier = Modifier.fillMaxSize().padding(start = 150.dp, top = topPaddingDp + 148.dp, end = 14.dp, bottom = 88.dp)
+                            modifier = Modifier.fillMaxSize().padding(start = 150.dp, top = topPaddingDp + 188.dp, end = 14.dp, bottom = 88.dp)
                         )
                     } else {
                     DiscCarousel(
@@ -1944,6 +1954,84 @@ DisposableEffect(overlayLifecycleOwner) {
                         }
                     }
 
+                    // フォルダ右側の項目タップの決定動作（M518で DiscAppItem から抽出。円盤とリストで共用）
+                    val folderActivate: (AppInfo) -> Unit = { app ->
+                        when {
+                        // 右円の疑似エントリは階層移動に使う（M169b）
+                        app.packageName == "rank::title" || app.packageName == "rank::artist" -> {
+                            folderNavPath = listOf("ranking")
+                            folderPendingFocusId = app.packageName
+                        }
+                        app.packageName.startsWith("smart::") -> {
+                            folderNavPath = listOf("recommend")
+                            folderPendingFocusId = app.packageName
+                        }
+                        app.packageName == "NEW_FOLDER" -> {
+                            // 新規作成は階層移動せず、作成ポップアップを開く（M274）
+                            folderEdit.showNewFolderDialog =  true
+                        }
+                        app.packageName.startsWith("folder::") -> {
+                            // フォルダの中から子フォルダを開くときは階層を1段深くする（入れ子、M274）
+                            val parentId = selectedFolderId?.takeIf { it != "NEW_FOLDER" }
+                            folderNavPath = if (parentId != null) {
+                                folderNavPath + "folder::$parentId"
+                            } else {
+                                listOf("myplaylists")
+                            }
+                            folderPendingFocusId = app.packageName
+                        }
+                        app.packageName.startsWith("artist::") -> {
+                            if (selectedNavId == "smart::favorites") {
+                                // お気に入りのアーティストはライブラリのアーティスト絞り込みへ（M290）
+                                selectedArtistFilter = app.packageName.removePrefix("artist::")
+                                changePageWithTransition(2)
+                            } else if (selectedNavId == "smart::noruby") {
+                                // 読み仮名なしフォルダではタップで読み仮名登録を開く（M231。M403で連続登録に）
+                                yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
+                            } else if (selectedNavId == "rank::artist") {
+                                val name = app.packageName.removePrefix("artist::")
+                                rankingArtist = if (rankingArtist == name) null else name
+                            }
+                        }
+                        app.packageName.startsWith("album::") -> {
+                            if (selectedNavId == "smart::favorites") {
+                                // お気に入りのアルバムはライブラリのアルバム絞り込みへ（M290）
+                                selectedAlbumFilter = app.packageName.removePrefix("album::")
+                                changePageWithTransition(2)
+                            } else if (selectedNavId == "smart::noruby") {
+                                yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
+                            }
+                        }
+                        selectedNavId == "smart::noruby" -> {
+                            // 読み仮名なしフォルダでは曲タップでも読み仮名登録を開く（M403）
+                            yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
+                        }
+                        selectedNavId == "smart::favorites" && !app.packageName.startsWith("ext|") -> {
+                            // お気に入りからの再生は範囲ポップアップを出す（M435）
+                            favoritePlayState.open(app, discApps)
+                        }
+                        else -> onAppClick(app.packageName, discApps)
+                    }
+                    }
+                    if (settings.uiStyleFolder == "list" && !isEditingFolder) {
+                        TrackListColumn(
+                            items = folderDiscItems,
+                            jumpChar = null,
+                            jumpEnabled = false,
+                            groupOf = { it.initialJapanese.ifBlank { "＃" } },
+                            playingKey = musicPlayerManager.currentSongUri,
+                            accentColor = accentColor,
+                            onItemClick = { app -> folderActivate(app) },
+                            onItemLongClick = { app ->
+                                if (selectedNavId == "smart::noruby") {
+                                    yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
+                                } else {
+                                    selectedAppForOption = app
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize().padding(start = 284.dp, top = topPaddingDp + 150.dp, end = 14.dp, bottom = 88.dp)
+                        )
+                    } else {
                     DiscCarousel(
                         itemCount = folderDiscItems.size,
                         modifier = Modifier.fillMaxSize()
@@ -1995,61 +2083,8 @@ DisposableEffect(overlayLifecycleOwner) {
                                                 updated.add(app.packageName)
                                             }
                                             editingSelectedPackages = updated
-                                        } else when {
-                                            // 右円の疑似エントリは階層移動に使う（M169b）
-                                            app.packageName == "rank::title" || app.packageName == "rank::artist" -> {
-                                                folderNavPath = listOf("ranking")
-                                                folderPendingFocusId = app.packageName
-                                            }
-                                            app.packageName.startsWith("smart::") -> {
-                                                folderNavPath = listOf("recommend")
-                                                folderPendingFocusId = app.packageName
-                                            }
-                                            app.packageName == "NEW_FOLDER" -> {
-                                                // 新規作成は階層移動せず、作成ポップアップを開く（M274）
-                                                folderEdit.showNewFolderDialog =  true
-                                            }
-                                            app.packageName.startsWith("folder::") -> {
-                                                // フォルダの中から子フォルダを開くときは階層を1段深くする（入れ子、M274）
-                                                val parentId = selectedFolderId?.takeIf { it != "NEW_FOLDER" }
-                                                folderNavPath = if (parentId != null) {
-                                                    folderNavPath + "folder::$parentId"
-                                                } else {
-                                                    listOf("myplaylists")
-                                                }
-                                                folderPendingFocusId = app.packageName
-                                            }
-                                            app.packageName.startsWith("artist::") -> {
-                                                if (selectedNavId == "smart::favorites") {
-                                                    // お気に入りのアーティストはライブラリのアーティスト絞り込みへ（M290）
-                                                    selectedArtistFilter = app.packageName.removePrefix("artist::")
-                                                    changePageWithTransition(2)
-                                                } else if (selectedNavId == "smart::noruby") {
-                                                    // 読み仮名なしフォルダではタップで読み仮名登録を開く（M231。M403で連続登録に）
-                                                    yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
-                                                } else if (selectedNavId == "rank::artist") {
-                                                    val name = app.packageName.removePrefix("artist::")
-                                                    rankingArtist = if (rankingArtist == name) null else name
-                                                }
-                                            }
-                                            app.packageName.startsWith("album::") -> {
-                                                if (selectedNavId == "smart::favorites") {
-                                                    // お気に入りのアルバムはライブラリのアルバム絞り込みへ（M290）
-                                                    selectedAlbumFilter = app.packageName.removePrefix("album::")
-                                                    changePageWithTransition(2)
-                                                } else if (selectedNavId == "smart::noruby") {
-                                                    yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
-                                                }
-                                            }
-                                            selectedNavId == "smart::noruby" -> {
-                                                // 読み仮名なしフォルダでは曲タップでも読み仮名登録を開く（M403）
-                                                yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
-                                            }
-                                            selectedNavId == "smart::favorites" && !app.packageName.startsWith("ext|") -> {
-                                                // お気に入りからの再生は範囲ポップアップを出す（M435）
-                                                favoritePlayState.open(app, discApps)
-                                            }
-                                            else -> onAppClick(app.packageName, discApps)
+                                        } else {
+                                            folderActivate(app)
                                         }
                                     } else {
                                         folderAppDiscState.animateToIndex(index)
@@ -2067,6 +2102,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 }
                             )
                         }
+                    }
                     }
                 }
             }
@@ -2317,6 +2353,8 @@ DisposableEffect(overlayLifecycleOwner) {
             newFolderNameInputState = folderEdit.newFolderNameInputState,
             isHoldingFolderWheelState = isHoldingFolderWheelState,
             isHoldingLeftState = isHoldingLeftState,
+            libraryListStyle = settings.uiStyleLibrary == "list",
+            folderListStyle = settings.uiStyleFolder == "list",
         )
 
     }
