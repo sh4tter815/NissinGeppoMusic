@@ -196,6 +196,10 @@ fun MusicSeekBarDisc(
                     awaitPointerEventScope {
                         while (true) {
                             val down = awaitFirstDown(requireUnconsumed = false)
+                            // M527: ダイヤル帯で始まったタッチはルート観測（PageSwitchState）が
+                            // Initialパスで消費済み。消費済みの指はここでは扱わない
+                            // （ダイヤルをタップすると再生/停止が暴発していた）
+                            if (down.isConsumed) continue
                             var moved = false
                             var lastY = down.position.y
                             var lastHapticSec = dragSeekSeconds.toInt()
