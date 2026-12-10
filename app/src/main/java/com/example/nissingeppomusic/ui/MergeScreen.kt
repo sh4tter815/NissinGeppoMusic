@@ -2523,7 +2523,9 @@ DisposableEffect(overlayLifecycleOwner) {
                             .padding(start = 28.dp, top = topPaddingDp + 48.dp)
                             .graphicsLayer {
                                 // M504: ページ遷移パララックス
-                                translationX = headerParallaxX * density
+                                // M525: 端末の傾きでも動かす（背景0.8/0.6より大きく動く手前レイヤーとして）
+                                translationX = (headerParallaxX - discTiltY.value * 1.4f) * density
+                                translationY = discTiltX.value * 1.0f * density
                                 // M501: 一覧・フォルダのヘッダーも端末の傾きに連動させる（ホームのヘッダーと同じ0.4倍、横方向含む）
                                 rotationX = discTiltX.value * 0.4f
                                 rotationY = discTiltY.value * 0.4f
