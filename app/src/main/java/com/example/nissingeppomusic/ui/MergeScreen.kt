@@ -1134,6 +1134,13 @@ DisposableEffect(overlayLifecycleOwner) {
         label = "HeaderParallaxX"
     )
 
+    // M524: 背景パララックスのページ遷移ぶん（背景は一番奥なので、ヘッダーより小さく・もっと遅れて動く）
+    val bgParallaxX by animateFloatAsState(
+        targetValue = if (isTransitioning) -14f * pageSwitchState.transitionDirection else 0f,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "BgParallaxX"
+    )
+
     val appDiscIconSize = repo.prefManager.getAppDiscIconSizeDp()
     val appDiscTextSize = repo.prefManager.getAppDiscTextSizeSp()
     val appDiscLetterSpacing = repo.prefManager.getAppDiscLetterSpacingSp()
@@ -1228,9 +1235,18 @@ DisposableEffect(overlayLifecycleOwner) {
             val bgStyle = when (settings.bgMode) { "artwork_blur" -> "blur"; "artwork", "youtube" -> "raw"; else -> "solid" }
             val bgStatic = isLyricsBrowsing || lyricsUi.pvFullscreen || !(musicPlayerManager.isPlaying || music.isPlaying)
             val bgPath = repo.prefManager.getPageWallpaperPath(currentLauncherPage) ?: settings.customBackgroundPath
+            // M524: 背景パララックス（ページ遷移＋端末の傾き）。端が覗かないよう少し拡大し、
+            // 傾きぶんは graphicsLayer 内で傾き状態を直接読む（再コンポーズなし）。
+            // ディゾルブの2枚とも同じ変換で一緒に動かす。傾き値は円盤3D＋傾き連動がONのときだけ流れる
+            val bgParallaxModifier = Modifier.graphicsLayer {
+                translationX = (bgParallaxX - discTiltY.value * 0.8f) * density
+                translationY = discTiltX.value * 0.6f * density
+                scaleX = 1.14f
+                scaleY = 1.14f
+            }
             if (dissolve.hasPrev && dissolve.fade.value < 1f) {
                 WallpaperBackground(
-                    modifier = Modifier.zIndex(-2f),
+                    modifier = Modifier.zIndex(-2f).then(bgParallaxModifier),
                     customPath = bgPath,
                     updateKey = backgroundUpdateKey,
                     isHome = (currentLauncherPage == 1),
@@ -1249,7 +1265,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 )
             }
             WallpaperBackground(
-                modifier = Modifier.zIndex(-2f).then(if (dissolve.hasPrev) Modifier.alpha(dissolve.fade.value) else Modifier),
+                modifier = Modifier.zIndex(-2f).then(if (dissolve.hasPrev) Modifier.alpha(dissolve.fade.value) else Modifier).then(bgParallaxModifier),
                 customPath = bgPath,
                 updateKey = backgroundUpdateKey,
                 isHome = (currentLauncherPage == 1),
