@@ -236,3 +236,38 @@ fun FolderListColumn(
         }
     }
 }
+
+/**
+ * リスト式の索引（M518。UIの形=リスト式のとき、ライブラリ左の索引円の代わりに出す）。
+ * タップで円盤のフォーカス移動と同じ indexSelected を進める（呼び出し側が配線）
+ */
+@Composable
+fun IndexListColumn(
+    chars: List<String>,
+    selectedIndex: Int,
+    accentColor: Color,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(modifier = modifier) {
+        itemsIndexed(chars, key = { idx, c -> "ix-$idx-$c" }) { idx, ch ->
+            val selected = idx == selectedIndex
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (selected) accentColor.copy(alpha = 0.18f) else Color.Transparent)
+                    .clickable { onSelect(idx) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = ch,
+                    color = if (selected) accentColor else Color.White.copy(alpha = 0.75f),
+                    fontSize = 15.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+        }
+    }
+}
