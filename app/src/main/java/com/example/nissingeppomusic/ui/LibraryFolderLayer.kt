@@ -217,7 +217,10 @@ fun LibraryFolderLayer(
         onFolderBack()
     }
 
-    if (!isTransitioning && (currentLauncherPage == 2 || currentLauncherPage == 3)) {
+    // リスト式のページでは円盤ジェスチャ層自体を出さない（M520。リストが直接タップを受ける）
+    val listModeHere = (currentLauncherPage == 2 && libraryListStyle) ||
+        (currentLauncherPage == 3 && !isEditingFolder && folderListStyle)
+    if (!isTransitioning && (currentLauncherPage == 2 || currentLauncherPage == 3) && !listModeHere) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -234,18 +237,6 @@ fun LibraryFolderLayer(
                             try {
                                 while (true) {
                                     val down = awaitFirstDown(requireUnconsumed = false)
-                                    // リスト式（M518／M519）: 左のリストがタップを受けるので、このジェスチャは
-                                    // 一切消費せず、指が離れるまで素通しで待つ（drag() は内部で消費するため使わない）
-                                    if ((currentLauncherPage == 2 && libraryListStyle) ||
-                                        (currentLauncherPage == 3 && !isEditingFolder && folderListStyle)
-                                    ) {
-                                        var allUp = false
-                                        while (!allUp) {
-                                            val ev = awaitPointerEvent()
-                                            allUp = ev.changes.none { it.pressed }
-                                        }
-                                        continue
-                                    }
                                     val isIndexWheel = (currentLauncherPage == 2 || (currentLauncherPage == 3 && isEditingFolder))
                                     if (isIndexWheel) {
                                         isHoldingLeft = true

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,7 @@ import com.example.nissingeppomusic.ui.components.DiscMiniSwitch
 import kotlinx.coroutines.delay
 
 /**
- * リスト式の設定画面（M513。UIの形=リスト式のとき、2円ナビの代わりに出す）。
+ * リスト式の設定画面（M513。M520でフォルダ／ライブラリと同じ左右分割に変更）。
  * 状態（階層・フォーカス・選択）は円盤版と共有し、ここは表示とタップの配線だけを持つ。
  * 行タップ=円盤の leftEntryClick、子タップ=右円の子クリック、選択肢タップ= onSelect、
  * スライダー= SimpleTickSlider（円盤版 DiscValueWheel と同じ部品体系）で保存する
@@ -56,108 +57,97 @@ fun SettingsListBody(
     onChoiceClick: (SettingChoice) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(modifier = modifier) {
-        if (showBack) {
-            item(key = "__back") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onBackClick() }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier.size(30.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DiscGlyph("back", accentColor)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "戻る",
-                        color = Color.White,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        }
-        itemsIndexed(currentList, key = { _, n -> "n-" + n.id }) { idx, node ->
-            SettingsListNodeRow(
-                node = node,
-                focused = node.id == focusId,
-                accentColor = accentColor,
-                onClick = { onRowClick(idx) }
-            )
-        }
-        val fNode = focusedNode
-        if (fNode != null && fNode.item == null && fNode.children.isNotEmpty()) {
-            item(key = "__detail-head") {
-                Column {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
+    // M520: フォルダ／ライブラリと同じ左右分割（左=現在の一覧、右=フォーカス中の子・選択肢・スライダー）
+    Row(modifier = modifier) {
+        LazyColumn(modifier = Modifier.weight(0.92f)) {
+            if (showBack) {
+                item(key = "__back") {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(1.dp)
-                            .background(Color.White.copy(alpha = 0.18f))
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onBackClick() }
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(30.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            DiscGlyph("back", accentColor)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "戻る",
+                            color = Color.White,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+            itemsIndexed(currentList, key = { _, n -> "n-" + n.id }) { idx, node ->
+                SettingsListNodeRow(
+                    node = node,
+                    focused = node.id == focusId,
+                    accentColor = accentColor,
+                    onClick = { onRowClick(idx) }
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(Color.White.copy(alpha = 0.15f))
+        )
+        LazyColumn(modifier = Modifier.weight(1.08f)) {
+            val fNode = focusedNode
+            if (fNode != null && fNode.item == null && fNode.children.isNotEmpty()) {
+                item(key = "__detail-head") {
                     Text(
                         text = fNode.label,
                         color = accentColor,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 8.dp)
+                        modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                items(fNode.children, key = { "c-" + it.id }) { child ->
+                    SettingsListNodeRow(
+                        node = child,
+                        focused = false,
+                        accentColor = accentColor,
+                        onClick = { onChildClick(child) }
+                    )
                 }
             }
-            items(fNode.children, key = { "c-" + it.id }) { child ->
-                SettingsListNodeRow(
-                    node = child,
-                    focused = false,
-                    accentColor = accentColor,
-                    onClick = { onChildClick(child) }
-                )
-            }
-        }
-        val item = currentItem
-        if (item != null && item.choices.isNotEmpty()) {
-            item(key = "__choices-head") {
-                Column {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(Color.White.copy(alpha = 0.18f))
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
+            val item = currentItem
+            if (item != null && item.choices.isNotEmpty()) {
+                item(key = "__choices-head") {
                     Text(
                         text = item.label,
                         color = accentColor,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 8.dp)
+                        modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 4.dp)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                items(item.choices, key = { "ch-" + it.id }) { choice ->
+                    SettingsListChoiceRow(
+                        choice = choice,
+                        itemGlyph = item.glyph,
+                        accentColor = accentColor,
+                        onClick = { onChoiceClick(choice) }
+                    )
                 }
             }
-            items(item.choices, key = { "ch-" + it.id }) { choice ->
-                SettingsListChoiceRow(
-                    choice = choice,
-                    itemGlyph = item.glyph,
-                    accentColor = accentColor,
-                    onClick = { onChoiceClick(choice) }
-                )
-            }
-        }
-        if (item != null && item.slider != null) {
-            item(key = "__slider-" + item.id) {
-                SettingsListSliderRow(
-                    item = item,
-                    accentColor = accentColor
-                )
+            if (item != null && item.slider != null) {
+                item(key = "__slider-" + item.id) {
+                    SettingsListSliderRow(
+                        item = item,
+                        accentColor = accentColor
+                    )
+                }
             }
         }
     }

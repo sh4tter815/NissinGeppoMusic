@@ -1496,7 +1496,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             selectedIndex = indexSelected,
                             accentColor = accentColor,
                             onSelect = { indexSelected = it },
-                            modifier = Modifier.padding(start = 16.dp, top = topPaddingDp + 150.dp, bottom = 90.dp).width(56.dp).fillMaxHeight()
+                            modifier = Modifier.padding(start = 16.dp, top = topPaddingDp + 188.dp, bottom = 90.dp).width(160.dp).fillMaxHeight()
                         )
                     } else {
                     DiscWheel(
@@ -1695,7 +1695,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                     selectedAppForOption = app
                                 }
                             },
-                            modifier = Modifier.fillMaxSize().padding(start = 150.dp, top = topPaddingDp + 188.dp, end = 14.dp, bottom = 88.dp)
+                            modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = topPaddingDp + 188.dp, end = 10.dp, bottom = 88.dp)
                         )
                     } else {
                     DiscCarousel(
