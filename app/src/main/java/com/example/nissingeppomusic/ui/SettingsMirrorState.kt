@@ -22,6 +22,7 @@ class SettingsMirrorState(prefs: AppPreferenceManager) {
     var homeDiscLayout by mutableStateOf(prefs.getHomeDiscLayout())
     var uiStyleLibrary by mutableStateOf(prefs.getUiStyleLibrary())
     var uiStyleFolder by mutableStateOf(prefs.getUiStyleFolder())
+    var styleOnboardingDone by mutableStateOf(prefs.isStyleOnboardingDone())
     var disc3d by mutableStateOf(prefs.isDisc3dEnabled())
     var disc3dTilt by mutableStateOf(prefs.isDisc3dTiltEnabled())
     var liquidBackground by mutableStateOf(prefs.isLiquidBackgroundEnabled())
