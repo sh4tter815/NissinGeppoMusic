@@ -1496,7 +1496,7 @@ DisposableEffect(overlayLifecycleOwner) {
                             selectedIndex = indexSelected,
                             accentColor = accentColor,
                             onSelect = { indexSelected = it },
-                            modifier = Modifier.padding(start = 16.dp, top = headerTopDp + 130.dp, bottom = 90.dp).width(160.dp).fillMaxHeight()
+                            modifier = Modifier.padding(start = 16.dp, top = headerTopDp + 130.dp, bottom = 148.dp).width(160.dp).fillMaxHeight()
                         )
                     } else {
                     DiscWheel(
@@ -1695,7 +1695,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                     selectedAppForOption = app
                                 }
                             },
-                            modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = headerTopDp + 130.dp, end = 10.dp, bottom = 88.dp)
+                            modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = headerTopDp + 130.dp, end = 10.dp, bottom = 148.dp)
                         )
                     } else {
                     DiscCarousel(
@@ -1811,7 +1811,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                 selectedIndex = folderSelectedIndex,
                                 accentColor = accentColor,
                                 onSelect = { folderSelectedIndex = it },
-                                modifier = Modifier.padding(start = 16.dp, top = headerTopDp + 130.dp, bottom = 90.dp).width(160.dp).fillMaxHeight()
+                                modifier = Modifier.padding(start = 16.dp, top = headerTopDp + 130.dp, bottom = 148.dp).width(160.dp).fillMaxHeight()
                             )
                         } else {
                         DiscWheel(
@@ -2029,7 +2029,7 @@ DisposableEffect(overlayLifecycleOwner) {
                                     selectedAppForOption = app
                                 }
                             },
-                            modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = headerTopDp + 130.dp, end = 10.dp, bottom = 88.dp)
+                            modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = headerTopDp + 130.dp, end = 10.dp, bottom = 148.dp)
                         )
                     } else {
                     DiscCarousel(
