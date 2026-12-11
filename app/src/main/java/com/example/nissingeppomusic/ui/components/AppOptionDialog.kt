@@ -1253,7 +1253,7 @@ private fun CreditRow(name: String, roleLabel: String, onClick: () -> Unit = {})
         ) {
             val bmp = icon
             if (bmp != null) {
-                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) // M536: 立ち絵は顔が上にあるので上寄せで切り抜く
             } else {
                 LucideIcon(LucideUser, size = 13.dp, color = Color.White.copy(alpha = 0.6f))
             }
