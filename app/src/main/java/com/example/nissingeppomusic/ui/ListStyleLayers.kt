@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +55,8 @@ fun TrackListColumn(
     accentColor: Color,
     onItemClick: (AppInfo) -> Unit,
     onItemLongClick: (AppInfo) -> Unit,
+    // M535: 画面真ん中らへんにある項目をフォーカス対象として報告する（ヘッダー・背景連動用）
+    onCenterItemChange: (AppInfo?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -66,6 +70,17 @@ fun TrackListColumn(
     }
     LaunchedEffect(jumpIndex) {
         if (jumpIndex >= 0) listState.animateScrollToItem(jumpIndex)
+    }
+    // M535: ビューポート中央に一番近い曲項目をフォーカス対象として報告する
+    LaunchedEffect(listState, items) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val centerY = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            info.visibleItemsInfo
+                .filter { items.getOrNull(it.index) is DiscItem.AppEntry }
+                .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - centerY) }
+                ?.let { (items[it.index] as DiscItem.AppEntry).app }
+        }.distinctUntilChanged().collect { onCenterItemChange(it) }
     }
     LazyColumn(state = listState, modifier = modifier) {
         itemsIndexed(
