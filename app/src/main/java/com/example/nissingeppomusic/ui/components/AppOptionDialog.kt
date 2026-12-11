@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
+import kotlin.math.cos
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -807,7 +809,8 @@ fun AppOptionDialog(
                     }
                     // ボタン行（M454）: タグを編集 / 関係者を編集
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = if (creditsState.isNotEmpty()) 234.dp else 168.dp, start = 20.dp, end = 20.dp),
+                        // M537: 円盤のタップ判定より手前に置き、ボタンへのタップを円盤に拾わせない
+                        modifier = Modifier.zIndex(2f).fillMaxWidth().padding(top = if (creditsState.isNotEmpty()) 234.dp else 168.dp, start = 20.dp, end = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
@@ -1000,7 +1003,10 @@ fun AppOptionDialog(
                                 modifier = Modifier.fillMaxSize(),
                                 onHoldingChanged = { leftHeld = it },
                                 discCenterXPx = -80f * density,
-                                discCenterYPx = (if (hasTagArea) 192f else 260f) * density,
+                                // M537: 見た目の円盤中心（傾きの支点=操作エリア中央から、中心オフセット10dpが潰れた分）に合わせる
+                                discCenterYPx = ((600f - headerContentTop.value) / 2f + 10f * cos(Math.toRadians(40.0)).toFloat()) * density,
+                                tiltBaseX = if (disc3dOn) 40f else 0f,
+                                tapMaxDistFactor = 1.18f,
                                 onItemTap = { idx -> categoryDiscState.animateToIndex(idx); focusIdx = idx; actionFocusIdx = 0; descFromAction = false }
                             )
                         }
