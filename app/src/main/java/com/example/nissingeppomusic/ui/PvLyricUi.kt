@@ -17,6 +17,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -797,6 +799,34 @@ private object PvCamClock {
 }
 
 @Composable
+// M533: 行の途中から表示した時に、入場アニメーションを再生位置の位相から始めるための補助。
+// 経過時間 elapsedMs の時点で、delayMs 待ち＋durationMs のアニメーションがどこまで進んでいるかを返す
+private fun pvElapsedProgress(elapsedMs: Long, delayMs: Long, durationMs: Long, easing: Easing): Float = when {
+    elapsedMs <= delayMs -> 0f
+    elapsedMs >= delayMs + durationMs -> 1f
+    else -> easing.transform((elapsedMs - delayMs).toFloat() / durationMs.toFloat())
+}
+
+// 経過時間を差し引いた残りだけアニメーションする（すでに終わっている分は即座に最終値へ）
+private suspend fun Animatable<Float, AnimationVector1D>.pvAnimateFromElapsed(
+    elapsedMs: Long,
+    delayMs: Long,
+    durationMs: Long,
+    easing: Easing,
+    from: Float = 0f,
+    to: Float = 1f
+) {
+    val remainDelay = (delayMs - elapsedMs).coerceAtLeast(0L)
+    if (remainDelay > 0L) delay(remainDelay)
+    val remainDur = (delayMs + durationMs - elapsedMs).coerceAtLeast(0L)
+    if (remainDur <= 0L) {
+        snapTo(to)
+    } else {
+        if (value == from) snapTo(from + (to - from) * pvElapsedProgress(elapsedMs, delayMs, durationMs, easing))
+        animateTo(to, animationSpec = tween(durationMillis = remainDur.toInt(), easing = easing))
+    }
+}
+
 fun PvLyricLine(
     text: String,
     baseSeed: Int,
@@ -817,6 +847,8 @@ fun PvLyricLine(
     words: List<LyricWord> = emptyList(),
     startsInParen: Boolean = false,
     lineStartMs: Long = 0L,
+    // M533: 表示開始時点でこの行が始まってから経過している時間。入場アニメーションをこの位相から始める
+    initialElapsedMs: Long = 0L,
     partsEntry: Boolean = false,
     enFontFamily: FontFamily? = null,
     camFlow: Int = -1,
@@ -1118,14 +1150,17 @@ fun PvLyricLine(
     val exitProgress = remember { Animatable(0f) }
     // 行共有クロック（M158b）: ユニット側のアニメーションは全てこの1本から閉形式で位相計算する。
     // 退場インスタンスでは表示時間（lineDurationMs）で凍結し、退場開始時点の姿勢を再現する
-    val lineClock = remember { mutableStateOf(if (exiting) lineDurationMs else 0L) }
+    // M533: 途中から表示した行は、経過時間ぶん進んだ位相からアニメーションを始める
+    // （過ぎた文字の入場はカットされ、途中の文字から入場しだす）
+    val startElapsedMs = remember { initialElapsedMs.coerceAtLeast(0L) }
+    val lineClock = remember { mutableStateOf(if (exiting) lineDurationMs else startElapsedMs) }
     if (!exiting) {
         LaunchedEffect(Unit) {
             var t0 = -1L
             while (true) {
                 withFrameMillis { fm ->
                     if (t0 < 0L) t0 = fm
-                    lineClock.value = fm - t0
+                    lineClock.value = startElapsedMs + (fm - t0)
                 }
             }
         }
@@ -1161,10 +1196,10 @@ fun PvLyricLine(
     // camFlow: 0=右へ流れる（退場は右へ・入場は左から） 1=左へ 2=上へ 3=下へ 4=押し込む（ズームイン系） 5=引く（ズームアウト系） 6=回転（傾いて入ってまっすぐに戻る。退場は同じ向きに回転し続けて抜ける）
     // -1 のときは baseSeed から決める。入場はイーズアウト、退場はイーズインで、退場と次の入場が同じ流れを共有する
     val camFlowEff = if (camFlow >= 0) camFlow else Math.floorMod(baseSeed * 13 + 7, 7)
-    val camAnim = remember { Animatable(if (exiting) 1f else 0f) }
+    val camAnim = remember { Animatable(if (exiting) 1f else pvElapsedProgress(startElapsedMs, 0L, if (camFlowEff >= 4) 1100L else 800L, FastOutSlowInEasing)) }
     if (!exiting) {
         LaunchedEffect(Unit) {
-            camAnim.animateTo(1f, animationSpec = tween(durationMillis = if (camFlowEff >= 4) 1100 else 800, easing = FastOutSlowInEasing))
+            camAnim.pvAnimateFromElapsed(startElapsedMs, 0L, if (camFlowEff >= 4) 1100L else 800L, FastOutSlowInEasing)
         }
     }
     val camDensity = LocalDensity.current
@@ -1173,11 +1208,10 @@ fun PvLyricLine(
     val camDriftAmpXPx = with(camDensity) { (5f * TUNE_DRIFT_AMP).dp.toPx() }
     val camDriftAmpYPx = with(camDensity) { (3.5f * TUNE_DRIFT_AMP).dp.toPx() }
     // 規制の白塗りは行全体で1つの時計を共有し、連なった伏せ字を一気に覆う
-    val censorProgress = remember { Animatable(if (exiting) 1f else 0f) }
+    val censorProgress = remember { Animatable(if (exiting) 1f else pvElapsedProgress(startElapsedMs, 600L, 650L, FastOutSlowInEasing)) }
     if (!exiting) {
         LaunchedEffect(Unit) {
-            delay(600)
-            censorProgress.animateTo(1f, animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing))
+            censorProgress.pvAnimateFromElapsed(startElapsedMs, 600L, 650L, FastOutSlowInEasing)
         }
     }
     // カメラの手ブレ: 周期の違うサイン波を重ね、座標がずっとゆるく漂う（位相は共有時計で全行共通）
@@ -1219,33 +1253,47 @@ fun PvLyricLine(
     }
     // 「深」は縦に下へ、「長」は横に伸びる（時計は行全体で共有し、隣の文字を押す動きと同期させる）
     val hasStretch = STRETCH_VERTICAL_WORDS.any { text.contains(it) } || STRETCH_HORIZONTAL_WORDS.any { text.contains(it) }
-    val stretchAnim = remember { Animatable(if (exiting) 1f else 0f) }
+    val stretchAnim = remember { Animatable(if (exiting) 1f else pvElapsedProgress(startElapsedMs, 450L, 1100L, FastOutSlowInEasing)) }
     if (!exiting && hasStretch) {
         LaunchedEffect(Unit) {
-            delay(450)
-            stretchAnim.animateTo(1f, animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing))
+            stretchAnim.pvAnimateFromElapsed(startElapsedMs, 450L, 1100L, FastOutSlowInEasing)
         }
     }
-    val barAnim = remember { Animatable(0f) }
-    val rippleAnim = remember { Animatable(0f) }
-    val fxAnim = remember { Animatable(0f) }
+    val barAnim = remember {
+        Animatable(
+            when {
+                exiting -> 0f
+                startElapsedMs < 190L -> pvElapsedProgress(startElapsedMs, 0L, 190L, FastOutSlowInEasing)
+                else -> 1f + pvElapsedProgress(startElapsedMs, 250L, 220L, FastOutSlowInEasing)
+            }
+        )
+    }
+    val rippleAnim = remember { Animatable(if (exiting) 0f else pvElapsedProgress(startElapsedMs, 470L, 1150L, LinearEasing)) }
+    val fxAnim = remember { Animatable(if (exiting) 0f else pvElapsedProgress(startElapsedMs, 0L, 1000L, LinearEasing)) }
     if (!exiting) {
         LaunchedEffect(Unit) {
-            barAnim.animateTo(1f, animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing))
-            delay(60)
-            barAnim.animateTo(2f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
-            rippleAnim.animateTo(1f, animationSpec = tween(durationMillis = 1150, easing = LinearEasing))
+            barAnim.pvAnimateFromElapsed(startElapsedMs, 0L, 190L, FastOutSlowInEasing)
+            barAnim.pvAnimateFromElapsed(startElapsedMs, 250L, 220L, FastOutSlowInEasing, from = 1f, to = 2f)
+            rippleAnim.pvAnimateFromElapsed(startElapsedMs, 470L, 1150L, LinearEasing)
         }
         LaunchedEffect(Unit) {
-            fxAnim.animateTo(1f, animationSpec = tween(durationMillis = 1000, easing = LinearEasing))
+            fxAnim.pvAnimateFromElapsed(startElapsedMs, 0L, 1000L, LinearEasing)
         }
     }
     // 下線: 入場と同時に、左から右へ伸びて（イーズアウト）、すぐに左から右へ消える（イーズイン）
-    val underline = remember { Animatable(0f) }
+    val underline = remember {
+        Animatable(
+            when {
+                exiting -> 0f
+                startElapsedMs < 320L -> pvElapsedProgress(startElapsedMs, 0L, 320L, FastOutSlowInEasing)
+                else -> 1f + pvElapsedProgress(startElapsedMs, 320L, 320L, pvEaseIn)
+            }
+        )
+    }
     if (!exiting) {
         LaunchedEffect(Unit) {
-            underline.animateTo(1f, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing))
-            underline.animateTo(2f, animationSpec = tween(durationMillis = 320, easing = pvEaseIn))
+            underline.pvAnimateFromElapsed(startElapsedMs, 0L, 320L, FastOutSlowInEasing)
+            underline.pvAnimateFromElapsed(startElapsedMs, 320L, 320L, pvEaseIn, from = 1f, to = 2f)
         }
     }
     Box(
@@ -1886,8 +1934,14 @@ fun PvLyricUnit(
     val bounceLift = remember(staggerIndex) { Animatable(1f) }
     if (!exiting && bounce) {
         LaunchedEffect(staggerIndex) {
-            delay(effDelayMs)
-            bounceLift.animateTo(0f, animationSpec = spring(dampingRatio = 0.32f, stiffness = 320f))
+            // M533: 行の途中から表示した場合は、過ぎた分の入場をカットする
+            val remainDelay = effDelayMs - lineClock.value
+            if (remainDelay <= 0L) {
+                bounceLift.snapTo(0f)
+            } else {
+                delay(remainDelay)
+                bounceLift.animateTo(0f, animationSpec = spring(dampingRatio = 0.32f, stiffness = 320f))
+            }
         }
     }
     // 表示中ずっと、位置がごく小さくぐらぐら揺れる（角度は変えない）: 位相は行共有クロックから計算する。
@@ -3179,6 +3233,7 @@ fun LyricsPvLayer(
                     effectKind = Math.floorMod(Math.floorMod(songTitle.hashCode(), 997), 8),
                     lineDurationMs = pvIntroEndMs,
                     lineStartMs = 0L,
+                    initialElapsedMs = pvPos.coerceAtLeast(0L),
                     enFontFamily = enFontFamily,
                     camFlow = Math.floorMod(Math.floorMod(songTitle.hashCode(), 997), 7),
                     tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = "",
@@ -3368,6 +3423,7 @@ fun LyricsPvLayer(
                                 suppressWave = suppressLineWave,
                                 words = lines[curIdx].words,
                                 lineStartMs = lines[curIdx].timeMs,
+                                initialElapsedMs = (pvPos - lines[curIdx].timeMs).coerceAtLeast(0L),
                                 partsEntry = partsEntry,
                         enFontFamily = enFontFamily,
                                 camFlow = pvCamFlowFor(curIdx, curText),
@@ -4790,6 +4846,7 @@ fun LyricsFullscreenOverlay(
                                 exiting = false,
                                 words = fsLines[curIdx].words,
                                 lineStartMs = fsLines[curIdx].timeMs,
+                                initialElapsedMs = (fsPos - fsLines[curIdx].timeMs).coerceAtLeast(0L),
                                 effectKind = Math.floorMod(Math.floorMod(curIdx * 31 + curText.hashCode(), 997), 8),
                                 modifier = Modifier
                             )
@@ -4821,6 +4878,7 @@ fun LyricsFullscreenOverlay(
                                 effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
                                 lineDurationMs = fsIntroEndMs,
                                 lineStartMs = 0L,
+                                initialElapsedMs = fsPos.coerceAtLeast(0L),
                                 enFontFamily = enFontFamily,
                                 camFlow = Math.floorMod(Math.floorMod(title.hashCode(), 997), 7),
                                 tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = "",
@@ -5354,6 +5412,7 @@ fun KaraokeTelopOverlay(
                     effectKind = Math.floorMod(Math.floorMod(title.hashCode(), 997), 8),
                     lineDurationMs = telopIntroEndMs,
                     lineStartMs = 0L,
+                    initialElapsedMs = pos.coerceAtLeast(0L),
                     enFontFamily = enFontFamily,
                     camFlow = Math.floorMod(Math.floorMod(title.hashCode(), 997), 7),
                     tilt3d = false, fontScale = 1f, baseColor = Color.White, songTitle = "",
