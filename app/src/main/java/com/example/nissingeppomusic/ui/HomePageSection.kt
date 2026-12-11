@@ -437,7 +437,8 @@ fun HomePageSection(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                                                 alpha = rackChromeFade
                                                 if (disc3d) {
-                                                transformOrigin = TransformOrigin((animatedDisc2CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc2CenterY / screenHeightDp).coerceIn(-2f, 3f))
+                                                // M530: ライブラリ等と同じく画面中央を支点にして、左右の円盤を同じ水平面に揃える
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
                                                 rotationX = 40f + discTiltX.value * rackTiltFactor
                                                 rotationY = discTiltY.value * rackTiltFactor
                                                 cameraDistance = 6.5f * density
@@ -468,7 +469,8 @@ fun HomePageSection(
             .zIndex(50f)
             .graphicsLayer {
                                                                                 if (disc3d) {
-                                                transformOrigin = TransformOrigin((animatedDisc1CenterX / screenWidthDp).coerceIn(-2f, 3f), (disc1CenterY / screenHeightDp).coerceIn(-2f, 3f))
+                                                // M530: ライブラリ等と同じく画面中央を支点にして、左右の円盤を同じ水平面に揃える
+                                                transformOrigin = TransformOrigin(0.5f, 0.5f)
                                                 rotationX = 40f + discTiltX.value * rackTiltFactor
                                                 rotationY = discTiltY.value * rackTiltFactor
                                                 cameraDistance = 6.5f * density
