@@ -44,18 +44,18 @@ object PlaybackTuningConfig {
 /** ボーカルキャンセルのライブ設定（帯域拡張と同じ流儀: setter 経由で即反映）。 */
 object VocalCancelConfig {
     @Volatile var enabled: Boolean = false
-    @Volatile var level: Float = 0.7f
+    @Volatile var level: Float = 1.0f // M537: 既定値は実測の自然な設定
     /** 中域ブースト（M321）: 声を消した中域のサイド成分を持ち上げる量（0..1）。 */
-    @Volatile var midBoost: Float = 0.5f
+    @Volatile var midBoost: Float = 0.76f
     /** センター高域カット量（M409）: 声域より上のセンター成分を消す量（0..1）。 */
-    @Volatile var highCut: Float = 0.25f
+    @Volatile var highCut: Float = 0f
     /** 間奏バイパス（M409）: オンで、間奏中はカット系を外す。 */
     @Volatile var interludeBypass: Boolean = false
     /** 現在が間奏かどうか（InterludeBypassManager が再生位置と歌詞から判定して書く）。 */
     @Volatile var inInterlude: Boolean = false
-    /** カット帯域の下端・上端 Hz（M322、既定 300Hz〜3.4kHz）。センター幅の段と共用する。 */
-    @Volatile var bandLowHz: Float = 300f
-    @Volatile var bandHighHz: Float = 3400f
+    /** カット帯域の下端・上端 Hz（M322、既定 400Hz〜6kHz＝M537で実測値へ）。センター幅の段と共用する。 */
+    @Volatile var bandLowHz: Float = 400f
+    @Volatile var bandHighHz: Float = 6000f
 }
 
 /**
