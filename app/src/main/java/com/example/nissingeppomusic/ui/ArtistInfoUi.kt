@@ -628,6 +628,7 @@ fun ArtistImagePickerDialog(
                                     bitmap = bmp.asImageBitmap(),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
+                                    alignment = Alignment.TopCenter, // M536: 立ち絵は上寄せ
                                     modifier = Modifier.fillMaxWidth().height(84.dp)
                                 )
                             }
@@ -1109,6 +1110,7 @@ fun ArtistChooserDialog(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter, // M536: 立ち絵は上寄せ
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(10.dp))
