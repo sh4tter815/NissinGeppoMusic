@@ -86,12 +86,15 @@ var done by remember { mutableStateOf(false) }
 LaunchedEffect(allApps) {
     if (allApps.isEmpty() || done) return@LaunchedEffect
     done = true
-    val targets = allApps.distinctBy { it.label + "\u0001" + it.artist + "\u0001" + it.album }
-    // 取得が要る曲だけを先に数える（進み具合を出すため。M396）
-    val work = targets.filter { t ->
-        val fp = t.filePath.ifEmpty { t.packageName }
-        val hasLocal = fp.startsWith("/") && java.io.File(fp.substringBeforeLast('.') + ".lrc").exists()
-        !hasLocal && !LyricsManager.hasLyricsCache(context, t.label, t.artist, t.album)
+    // M538: 全曲分のファイル存在確認をメインスレッドでやると表示直後に固まるのでIOへ逃がす
+    val work = withContext(Dispatchers.IO) {
+        val targets = allApps.distinctBy { it.label + "\u0001" + it.artist + "\u0001" + it.album }
+        // 取得が要る曲だけを先に数える（進み具合を出すため。M396）
+        targets.filter { t ->
+            val fp = t.filePath.ifEmpty { t.packageName }
+            val hasLocal = fp.startsWith("/") && java.io.File(fp.substringBeforeLast('.') + ".lrc").exists()
+            !hasLocal && !LyricsManager.hasLyricsCache(context, t.label, t.artist, t.album)
+        }
     }
     if (work.isEmpty()) return@LaunchedEffect
     var label = "歌詞データを読み込み中…（0/${work.size}）"
