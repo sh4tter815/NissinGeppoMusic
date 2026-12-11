@@ -1382,28 +1382,28 @@ class AppPreferenceManager(private val context: Context) {
         VocalCancelConfig.enabled = v
     }
 
-    fun getVocalCancelLevel(): Float = prefs.getFloat("vocal_cancel_level", 0.7f)
+    fun getVocalCancelLevel(): Float = prefs.getFloat("vocal_cancel_level", 1.0f) // M537: 既定値を実測の自然な設定へ
 
     fun setVocalCancelLevel(v: Float) {
         prefs.edit().putFloat("vocal_cancel_level", v).apply()
         VocalCancelConfig.level = v
     }
 
-    fun getVocalCancelWidth(): Float = prefs.getFloat("vocal_cancel_width", 0f)
+    fun getVocalCancelWidth(): Float = prefs.getFloat("vocal_cancel_width", 0.48f)
 
     fun setVocalCancelWidth(v: Float) {
         prefs.edit().putFloat("vocal_cancel_width", v).apply()
         WideCenterConfig.width = v
     }
 
-    fun getVocalCancelMidBoost(): Float = prefs.getFloat("vocal_cancel_mid_boost", 0.5f)
+    fun getVocalCancelMidBoost(): Float = prefs.getFloat("vocal_cancel_mid_boost", 0.76f)
 
     fun setVocalCancelMidBoost(v: Float) {
         prefs.edit().putFloat("vocal_cancel_mid_boost", v).apply()
         VocalCancelConfig.midBoost = v
     }
 
-    fun getVocalCancelHighCut(): Float = prefs.getFloat("vocal_cancel_high_cut", 0.25f)
+    fun getVocalCancelHighCut(): Float = prefs.getFloat("vocal_cancel_high_cut", 0f)
 
     fun setVocalCancelHighCut(v: Float) {
         prefs.edit().putFloat("vocal_cancel_high_cut", v).apply()
@@ -1428,14 +1428,14 @@ class AppPreferenceManager(private val context: Context) {
         prefs.edit().putStringSet("ignored_local_lrc", cur).apply()
     }
 
-    fun getVocalBandLowHz(): Float = prefs.getFloat("vocal_band_low_hz", 300f)
+    fun getVocalBandLowHz(): Float = prefs.getFloat("vocal_band_low_hz", 400f)
 
     fun setVocalBandLowHz(v: Float) {
         prefs.edit().putFloat("vocal_band_low_hz", v).apply()
         VocalCancelConfig.bandLowHz = v
     }
 
-    fun getVocalBandHighHz(): Float = prefs.getFloat("vocal_band_high_hz", 3400f)
+    fun getVocalBandHighHz(): Float = prefs.getFloat("vocal_band_high_hz", 6000f)
 
     fun setVocalBandHighHz(v: Float) {
         prefs.edit().putFloat("vocal_band_high_hz", v).apply()
