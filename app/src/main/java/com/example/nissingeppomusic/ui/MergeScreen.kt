@@ -2519,7 +2519,12 @@ DisposableEffect(overlayLifecycleOwner) {
                         onSearchClick = { searchPanelOpen = true },
                         onInfoLongPress = { val t = bt; if (t != null) { selectedAppForOption = t } else { if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } } },
                         onInfoClick = if (infoSubj != null) ({ browseFocus.infoPopupOpen = true }) else ({ val t = bt; if (t != null) { selectedAppForOption = t } else if (isLocalPlayback) { val k = currentFavoriteKey; if (k != null) { allApps.firstOrNull { it.filePath == k }?.let { app -> selectedAppForOption = app } } } }),
-                        onArtworkClick = if (browseFocus.track != null) ({ lyricsUi.browseViewerTrack = browseFocus.track }) else null,
+                        // M532: フォーカス中の曲が無い時（リスト式や索引フォーカス時）は再生中の曲を開く。
+                        // 以前は null でタップが無反応になっていた
+                        onArtworkClick = {
+                            val t = browseFocus.track ?: currentFavoriteKey?.let { k -> allApps.firstOrNull { it.filePath == k } }
+                            if (t != null) lyricsUi.browseViewerTrack = t
+                        },
                         modifier = Modifier
                             .padding(start = 28.dp, top = topPaddingDp + 48.dp)
                             .graphicsLayer {
