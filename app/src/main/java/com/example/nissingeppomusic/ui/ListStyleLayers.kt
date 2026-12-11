@@ -143,6 +143,7 @@ private fun TrackListRow(
                     bitmap = art.asImageBitmap(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter, // M536: アーティスト立ち絵は上寄せ
                     modifier = Modifier.fillMaxSize()
                 )
             } else if (app.iconBitmap != null) {
@@ -150,6 +151,7 @@ private fun TrackListRow(
                     bitmap = app.iconBitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter, // M536: アーティスト立ち絵は上寄せ
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
