@@ -514,6 +514,11 @@ fun DiscTouchHalf(
     onHoldingChanged: ((Boolean) -> Unit)? = null,
     discCenterXPx: Float = 0f,
     discCenterYPx: Float = 0f,
+    // M537: 円盤が3D傾きで縦に潰れて見える場合、その傾き角。タップ位置の縦成分を
+    // 潰れる前の座標に戻してから角度を出す（見た目の項目位置と判定を合わせる）
+    tiltBaseX: Float = 0f,
+    // M537: タップとみなす中心からの最大距離（半径比）。広すぎると円盤の外（上のボタン等）まで拾う
+    tapMaxDistFactor: Float = 1.65f,
     onItemTap: ((Int) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
@@ -595,9 +600,11 @@ fun DiscTouchHalf(
                     val tapSlopPx = radiusPx * (18f / 165f)
                     if (tapCb != null && upChange != null && maxDist <= tapSlopPx && stepCount == initialStepCount) {
                         val dx = down.position.x - discCenterXPx
-                        val dyv = down.position.y - discCenterYPx
+                        val dyRaw = down.position.y - discCenterYPx
+                        // M537: 傾きで潰れた見た目の縦位置を、潰れる前の座標へ戻す
+                        val dyv = if (tiltBaseX != 0f) dyRaw / cos(Math.toRadians(tiltBaseX.toDouble())).toFloat().coerceIn(0.5f, 1f) else dyRaw
                         val dist = sqrt(dx * dx + dyv * dyv)
-                        if (dist >= radiusPx * 0.55f && dist <= radiusPx * 1.65f) {
+                        if (dist >= radiusPx * 0.55f && dist <= radiusPx * tapMaxDistFactor) {
                             val tapDeg = Math.toDegrees(atan2(dyv.toDouble(), dx.toDouble())).toFloat()
                             val rot = st.rotationAnim.value
                             val base = if (isRight) 180f else 0f

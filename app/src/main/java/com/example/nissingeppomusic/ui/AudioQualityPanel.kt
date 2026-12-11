@@ -600,7 +600,7 @@ fun KaraokeCategoryControls(
     onVocalCancelWidthChange: (Float) -> Unit,
     vocalCancelMidBoost: Float,
     onVocalCancelMidBoostChange: (Float) -> Unit,
-    vocalCancelHighCut: Float = 0.25f,
+    vocalCancelHighCut: Float = 0f, // M537: 既定値は実測の自然な設定
     onVocalCancelHighCutChange: (Float) -> Unit = {},
     interludeBypass: Boolean = false,
     onToggleInterludeBypass: () -> Unit = {},
