@@ -21,7 +21,10 @@ import com.example.nissingeppomusic.ui.featArtistNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
@@ -84,6 +87,11 @@ class MusicRepository(private val context: Context) {
         private var cachedTracks: List<AppInfo>? = null
         private var cachedRecords: List<TrackRecord>? = null
         private val albumArtCache = LruCache<Long, Bitmap>(24)
+
+        // 一覧表示用サムネイル（最大256px）のキャッシュ（M538）。
+        // 一覧のAppInfo自体が全曲分のビットマップを保持するので、ここは参照を持つだけ。
+        // 起動時の即時表示→差分更新の2回目の構築で再デコードしないためのもの
+        private val thumbArtCache = LruCache<Long, Bitmap>(8192)
 
         // 選択中（再生中）の曲専用の原画キャッシュ（M429で共有化: 別インスタンスからの差し替え・
         // 削除でも evict が効くように、通常表示用の保存キャッシュとは別にメモリ保持する）
@@ -489,7 +497,10 @@ class MusicRepository(private val context: Context) {
         // 除外フォルダ配下の曲はライブラリに表示しない
         val visibleRecords = records.filter { !isExcluded(it.filePath) }
 
-        val tracks = visibleRecords.map { rec ->
+        // M538: アートのサムネイルデコードが起動時の支配的なコストなので並列化する
+        val tracks = runBlocking(Dispatchers.Default) {
+            visibleRecords.chunked(64).map { chunk ->
+                async(Dispatchers.IO) { chunk.map { rec ->
             val isHidden = hiddenSet.contains(rec.uriString)
             val isNigate = nigateSet.contains(rec.uriString)
             val isFavorite = favoritesSet.contains(rec.uriString)
@@ -538,20 +549,27 @@ class MusicRepository(private val context: Context) {
                     }
                 }
             )
+                } }
+            }.awaitAll().flatten()
         }
 
+        // M538: ソートキーは比較のたびに作り直さず、先に全曲分を計算しておく
         fun sortKeyOf(song: AppInfo): String = when (sortMode) {
             "artist" -> song.artist
             "album" -> song.album
             else -> if (song.customYomi.isNotBlank()) song.customYomi else song.label
         }
-        return tracks.sortedWith(
-            compareBy(
-                // 並び順も頭文字と同じく冒頭の括弧・引用符を飛ばして決める（M411。飛ばさないと『』始まりの曲が頭文字の行と違う位置に並ぶ）
-                { toHiragana(stripIndexPrefix(sortKeyOf(it)).lowercase()) },
-                { toHiragana(stripIndexPrefix(if (it.customYomi.isNotBlank()) it.customYomi else it.label).lowercase()) }
-            )
-        )
+        return tracks
+            .map { song ->
+                Triple(
+                    // 並び順も頭文字と同じく冒頭の括弧・引用符を飛ばして決める（M411。飛ばさないと『』始まりの曲が頭文字の行と違う位置に並ぶ）
+                    toHiragana(stripIndexPrefix(sortKeyOf(song)).lowercase()),
+                    toHiragana(stripIndexPrefix(if (song.customYomi.isNotBlank()) song.customYomi else song.label).lowercase()),
+                    song
+                )
+            }
+            .sortedWith(compareBy({ it.first }, { it.second }))
+            .map { it.third }
     }
 
     /** 関係者クレジットを保存する（M454） */
@@ -701,8 +719,36 @@ class MusicRepository(private val context: Context) {
      * デコードに失敗した曲には「アートなし」マーカー (.none) を置き、毎回の再試行を防ぐ。
      * forceRetry=true のときはマーカーを無視して再デコードする（スキャン・差分更新で取り直した曲用）。
      */
+    /** 一覧表示用に最大256pxまで落としてデコードする（M538）。
+     *  保存済みアートは最大900pxあり、全曲分を原寸で読むのが起動時の支配的なコストだった。
+     *  大きく出す場所（ホームの大円盤・ビューア）は原画を別途読み込むので、ここは小さいままでよい */
+    private fun decodeArtThumb(file: File): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 256) sample *= 2
+        BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+    } catch (_: Exception) {
+        null
+    }
+
     private fun loadArtBitmap(rec: TrackRecord, allowSourceDecode: Boolean, forceRetry: Boolean = false): Bitmap? {
         val memKey = rec.memKey()
+        if (!allowSourceDecode) {
+            // 一覧構築用（M538）: サムネイルだけを読み、原寸キャッシュとは分ける
+            // （ビューア等が原寸を要求したときにサムネイルを返さないため）
+            thumbArtCache.get(memKey)?.let { return it }
+            val thumbFile = when {
+                customArtFile(rec.artKey()).exists() -> customArtFile(rec.artKey())
+                artFile(rec.artKey()).exists() -> artFile(rec.artKey())
+                File(artDir(), "${rec.artKey()}.none").exists() && !forceRetry -> return null
+                legacyArtFile(rec.artKey()).exists() -> legacyArtFile(rec.artKey())
+                else -> return null
+            }
+            val thumb = decodeArtThumb(thumbFile) ?: return null
+            thumbArtCache.put(memKey, thumb)
+            return thumb
+        }
         albumArtCache.get(memKey)?.let { return it }
 
         // 手動で差し替えたジャケット（M429）があれば最優先で使う
@@ -809,7 +855,7 @@ class MusicRepository(private val context: Context) {
             FileOutputStream(customArtFile(rec.artKey())).use { out ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
-            albumArtCache.remove(rec.memKey())
+            albumArtCache.remove(rec.memKey()); thumbArtCache.remove(rec.memKey())
             hiResArtCache.remove(rec.artKey())
             true
         } catch (_: Exception) {
@@ -836,7 +882,7 @@ class MusicRepository(private val context: Context) {
             FileOutputStream(customArtFile(rec.artKey())).use { out ->
                 scaled.compress(Bitmap.CompressFormat.JPEG, 95, out)
             }
-            albumArtCache.remove(rec.memKey())
+            albumArtCache.remove(rec.memKey()); thumbArtCache.remove(rec.memKey())
             hiResArtCache.remove(rec.artKey())
             true
         } catch (_: Exception) {
@@ -848,7 +894,7 @@ class MusicRepository(private val context: Context) {
     fun deleteCustomArtwork(filePath: String, uriString: String) {
         val rec = cachedRecords?.firstOrNull { it.filePath == filePath || it.uriString == uriString } ?: return
         try { customArtFile(rec.artKey()).delete() } catch (_: Exception) { }
-        albumArtCache.remove(rec.memKey())
+        albumArtCache.remove(rec.memKey()); thumbArtCache.remove(rec.memKey())
         hiResArtCache.remove(rec.artKey())
     }
 
