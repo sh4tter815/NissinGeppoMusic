@@ -98,6 +98,7 @@ fun SongInfoHeader(
                         bitmap = cur.artwork.asImageBitmap(),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter, // M536: アーティスト立ち絵は上寄せ（正方形ジャケットには無影響）
                         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
                             .then(if (onArtworkClick != null) Modifier.pointerInput(onArtworkClick, onInfoLongPress) { detectTapGestures(onTap = { onArtworkClick() }, onLongPress = { onInfoLongPress?.invoke() }) } else Modifier)
                     )
