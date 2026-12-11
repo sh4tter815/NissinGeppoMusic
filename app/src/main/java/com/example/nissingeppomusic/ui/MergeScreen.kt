@@ -1573,6 +1573,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         var lastSampleMs = 0L
                         var fastScroll = false
                         snapshotFlow { trackDiscState.rotationAnim.value to trackDiscState.isScrolling }.collect { (rot, scrolling) ->
+                            if (settings.uiStyleLibrary == "list") return@collect
                             // 速いスクロール中はヘッダー・背景を更新しない（M224。遅い時は随時、止まったら必ず追従）
                             val nowMs = System.currentTimeMillis()
                             if (lastRot.isNaN()) {
@@ -1710,6 +1711,25 @@ DisposableEffect(overlayLifecycleOwner) {
                                     yomiEditState.startLongPress(allApps, repo.prefManager.getYomiMap(), repo.prefManager.getEstimatedYomiKeys(), app)
                                 } else {
                                     selectedAppForOption = app
+                                }
+                            },
+                            // M535: リスト真ん中の項目をフォーカス対象にしてヘッダー・背景を追従させる
+                            onCenterItemChange = { app ->
+                                when {
+                                    app == null -> Unit
+                                    app.packageName.startsWith("artist::") -> {
+                                        browseFocus.infoSubject = InfoSubject.Artist(app.packageName.removePrefix("artist::"))
+                                        if (browseFocus.track != app) browseFocus.track = app
+                                    }
+                                    app.packageName.startsWith("album::") -> {
+                                        browseFocus.infoSubject = InfoSubject.Album(app.packageName.removePrefix("album::"), app.artist)
+                                        if (browseFocus.track != app) browseFocus.track = app
+                                    }
+                                    else -> {
+                                        browseFocus.infoSubject = null
+                                        browseFocus.infoPopupOpen = false
+                                        if (browseFocus.track != app) browseFocus.track = app
+                                    }
                                 }
                             },
                             modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = headerTopDp + 130.dp, end = 10.dp, bottom = 148.dp)
@@ -1911,6 +1931,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         var lastSampleMs = 0L
                         var fastScroll = false
                         snapshotFlow { folderAppDiscState.rotationAnim.value to folderAppDiscState.isScrolling }.collect { (rot, scrolling) ->
+                            if (settings.uiStyleFolder == "list" && !isEditingFolder) return@collect
                             // 速いスクロール中はヘッダー・背景を更新しない（M224。遅い時は随時、止まったら必ず追従）
                             val nowMs = System.currentTimeMillis()
                             if (lastRot.isNaN()) {
@@ -2044,6 +2065,26 @@ DisposableEffect(overlayLifecycleOwner) {
                                     yomiEditState.start(folderDiscItems.mapNotNull { (it as? DiscItem.AppEntry)?.app }, app)
                                 } else {
                                     selectedAppForOption = app
+                                }
+                            },
+                            // M535: リスト真ん中の項目をフォーカス対象にしてヘッダー・背景を追従させる
+                            onCenterItemChange = { app ->
+                                when {
+                                    app == null -> Unit
+                                    app.packageName.startsWith("artist::") -> {
+                                        browseFocus.infoSubject = InfoSubject.Artist(app.packageName.removePrefix("artist::"))
+                                        if (browseFocus.track?.packageName != app.packageName) browseFocus.track = app
+                                    }
+                                    app.packageName.startsWith("album::") -> {
+                                        browseFocus.infoSubject = InfoSubject.Album(app.packageName.removePrefix("album::"), app.artist)
+                                        if (browseFocus.track?.packageName != app.packageName) browseFocus.track = app
+                                    }
+                                    app.filePath.isNotBlank() || app.packageName.startsWith("ext|") -> {
+                                        browseFocus.infoSubject = null
+                                        browseFocus.infoPopupOpen = false
+                                        if (browseFocus.track?.packageName != app.packageName) browseFocus.track = app
+                                    }
+                                    else -> Unit
                                 }
                             },
                             modifier = Modifier.fillMaxSize().padding(start = 188.dp, top = headerTopDp + 130.dp, end = 10.dp, bottom = 148.dp)
