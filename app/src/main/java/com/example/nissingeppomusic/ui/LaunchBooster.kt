@@ -38,8 +38,8 @@ class LaunchBooster {
         if (i >= 0) busyLabels[i] = newLabel
     }
 
-    /** 起動スキャンで追加・変更が判明した時に、一瞬だけ出す「最新情報に更新中」の表示状態（M380） */
-    var updateNoticeVisible by mutableStateOf(false)
+    /** 保存済みライブラリがあるか（M529: 構築中ダイアログを初回インストール時だけに限定する） */
+    var hasSavedLibrary by mutableStateOf(false)
         private set
 
     /** 初回ロード: 保存済みレコードを即表示し、差分スキャンは裏で回して後から差し替える。
@@ -57,38 +57,21 @@ class LaunchBooster {
         scope.launch {
             busyStart("ライブラリを更新中…")
             try {
-                val saved = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
+                // M529: 差分更新は裏で静かに行い、完了したら一覧を差し替えるだけにする
+                // （「更新中」ダイアログの表示は廃止）
                 val full = repo.getInstalledApps()
-                // M380: 前回の保存分と比べて追加・変更があれば、新しい一覧を反映する時に
-                // 「ライブラリを最新情報に更新中…」を一瞬だけ出す（初回起動は saved が無いので出さない）
-                if (saved != null && hasLibraryChanges(saved, full)) {
-                    updateNoticeVisible = true
-                    launch {
-                        delay(1400)
-                        updateNoticeVisible = false
-                    }
-                }
                 onFull(full)
             } finally {
                 busyEnd("ライブラリを更新中…")
             }
         }
         scope.launch {
+            hasSavedLibrary = withContext(Dispatchers.IO) { repo.hasSavedLibrary() }
             val fast = withContext(Dispatchers.IO) { repo.loadSavedTracksFast() }
             if (fast != null && isEmpty()) {
                 onFast(fast)
             }
         }
-    }
-}
-
-/** 前回の保存分とスキャン結果の差分検知（M380）: 曲の増減と、タイトル／アーティスト／アルバムの変更を見る */
-private fun hasLibraryChanges(saved: List<AppInfo>, full: List<AppInfo>): Boolean {
-    if (saved.size != full.size) return true
-    val byPath = saved.associateBy { it.filePath }
-    return full.any { t ->
-        val s = byPath[t.filePath]
-        s == null || s.label != t.label || s.artist != t.artist || s.album != t.album
     }
 }
 

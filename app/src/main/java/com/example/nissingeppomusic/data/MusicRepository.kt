@@ -102,6 +102,16 @@ class MusicRepository(private val context: Context) {
     suspend fun getInstalledApps(): List<AppInfo> = getMusicTracks()
 
     /**
+     * 保存済みライブラリがあるか（M529）。構築中ダイアログを初回インストール時だけに
+     * 限定するための軽い確認で、全レコードは読まない
+     */
+    fun hasSavedLibrary(): Boolean = try {
+        libraryDb.getMetaValue("library_built_v1") == "1" || cacheFile().exists()
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
      * 保存済みレコードだけを即座に返す（差分スキャンなし、キャッシュには触らない）。
      * 起動直後の即時表示用（M173）。保存が無ければ null。
      */
@@ -134,7 +144,7 @@ class MusicRepository(private val context: Context) {
             cachedRecords = records
         } else if (forceRefresh) {
             // 設定画面の「ライブラリを更新」など: 差分更新のみ行う
-            val updated = applyDiff(records)
+            val updated = applyDiff(records, forcePrescan = true)
             if (updated != null) {
                 records = updated
                 cachedRecords = updated
@@ -175,7 +185,7 @@ class MusicRepository(private val context: Context) {
     suspend fun rescanLibrary(): List<AppInfo> = withContext(Dispatchers.IO) {
         // 再スキャンは最初からやり直す操作なので、削除IDリストも解除する（M423）
         try { libraryDb.setMetaValue(removedIdsKey, "") } catch (_: Exception) {}
-        val records = fullScan()
+        val records = fullScan(forcePrescan = true)
         cachedRecords = records
         healTargetRecords = null
         val result = buildAppInfoList(records)
@@ -225,18 +235,39 @@ class MusicRepository(private val context: Context) {
         invalidateCache()
     }
 
+    // M529: 一度スキャンを依頼したパスは30日間再依頼しない（登録されなかったファイルや
+    // 消えたパスの後始末を毎起動繰り返して、起動時の待ち時間が長くなっていたため）。
+    // 手動のライブラリ更新／再スキャン（force）では間引きを無効化する
+    private val prescanSkipKey = "prescan_skip_v1"
+    private val prescanSkipMs = 30L * 24 * 60 * 60 * 1000
+
+    private fun loadPrescanSkip(nowMs: Long): MutableMap<String, Long> {
+        val map = mutableMapOf<String, Long>()
+        try {
+            libraryDb.getMetaValue(prescanSkipKey)?.lineSequence()?.forEach { line ->
+                val tab = line.indexOf('\t')
+                if (tab <= 0) return@forEach
+                val at = line.substring(0, tab).toLongOrNull() ?: return@forEach
+                if (nowMs - at < prescanSkipMs) map[line.substring(tab + 1)] = at
+            }
+        } catch (_: Exception) {}
+        return map
+    }
+
     /**
      * MediaStore未登録の新規ファイルと、消えたファイルの後始末をメディアスキャナへ依頼する（M423）。
      * 新規は Music／Downloads と既知曲のフォルダを歩いて集め、消えた分は既知パスの存在確認で拾う。
      * 対象が無ければ即座に戻る。スキャン完了（または20秒のタイムアウト）まで待つ
      */
-    private suspend fun prescanMediaStore(known: List<TrackRecord>) {
+    private suspend fun prescanMediaStore(known: List<TrackRecord>, force: Boolean = false) {
         LibraryBuildProgress.note("端末の曲を探しています…")
+        val nowMs = System.currentTimeMillis()
+        val skipMap = if (force) mutableMapOf() else loadPrescanSkip(nowMs)
         val knownPaths = known.map { it.filePath }.filter { it.isNotBlank() }
         val targets = LinkedHashSet<String>()
         for (p in knownPaths) {
             try {
-                if (!File(p).exists()) targets.add(p)
+                if (!File(p).exists() && p !in skipMap) targets.add(p)
             } catch (_: Exception) {}
         }
         val roots = LinkedHashSet<File>()
@@ -255,11 +286,18 @@ class MusicRepository(private val context: Context) {
                     if (examined > 6000 || targets.size > 2000) break
                     if (!f.isFile) continue
                     examined++
-                    if (f.extension.lowercase() in audioExt && f.absolutePath !in knownSet) targets.add(f.absolutePath)
+                    if (f.extension.lowercase() in audioExt && f.absolutePath !in knownSet && f.absolutePath !in skipMap) targets.add(f.absolutePath)
                 }
             } catch (_: Exception) {}
         }
         if (targets.isEmpty()) return
+        // 依頼したパスを記録し、次回以降30日間は再依頼しない（M529）。
+        // 登録に成功した分は既知パスになるので、記録が残っていても実害はない
+        try {
+            targets.forEach { if ('\n' !in it) skipMap[it] = nowMs }
+            val kept = skipMap.entries.sortedByDescending { it.value }.take(3000)
+            libraryDb.setMetaValue(prescanSkipKey, kept.joinToString("\n") { "${it.value}\t${it.key}" })
+        } catch (_: Exception) {}
         try {
             withTimeoutOrNull(20000) {
                 suspendCancellableCoroutine<Unit> { cont ->
@@ -275,8 +313,8 @@ class MusicRepository(private val context: Context) {
 
     // ---------------- スキャン / 差分更新 ----------------
 
-    private suspend fun fullScan(): List<TrackRecord> {
-        prescanMediaStore(loadRecordsFromDisk() ?: emptyList())
+    private suspend fun fullScan(forcePrescan: Boolean = false): List<TrackRecord> {
+        prescanMediaStore(loadRecordsFromDisk() ?: emptyList(), force = forcePrescan)
         val records = queryTrackRecords(null, null)
         // 初回だけアートを全曲分デコードしてアプリ内に保存する（除外フォルダ配下は除く）
         LibraryBuildProgress.start(records.size)
@@ -302,8 +340,8 @@ class MusicRepository(private val context: Context) {
      * MediaStoreの (ID, DATE_MODIFIED) だけを軽く問い合わせて差分を検出し、
      * 追加・変更された曲だけを取り直す。変化がなければ null を返す。
      */
-    private suspend fun applyDiff(old: List<TrackRecord>): List<TrackRecord>? {
-        prescanMediaStore(old)
+    private suspend fun applyDiff(old: List<TrackRecord>, forcePrescan: Boolean = false): List<TrackRecord>? {
+        prescanMediaStore(old, force = forcePrescan)
         val removedTrackIds = loadRemovedTrackIds()
         val current = (queryIdAndDateModified() ?: return null).filterKeys { it !in removedTrackIds }
         val oldById = old.associateBy { it.id }
@@ -549,6 +587,7 @@ class MusicRepository(private val context: Context) {
             }
             cacheFile().writeText(root.toString())
         } catch (_: Exception) {}
+        try { libraryDb.setMetaValue("library_built_v1", "1") } catch (_: Exception) {}
         // リレーショナルDBへも保存する（M398: 移行期の併記。読み込みはDB優先）
         try {
             libraryDb.saveTracks(records, prefManager.getYomiMap())

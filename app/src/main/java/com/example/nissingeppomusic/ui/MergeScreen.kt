@@ -2592,10 +2592,9 @@ DisposableEffect(overlayLifecycleOwner) {
             }
         }
 
-        // 初回起動時のライブラリ構築中／更新中オーバーレイ（M380）
+        // 初回インストール時のライブラリ構築中オーバーレイ（M380、M529で初回のみに限定）
         LibraryLoadingOverlay(
-            loading = allApps.isEmpty() && launchBooster.busyCount > 0,
-            updating = launchBooster.updateNoticeVisible
+            loading = allApps.isEmpty() && launchBooster.busyCount > 0 && !launchBooster.hasSavedLibrary
         )
 
         // 複数アーティストの候補選択（M363）

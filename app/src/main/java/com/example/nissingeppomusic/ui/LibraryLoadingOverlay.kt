@@ -34,15 +34,16 @@ import com.example.nissingeppomusic.ui.components.LocalLauncherFontFamily
 import kotlinx.coroutines.delay
 
 /**
- * ライブラリの構築中／更新中オーバーレイ（M380）。
- * 構築中（初回起動）は、短時間で終わる通常起動では出ないよう少し待ってから表示する。
- * 更新中（次回以降の起動で追加・変更が判明した時）は、LaunchBooster 側の短い表示時間そのまま出す。
+ * ライブラリの構築中オーバーレイ（M380）。
+ * M529: 表示は初回インストール時の構築中だけに限定した（次回以降の起動は
+ * 保存済み一覧を即表示し、差分更新は裏で静かに行う）。短時間で終わる場合は
+ * 出ないよう少し待ってから表示する。
  * M419: 全面ダイアログで出し、背後をぼかして操作を受け付けないようにした。
  * M436: アイコンを廃止し、ぐるぐるは文言の左へ。何を読み取っているかの小さいログと
  * 件数（N/M）を文言の下に出し、画面の一番下に進行状況のバーを出す。
  */
 @Composable
-fun LibraryLoadingOverlay(loading: Boolean, updating: Boolean) {
+fun LibraryLoadingOverlay(loading: Boolean) {
     var showLoading by remember { mutableStateOf(false) }
     LaunchedEffect(loading) {
         if (loading) {
@@ -52,8 +53,7 @@ fun LibraryLoadingOverlay(loading: Boolean, updating: Boolean) {
             showLoading = false
         }
     }
-    val show = updating || showLoading
-    if (!show) return
+    if (!showLoading) return
     val fontFamily = LocalLauncherFontFamily.current
     Dialog(
         onDismissRequest = {},
@@ -75,7 +75,7 @@ fun LibraryLoadingOverlay(loading: Boolean, updating: Boolean) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (updating) "ライブラリを最新情報に更新中…" else "ライブラリを構築中…",
+                        text = "ライブラリを構築中…",
                         color = Color.White,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
