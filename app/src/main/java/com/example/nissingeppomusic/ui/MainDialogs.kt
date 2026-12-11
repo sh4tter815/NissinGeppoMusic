@@ -351,6 +351,7 @@ fun ArtworkViewerDialog(
                     bitmap = info.image.asImageBitmap(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter, // M536: 立ち絵は顔が上にあるので上寄せ
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
