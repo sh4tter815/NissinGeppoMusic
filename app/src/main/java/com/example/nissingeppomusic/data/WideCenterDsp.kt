@@ -11,7 +11,7 @@ import kotlin.math.sin
 
 /** センター幅のライブ設定（M309）。幅は AppPreferenceManager の setter が書く。 */
 object WideCenterConfig {
-    @Volatile var width: Float = 0f
+    @Volatile var width: Float = 0.48f // M537: 既定値は実測の自然な設定
 
     /** WideCenterProcessor が onConfigure で書くフレーム遅延（ms）。歌詞同期の補償用。 */
     @Volatile var frameLatencyMs: Int = 0
