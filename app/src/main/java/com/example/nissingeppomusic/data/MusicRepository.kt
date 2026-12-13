@@ -927,7 +927,15 @@ class MusicRepository(private val context: Context) {
                 return fromCustom
             }
         }
-        val raw = decodeArtFromSource(rec.albumId, rec.filePath) ?: return null
+        // M539: 曲自身の絵を最優先する。アルバム名が「ダウンロード」等のまとめ名だと、
+        // アルバム共通アート（同じアルバム名の別曲の絵）が充てられてしまうため、
+        // アルバムアートへのフォールバックは最後にする。保存済みの曲別アート
+        // （ライブラリで表示されている絵）もアルバム共通より優先する
+        val raw = decodeEmbeddedArt(rec.filePath)
+            ?: artFile(key).takeIf { it.exists() }?.let { try { BitmapFactory.decodeFile(it.absolutePath) } catch (_: Exception) { null } }
+            ?: legacyArtFile(key).takeIf { it.exists() }?.let { try { BitmapFactory.decodeFile(it.absolutePath) } catch (_: Exception) { null } }
+            ?: decodeAlbumArt(rec.albumId)
+            ?: return null
         // getPixel等の画素アクセスに備え、HARDWAREビットマップはソフトウェアへ変換する
         val decoded = if (raw.config == Bitmap.Config.HARDWARE) {
             raw.copy(Bitmap.Config.ARGB_8888, false) ?: raw
@@ -949,21 +957,40 @@ class MusicRepository(private val context: Context) {
     private fun decodeArtFromSource(albumId: Long, filePath: String): Bitmap? {
         // まず曲ファイル自体に埋め込まれた絵を読む（アルバム単位の絵だと、同じアルバムタグの
         // ダウンロード音源が全部同じ絵になってしまうため）。無い場合だけアルバムアートへ寄せる
+        return decodeEmbeddedArt(filePath) ?: decodeAlbumArt(albumId)
+    }
+
+    /** 曲ファイル自体に埋め込まれた絵だけを読む（M539）。
+     *  MediaMetadataRetriever が読めない形式（opus等で埋め込みサムネイルが取れない）では
+     *  jaudiotagger でタグ内の絵を読む */
+    private fun decodeEmbeddedArt(filePath: String): Bitmap? {
         try {
             val retriever = android.media.MediaMetadataRetriever()
             try {
                 retriever.setDataSource(filePath)
                 val artBytes = retriever.embeddedPicture
                 if (artBytes != null) {
-                    // デコードできない形式だった場合は null を返さず、アルバムアートへフォールバックする
                     BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)?.let { return it }
                 }
             } finally {
                 retriever.release()
             }
         } catch (_: Exception) {
-            // 埋め込み絵が読めない場合はアルバムアートへフォールバックする
         }
+        return try {
+            val bytes = org.jaudiotagger.audio.AudioFileIO.read(File(filePath)).tag?.firstArtwork?.binaryData
+            if (bytes != null && bytes.isNotEmpty()) {
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** アルバム共通アート（MediaStoreのアルバム単位の絵）。曲自身の絵が無い場合の最後の手段 */
+    private fun decodeAlbumArt(albumId: Long): Bitmap? {
         val albumArtUri = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
