@@ -1167,6 +1167,11 @@ fun PvLyricLine(
             }
         )
     }
+    // M540: 行同期（文字同期なし）の行は、表示開始時点の経過時間を入場の起点にする。
+    // 行時計は再生位置駆動（M534）なので、行の切り替わり検出が遅れると
+    // 入場アニメーションが過ぎた分だけスキップされて一瞬で全文字が出てしまっていた。
+    // 表示された瞬間から1文字50msずつずらして入場させる
+    val entryBaseMs = remember { if (words.isEmpty() && !exiting) lineClock.value else 0L }
     if (!exiting) {
         LaunchedEffect(Unit) {
             var freeRunStart = -1L
@@ -1813,6 +1818,7 @@ fun PvLyricLine(
                         arrowUnder = chunkArrow && ru == "行",
                         swayScale = if (unitCensored) 0f else if (bigText) 2.8f else 1f,
                         entryDelayMs = unitDelayMs,
+                        entryBaseMs = entryBaseMs,
                         partsEntry = partsEntry,
                         wordParts = unitParts,
                         bounce = unitBounce,
@@ -1890,6 +1896,7 @@ fun PvLyricUnit(
     baseColor: Color = Color.White,
     arrowUnder: Boolean = false,
     entryDelayMs: Long = -1L,
+    entryBaseMs: Long = 0L,
     partsEntry: Boolean = false,
     wordParts: Boolean = false,
     bounce: Boolean = false,
@@ -1914,8 +1921,9 @@ fun PvLyricUnit(
     lineClock: State<Long>
 ) {
     val pvEaseIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
-    // 文字同期がある行では実時刻ディレイ、無い行では従来の等間隔ディレイで入場する
-    val effDelayMs = if (entryDelayMs >= 0L) entryDelayMs else staggerIndex * 45L
+    // 文字同期がある行では実時刻ディレイ、無い行（行同期）では表示開始から
+    // 1文字50msずつずらして入場する（M540）
+    val effDelayMs = if (entryDelayMs >= 0L) entryDelayMs else entryBaseMs + staggerIndex * 50L
     val uSeed = staggerIndex
     // M158b: ユニットごとの時計は廃止し、行共有クロック（lineClock）からの閉形式で各アニメーション値を計算する
     val uAnimVal by remember(lineClock, effDelayMs, exiting) {
