@@ -1785,6 +1785,12 @@ fun PvLyricLine(
                     val censorStartHere = censorStartArr.getOrElse(rIdx) { 0f }
                     val censorEndHere = censorEndArr.getOrElse(rIdx) { 0f }
                     val unitCensored = censorEndHere > censorStartHere
+                    // M541: 入場の種類を文字ごとにランダムに混ぜる。
+                    // 通常イージング50%／パーツ分解（合体）25%／バネ（跳ね）25%。
+                    // 単語由来の跳ね・分解と検閲文字は従来どおり優先する
+                    val entryMix = Math.floorMod(baseSeed * 13 + gi * 29, 100)
+                    val randomParts = !unitParts && !unitBounce && !unitCensored && entryMix in 50 until 75
+                    val randomBounce = !unitParts && !unitBounce && !unitCensored && entryMix >= 75
                     PvLyricUnit(
                         bold = bold,
                         unitText = ru,
@@ -1819,9 +1825,9 @@ fun PvLyricLine(
                         swayScale = if (unitCensored) 0f else if (bigText) 2.8f else 1f,
                         entryDelayMs = unitDelayMs,
                         entryBaseMs = entryBaseMs,
-                        partsEntry = partsEntry,
+                        partsEntry = partsEntry || randomParts,
                         wordParts = unitParts,
-                        bounce = unitBounce,
+                        bounce = unitBounce || randomBounce,
                         quake = unitQuake,
                         repeatIndex = repeatIdxHere,
                         repeatCount = repeatLenHere,
