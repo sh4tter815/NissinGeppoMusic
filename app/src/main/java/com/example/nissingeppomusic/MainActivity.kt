@@ -14,6 +14,7 @@ import com.example.nissingeppomusic.ui.MergeScreen
 import com.example.nissingeppomusic.ui.NetworkConfirmHost
 import com.example.nissingeppomusic.ui.components.NetworkSwitchOverlay
 import com.example.nissingeppomusic.ui.components.WarmupIndicator
+import com.example.nissingeppomusic.ui.components.BlackNavigationBarScrim
 import com.example.nissingeppomusic.ui.components.DownloadedFontStore
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -53,6 +54,8 @@ class MainActivity : ComponentActivity() {
                 WarmupIndicator()
                 // 回線切り替わり（Wi-Fi⇔モバイル）の中央通知（M390）
                 NetworkSwitchOverlay()
+                // ナビゲーションバーの下地を黒に固定する（M542。明るいアートワークでも白くならないように）
+                BlackNavigationBarScrim()
             }
         }
     }
