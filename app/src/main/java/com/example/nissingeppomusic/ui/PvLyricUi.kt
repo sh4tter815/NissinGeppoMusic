@@ -1785,12 +1785,16 @@ fun PvLyricLine(
                     val censorStartHere = censorStartArr.getOrElse(rIdx) { 0f }
                     val censorEndHere = censorEndArr.getOrElse(rIdx) { 0f }
                     val unitCensored = censorEndHere > censorStartHere
-                    // M541: 入場の種類を文字ごとにランダムに混ぜる。
-                    // 通常イージング50%／パーツ分解（合体）25%／バネ（跳ね）25%。
+                    // M541/M543: 入場の種類を文字ごとにランダムに混ぜる。
+                    // 通常イージング40%／パーツ分解（合体）20%／バネ（跳ね）20%／回転20%。
                     // 単語由来の跳ね・分解と検閲文字は従来どおり優先する
                     val entryMix = Math.floorMod(baseSeed * 13 + gi * 29, 100)
-                    val randomParts = !unitParts && !unitBounce && !unitCensored && entryMix in 50 until 75
-                    val randomBounce = !unitParts && !unitBounce && !unitCensored && entryMix >= 75
+                    val randomParts = !unitParts && !unitBounce && !unitCensored && entryMix in 40 until 60
+                    val randomBounce = !unitParts && !unitBounce && !unitCensored && entryMix in 60 until 80
+                    val randomSpin = !unitParts && !unitBounce && !unitCensored && entryMix >= 80
+                    // バネの方向（0=上から/1=下から/2=左から/3=右から）と回転の向き
+                    val bounceDirHere = Math.floorMod(baseSeed * 7 + gi * 17, 4)
+                    val spinSignHere = if (Math.floorMod(baseSeed * 11 + gi * 23, 2) == 0) 1f else -1f
                     PvLyricUnit(
                         bold = bold,
                         unitText = ru,
@@ -1828,6 +1832,9 @@ fun PvLyricLine(
                         partsEntry = partsEntry || randomParts,
                         wordParts = unitParts,
                         bounce = unitBounce || randomBounce,
+                        bounceDir = bounceDirHere,
+                        spinEntry = randomSpin,
+                        spinSign = spinSignHere,
                         quake = unitQuake,
                         repeatIndex = repeatIdxHere,
                         repeatCount = repeatLenHere,
@@ -1906,6 +1913,9 @@ fun PvLyricUnit(
     partsEntry: Boolean = false,
     wordParts: Boolean = false,
     bounce: Boolean = false,
+    bounceDir: Int = 0,
+    spinEntry: Boolean = false,
+    spinSign: Float = 1f,
     quake: Boolean = false,
     repeatIndex: Int = -1,
     repeatCount: Int = 0,
@@ -2132,7 +2142,22 @@ fun PvLyricUnit(
                     if (swayScale > 1f) rotationZ += sin(ph + 0.7f) * 2.4f * (swayScale - 1f)
                     translationX = dir.first * 52f * (1f - a) + swx * a + if (effectKind == 4 && fxTVal < 1f) sin(fxTVal * 55f + uSeed * 2.7f) * 5f * (1f - fxTVal) else 0f
                     translationY = dir.second * 52f * (1f - a) + swy * a + if (effectKind == 7) sin(a * 6.2832f + uSeed * 0.8f) * 15f * (1f - a) else 0f
-                    if (bounce) translationY -= bounceLift.value * uSize.value * 1.15f
+                    if (bounce) {
+                        // M543: バネは4方向ランダム（上/下/左/右から飛び込んで跳ね返る）
+                        val bl = bounceLift.value * uSize.value * 1.15f
+                        when (bounceDir) {
+                            1 -> translationY += bl
+                            2 -> translationX -= bl
+                            3 -> translationX += bl
+                            else -> translationY -= bl
+                        }
+                    }
+                    if (spinEntry) {
+                        // M543: イーズアウト（速く入って減速）しながら約45度回転して収まる
+                        val st = ((lineClock.value - effDelayMs).toFloat() / 450f).coerceIn(0f, 1f)
+                        val se = 1f - (1f - st) * (1f - st) * (1f - st)
+                        rotationZ += spinSign * 45f * (1f - se)
+                    }
                     if (quake) {
                         val qp = (lineClock.value % 300L).toFloat() / 300f * 6.2832f
                         translationX += sin(qp * 3f + uSeed * 2.2f) * 1.7f
