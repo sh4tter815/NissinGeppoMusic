@@ -80,6 +80,9 @@ fun PaletteEffects(
             state.currentThumbnail = null
             return@LaunchedEffect
         }
+        // M550: 曲が変わったら前の曲のサムネをすぐ外す（取得が終わるまで前の背景が残らないように。
+        // 見つからない曲では検索に時間がかかるため、その間はアートワーク背景に切り替わる）
+        state.currentThumbnail = null
         var thumb = withContext(Dispatchers.IO) { ThumbnailManager.loadCached(context, title, artist) }
         if (thumb == null && NetworkGate.allowAuto(context)) {
             withContext(Dispatchers.IO) { ThumbnailManager.fetchThumbnail(context, title, artist) }
