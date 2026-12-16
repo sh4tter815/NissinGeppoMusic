@@ -2137,8 +2137,9 @@ fun PvLyricUnit(
                     val dir = PV_ENTRY_DIRS[Math.floorMod(uSeed * 131 + 7, 8)]
                     // 波に乗るような揺れ: サイン波でなめらかに、位相は文字ごとにずらす
                     val ph = swayPhase() * 6.2832f + (uSeed % 7) * 0.9f
-                    val swx = sin(ph) * 3.4f * swayScale * TUNE_SWAY_AMP
-                    val swy = sin(ph + 1.3f) * 2.6f * swayScale * TUNE_SWAY_AMP
+                    // M545: ゆらめきを少しだけ大きく
+                    val swx = sin(ph) * 4.6f * swayScale * TUNE_SWAY_AMP
+                    val swy = sin(ph + 1.3f) * 3.5f * swayScale * TUNE_SWAY_AMP
                     if (swayScale > 1f) rotationZ += sin(ph + 0.7f) * 2.4f * (swayScale - 1f)
                     translationX = dir.first * 52f * (1f - a) + swx * a + if (effectKind == 4 && fxTVal < 1f) sin(fxTVal * 55f + uSeed * 2.7f) * 5f * (1f - fxTVal) else 0f
                     translationY = dir.second * 52f * (1f - a) + swy * a + if (effectKind == 7) sin(a * 6.2832f + uSeed * 0.8f) * 15f * (1f - a) else 0f
