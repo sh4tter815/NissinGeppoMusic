@@ -188,6 +188,8 @@ fun LyricsTimingEditor(
     // タイミングのモード（M383: 0=行同期、1=単語同期）と、モード選択ダイアログの表示状態
     var timingMode by remember { mutableStateOf(0) }
     var showModeDialog by remember { mutableStateOf(false) }
+    // M556: 単語同期を選んだら続けて区切り（単語ごと/文字ごと）を曲全体で選ぶポップアップ
+    var showSegDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf(sourceLines.joinToString("\n")) }
     var texts by remember { mutableStateOf(sourceLines) }
     // 既存の同期データが渡されていれば先読みする（行時刻は打刻済みに、単語は保存されていた
@@ -662,37 +664,6 @@ fun LyricsTimingEditor(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        EditorChip("自動", !charModeAll && lineIdx !in customSegs, accentColor) {
-                            val modeChanged = charModeAll
-                            charModeAll = false
-                            customSegs = customSegs - lineIdx
-                            segEditMode = false
-                            if (modeChanged) {
-                                // モードが変わると自動/文字ごとの行は区切り自体が変わるため、その打刻はリセットする（カスタム区切りの行は維持）
-                                wordStamps = wordStamps.filterKeys { it in customSegs }
-                            } else {
-                                val m = wordStamps.toMutableMap()
-                                m.remove(lineIdx)
-                                wordStamps = m
-                            }
-                            curSeg = 0
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        EditorChip("文字ごと", charModeAll && lineIdx !in customSegs, accentColor) {
-                            val modeChanged = !charModeAll
-                            charModeAll = true
-                            customSegs = customSegs - lineIdx
-                            segEditMode = false
-                            if (modeChanged) {
-                                wordStamps = wordStamps.filterKeys { it in customSegs }
-                            } else {
-                                val m = wordStamps.toMutableMap()
-                                m.remove(lineIdx)
-                                wordStamps = m
-                            }
-                            curSeg = 0
-                        }
-                        Spacer(Modifier.width(6.dp))
                         EditorChip("区切り編集", segEditMode, accentColor) {
                             segEditMode = !segEditMode
                             editSegSel = curSeg.coerceIn(0, maxOf(0, segs.size - 1))
@@ -1018,11 +989,56 @@ fun LyricsTimingEditor(
                         .pressScale().clickable {
                             timingMode = mode
                             showModeDialog = false
+                            // M556: 単語同期のときは続けて区切りを曲全体で選ぶ
+                            if (mode == 1) showSegDialog = true
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LucideIcon(if (mode == 0) LucideListOrdered else LucideAudioWaveform, size = 20.dp, color = Color.White)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(note, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+    // 区切りの選択（M556）: 単語同期を選んだ直後に、曲全体で単語ごと/文字ごとを選ぶ
+    if (showSegDialog) {
+        BlurDialog(onDismissRequest = { showSegDialog = false }) {
+            BlurDialogTitle(
+                text = "区切りの単位",
+                fontFamily = uiFontFamily,
+                icon = LucideAudioWaveform,
+                onClose = { showSegDialog = false }
+            )
+            Spacer(Modifier.height(8.dp))
+            listOf(
+                Triple(false, "単語ごと", "空白・句読点・助詞で自動に区切る"),
+                Triple(true, "文字ごと", "1文字ずつタップで打っていく")
+            ).forEach { (charMode, label, note) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (charModeAll == charMode) accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f))
+                        .pressScale().clickable {
+                            if (charModeAll != charMode) {
+                                charModeAll = charMode
+                                segEditMode = false
+                                // 区切り自体が変わるため、カスタム区切りの行以外は打刻をリセットする
+                                wordStamps = wordStamps.filterKeys { it in customSegs }
+                                curSeg = 0
+                            }
+                            showSegDialog = false
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LucideIcon(if (charMode) LucideListOrdered else LucideAudioWaveform, size = 20.dp, color = Color.White)
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
