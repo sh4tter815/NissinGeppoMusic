@@ -1508,6 +1508,9 @@ fun PvLyricLine(
         var globalIndex = 0
         var prevUnitGi = -1
         var prevCharFactor = 1f
+        // M553: 小文字・伸ばし棒・中点の位置を前の文字に合わせるための保持
+        var prevUnitYOffsetDp = 0f
+        var prevUnitRot = 0f
         var inParen = startsInParen
         rowsDisp.forEachIndexed { rowIdx, rowChunks ->
         val unitsInRow = rowChunks.sumOf { renderUnitsOf(it).size }
@@ -1743,8 +1746,15 @@ fun PvLyricLine(
                     } else 0f
                     val uXShiftTotal = uXShift + repeatShift
                     // 長音（ー）は前の文字と1パーツとして扱い、座標・角度・揺れの種を前の文字に統一する（バラけると読みづらいため）
-                    val effGi = if (ru == "ー" && prevUnitGi >= 0) prevUnitGi else gi
+                    // M553: 小文字（ゃゅょ等）と中点（・）も同じく前の文字に統一し、下端を揃える
+                    val isSmallKana = ru.length == 1 && ru[0] in "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
+                    val isMidMark = ru == "ー" || ru == "・"
+                    val followsPrev = (isSmallKana || isMidMark) && prevUnitGi >= 0
+                    val effGi = if (followsPrev) prevUnitGi else gi
                     prevUnitGi = gi
+                    // 次が小文字の文字は、あまり下に下げない（M553）
+                    val nextRu = chunkUnits.getOrNull(unitIdxInChunk)
+                    val nextIsSmallKana = nextRu != null && nextRu.length == 1 && nextRu[0] in "ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ"
                     val uSeed = Math.floorMod(baseSeed * 7 + effGi * 131, 997)
                     val charFactor = when {
                         ru.length > 1 && ru.all { it in '゠'..'ヿ' } -> 1.05f // カタカナ単語
@@ -1756,7 +1766,7 @@ fun PvLyricLine(
                         else -> 0.98f
                     }
                     // 長音は大きさの係数も前の文字に統一する（前の文字と段差が出ると別パーツに見えるため）
-                    val effCharFactor = if (ru == "ー" && effGi != gi) prevCharFactor else charFactor
+                    val effCharFactor = if (followsPrev && effGi != gi) prevCharFactor else charFactor
                     prevCharFactor = effCharFactor
                     // 行頭がひらがな続きの行は、先頭の1文字だけ漢字並みの大きさにする（2文字目より大きく）
                     val sizeFactor = if (gi == 0 && leadHiraganaBoost) 1.25f else effCharFactor
@@ -1800,12 +1810,23 @@ fun PvLyricLine(
                         bold = bold,
                         unitText = ru,
                         uSize = ((fitSize * (0.92f + (uSeed % 22) / 100f) * sizeFactor).coerceIn(fitSize * 0.55f, fitSize * 1.35f)).sp,
-                        uRot = if (unitCensored) 0f else {
+                        uRot = if (unitCensored) 0f else if (followsPrev) prevUnitRot else {
                             val baseRot = ((uSeed / 3) % 29 - 14).toFloat()
                             // 英単語は横に長いので、傾けると上下の行に被りやすい。傾きを1/4に抑える（M293）
                             if (isLatinWord(ru) && ru.length >= 2) baseRot * 0.25f else baseRot
+                        }.also { if (!followsPrev) prevUnitRot = it },
+                        // M553: 小文字は前の文字と同じ高さ（下端揃え）、伸ばし棒・中点は前の文字の真ん中の高さに固定。
+                        // 次が小文字の文字は下方向のずれを2dpまでに抑える
+                        uYOffset = if (unitCensored) 0.dp else if (isMidMark && followsPrev) {
+                            (prevUnitYOffsetDp - fitSize * 0.22f).dp
+                        } else if (followsPrev) {
+                            prevUnitYOffsetDp.dp
+                        } else {
+                            val rawY = ((uSeed / 5) % 17 - 8).toFloat()
+                            val y = if (nextIsSmallKana) rawY.coerceAtMost(2f) else rawY
+                            prevUnitYOffsetDp = y
+                            y.dp
                         },
-                        uYOffset = if (unitCensored) 0.dp else ((uSeed / 5) % 17 - 8).dp,
                         uXShiftDp = if (unitCensored) 0f else uXShiftTotal,
                         staggerIndex = effGi,
                         lineClock = lineClock,
@@ -2269,10 +2290,11 @@ fun PvLyricUnit(
                     )
                 }
             }
-            if ((partsEntry || wordParts) && !exiting) {
+            if (partsEntry || wordParts) {
                 // パーツ分解: 文字を縦3スライスに分ける。
                 // 単語由来（バラバラ等）は合体させず分解したまま揺らし、設定由来は入場時だけ分解して合体させる
-                val pa = uAnimVal
+                // M553: 退場中も割れたまま出す（uAnimValは退場で0になるので1に固定）
+                val pa = if (exiting) 1f else uAnimVal
                 Box {
                     for (slice in 0 until 3) {
                         val sDir = PV_ENTRY_DIRS[Math.floorMod(uSeed * 131 + 7 + slice * 3, 8)]
