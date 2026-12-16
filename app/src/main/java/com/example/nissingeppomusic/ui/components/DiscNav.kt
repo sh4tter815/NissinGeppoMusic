@@ -339,6 +339,26 @@ fun DiscWheel(
             // ラベル: アプリ円盤と同じく輪郭の外側（半径+8）を起点に置く
             val ax = centerX + 173f * cos(rad)
             val ay = centerY + 173f * sin(rad)
+            // M548: 設定円盤も同じ半透明ピル（選択中アクセント色・他は極薄、円でクリップ）
+            val pillModifier = Modifier.drawBehind {
+                val rectPath = Path().apply {
+                    addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f)))
+                }
+                val circleCenter = Offset(
+                    x = (centerX - ax).dp.toPx() + if (side == DiscSide.RIGHT) size.width else 0f,
+                    y = (centerY - ay).dp.toPx() + size.height / 2f
+                )
+                val circlePath = Path().apply {
+                    addOval(Rect(center = circleCenter, radius = 165f.dp.toPx()))
+                }
+                val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
+                if (isSelected) {
+                    drawPath(clipped, accentColor.copy(alpha = 0.28f))
+                    drawPath(clipped, accentColor.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
+                } else {
+                    drawPath(clipped, Color.White.copy(alpha = 0.06f))
+                }
+            }
             Box(
                 modifier = Modifier
                     .offset(x = (if (side == DiscSide.LEFT) ax else ax - 240f).dp, y = (ay - 22f).dp)
@@ -349,7 +369,7 @@ fun DiscWheel(
                 contentAlignment = if (side == DiscSide.LEFT) Alignment.CenterStart else Alignment.CenterEnd
             ) {
                 Row(
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.then(pillModifier).padding(horizontal = 12.dp, vertical = 6.dp).clickable {
                         carouselState.pulseTap(index)
                         when {
                                 isSelected || entry.immediate -> onEntryClick(index)
