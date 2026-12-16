@@ -1288,11 +1288,14 @@ fun PvLyricLine(
             }
         }
     }
+    // M554: 行同期の行は文字入場（entryBaseMs）と同じ起点で装飾エフェクトも始める。
+    // 以前は再生位置駆動のままだったため、行切り替わり検出が遅れると
+    // 粒子バースト等の入場エフェクトが途中／終了状態から始まって見えなかった
     val rippleValue by remember(exiting) {
-        derivedStateOf { if (exiting) 0f else pvElapsedProgress(lineClock.value, 470L, 1150L, LinearEasing) }
+        derivedStateOf { if (exiting) 0f else pvElapsedProgress((lineClock.value - entryBaseMs).coerceAtLeast(0L), 470L, 1150L, LinearEasing) }
     }
     val fxValue by remember(exiting) {
-        derivedStateOf { if (exiting) 0f else pvElapsedProgress(lineClock.value, 0L, 1000L, LinearEasing) }
+        derivedStateOf { if (exiting) 0f else pvElapsedProgress((lineClock.value - entryBaseMs).coerceAtLeast(0L), 0L, 1000L, LinearEasing) }
     }
     Box(
         modifier = modifier
