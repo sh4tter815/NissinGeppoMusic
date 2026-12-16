@@ -1225,8 +1225,9 @@ fun PvLyricLine(
     // camFlow: 0=右へ流れる（退場は右へ・入場は左から） 1=左へ 2=上へ 3=下へ 4=押し込む（ズームイン系） 5=引く（ズームアウト系） 6=回転（傾いて入ってまっすぐに戻る。退場は同じ向きに回転し続けて抜ける）
     // -1 のときは baseSeed から決める。入場はイーズアウト、退場はイーズインで、退場と次の入場が同じ流れを共有する
     val camFlowEff = if (camFlow >= 0) camFlow else Math.floorMod(baseSeed * 13 + 7, 7)
+    // M555: カメラ入場はeaseOut（速く入ってゆっくり止まる）
     val camAnimValue by remember(exiting, camFlowEff) {
-        derivedStateOf { if (exiting) 1f else pvElapsedProgress(lineClock.value, 0L, if (camFlowEff >= 4) 1100L else 800L, FastOutSlowInEasing) }
+        derivedStateOf { if (exiting) 1f else pvElapsedProgress((lineClock.value - entryBaseMs).coerceAtLeast(0L), 0L, if (camFlowEff >= 4) 1100L else 800L, CubicBezierEasing(0f, 0f, 0.58f, 1f)) }
     }
     val camDensity = LocalDensity.current
     val camSlideXPx = with(camDensity) { (screenWidthDp * 0.24f * TUNE_CAM_SLIDE).dp.toPx() }
@@ -1306,7 +1307,7 @@ fun PvLyricLine(
                 alpha = if (exiting) 1f - exitProgress.value else 1f
                 // カメラワーク: 退場も次の行の入場と同じ流れで抜ける（M552。
                 // 例: 左へ退場したら次の行は右から入場。退場は加速しながら抜ける）
-                val camP = if (exiting) exitProgress.value * exitProgress.value else camAnimValue
+                val camP = if (exiting) pvEaseIn.transform(exitProgress.value) else camAnimValue // M555: 退場はeaseIn
                 when (camFlowEff) {
                     0 -> translationX = (if (exiting) camP else camP - 1f) * camSlideXPx
                     1 -> translationX = (if (exiting) -camP else 1f - camP) * camSlideXPx
@@ -3341,9 +3342,8 @@ fun LyricsPvLayer(
     val pvDisplayIndex = if (pvInterlude) -2 else pvIndex
     // M551: 退場と入場を重ねない。次の行の450ms前に今の行の退場を始め、
     // 退場（400ms）が終わってから次の行が入ってくる。短い行では早退場しない
-    val pvEarlyExit = pvDisplayIndex >= 0 && pvNextLine != null && pvCurLine != null &&
-        (pvNextLine.timeMs - pvCurLine.timeMs) > 1400L &&
-        pvPos >= pvNextLine.timeMs - 400L
+    // M555: 入場と退場を重ねることにしたので早退場はしない
+    val pvEarlyExit = false
     // 色名・連想色に当たった行では、その色（文字と同じ淡色）を親に知らせてアクセントを一瞬変える
     val flashHit = remember(pvCurLine?.text, accentColor) {
         val t = pvCurLine?.text
@@ -4844,9 +4844,7 @@ fun LyricsFullscreenOverlay(
             // PVだけを中央に
             val fsDisplayIndex = if (fsInterlude || fsInCreditZone || fsIntroZone) -2 else fsIndex
             // M551: 退場と入場を重ねない（次の行の450ms前に退場開始）
-            val fsEarlyExit = fsDisplayIndex >= 0 && fsNextLine != null && fsCurLine != null &&
-                (fsNextLine.timeMs - fsCurLine.timeMs) > 1400L &&
-                fsPos >= fsNextLine.timeMs - 400L
+            val fsEarlyExit = false
             if (fsIndex >= 0) {
                 var fsCurrent by remember { mutableStateOf<Pair<Int, String>?>(null) }
                 var fsExiting by remember { mutableStateOf<Pair<Int, String>?>(null) }
