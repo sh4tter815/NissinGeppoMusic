@@ -1204,7 +1204,7 @@ fun PvLyricLine(
     val rippleWord = RIPPLE_WORDS.any { text.contains(it) }
     if (exiting) {
         LaunchedEffect(Unit) {
-            exitProgress.animateTo(1f, animationSpec = tween(durationMillis = 720, easing = LinearEasing))
+            exitProgress.animateTo(1f, animationSpec = tween(durationMillis = 400, easing = LinearEasing))
         }
     }
     // 行の表示時間が極端に短いときは、装飾エフェクトを出す暇がないので歌詞の表示を優先する
@@ -3250,7 +3250,7 @@ fun LyricsPvLayer(
             pvTitleCall = true
         } else if (pvTitleCall) {
             pvTitleExiting = true
-            delay(750)
+            delay(430)
             pvTitleCall = false
             pvTitleExiting = false
         }
@@ -3313,6 +3313,11 @@ fun LyricsPvLayer(
         else -> (pvNextLine.timeMs - pvCurLine.timeMs) > pvInterludeThreshold && (pvPos - pvCurLine.timeMs) > 10000 // 行間が平均+10秒を超える間奏だけ。次の行が近づいたら前の行に戻る、をしない
     }
     val pvDisplayIndex = if (pvInterlude) -2 else pvIndex
+    // M551: 退場と入場を重ねない。次の行の450ms前に今の行の退場を始め、
+    // 退場（400ms）が終わってから次の行が入ってくる。短い行では早退場しない
+    val pvEarlyExit = pvDisplayIndex >= 0 && pvNextLine != null && pvCurLine != null &&
+        (pvNextLine.timeMs - pvCurLine.timeMs) > 1400L &&
+        pvPos >= pvNextLine.timeMs - 450L
     // 色名・連想色に当たった行では、その色（文字と同じ淡色）を親に知らせてアクセントを一瞬変える
     val flashHit = remember(pvCurLine?.text, accentColor) {
         val t = pvCurLine?.text
@@ -3366,8 +3371,12 @@ fun LyricsPvLayer(
             pvCurrent = null
             pvExiting = null
         }
-        LaunchedEffect(pvDisplayIndex) {
-            if (pvDisplayIndex >= 0) {
+        LaunchedEffect(pvDisplayIndex, pvEarlyExit) {
+            if (pvEarlyExit && pvCurrent?.first == pvDisplayIndex) {
+                // M551: 次の行が来る前に退場だけ先に始める
+                pvExiting = pvCurrent
+                pvCurrent = null
+            } else if (pvDisplayIndex >= 0) {
                 if (pvCurrent?.first != pvDisplayIndex) {
                     pvCurrent?.let { pvExiting = it }
                     if (pvExiting?.first == pvDisplayIndex) pvExiting = null
@@ -3379,7 +3388,7 @@ fun LyricsPvLayer(
                 pvCurrent = null
             }
             if (pvExiting != null) {
-                delay(750)
+                delay(430)
                 pvExiting = null
             }
         }
@@ -4791,7 +4800,7 @@ fun LyricsFullscreenOverlay(
                 fsTitleCall = true
             } else if (fsTitleCall) {
                 fsTitleExiting = true
-                delay(750)
+                delay(430)
                 fsTitleCall = false
                 fsTitleExiting = false
             }
@@ -4808,6 +4817,10 @@ fun LyricsFullscreenOverlay(
         if (displayMode == "video") {
             // PVだけを中央に
             val fsDisplayIndex = if (fsInterlude || fsInCreditZone || fsIntroZone) -2 else fsIndex
+            // M551: 退場と入場を重ねない（次の行の450ms前に退場開始）
+            val fsEarlyExit = fsDisplayIndex >= 0 && fsNextLine != null && fsCurLine != null &&
+                (fsNextLine.timeMs - fsCurLine.timeMs) > 1400L &&
+                fsPos >= fsNextLine.timeMs - 450L
             if (fsIndex >= 0) {
                 var fsCurrent by remember { mutableStateOf<Pair<Int, String>?>(null) }
                 var fsExiting by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -4822,8 +4835,11 @@ fun LyricsFullscreenOverlay(
                     fsCamMap[idx] = flow
                     return flow
                 }
-                LaunchedEffect(fsDisplayIndex) {
-                    if (fsDisplayIndex >= 0) {
+                LaunchedEffect(fsDisplayIndex, fsEarlyExit) {
+                    if (fsEarlyExit && fsCurrent?.first == fsDisplayIndex) {
+                        fsExiting = fsCurrent
+                        fsCurrent = null
+                    } else if (fsDisplayIndex >= 0) {
                         if (fsCurrent?.first != fsDisplayIndex) {
                             fsCurrent?.let { fsExiting = it }
                             if (fsExiting?.first == fsDisplayIndex) fsExiting = null
@@ -4833,7 +4849,7 @@ fun LyricsFullscreenOverlay(
                         fsCurrent?.let { fsExiting = it }
                         fsCurrent = null
                     }
-                    if (fsExiting != null) { delay(750); fsExiting = null }
+                    if (fsExiting != null) { delay(430); fsExiting = null }
                 }
                 // 「暗」を含む行では背景を少し暗くし、次の行で戻す
                 val fsDarkTarget = if (fsDisplayIndex >= 0 && fsLines.getOrNull(fsDisplayIndex)?.text?.let { t -> DARK_WORDS.any { t.contains(it) } } == true) 0.32f else 0f
