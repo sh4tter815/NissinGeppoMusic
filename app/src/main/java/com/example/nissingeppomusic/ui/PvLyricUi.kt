@@ -2153,10 +2153,17 @@ fun PvLyricUnit(
                         }
                     }
                     if (spinEntry) {
-                        // M543: イーズアウト（速く入って減速）しながら約45度回転して収まる
+                        // M543/M544: イーズアウトで約45度回転しながら入り、少し行き過ぎて戻る
+                        // （easeOutBack。回転とスケールの両方にオーバーシュートがかかる）
                         val st = ((lineClock.value - effDelayMs).toFloat() / 450f).coerceIn(0f, 1f)
-                        val se = 1f - (1f - st) * (1f - st) * (1f - st)
+                        val c1 = 1.70158f
+                        val c3 = c1 + 1f
+                        val u = st - 1f
+                        val se = 1f + c3 * u * u * u + c1 * u * u
                         rotationZ += spinSign * 45f * (1f - se)
+                        val ss = 0.6f + 0.4f * se
+                        scaleX = ss
+                        scaleY = ss
                     }
                     if (quake) {
                         val qp = (lineClock.value % 300L).toFloat() / 300f * 6.2832f
