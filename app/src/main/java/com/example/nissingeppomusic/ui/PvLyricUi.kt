@@ -2929,12 +2929,20 @@ fun LyricTagSearchDialog(
                             searched = true
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.White),
+                    // M550: 検索中も無効色で薄くならず、白文字＋ぐるぐるで表示する
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor, contentColor = Color.White,
+                        disabledContainerColor = accentColor, disabledContentColor = Color.White
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    LucideIcon(LucideSearch, size = 16.dp, color = Color.White)
+                    if (searching) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    } else {
+                        LucideIcon(LucideSearch, size = 16.dp, color = Color.White)
+                    }
                     Spacer(Modifier.width(6.dp))
-                    Text(if (searching) "検索中…" else "検索", fontFamily = LocalLauncherFontFamily.current)
+                    Text(if (searching) "検索中…" else "検索", color = Color.White, fontFamily = LocalLauncherFontFamily.current)
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
