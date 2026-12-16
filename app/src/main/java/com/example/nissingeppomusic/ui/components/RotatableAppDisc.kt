@@ -17,7 +17,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -343,7 +349,9 @@ fun RotatableAppDisc(
                             onAppClick = onAppClick,
                             onLongClick = onLongClick,
                             accentGlow = accentGlow,
-                            iconTilt3d = iconTilt3d
+                            iconTilt3d = iconTilt3d,
+                            isCenter = angleDiffFromCenter < stepAngle / 2f,
+                            discRadiusDp = discRadiusDp
                         )
                     }
                 }
@@ -377,7 +385,9 @@ fun RotatableAppDisc(
                             onAppClick = onAppClick,
                             onLongClick = onLongClick,
                             accentGlow = accentGlow,
-                            iconTilt3d = iconTilt3d
+                            iconTilt3d = iconTilt3d,
+                            isCenter = angleDiffFromCenter < stepAngle / 2f,
+                            discRadiusDp = discRadiusDp
                         )
                     }
                 }
@@ -405,7 +415,9 @@ private fun RenderDiscItem(
     onAppClick: (AppInfo) -> Unit,
     onLongClick: (AppInfo) -> Unit,
     accentGlow: Boolean = false,
-    iconTilt3d: Boolean = false
+    iconTilt3d: Boolean = false,
+    isCenter: Boolean = false,
+    discRadiusDp: Float = 165f
 ) {
     when (discItem) {
         is DiscItem.IndexEntry -> {
@@ -472,6 +484,27 @@ private fun RenderDiscItem(
                 }
             }
 
+            // M546: 項目の背後に半透明ピル。選択中（中央）はアクセント色、他は極薄。
+            // 円の内側に入らないよう、ピルから円盤の円を差し引いて描く
+            val pillModifier = Modifier.drawBehind {
+                val rectPath = Path().apply {
+                    addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f)))
+                }
+                val circleCenter = Offset(
+                    x = (discCenterXDp - appXDp).dp.toPx() + if (isRightDisc) size.width else 0f,
+                    y = (discCenterYDp - appYDp).dp.toPx() + size.height / 2f
+                )
+                val circlePath = Path().apply {
+                    addOval(Rect(center = circleCenter, radius = discRadiusDp.dp.toPx()))
+                }
+                val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
+                if (isCenter) {
+                    drawPath(clipped, accentColor.copy(alpha = 0.28f * textAlpha))
+                    drawPath(clipped, accentColor.copy(alpha = 0.55f * textAlpha), style = Stroke(width = 1.5f))
+                } else {
+                    drawPath(clipped, Color.White.copy(alpha = 0.06f * textAlpha))
+                }
+            }
             val isChecked = selectedPackages?.contains(app.packageName) == true
             val displayText = if (isChecked) "${app.label}  ✓" else app.label
             val textColor = if (isChecked) accentColor else Color.White.copy(alpha = 0.9f * textAlpha)
@@ -496,7 +529,8 @@ private fun RenderDiscItem(
                                 onClick = { onAppClick(app) },
                                 onLongClick = { onLongClick(app) }
                             )
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .then(pillModifier)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = displayText,
@@ -533,7 +567,8 @@ private fun RenderDiscItem(
                                 onClick = { onAppClick(app) },
                                 onLongClick = { onLongClick(app) }
                             )
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .then(pillModifier)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = displayText,
