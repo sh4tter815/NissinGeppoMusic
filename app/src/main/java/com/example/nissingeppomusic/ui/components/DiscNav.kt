@@ -65,6 +65,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.IntOffset
@@ -1428,6 +1432,29 @@ fun DiscAppItem(
                 else -> Color.White.copy(alpha = 0.9f * labelAlpha)
             }
             val textWeight = if (isChecked || isFocused) FontWeight.Bold else FontWeight.Medium
+            // M547: 項目の背後に半透明ピル。選択中（フォーカス）はアクセント色、他は極薄。
+            // 円の内側に入らないよう、ピルから円盤の円を差し引いて描く
+            val labelXDp = if (hideIcons) iconXDp else appXDp
+            val labelYDp = if (hideIcons) iconYDp else appYDp
+            val pillModifier = Modifier.drawBehind {
+                val rectPath = Path().apply {
+                    addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f)))
+                }
+                val circleCenter = Offset(
+                    x = (discCenterXDp - labelXDp).dp.toPx() + size.width,
+                    y = (discCenterYDp - labelYDp).dp.toPx() + size.height / 2f
+                )
+                val circlePath = Path().apply {
+                    addOval(Rect(center = circleCenter, radius = discRadiusDp.dp.toPx()))
+                }
+                val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
+                if (isFocused) {
+                    drawPath(clipped, effAccent.copy(alpha = 0.28f * labelAlpha))
+                    drawPath(clipped, effAccent.copy(alpha = 0.55f * labelAlpha), style = Stroke(width = 1.5f))
+                } else {
+                    drawPath(clipped, Color.White.copy(alpha = 0.06f * labelAlpha))
+                }
+            }
             if (showLabels) Box(
                 modifier = Modifier
                     .offset(x = ((if (hideIcons) iconXDp else appXDp) - 240f).dp, y = ((if (hideIcons) iconYDp else appYDp) - 22f).dp)
@@ -1447,7 +1474,8 @@ fun DiscAppItem(
                             onClick = { onAppClick(app) },
                             onLongClick = { onLongClick(app) }
                         )
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .then(pillModifier)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = displayText,
