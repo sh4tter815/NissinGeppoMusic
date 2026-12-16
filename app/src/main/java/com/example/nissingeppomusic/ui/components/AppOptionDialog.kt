@@ -689,8 +689,10 @@ fun AppOptionDialog(
         // ポップアップの形（M441）: 円形=disc / リスト式=list。上の曲情報・タグ欄はどちらの形でも共通
         val uiStylePopup = remember { AppPreferenceManager(context).getUiStylePopup() }
         var focusIdx by remember { mutableIntStateOf(0) }
-        val categoryDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
-        val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = 30f)
+        // M549: 項目同士の間隔（設定）をポップアップ円盤にも反映する（従来は30度固定だった）
+        val optionStepAngle = remember { AppPreferenceManager(context).getAppDiscStepAngle() }
+        val categoryDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = optionStepAngle)
+        val actionDiscState = rememberDiscCarouselState(initialIndex = 0, stepAngle = optionStepAngle)
         var leftHeld by remember { mutableStateOf(false) }
         val density = LocalDensity.current.density
         // M496: 円盤3Dが有効ならポップアップの円盤にも同じ傾きを付ける（M499: 40度へ）
@@ -936,7 +938,7 @@ fun AppOptionDialog(
                         state = categoryDiscState,
                         tiltBaseX = if (disc3dOn) 40f else 0f,
                         gesturesEnabled = false,
-                        stepAngle = 30f,
+                        stepAngle = optionStepAngle,
                         discCenterXDp = -80f,
                         centerOffsetYDp = 10f,
                         focusedLabelOnly = true,
@@ -961,7 +963,7 @@ fun AppOptionDialog(
                         modifier = Modifier.fillMaxSize().then(discTiltModifier),
                         state = actionDiscState,
                         tiltBaseX = if (disc3dOn) 40f else 0f,
-                        stepAngle = 30f,
+                        stepAngle = optionStepAngle,
                         centerOffsetYDp = 10f,
                         contentKey = focusIdx,
                         tapToApply = true,
@@ -978,11 +980,6 @@ fun AppOptionDialog(
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        DiscInfoChip(
-                            label = if (showActionDesc) descAction!!.label else (descEntry?.label ?: ""),
-                            accentColor = Color(0xFF88C0FF)
-                        )
-                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = if (showActionDesc) descAction!!.desc else (descEntry?.desc ?: ""),
                             color = Color.White.copy(alpha = 0.75f),
