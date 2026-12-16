@@ -1204,7 +1204,7 @@ fun PvLyricLine(
     val rippleWord = RIPPLE_WORDS.any { text.contains(it) }
     if (exiting) {
         LaunchedEffect(Unit) {
-            exitProgress.animateTo(1f, animationSpec = tween(durationMillis = 400, easing = LinearEasing))
+            exitProgress.animateTo(1f, animationSpec = tween(durationMillis = 380, easing = LinearEasing))
         }
     }
     // 行の表示時間が極端に短いときは、装飾エフェクトを出す暇がないので歌詞の表示を優先する
@@ -1301,8 +1301,9 @@ fun PvLyricLine(
             .graphicsLayer {
                 // 退場は行全体のフェードのみ（M207）: 最初から最後まで薄くしていく
                 alpha = if (exiting) 1f - exitProgress.value else 1f
-                // カメラワーク（入場のみ。退場は姿勢を凍結して動かさない）
-                val camP = if (exiting) 0f else camAnimValue
+                // カメラワーク: 退場も次の行の入場と同じ流れで抜ける（M552。
+                // 例: 左へ退場したら次の行は右から入場。退場は加速しながら抜ける）
+                val camP = if (exiting) exitProgress.value * exitProgress.value else camAnimValue
                 when (camFlowEff) {
                     0 -> translationX = (if (exiting) camP else camP - 1f) * camSlideXPx
                     1 -> translationX = (if (exiting) -camP else 1f - camP) * camSlideXPx
@@ -3250,7 +3251,7 @@ fun LyricsPvLayer(
             pvTitleCall = true
         } else if (pvTitleCall) {
             pvTitleExiting = true
-            delay(430)
+            delay(410)
             pvTitleCall = false
             pvTitleExiting = false
         }
@@ -3317,7 +3318,7 @@ fun LyricsPvLayer(
     // 退場（400ms）が終わってから次の行が入ってくる。短い行では早退場しない
     val pvEarlyExit = pvDisplayIndex >= 0 && pvNextLine != null && pvCurLine != null &&
         (pvNextLine.timeMs - pvCurLine.timeMs) > 1400L &&
-        pvPos >= pvNextLine.timeMs - 450L
+        pvPos >= pvNextLine.timeMs - 400L
     // 色名・連想色に当たった行では、その色（文字と同じ淡色）を親に知らせてアクセントを一瞬変える
     val flashHit = remember(pvCurLine?.text, accentColor) {
         val t = pvCurLine?.text
@@ -3388,7 +3389,7 @@ fun LyricsPvLayer(
                 pvCurrent = null
             }
             if (pvExiting != null) {
-                delay(430)
+                delay(410)
                 pvExiting = null
             }
         }
@@ -4800,7 +4801,7 @@ fun LyricsFullscreenOverlay(
                 fsTitleCall = true
             } else if (fsTitleCall) {
                 fsTitleExiting = true
-                delay(430)
+                delay(410)
                 fsTitleCall = false
                 fsTitleExiting = false
             }
@@ -4820,7 +4821,7 @@ fun LyricsFullscreenOverlay(
             // M551: 退場と入場を重ねない（次の行の450ms前に退場開始）
             val fsEarlyExit = fsDisplayIndex >= 0 && fsNextLine != null && fsCurLine != null &&
                 (fsNextLine.timeMs - fsCurLine.timeMs) > 1400L &&
-                fsPos >= fsNextLine.timeMs - 450L
+                fsPos >= fsNextLine.timeMs - 400L
             if (fsIndex >= 0) {
                 var fsCurrent by remember { mutableStateOf<Pair<Int, String>?>(null) }
                 var fsExiting by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -4849,7 +4850,7 @@ fun LyricsFullscreenOverlay(
                         fsCurrent?.let { fsExiting = it }
                         fsCurrent = null
                     }
-                    if (fsExiting != null) { delay(430); fsExiting = null }
+                    if (fsExiting != null) { delay(410); fsExiting = null }
                 }
                 // 「暗」を含む行では背景を少し暗くし、次の行で戻す
                 val fsDarkTarget = if (fsDisplayIndex >= 0 && fsLines.getOrNull(fsDisplayIndex)?.text?.let { t -> DARK_WORDS.any { t.contains(it) } } == true) 0.32f else 0f
