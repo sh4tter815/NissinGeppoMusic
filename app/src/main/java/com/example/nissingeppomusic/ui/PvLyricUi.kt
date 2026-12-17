@@ -473,6 +473,89 @@ fun sungColorWithFallback(accent: Color, sub: Color, third: Color): Color {
     return if (contrastRatio(sub, Color.White) >= contrastRatio(third, Color.White)) sub else third
 }
 
+// M560: 歌詞ページ（標準・カラオケ）の自動ふりがな。表示設定でON/OFFし、設定は保存する
+object FuriganaState {
+    var enabled by mutableStateOf(false)
+    var loaded = false
+}
+
+@Composable
+fun rememberFuriganaEnabled(): Boolean {
+    val context = LocalContext.current
+    if (!FuriganaState.loaded) {
+        FuriganaState.enabled = AppPreferenceManager(context).isFuriganaEnabled()
+        FuriganaState.loaded = true
+    }
+    return FuriganaState.enabled
+}
+
+/** ふりがなを文字の上に描く（M560）。layoutResultは本文Textのレイアウト、topPadPxは本文の上余白 */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
+    text: String,
+    layoutResult: androidx.compose.ui.text.TextLayoutResult,
+    fontSizePx: Float,
+    color: Color,
+    topPadPx: Float
+) {
+    val segs = YomiEstimator.rubySegments(text)
+    if (segs.isEmpty()) return
+    val rubySize = fontSizePx * 0.42f
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        textSize = rubySize
+        textAlign = android.graphics.Paint.Align.CENTER
+        this.color = android.graphics.Color.argb(
+            (color.alpha * 255).toInt(),
+            (color.red * 255).toInt(),
+            (color.green * 255).toInt(),
+            (color.blue * 255).toInt()
+        )
+    }
+    for ((s, e, reading) in segs) {
+        if (s >= text.length || e <= s) continue
+        val first = layoutResult.getBoundingBox(s.coerceIn(0, text.length - 1))
+        val last = layoutResult.getBoundingBox((e - 1).coerceIn(0, text.length - 1))
+        if (kotlin.math.abs(first.top - last.top) > 1f) continue
+        val cx = (first.left + last.right) / 2f
+        val baseline = first.top + topPadPx - rubySize * 0.12f
+        drawContext.canvas.nativeCanvas.drawText(reading, cx, baseline, paint)
+    }
+}
+
+@Composable
+fun FuriganaPlainText(
+    text: String,
+    enFontFamily: FontFamily?,
+    color: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontWeight: FontWeight,
+    fontFamily: FontFamily?,
+    lineHeight: androidx.compose.ui.unit.TextUnit,
+    shadow: Shadow?
+) {
+    val furiganaOn = rememberFuriganaEnabled()
+    var lr by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    Box {
+        Text(
+            text = lyricMixedFontText(text, enFontFamily),
+            color = color,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            letterSpacing = 1.0.sp,
+            textAlign = TextAlign.Start,
+            style = LocalTextStyle.current.copy(fontFamily = fontFamily, lineHeight = lineHeight, shadow = shadow),
+            onTextLayout = { lr = it }
+        )
+        if (furiganaOn) {
+            val densityF = androidx.compose.ui.platform.LocalDensity.current
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val layout = lr ?: return@Canvas
+                drawFurigana(text, layout, with(densityF) { fontSize.toPx() }, color.copy(alpha = 0.9f), 0f)
+            }
+        }
+    }
+}
+
 @Composable
 fun KaraokeLyricText(
     line: LyricLine,
@@ -605,7 +688,9 @@ fun KaraokeLyricText(
     // 単語色は「アクセント色で塗られる場所＝歌唱済みレイヤー」でだけ出すのが仕様（2026-12-04 ユーザー指定）
     val sungAnnotated = if (wordColors) coloredLyricText(effLine.text, enFontFamily) else lyricMixedFontText(effLine.text, enFontFamily)
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-    Box(modifier = modifier) {
+    val furiganaOn = rememberFuriganaEnabled()
+    val furiganaTopPad = if (furiganaOn && fontSize != androidx.compose.ui.unit.TextUnit.Unspecified) (fontSize.value * 0.5f).dp else 0.dp
+    Box(modifier = modifier.padding(top = furiganaTopPad)) {
         if (unsungOutline) {
             // 未歌唱部分の黒い枠線: 黒文字を8方向にずらした下敷きを、ワイプされていない側だけにクリップして敷く
             Box(
@@ -760,6 +845,14 @@ fun KaraokeLyricText(
                 style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight),
                 onTextLayout = { layoutResult = it }
             )
+        }
+        if (furiganaOn) {
+            val densityF = androidx.compose.ui.platform.LocalDensity.current
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val lr = layoutResult ?: return@Canvas
+                val fontPx = with(densityF) { fontSize.toPx() }
+                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = 0.9f), -furiganaTopPad.toPx() + fontPx * 0.5f)
+            }
         }
     }
 }
@@ -4013,18 +4106,15 @@ fun LyricsBrowseOverlay(
                         maxLines = Int.MAX_VALUE
                     )
                 } else {
-                    Text(
-                        text = lyricMixedFontText(lines[idx].text, enFontFamily),
+                    FuriganaPlainText(
+                        text = lines[idx].text,
+                        enFontFamily = enFontFamily,
                         color = if (isFocusedLine) Color.White else Color.White.copy(alpha = 0.92f * fade),
                         fontSize = (if (isFocusedLine) 26f else 15f).sp,
                         fontWeight = if (isFocusedLine) lyricWeight else FontWeight.Normal,
-                        letterSpacing = 1.0.sp,
-                        textAlign = TextAlign.Start,
-                        style = LocalTextStyle.current.copy(
-                            fontFamily = fontFamily,
-                            lineHeight = if (isFocusedLine) 48.sp else 34.sp,
-                            shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null
-                        )
+                        fontFamily = fontFamily,
+                        lineHeight = if (isFocusedLine) 48.sp else 34.sp,
+                        shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null
                     )
                 }
                 if (idx == browsePlayingIdx) {
@@ -4665,6 +4755,21 @@ fun LyricsBrowseOverlay(
                 ) {
                     Text("再生中ページに歌詞表示", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     MenuSwitch(checked = homeLyricsEnabled, accentColor = accentColor, onToggle = onToggleHomeLyrics)
+                }
+                val furiganaContext = LocalContext.current
+                val furiganaOn = rememberFuriganaEnabled()
+                Row(
+                    modifier = Modifier.fillMaxWidth().pressScale().clickable {
+                        FuriganaState.enabled = !FuriganaState.enabled
+                        AppPreferenceManager(furiganaContext).setFuriganaEnabled(FuriganaState.enabled)
+                    }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("ふりがな（標準・カラオケ）", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    MenuSwitch(checked = furiganaOn, accentColor = accentColor, onToggle = {
+                        FuriganaState.enabled = !FuriganaState.enabled
+                        AppPreferenceManager(furiganaContext).setFuriganaEnabled(FuriganaState.enabled)
+                    })
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
