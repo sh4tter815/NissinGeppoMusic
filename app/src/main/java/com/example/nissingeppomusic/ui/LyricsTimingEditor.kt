@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.data.LyricWord
 import com.example.nissingeppomusic.data.LyricsManager
+import com.example.nissingeppomusic.data.YomiEstimator
 import com.example.nissingeppomusic.ui.components.BlurDialog
 import com.example.nissingeppomusic.ui.components.BlurDialogTitle
 import com.example.nissingeppomusic.ui.components.LucideAudioWaveform
@@ -68,6 +69,11 @@ import com.example.nissingeppomusic.ui.components.pressScale
 /** 自動の区切り: 空白・句読点・助詞の後と、英字と日本語の境目で分ける */
 private fun splitSegmentsAuto(text: String): List<String> {
     if (text.isEmpty()) return emptyList()
+    // M558: 形態素解析（Kuromoji）の文節分割を優先する
+    YomiEstimator.bunsetsuSegments(text)?.let { segs ->
+        val cleaned = segs.filter { it.isNotBlank() }
+        if (cleaned.isNotEmpty()) return cleaned
+    }
     val particles = "はがをにへとやのもでからまで"
     val punct = "、。，．・！？!?：:；;）)】」』"
     val segs = mutableListOf<String>()
@@ -213,7 +219,7 @@ fun LyricsTimingEditor(
         preload?.forEachIndexed { li, line -> if (line.words.isNotEmpty()) m[li] = line.words.map { w -> w.text } }
         m
     }
-    var stamps by remember { mutableStateOf<List<Long?>>(preload?.map { it.timeMs } ?: List(sourceLines.size) { null }) }
+    var stamps by remember { mutableStateOf<List<Long?>>(preload?.map { it.timeMs.takeIf { ms -> ms >= 0L } } ?: List(sourceLines.size) { null }) }
     var curLine by remember { mutableStateOf(0) }
     // 再生中の行（打刻済みの時刻から推定。行リストと3行表示の「現在」タグ用）
     val playingIdx: Int = run {
@@ -347,7 +353,7 @@ fun LyricsTimingEditor(
         val targetIdx = texts.indices.filter { li ->
             stamps.getOrNull(li) != null || (wordStamps[li]?.any { it != null } == true)
         }
-        fun startOf(li: Int): Long? = stamps.getOrNull(li) ?: wordStamps[li]?.firstOrNull { it != null }
+        fun startOf(li: Int): Long? = stamps.getOrNull(li)?.takeIf { it >= 0L } ?: wordStamps[li]?.firstOrNull { it != null }
         for (li in targetIdx) {
             val lineStart = startOf(li) ?: continue
             val segs = segmentsOf(li)
