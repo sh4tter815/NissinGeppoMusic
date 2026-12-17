@@ -803,6 +803,23 @@ class AppPreferenceManager(private val context: Context) {
     // 歌詞ページ（標準・カラオケ）の自動ふりがな（M560）
     fun isFuriganaEnabled(): Boolean = prefs.getBoolean("lyric_furigana", false)
     fun setFuriganaEnabled(v: Boolean) = prefs.edit().putBoolean("lyric_furigana", v).apply()
+    // ふりがなの読み修正（表層→読み、M561）
+    fun getFuriganaOverrides(): Map<String, String> {
+        val raw = prefs.getString("lyric_furigana_overrides", null) ?: return emptyMap()
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val map = mutableMapOf<String, String>()
+            for (key in obj.keys()) map[key] = obj.optString(key)
+            map
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+    fun setFuriganaOverrides(map: Map<String, String>) {
+        val obj = org.json.JSONObject()
+        for ((k, v) in map) obj.put(k, v)
+        prefs.edit().putString("lyric_furigana_overrides", obj.toString()).apply()
+    }
     fun getKaraokeUnderlayHalo(): Float = prefs.getFloat("karaoke_underlay_halo", 0.75f)
     fun setKaraokeUnderlayHalo(v: Float) = prefs.edit().putFloat("karaoke_underlay_halo", v).apply()
     // PV: 文字サイズ倍率 / 縦位置オフセット(dp) / 文字色 / ルビ / 間奏アート
