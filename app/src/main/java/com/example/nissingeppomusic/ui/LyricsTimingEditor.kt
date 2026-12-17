@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -120,7 +122,7 @@ private fun EditorChip(label: String, selected: Boolean, accentColor: Color, onC
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, softWrap = false)
     }
 }
 
@@ -150,7 +152,7 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = Color.White, fontSize = 13.sp)
+        Text(label, color = Color.White, fontSize = 13.sp, maxLines = 1, softWrap = false)
     }
 }
 
@@ -159,6 +161,7 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
  * テキスト確認 → タイミング（入る時に行同期／単語同期を選ぶ。単語だけでも可）→ プレビュー → 保存先を選んで保存。
  * 保存先はアプリ内（上書きキャッシュ）／ローカルファイル（音源と同じ場所の .lrc）／LRCLIB投稿。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LyricsTimingEditor(
     sourceLines: List<String>,
@@ -227,6 +230,8 @@ fun LyricsTimingEditor(
     var wordLinePos by remember { mutableStateOf(0) }
     var curSeg by remember { mutableStateOf(0) }
     var speed by remember { mutableStateOf(playbackSpeed) }
+    // M557: 閉じる時に戻す速度は開いた時点の値を保持する（onSetSpeedで保存値自体が変わるため）
+    val initialSpeed = remember { playbackSpeed }
     var destApp by remember { mutableStateOf(true) }
     var destLocal by remember { mutableStateOf(false) }
     var destPublish by remember { mutableStateOf(false) }
@@ -323,7 +328,7 @@ fun LyricsTimingEditor(
     }
 
     fun closeEditor() {
-        if (speed != playbackSpeed) onSetSpeed(playbackSpeed)
+        if (speed != initialSpeed) onSetSpeed(initialSpeed)
         onClose()
     }
 
@@ -476,12 +481,15 @@ fun LyricsTimingEditor(
             EditorIconButton(LucideRepeat, loopOn, accentColor) { loopOn = !loopOn }
             if (isLocal) {
                 Spacer(Modifier.weight(1f))
-                listOf(0.5f to "0.5x", 0.75f to "0.75x", 1.0f to "1.0x").forEach { (v, label) ->
-                    EditorChip(label, speed == v, accentColor) {
-                        speed = v
-                        onSetSpeed(v)
+                // M557: 速度チップ3つは横にはみ出して1.0xが押せなかったので、タップで切り替える1つにする
+                EditorChip("${speed}x", speed != 1.0f, accentColor) {
+                    val next = when (speed) {
+                        0.5f -> 0.75f
+                        0.75f -> 1.0f
+                        else -> 0.5f
                     }
-                    Spacer(Modifier.width(6.dp))
+                    speed = next
+                    onSetSpeed(next)
                 }
             }
         }
@@ -513,6 +521,13 @@ fun LyricsTimingEditor(
                     )
                     Spacer(Modifier.width(10.dp))
                     SmallButton("モード変更") { showModeDialog = true }
+                    if (timingMode == 1) {
+                        Spacer(Modifier.weight(1f))
+                        EditorChip("区切り編集", segEditMode, accentColor) {
+                            segEditMode = !segEditMode
+                            editSegSel = curSeg
+                        }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (timingMode == 0) {
@@ -645,49 +660,49 @@ fun LyricsTimingEditor(
                     val lineIdx = targets.getOrElse(wordLinePos.coerceIn(0, targets.size - 1)) { targets.last() }
                     val segs = segmentsOf(lineIdx)
                     val ws = wordStamps[lineIdx] ?: List(segs.size) { null }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SmallButton("前の行") {
-                            if (wordLinePos > 0) {
-                                wordLinePos--
-                                curSeg = 0
-                                editSegSel = 0
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text("単語同期 ${wordLinePos + 1}/${targets.size}行", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
-                        Spacer(Modifier.width(10.dp))
-                        SmallButton("次の行") {
-                            if (wordLinePos < targets.size - 1) {
-                                wordLinePos++
-                                curSeg = 0
-                                editSegSel = 0
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        EditorChip("区切り編集", segEditMode, accentColor) {
-                            segEditMode = !segEditMode
-                            editSegSel = curSeg.coerceIn(0, maxOf(0, segs.size - 1))
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
+                    Text("単語同期 ${wordLinePos + 1}/${targets.size}行", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
                     if (!segEditMode) {
-                    val annotated = buildAnnotatedString {
-                        segs.forEachIndexed { si, seg ->
-                            val done = ws.getOrNull(si) != null
-                            val isCur = si == curSeg
-                            withStyle(
-                                SpanStyle(
-                                    color = if (done) accentColor else Color.White.copy(alpha = 0.92f),
-                                    background = if (isCur) accentColor.copy(alpha = 0.30f) else Color.Transparent,
-                                    fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal
-                                )
-                            ) { append(seg) }
-                        }
-                    }
+                    // M557: 現在再生中の区切りに▼現在、設定中の区切りに四角い背景＋▼設定中
+                    val playingSeg = if (playingIdx == lineIdx) {
+                        ws.indices.lastOrNull { (ws[it] ?: Long.MAX_VALUE) <= currentPositionMs } ?: -1
+                    } else -1
                     Box(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)
                     ) {
-                        Text(annotated, fontSize = 20.sp, fontFamily = fontFamily, lineHeight = 30.sp)
+                        FlowRow {
+                            segs.forEachIndexed { si, seg ->
+                                val done = ws.getOrNull(si) != null
+                                val isCur = si == curSeg
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        if (si == playingSeg) "▼現在" else " ",
+                                        color = Color(0xFF43A047), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, softWrap = false
+                                    )
+                                    Text(
+                                        if (isCur) "▼設定中" else " ",
+                                        color = accentColor, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 1, softWrap = false
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(if (isCur) accentColor.copy(alpha = 0.30f) else Color.Transparent)
+                                            .padding(horizontal = 2.dp)
+                                    ) {
+                                        Text(
+                                            seg,
+                                            color = if (done) accentColor else Color.White.copy(alpha = 0.92f),
+                                            fontSize = 20.sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1, softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Box(
@@ -731,6 +746,22 @@ fun LyricsTimingEditor(
                             wordStamps = m
                             curSeg = 0
                             if (wordLinePos < targets.size - 1) wordLinePos++
+                        }
+                        Spacer(Modifier.weight(1f))
+                        SmallButton("前の行") {
+                            if (wordLinePos > 0) {
+                                wordLinePos--
+                                curSeg = 0
+                                editSegSel = 0
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        SmallButton("次の行") {
+                            if (wordLinePos < targets.size - 1) {
+                                wordLinePos++
+                                curSeg = 0
+                                editSegSel = 0
+                            }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
