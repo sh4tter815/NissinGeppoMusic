@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
@@ -483,7 +485,9 @@ object FuriganaState {
 fun rememberFuriganaEnabled(): Boolean {
     val context = LocalContext.current
     if (!FuriganaState.loaded) {
-        FuriganaState.enabled = AppPreferenceManager(context).isFuriganaEnabled()
+        val prefs = AppPreferenceManager(context)
+        FuriganaState.enabled = prefs.isFuriganaEnabled()
+        YomiEstimator.setRubyOverrides(prefs.getFuriganaOverrides())
         FuriganaState.loaded = true
     }
     return FuriganaState.enabled
@@ -522,6 +526,67 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
     }
 }
 
+// M561: ふりがな長押しで開く読み修正ポップアップ。修正は表層ごとに保存され、他の曲でも使われる
+@Composable
+fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val segs = remember(text) { YomiEstimator.rubySegments(text) }
+    val readings = remember(text) {
+        androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(segs.map { it.third }) }
+    }
+    BlurDialog(onDismissRequest = onClose) {
+        BlurDialogTitle(text = "ふりがなを修正", onClose = onClose)
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
+        Spacer(modifier = Modifier.height(12.dp))
+        if (segs.isEmpty()) {
+            Text("この行にふりがなはありません", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+        } else {
+            segs.forEachIndexed { i, seg ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text.substring(seg.first, seg.second),
+                        color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(90.dp), maxLines = 1
+                    )
+                    OutlinedTextField(
+                        value = readings.getOrElse(i) { "" },
+                        onValueChange = { if (i < readings.size) readings[i] = it },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color.White,
+                            unfocusedBorderColor = Color.Gray,
+                            cursorColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onClose) { Text("キャンセル", color = Color.White.copy(alpha = 0.8f)) }
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = {
+                    val prefs = AppPreferenceManager(context)
+                    val map = prefs.getFuriganaOverrides().toMutableMap()
+                    segs.forEachIndexed { i, seg ->
+                        val surface = text.substring(seg.first, seg.second)
+                        val v = readings.getOrElse(i) { "" }.trim()
+                        if (v.isEmpty()) map.remove(surface) else map[surface] = v
+                    }
+                    prefs.setFuriganaOverrides(map)
+                    YomiEstimator.setRubyOverrides(map)
+                    onClose()
+                }) { Text("保存", color = Color.White, fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FuriganaPlainText(
     text: String,
@@ -535,7 +600,11 @@ fun FuriganaPlainText(
 ) {
     val furiganaOn = rememberFuriganaEnabled()
     var lr by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-    Box {
+    var showFuriganaEdit by remember(text) { mutableStateOf(false) }
+    if (showFuriganaEdit) FuriganaEditDialog(text) { showFuriganaEdit = false }
+    Box(
+        modifier = if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { showFuriganaEdit = true }) else Modifier
+    ) {
         Text(
             text = lyricMixedFontText(text, enFontFamily),
             color = color,
@@ -556,6 +625,7 @@ fun FuriganaPlainText(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KaraokeLyricText(
     line: LyricLine,
@@ -690,7 +760,13 @@ fun KaraokeLyricText(
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val furiganaOn = rememberFuriganaEnabled()
     val furiganaTopPad = if (furiganaOn && fontSize != androidx.compose.ui.unit.TextUnit.Unspecified) (fontSize.value * 0.5f).dp else 0.dp
-    Box(modifier = modifier.padding(top = furiganaTopPad)) {
+    var showFuriganaEdit by remember(effLine.text) { mutableStateOf(false) }
+    if (showFuriganaEdit) FuriganaEditDialog(effLine.text) { showFuriganaEdit = false }
+    Box(
+        modifier = modifier.padding(top = furiganaTopPad).then(
+            if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { showFuriganaEdit = true }) else Modifier
+        )
+    ) {
         if (unsungOutline) {
             // 未歌唱部分の黒い枠線: 黒文字を8方向にずらした下敷きを、ワイプされていない側だけにクリップして敷く
             Box(
