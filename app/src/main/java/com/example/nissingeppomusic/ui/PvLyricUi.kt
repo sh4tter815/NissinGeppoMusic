@@ -487,7 +487,7 @@ fun rememberFuriganaEnabled(): Boolean {
     if (!FuriganaState.loaded) {
         val prefs = AppPreferenceManager(context)
         FuriganaState.enabled = prefs.isFuriganaEnabled()
-        YomiEstimator.setRubyOverrides(prefs.getFuriganaOverrides())
+        YomiEstimator.applyRubyOverrides(prefs.getFuriganaOverrides())
         FuriganaState.loaded = true
     }
     return FuriganaState.enabled
@@ -578,7 +578,7 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
                         if (v.isEmpty()) map.remove(surface) else map[surface] = v
                     }
                     prefs.setFuriganaOverrides(map)
-                    YomiEstimator.setRubyOverrides(map)
+                    YomiEstimator.applyRubyOverrides(map)
                     onClose()
                 }) { Text("保存", color = Color.White, fontWeight = FontWeight.Bold) }
             }
