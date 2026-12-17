@@ -612,9 +612,10 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
                     val prefs = AppPreferenceManager(context)
                     val map = prefs.getFuriganaOverrides().toMutableMap()
                     segs.forEachIndexed { i, seg ->
-                        val surface = text.substring(seg.first, seg.second)
+                        // M565: 同じ漢字でも位置で読みを分けられるよう、前後の文字を含むキーで保存する
+                        val key = YomiEstimator.rubyOverrideKey(text, seg.first, seg.second)
                         val v = readings.getOrElse(i) { "" }.trim()
-                        if (v.isEmpty()) map.remove(surface) else map[surface] = v
+                        if (v.isEmpty()) map.remove(key) else map[key] = v
                     }
                     prefs.setFuriganaOverrides(map)
                     YomiEstimator.applyRubyOverrides(map)

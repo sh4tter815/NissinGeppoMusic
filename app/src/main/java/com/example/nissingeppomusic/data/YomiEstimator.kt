@@ -141,9 +141,16 @@ object YomiEstimator {
     @Volatile
     var rubyOverrides: Map<String, String> = emptyMap()
 
-    fun applyRubyOverrides(map: Map<String, String>) {
+    fun setRubyOverrides(map: Map<String, String>) {
         rubyOverrides = map
         synchronized(rubyCache) { rubyCache.clear() }
+    }
+
+    // M565: 上書きキー。前後の文字を含む文脈キーで、同じ漢字の読み違い（已己巳己など）を分けられる
+    fun rubyOverrideKey(text: String, start: Int, end: Int): String {
+        val prev = if (start > 0) text[start - 1].toString() else "^"
+        val next = if (end < text.length) text[end].toString() else "$"
+        return prev + "|" + text.substring(start, end) + "|" + next
     }
 
     fun rubySegments(text: String): List<Triple<Int, Int, String>> {
@@ -163,7 +170,24 @@ object YomiEstimator {
             val start = pos
             pos += surface.length
             if (surface.none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
-            val readingRaw = token.reading?.takeIf { it.isNotBlank() && it != "*" } ?: continue
+            val readingRaw = token.reading?.takeIf { it.isNotBlank() && it != "*" }
+            if (readingRaw == null) {
+                // M565: 読みが無い未知語は、漢字1文字ずつ引き直してルビを付ける
+                for (ci in surface.indices) {
+                    val ch = surface[ci]
+                    if (ch !in '\u4E00'..'\u9FFF' && ch != '々') continue
+                    val single = try {
+                        tokenizer().tokenize(ch.toString()).firstOrNull()?.reading
+                            ?.takeIf { it.isNotBlank() && it != "*" }
+                    } catch (e: Exception) {
+                        null
+                    } ?: continue
+                    val s = start + ci
+                    val key = rubyOverrideKey(text, s, s + 1)
+                    out.add(Triple(s, s + 1, rubyOverrides[key] ?: rubyOverrides[ch.toString()] ?: toHira(single)))
+                }
+                continue
+            }
             var reading = toHira(readingRaw)
             var s0 = 0
             var s1 = surface.length
@@ -178,8 +202,27 @@ object YomiEstimator {
             if (reading.isEmpty() || s1 <= s0) continue
             if (surface.substring(s0, s1).none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
             val surfacePart = surface.substring(s0, s1)
-            out.add(Triple(start + s0, start + s1, rubyOverrides[surfacePart] ?: reading))
+            val ctxKey = rubyOverrideKey(text, start + s0, start + s1)
+            out.add(Triple(start + s0, start + s1, rubyOverrides[ctxKey] ?: rubyOverrides[surfacePart] ?: reading))
         }
+        // M565: どのセグメントにも入らなかった漢字（已など）も、1文字ずつ引き直して付ける
+        val covered = BooleanArray(text.length)
+        for (seg in out) for (i in seg.first until seg.second) if (i in covered.indices) covered[i] = true
+        for (i in text.indices) {
+            val ch = text[i]
+            if (covered[i] || (ch !in '\u4E00'..'\u9FFF' && ch != '々')) continue
+            val single = try {
+                tokenizer().tokenize(ch.toString()).firstOrNull()?.reading
+                    ?.takeIf { it.isNotBlank() && it != "*" }
+            } catch (e: Exception) {
+                null
+            }
+            val key = rubyOverrideKey(text, i, i + 1)
+            // 読みが引けなくてもセグメントには入れる（長押し修正で自分で付けられるように）
+            val reading = rubyOverrides[key] ?: rubyOverrides[ch.toString()] ?: single?.let { toHira(it) } ?: ""
+            out.add(Triple(i, i + 1, reading))
+        }
+        out.sortBy { it.first }
         synchronized(rubyCache) { rubyCache[text] = out }
         return out
     }
