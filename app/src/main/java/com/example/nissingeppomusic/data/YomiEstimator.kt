@@ -137,6 +137,15 @@ object YomiEstimator {
      * ふりがなを振る範囲（開始index, 終了index排他, 読みひらがな）のリスト（M560）。
      * 漢字を含むトークンだけ対象にし、送り仮名（表層と読みの共通する前後の仮名）は範囲から外す。
      */
+    // M561: ユーザーが修正した読み（表層→読み）。表示側が起動時に読み込んで入れる
+    @Volatile
+    var rubyOverrides: Map<String, String> = emptyMap()
+
+    fun setRubyOverrides(map: Map<String, String>) {
+        rubyOverrides = map
+        synchronized(rubyCache) { rubyCache.clear() }
+    }
+
     fun rubySegments(text: String): List<Triple<Int, Int, String>> {
         if (text.none { it in '\u4E00'..'\u9FFF' || it == '々' }) return emptyList()
         synchronized(rubyCache) { rubyCache[text]?.let { return it } }
@@ -168,7 +177,8 @@ object YomiEstimator {
             }
             if (reading.isEmpty() || s1 <= s0) continue
             if (surface.substring(s0, s1).none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
-            out.add(Triple(start + s0, start + s1, reading))
+            val surfacePart = surface.substring(s0, s1)
+            out.add(Triple(start + s0, start + s1, rubyOverrides[surfacePart] ?: reading))
         }
         synchronized(rubyCache) { rubyCache[text] = out }
         return out
