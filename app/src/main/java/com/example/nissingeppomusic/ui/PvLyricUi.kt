@@ -480,6 +480,16 @@ fun sungColorWithFallback(accent: Color, sub: Color, third: Color): Color {
 object FuriganaState {
     var enabled by mutableStateOf(false)
     var loaded = false
+    // M563: 編集中の行テキスト。行が切り替わってもポップアップが閉じないよう全体で持つ
+    var editText by mutableStateOf<String?>(null)
+}
+
+@Composable
+fun FuriganaEditHost() {
+    val target = FuriganaState.editText
+    if (target != null) {
+        FuriganaEditDialog(target) { FuriganaState.editText = null }
+    }
 }
 
 @Composable
@@ -599,10 +609,8 @@ fun FuriganaPlainText(
 ) {
     val furiganaOn = rememberFuriganaEnabled()
     var lr by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
-    var showFuriganaEdit by remember(text) { mutableStateOf(false) }
-    if (showFuriganaEdit) FuriganaEditDialog(text) { showFuriganaEdit = false }
     Box(
-        modifier = if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { showFuriganaEdit = true }) else Modifier
+        modifier = if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { FuriganaState.editText = text }) else Modifier
     ) {
         Text(
             text = lyricMixedFontText(text, enFontFamily),
@@ -760,11 +768,9 @@ fun KaraokeLyricText(
     var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val furiganaOn = rememberFuriganaEnabled()
     val furiganaTopPad = if (furiganaOn && fontSize != androidx.compose.ui.unit.TextUnit.Unspecified) (fontSize.value * 0.5f).dp else 0.dp
-    var showFuriganaEdit by remember(effLine.text) { mutableStateOf(false) }
-    if (showFuriganaEdit) FuriganaEditDialog(effLine.text) { showFuriganaEdit = false }
     Box(
         modifier = modifier.padding(top = furiganaTopPad).then(
-            if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { showFuriganaEdit = true }) else Modifier
+            if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { FuriganaState.editText = effLine.text }) else Modifier
         )
     ) {
         if (unsungOutline) {
@@ -3909,6 +3915,7 @@ fun LyricsBrowseOverlay(
     }
     var showTextSettings by remember { mutableStateOf(false) }
     var showDisplaySettings by remember { mutableStateOf(false) }
+    FuriganaEditHost()
     // PV側の☰から「標準へ切り替えてメニューを開く」ための外部信号
     LaunchedEffect(menuOpenSignal) {
         // 信号は使い切る: 残すと標準タブへ戻るたびに再マウントでメニューが勝手に開く（M470）
@@ -5458,6 +5465,7 @@ fun KaraokeTelopOverlay(
     onSpeedChange: (Float) -> Unit = {}
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        FuriganaEditHost()
         // 横画面も標準と同じレイアウトに統一する（M415）: 上部に共通ヘッダー、下に歌詞、右端にボタン列
         val isLandscape = maxWidth > maxHeight
         // 暗幕は敷かない（M407: テロップも歌詞ページの明るさに揃える）
