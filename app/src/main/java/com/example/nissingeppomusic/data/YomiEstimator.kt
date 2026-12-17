@@ -52,4 +52,47 @@ object YomiEstimator {
         if (yomi.any { it in '\u4E00'..'\u9FFF' }) return null
         return yomi
     }
+
+    // M558: 文節分割のキャッシュ（PV表示で毎フレーム呼ばれるため）
+    private val segmentCache = object : LinkedHashMap<String, List<String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>) = size > 256
+    }
+
+    /**
+     * Kuromojiで文節っぽい塊に分ける（M558）。助詞・助動詞・接尾・記号は前の塊に付け、
+     * 接頭詞は次の塊に付ける。失敗したら null（呼び出し側の従来分割に任せる）。
+     */
+    fun bunsetsuSegments(text: String): List<String>? {
+        if (text.isEmpty()) return null
+        synchronized(segmentCache) { segmentCache[text]?.let { return it } }
+        val tokens = try {
+            tokenizer().tokenize(text)
+        } catch (e: Exception) {
+            return null
+        }
+        if (tokens.isEmpty()) return null
+        val out = mutableListOf<String>()
+        var pendingPrefix = ""
+        for (token in tokens) {
+            val surface = token.surface
+            if (surface.isEmpty()) continue
+            val pos1 = token.partOfSpeechLevel1 ?: ""
+            val pos2 = token.partOfSpeechLevel2 ?: ""
+            when {
+                pos1 == "接頭詞" -> pendingPrefix += surface
+                (pos1 == "助詞" || pos1 == "助動詞" || pos1 == "記号" || pos2 == "接尾") && out.isNotEmpty() && pendingPrefix.isEmpty() ->
+                    out[out.lastIndex] = out.last() + surface
+                else -> {
+                    out.add(pendingPrefix + surface)
+                    pendingPrefix = ""
+                }
+            }
+        }
+        if (pendingPrefix.isNotEmpty()) {
+            if (out.isNotEmpty()) out[out.lastIndex] = out.last() + pendingPrefix else out.add(pendingPrefix)
+        }
+        if (out.isEmpty() || out.joinToString("") != text) return null
+        synchronized(segmentCache) { segmentCache[text] = out }
+        return out
+    }
 }
