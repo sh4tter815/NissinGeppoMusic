@@ -1730,6 +1730,8 @@ fun PvLyricLine(
                 val chunkColorHit = (COLOR_WORDS + ASSOC_COLOR_WORDS).firstOrNull { (w, _) -> w.length > 1 && chunk.contains(w) }
                 val chunkColorStart = chunkColorHit?.let { chunk.indexOf(it.first) } ?: -1
                 val chunkArrow = Regex("行[くきけこっか]").containsMatchIn(chunk)
+                // M559: 品詞で動き分け（名詞・動詞等=大きく派手、助詞だけ=控えめ）
+                val chunkStrength = YomiEstimator.chunkStrength(chunk)
                 val chunkUnits = renderUnitsOf(chunk)
                 var chunkCharPos = 0
                 var unitIdxInChunk = 0
@@ -1774,7 +1776,7 @@ fun PvLyricLine(
                     val effCharFactor = if (followsPrev && effGi != gi) prevCharFactor else charFactor
                     prevCharFactor = effCharFactor
                     // 行頭がひらがな続きの行は、先頭の1文字だけ漢字並みの大きさにする（2文字目より大きく）
-                    val sizeFactor = if (gi == 0 && leadHiraganaBoost) 1.25f else effCharFactor
+                    val sizeFactor = (if (gi == 0 && leadHiraganaBoost) 1.25f else effCharFactor) * when (chunkStrength) { 2 -> 1.08f; 0 -> 0.90f; else -> 1f }
                     val unitStart = chunkCharPos; chunkCharPos += ru.length
                     // 文字同期がある行では、このユニットの実時刻（行頭からの差分）で入場させる
                     var unitDelayMs = -1L
@@ -1805,9 +1807,13 @@ fun PvLyricLine(
                     // 通常イージング40%／パーツ分解（合体）20%／バネ（跳ね）20%／回転20%。
                     // 単語由来の跳ね・分解と検閲文字は従来どおり優先する
                     val entryMix = Math.floorMod(baseSeed * 13 + gi * 29, 100)
-                    val randomParts = !unitParts && !unitBounce && !unitCensored && entryMix in 40 until 60
-                    val randomBounce = !unitParts && !unitBounce && !unitCensored && entryMix in 60 until 80
-                    val randomSpin = !unitParts && !unitBounce && !unitCensored && entryMix >= 80
+                    // M559: 内容語の塊は派手な入場を増やし、助詞だけの塊は通常入場だけにする
+                    val mixNormalEnd = when (chunkStrength) { 2 -> 20; 0 -> 100; else -> 40 }
+                    val mixPartsEnd = mixNormalEnd + (100 - mixNormalEnd) / 3
+                    val mixBounceEnd = mixPartsEnd + (100 - mixNormalEnd) / 3
+                    val randomParts = !unitParts && !unitBounce && !unitCensored && entryMix in mixNormalEnd until mixPartsEnd
+                    val randomBounce = !unitParts && !unitBounce && !unitCensored && entryMix in mixPartsEnd until mixBounceEnd
+                    val randomSpin = !unitParts && !unitBounce && !unitCensored && entryMix >= mixBounceEnd && chunkStrength != 0
                     // バネの方向（0=上から/1=下から/2=左から/3=右から）と回転の向き
                     val bounceDirHere = Math.floorMod(baseSeed * 7 + gi * 17, 4)
                     val spinSignHere = if (Math.floorMod(baseSeed * 11 + gi * 23, 2) == 0) 1f else -1f
@@ -1853,7 +1859,7 @@ fun PvLyricLine(
                         chunkColor = unitChunkColor,
                         baseColor = baseColor,
                         arrowUnder = chunkArrow && ru == "行",
-                        swayScale = if (unitCensored) 0f else if (bigText) 2.8f else 1f,
+                        swayScale = (if (unitCensored) 0f else if (bigText) 2.8f else 1f) * when (chunkStrength) { 2 -> 1.2f; 0 -> 0.5f; else -> 1f },
                         entryDelayMs = unitDelayMs,
                         entryBaseMs = entryBaseMs,
                         partsEntry = partsEntry || randomParts,

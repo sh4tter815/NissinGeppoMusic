@@ -95,4 +95,36 @@ object YomiEstimator {
         synchronized(segmentCache) { segmentCache[text] = out }
         return out
     }
+
+    // M559: 塊の品詞の強さキャッシュ
+    private val strengthCache = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>) = size > 512
+    }
+
+    /**
+     * 塊（文節）の品詞の強さ（M559）。2=名詞・動詞・形容詞・副詞が頭（大きく派手に）、
+     * 0=助詞・助動詞・記号だけ（控えめに）、1=それ以外。
+     */
+    fun chunkStrength(chunk: String): Int {
+        if (chunk.isEmpty()) return 1
+        synchronized(strengthCache) { strengthCache[chunk]?.let { return it } }
+        val tokens = try {
+            tokenizer().tokenize(chunk)
+        } catch (e: Exception) {
+            return 1
+        }
+        var result = 1
+        val head = tokens.firstOrNull { (it.partOfSpeechLevel1 ?: "") !in listOf("接頭詞", "記号") }
+        if (head != null) {
+            result = when (head.partOfSpeechLevel1) {
+                "名詞", "動詞", "形容詞", "副詞" -> 2
+                "助詞", "助動詞" -> 0
+                else -> 1
+            }
+        } else if (tokens.isNotEmpty()) {
+            result = 0
+        }
+        synchronized(strengthCache) { strengthCache[chunk] = result }
+        return result
+    }
 }
