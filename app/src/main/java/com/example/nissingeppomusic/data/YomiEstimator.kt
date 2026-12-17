@@ -127,4 +127,50 @@ object YomiEstimator {
         synchronized(strengthCache) { strengthCache[chunk] = result }
         return result
     }
+
+    // M560: ふりがな用セグメントのキャッシュ
+    private val rubyCache = object : LinkedHashMap<String, List<Triple<Int, Int, String>>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Triple<Int, Int, String>>>) = size > 256
+    }
+
+    /**
+     * ふりがなを振る範囲（開始index, 終了index排他, 読みひらがな）のリスト（M560）。
+     * 漢字を含むトークンだけ対象にし、送り仮名（表層と読みの共通する前後の仮名）は範囲から外す。
+     */
+    fun rubySegments(text: String): List<Triple<Int, Int, String>> {
+        if (text.none { it in '\u4E00'..'\u9FFF' || it == '々' }) return emptyList()
+        synchronized(rubyCache) { rubyCache[text]?.let { return it } }
+        val tokens = try {
+            tokenizer().tokenize(text)
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        if (tokens.joinToString("") { it.surface } != text) return emptyList()
+        fun toHira(s: String) = s.map { ch -> if (ch in 'ァ'..'ヶ') (ch.code - 0x60).toChar() else ch }.joinToString("")
+        val out = mutableListOf<Triple<Int, Int, String>>()
+        var pos = 0
+        for (token in tokens) {
+            val surface = token.surface
+            val start = pos
+            pos += surface.length
+            if (surface.none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
+            val readingRaw = token.reading?.takeIf { it.isNotBlank() && it != "*" } ?: continue
+            var reading = toHira(readingRaw)
+            var s0 = 0
+            var s1 = surface.length
+            // 先頭の共通仮名を外す
+            while (s0 < s1 && reading.isNotEmpty() && surface[s0] == reading[0]) {
+                s0++; reading = reading.drop(1)
+            }
+            // 末尾の共通仮名（送り仮名）を外す
+            while (s1 > s0 && reading.isNotEmpty() && surface[s1 - 1] == reading.last()) {
+                s1--; reading = reading.dropLast(1)
+            }
+            if (reading.isEmpty() || s1 <= s0) continue
+            if (surface.substring(s0, s1).none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
+            out.add(Triple(start + s0, start + s1, reading))
+        }
+        synchronized(rubyCache) { rubyCache[text] = out }
+        return out
+    }
 }
