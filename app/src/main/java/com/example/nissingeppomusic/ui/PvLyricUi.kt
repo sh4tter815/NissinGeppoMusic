@@ -512,26 +512,56 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
     color: Color,
     topPadPx: Float,
     textMeasurer: androidx.compose.ui.text.TextMeasurer,
-    fontFamily: FontFamily?
+    fontFamily: FontFamily?,
+    accentColor: Color = color,
+    sungColor: Color? = null,
+    sungBoundary: Float = -1f
 ) {
     val segs = YomiEstimator.rubySegments(text)
     if (segs.isEmpty()) return
-    // M562: ルビも歌詞フォントで描く
+    // M562: ルビも歌詞フォントで描く。M564: 本文に寄せてアクセント色のグローで縁取る
+    val rubySizePx = fontSizePx * 0.42f
     val rubyStyle = androidx.compose.ui.text.TextStyle(
         color = color,
-        fontSize = with(androidx.compose.ui.unit.Density(density)) { (fontSizePx * 0.42f).toSp() },
-        fontFamily = fontFamily
+        fontSize = with(androidx.compose.ui.unit.Density(density)) { rubySizePx.toSp() },
+        fontFamily = fontFamily,
+        shadow = Shadow(color = accentColor.copy(alpha = 0.85f), blurRadius = rubySizePx * 0.45f)
     )
     for ((s, e, reading) in segs) {
         if (s >= text.length || e <= s) continue
         val first = layoutResult.getBoundingBox(s.coerceIn(0, text.length - 1))
-        val last = layoutResult.getBoundingBox((e - 1).coerceIn(0, text.length - 1))
-        if (kotlin.math.abs(first.top - last.top) > 1f) continue
+        var last = layoutResult.getBoundingBox((e - 1).coerceIn(0, text.length - 1))
+        // M564: 折り返しで2行にまたがる語は、1行目にある部分の上に読みを出す
+        if (kotlin.math.abs(first.top - last.top) > 1f) {
+            var li = e - 2
+            while (li > s && kotlin.math.abs(layoutResult.getBoundingBox(li).top - first.top) > 1f) li--
+            last = layoutResult.getBoundingBox(li.coerceIn(s, text.length - 1))
+        }
         val measured = textMeasurer.measure(reading, rubyStyle)
         val cx = (first.left + last.right) / 2f
-        // M562: 文字との隙間を狭く（下端が文字の上端に近づく位置）
-        val top = first.top + topPadPx - measured.size.height * 0.72f
-        drawText(measured, topLeft = androidx.compose.ui.geometry.Offset(cx - measured.size.width / 2f, top))
+        // M562/M564: 文字との隙間を狭く（さらに本文へ寄せる）
+        val top = first.top + topPadPx - measured.size.height * 0.52f
+        val origin = androidx.compose.ui.geometry.Offset(cx - measured.size.width / 2f, top)
+        // M564: ワイプで塗られた部分のルビも歌唱色にする
+        if (sungColor != null && sungBoundary > s) {
+            val frac = ((sungBoundary - s) / (e - s).toFloat()).coerceIn(0f, 1f)
+            val sungMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = sungColor))
+            if (frac >= 1f) {
+                drawText(sungMeasured, topLeft = origin)
+            } else {
+                drawText(measured, topLeft = origin)
+                clipRect(
+                    left = origin.x,
+                    top = origin.y - measured.size.height,
+                    right = origin.x + measured.size.width * frac,
+                    bottom = origin.y + measured.size.height * 2f
+                ) {
+                    drawText(sungMeasured, topLeft = origin)
+                }
+            }
+        } else {
+            drawText(measured, topLeft = origin)
+        }
     }
 }
 
@@ -605,7 +635,8 @@ fun FuriganaPlainText(
     fontWeight: FontWeight,
     fontFamily: FontFamily?,
     lineHeight: androidx.compose.ui.unit.TextUnit,
-    shadow: Shadow?
+    shadow: Shadow?,
+    accentColor: Color = color
 ) {
     val furiganaOn = rememberFuriganaEnabled()
     var lr by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
@@ -627,7 +658,7 @@ fun FuriganaPlainText(
             val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
             Canvas(modifier = Modifier.matchParentSize()) {
                 val layout = lr ?: return@Canvas
-                drawFurigana(text, layout, with(densityF) { fontSize.toPx() }, color.copy(alpha = 0.9f), 0f, textMeasurer, fontFamily)
+                drawFurigana(text, layout, with(densityF) { fontSize.toPx() }, color.copy(alpha = 0.95f), 0f, textMeasurer, fontFamily, accentColor)
             }
         }
     }
@@ -934,7 +965,21 @@ fun KaraokeLyricText(
             Canvas(modifier = Modifier.matchParentSize()) {
                 val lr = layoutResult ?: return@Canvas
                 val fontPx = with(densityF) { fontSize.toPx() }
-                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = 0.9f), -furiganaTopPad.toPx() + fontPx * 0.5f, textMeasurer, fontFamily)
+                var boundary = 0f
+                val drawPos = anchorPos + (frameMs - anchorWall).coerceIn(0L, 500L)
+                for (i in timings.indices) {
+                    val st = timings[i].first
+                    val en = timings[i].second
+                    if (drawPos >= en) {
+                        boundary = (i + 1).toFloat()
+                    } else if (drawPos > st) {
+                        boundary = i + (drawPos - st).toFloat() / (en - st).coerceAtLeast(1L).toFloat()
+                        break
+                    } else {
+                        break
+                    }
+                }
+                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = 0.95f), -furiganaTopPad.toPx() + fontPx * 0.5f, textMeasurer, fontFamily, sungColor, sungColor, boundary)
             }
         }
     }
@@ -4198,7 +4243,8 @@ fun LyricsBrowseOverlay(
                         fontWeight = if (isFocusedLine) lyricWeight else FontWeight.Normal,
                         fontFamily = fontFamily,
                         lineHeight = if (isFocusedLine) 48.sp else 34.sp,
-                        shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null
+                        shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null,
+                        accentColor = accentColor
                     )
                 }
                 if (idx == browsePlayingIdx) {
