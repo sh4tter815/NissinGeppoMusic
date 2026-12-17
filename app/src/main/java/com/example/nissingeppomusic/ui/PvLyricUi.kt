@@ -113,6 +113,7 @@ import com.example.nissingeppomusic.data.LyricLine
 import com.example.nissingeppomusic.data.isNoteOnlyLyricLine
 import com.example.nissingeppomusic.data.LyricWord
 import com.example.nissingeppomusic.data.LyricsManager
+import com.example.nissingeppomusic.data.YomiEstimator
 import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.ui.components.*
 import kotlinx.coroutines.Dispatchers
@@ -2659,6 +2660,8 @@ fun splitLyricUnitsRaw(text: String): List<String> {
  * ひらがな部分が助詞で始まって後ろに内容が続く場合は、助詞の後ろで次の塊に分ける。
  */
 fun chunkJapanese(span: String): List<String> {
+    // M558: 形態素解析（Kuromoji）の文節分割を優先し、失敗したら従来のヒューリスティクスへ
+    YomiEstimator.bunsetsuSegments(span)?.let { return it }
     fun typeOf(ch: Char): Int = when (ch) {
         in '一'..'鿿', '々', '〆', 'ヶ' -> 1 // 漢字
         in 'ぁ'..'ゟ' -> 2 // ひらがな
