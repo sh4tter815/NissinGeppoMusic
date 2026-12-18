@@ -2516,18 +2516,20 @@ fun PvLyricUnit(
                     text = pvRuby,
                     // M572: 本文の文字と同じタイミングで出す
                     color = baseColor.copy(alpha = (if (dimmed) 0.40f else 0.92f) * if (exiting) 1f else uAnimVal),
-                    fontSize = (uSize.value * 0.26f).sp,
+                    fontSize = (uSize.value * 0.20f).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Visible,
                     style = LocalTextStyle.current.copy(
                         fontFamily = fontFamily,
-                        shadow = Shadow(color = accentColor.copy(alpha = 0.85f), blurRadius = uSize.value * 0.18f)
+                        shadow = Shadow(color = accentColor.copy(alpha = 0.85f * if (exiting) 1f else uAnimVal), blurRadius = uSize.value * 0.18f)
                     ),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(x = ((pvRubySpan - 1) / 2f * uSize.value * 0.95f).dp, y = (-(uSize.value * 0.20f)).dp)
+                        // M576: ルビの幅で文字間隔が広がらないよう、レイアウト幅に数えない
+                        .wrapContentWidth(unbounded = true)
+                        .offset(x = ((pvRubySpan - 1) / 2f * uSize.value * 1.35f).dp, y = (-(uSize.value * 0.16f)).dp)
                 )
             }
         Box(
