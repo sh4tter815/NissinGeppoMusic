@@ -528,7 +528,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
         color = color,
         fontSize = with(androidx.compose.ui.unit.Density(density)) { rubySizePx.toSp() },
         fontFamily = fontFamily,
-        shadow = Shadow(color = accentColor.copy(alpha = 0.85f), blurRadius = rubySizePx * 0.45f)
+        shadow = if (outline) null else Shadow(color = accentColor.copy(alpha = 0.85f), blurRadius = rubySizePx * 0.45f)
     )
     for ((s, e, reading) in segs) {
         if (s >= text.length || e <= s) continue
@@ -554,11 +554,22 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
             }
         }
         // M564: ワイプで塗られた部分のルビも歌唱色にする
+        // M571: カラオケではテロップ本文と同じく、未歌唱=白＋黒縁取り、歌唱済み=歌唱色＋白縁取り
         if (sungColor != null && sungBoundary > s) {
             val frac = ((sungBoundary - s) / (e - s).toFloat()).coerceIn(0f, 1f)
             val sungMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = sungColor))
-            if (frac >= 1f) {
+            fun drawSung() {
+                if (outline) {
+                    val whiteMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = Color.White, shadow = null))
+                    val o = rubySizePx * 0.09f
+                    for ((dx, dy) in listOf(-o to 0f, o to 0f, 0f to -o, 0f to o, -o to -o, o to -o, -o to o, o to o)) {
+                        drawText(whiteMeasured, topLeft = androidx.compose.ui.geometry.Offset(origin.x + dx, origin.y + dy))
+                    }
+                }
                 drawText(sungMeasured, topLeft = origin)
+            }
+            if (frac >= 1f) {
+                drawSung()
             } else {
                 drawText(measured, topLeft = origin)
                 clipRect(
@@ -567,7 +578,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
                     right = origin.x + measured.size.width * frac,
                     bottom = origin.y + measured.size.height * 2f
                 ) {
-                    drawText(sungMeasured, topLeft = origin)
+                    drawSung()
                 }
             }
         } else {
@@ -1080,6 +1091,7 @@ fun PvLyricLine(
     val pvEaseIn = CubicBezierEasing(0.42f, 0f, 1f, 1f)
     // 改行位置は塊（文節・英単語）の境界で決める。描画とアニメーションは文字ごと（英単語だけ単語ごと）
     val chunks = remember(text, songTitle) { splitLyricUnits(text, songTitle) }
+    val pvFuriganaOn = rememberFuriganaEnabled()
     if (chunks.isEmpty()) return
     // 行頭の1・2文字目が両方ひらがなの行は、先頭文字だけを大きくして行の入りを読みやすくする
     val leadHiraganaBoost = remember(text) {
@@ -1965,6 +1977,7 @@ fun PvLyricLine(
                 val chunkArrow = Regex("行[くきけこっか]").containsMatchIn(chunk)
                 // M559: 品詞で動き分け（名詞・動詞等=大きく派手、助詞だけ=控えめ）
                 val chunkStrength = YomiEstimator.chunkStrength(chunk)
+                val pvRubySegs = if (pvFuriganaOn) YomiEstimator.rubySegments(chunk) else emptyList()
                 val chunkUnits = renderUnitsOf(chunk)
                 var chunkCharPos = 0
                 var unitIdxInChunk = 0
@@ -2117,6 +2130,8 @@ fun PvLyricLine(
                         lineDurationMs = lineDurationMs,
                         rubyKana = false,
                         rubyBaseSizeSp = 0f,
+                        pvRuby = pvRubySegs.firstOrNull { it.first == unitStart }?.third ?: "",
+                        pvRubySpan = pvRubySegs.firstOrNull { it.first == unitStart }?.let { it.second - it.first } ?: 1,
                         parallaxState = camTransState,
                         parallaxDepth = effCharFactor - 1f
                     )
@@ -2198,6 +2213,9 @@ fun PvLyricUnit(
     lineDurationMs: Long = 0L,
     rubyKana: Boolean = false,
     rubyBaseSizeSp: Float = 0f,
+    // M571: PVふりがな（漢字の上に小さく読みを出す）
+    pvRuby: String = "",
+    pvRubySpan: Int = 1,
     parallaxState: State<Offset>? = null,
     parallaxDepth: Float = 0f,
     lineClock: State<Long>
@@ -2485,6 +2503,24 @@ fun PvLyricUnit(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
+            if (pvRuby.isNotEmpty()) {
+                Text(
+                    text = pvRuby,
+                    color = baseColor.copy(alpha = if (dimmed) 0.40f else 0.92f),
+                    fontSize = (uSize.value * 0.34f).sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                    style = LocalTextStyle.current.copy(
+                        fontFamily = fontFamily,
+                        shadow = Shadow(color = accentColor.copy(alpha = 0.85f), blurRadius = uSize.value * 0.18f)
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(x = ((pvRubySpan - 1) / 2f * uSize.value * 0.95f).dp, y = (-(uSize.value * 0.40f)).dp)
+                )
+            }
         Box(
             // 軽量化: 文字の形の画像化（GraphicsLayer への記録）は、粒子化する退場ユニットだけに絞る。
             // それ以外のユニットは内容を直接描く（見た目は同じで、オフスクリーン記録の分だけ軽くなる）
