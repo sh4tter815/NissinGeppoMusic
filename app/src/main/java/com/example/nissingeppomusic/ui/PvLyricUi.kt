@@ -543,7 +543,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
         val measured = textMeasurer.measure(reading, rubyStyle)
         val cx = (first.left + last.right) / 2f
         // M562/M564: 文字との隙間を狭く（さらに本文へ寄せる）
-        val top = first.top + topPadPx - measured.size.height * 0.52f
+        val top = first.top + topPadPx - measured.size.height * 0.38f
         val origin = androidx.compose.ui.geometry.Offset(cx - measured.size.width / 2f, top)
         // M568: カラオケでは本文に合わせて黒の縁取りを付ける
         if (outline) {
@@ -2506,8 +2506,9 @@ fun PvLyricUnit(
             if (pvRuby.isNotEmpty()) {
                 Text(
                     text = pvRuby,
-                    color = baseColor.copy(alpha = if (dimmed) 0.40f else 0.92f),
-                    fontSize = (uSize.value * 0.34f).sp,
+                    // M572: 本文の文字と同じタイミングで出す
+                    color = baseColor.copy(alpha = (if (dimmed) 0.40f else 0.92f) * if (exiting) 1f else uAnimVal),
+                    fontSize = (uSize.value * 0.26f).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
@@ -2518,7 +2519,7 @@ fun PvLyricUnit(
                     ),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .offset(x = ((pvRubySpan - 1) / 2f * uSize.value * 0.95f).dp, y = (-(uSize.value * 0.40f)).dp)
+                        .offset(x = ((pvRubySpan - 1) / 2f * uSize.value * 0.95f).dp, y = (-(uSize.value * 0.20f)).dp)
                 )
             }
         Box(
