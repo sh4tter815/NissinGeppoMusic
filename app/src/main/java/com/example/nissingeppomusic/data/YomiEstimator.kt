@@ -155,7 +155,7 @@ object YomiEstimator {
 
     // M569: 熟字訓・特別な読みの辞書（形態素解析が苦手なもの）。ユーザーの修正が優先
     private val specialReadings = mapOf(
-        "梅雨" to "つゆ", "台詞" to "せりふ", "祝詞" to "のりと", "探し物" to "さがしもの", "捜し物" to "さがしもの", "忘れ物" to "わすれもの", "落とし物" to "おとしもの", "拾い物" to "ひろいもの", "買い物" to "かいもの", "食べ物" to "たべもの", "飲み物" to "のみもの", "着物" to "きもの", "履物" to "はきもの", "魔物" to "まもの", "化け物" to "ばけもの", "贈り物" to "おくりもの", "宝物" to "たからもの", "置物" to "おきもの", "編み物" to "あみもの", "縫い物" to "ぬいもの", "洗い物" to "あらいもの", "干し物" to "ほしもの", "出し物" to "だしもの", "あの娘" to "あのこ", "その娘" to "そのこ", "この娘" to "このこ", "どの娘" to "どのこ", "娘さん" to "むすめさん", "お嬢さん" to "おじょうさん", "嬢ちゃん" to "じょうちゃん", "取り憑く" to "とりつく", "取憑く" to "とりつく", "憑く" to "つく", "憑依" to "ひょうい", "憑き物" to "つきもの", "仄暗い" to "ほのぐらい", "仄か" to "ほのか", "仄明かり" to "ほのあかり", "仄白い" to "ほのじろい", "仄赤い" to "ほのあかい", "仄めく" to "ほのめく", "憂鬱" to "ゆううつ", "躊躇" to "ためらい", "躊躇い" to "ためらい", "彷徨う" to "さまよう", "彷徨" to "さまよい", "躑躅" to "つつじ", "菖蒲" to "あやめ", "杜若" to "かきつばた", "撫子" to "なでしこ", "勿忘草" to "わすれなぐさ", "秋桜" to "こすもす", "彼岸花" to "ひがんばな", "曼珠沙華" to "まんじゅしゃげ", "曼荼羅" to "まんだら", "菩薩" to "ぼさつ", "阿修羅" to "あしゅら", "夜叉" to "やしゃ", "羅刹" to "らせつ", "餓鬼" to "がき", "閻魔" to "えんま", "地蔵" to "じぞう", "観音" to "かんのん", "如来" to "にょらい", "釈迦" to "しゃか", "弥勒" to "みろく", "文殊" to "もんじゅ", "普賢" to "ふげん", "毘沙門天" to "びしゃもんてん", "弁財天" to "べんざいてん", "大黒天" to "だいこくてん", "恵比寿" to "えびす", "布袋" to "ほてい", "髑髏" to "どくろ", "骸骨" to "がいこつ", "脊髄" to "せきずい", "骨髄" to "こつずい", "血潮" to "ちしお", "血飛沫" to "ちしぶき", "霹靂" to "へきれき", "稲妻" to "いなずま", "疾風" to "はやて", "竜巻" to "たつまき", "旋風" to "つむじかぜ", "木枯らし" to "こがらし", "微風" to "そよかぜ", "嚔" to "くしゃみ", "嚏" to "くしゃみ", "神楽" to "かぐら", "巫女" to "みこ", "御神輿" to "おみこし", "祭囃子" to "まつりばやし", "囃子" to "はやし", "言葉" to "ことば", "物語" to "ものがたり", "昔話" to "むかしばなし", "御伽噺" to "おとぎばなし", "嘘吐き" to "うそつき", "噂話" to "うわさばなし", "亡骸" to "なきがら", "屍" to "しかばね", "黄泉" to "よみ", "常世" to "とこよ", "彼方" to "かなた", "彼奴" to "あいつ", "此奴" to "こいつ", "其奴" to "そいつ", "明日" to "あした",
+        "唐揚げ" to "からあげ", "梅雨" to "つゆ", "台詞" to "せりふ", "祝詞" to "のりと", "探し物" to "さがしもの", "捜し物" to "さがしもの", "忘れ物" to "わすれもの", "落とし物" to "おとしもの", "拾い物" to "ひろいもの", "買い物" to "かいもの", "食べ物" to "たべもの", "飲み物" to "のみもの", "着物" to "きもの", "履物" to "はきもの", "魔物" to "まもの", "化け物" to "ばけもの", "贈り物" to "おくりもの", "宝物" to "たからもの", "置物" to "おきもの", "編み物" to "あみもの", "縫い物" to "ぬいもの", "洗い物" to "あらいもの", "干し物" to "ほしもの", "出し物" to "だしもの", "あの娘" to "あのこ", "その娘" to "そのこ", "この娘" to "このこ", "どの娘" to "どのこ", "娘さん" to "むすめさん", "お嬢さん" to "おじょうさん", "嬢ちゃん" to "じょうちゃん", "取り憑く" to "とりつく", "取憑く" to "とりつく", "憑く" to "つく", "憑依" to "ひょうい", "憑き物" to "つきもの", "仄暗い" to "ほのぐらい", "仄か" to "ほのか", "仄明かり" to "ほのあかり", "仄白い" to "ほのじろい", "仄赤い" to "ほのあかい", "仄めく" to "ほのめく", "憂鬱" to "ゆううつ", "躊躇" to "ためらい", "躊躇い" to "ためらい", "彷徨う" to "さまよう", "彷徨" to "さまよい", "躑躅" to "つつじ", "菖蒲" to "あやめ", "杜若" to "かきつばた", "撫子" to "なでしこ", "勿忘草" to "わすれなぐさ", "秋桜" to "こすもす", "彼岸花" to "ひがんばな", "曼珠沙華" to "まんじゅしゃげ", "曼荼羅" to "まんだら", "菩薩" to "ぼさつ", "阿修羅" to "あしゅら", "夜叉" to "やしゃ", "羅刹" to "らせつ", "餓鬼" to "がき", "閻魔" to "えんま", "地蔵" to "じぞう", "観音" to "かんのん", "如来" to "にょらい", "釈迦" to "しゃか", "弥勒" to "みろく", "文殊" to "もんじゅ", "普賢" to "ふげん", "毘沙門天" to "びしゃもんてん", "弁財天" to "べんざいてん", "大黒天" to "だいこくてん", "恵比寿" to "えびす", "布袋" to "ほてい", "髑髏" to "どくろ", "骸骨" to "がいこつ", "脊髄" to "せきずい", "骨髄" to "こつずい", "血潮" to "ちしお", "血飛沫" to "ちしぶき", "霹靂" to "へきれき", "稲妻" to "いなずま", "疾風" to "はやて", "竜巻" to "たつまき", "旋風" to "つむじかぜ", "木枯らし" to "こがらし", "微風" to "そよかぜ", "嚔" to "くしゃみ", "嚏" to "くしゃみ", "神楽" to "かぐら", "巫女" to "みこ", "御神輿" to "おみこし", "祭囃子" to "まつりばやし", "囃子" to "はやし", "言葉" to "ことば", "物語" to "ものがたり", "昔話" to "むかしばなし", "御伽噺" to "おとぎばなし", "嘘吐き" to "うそつき", "噂話" to "うわさばなし", "亡骸" to "なきがら", "屍" to "しかばね", "黄泉" to "よみ", "常世" to "とこよ", "彼方" to "かなた", "彼奴" to "あいつ", "此奴" to "こいつ", "其奴" to "そいつ", "明日" to "あした",
         "昨日" to "きのう", "一人" to "ひとり", "二人" to "ふたり",
         "時計" to "とけい", "眼鏡" to "めがね", "景色" to "けしき", "団扇" to "うちわ",
         "扇子" to "せんす", "土産" to "みやげ", "迷子" to "まいご", "博士" to "はかせ",
@@ -188,13 +188,54 @@ object YomiEstimator {
                 val end = idx + word.length
                 if ((idx until end).none { dictCovered[it] }) {
                     for (i in idx until end) dictCovered[i] = true
+                    var wStart = idx
                     var wEnd = end
                     var r = reading
-                    while (wEnd > idx && r.isNotEmpty() && text[wEnd - 1] == r.last()) {
+                    // M582: あの娘（こ）のように先頭の仮名もルビ範囲から外す
+                    while (wStart < wEnd && r.isNotEmpty() && text[wStart] == r.first()) {
+                        wStart++; r = r.drop(1)
+                    }
+                    while (wEnd > wStart && r.isNotEmpty() && text[wEnd - 1] == r.last()) {
                         wEnd--; r = r.dropLast(1)
                     }
-                    val key = rubyOverrideKey(text, idx, wEnd)
-                    out.add(Triple(idx, wEnd, rubyOverrides[key] ?: rubyOverrides[word] ?: r))
+                    val key = rubyOverrideKey(text, wStart, wEnd)
+                    val dictOverride = rubyOverrides[key] ?: rubyOverrides[word]
+                    if (dictOverride != null) {
+                        out.add(Triple(wStart, wEnd, dictOverride))
+                    } else {
+                        // M582: 探し物（さがしもの）も探（さが）し物（もの）に分ける
+                        val surfacePart = text.substring(wStart, wEnd)
+                        val runs = mutableListOf<Pair<Int, Int>>()
+                        var ri = 0
+                        while (ri < surfacePart.length) {
+                            if (surfacePart[ri] in '\u4E00'..'\u9FFF' || surfacePart[ri] == '々') {
+                                var rj = ri
+                                while (rj < surfacePart.length && (surfacePart[rj] in '\u4E00'..'\u9FFF' || surfacePart[rj] == '々')) rj++
+                                runs.add(ri to rj)
+                                ri = rj
+                            } else ri++
+                        }
+                        var splitOk = runs.size >= 2
+                        val pieces = mutableListOf<Triple<Int, Int, String>>()
+                        var rPos = 0
+                        if (splitOk) {
+                            for ((idx2, run) in runs.withIndex()) {
+                                if (idx2 == runs.lastIndex) {
+                                    val rest = r.substring(rPos)
+                                    if (rest.isEmpty()) { splitOk = false; break }
+                                    pieces.add(Triple(wStart + run.first, wStart + run.second, rest))
+                                } else {
+                                    val kanaBetween = toHira(surfacePart.substring(run.second, runs[idx2 + 1].first))
+                                    val found = r.indexOf(kanaBetween, rPos)
+                                    if (found <= rPos) { splitOk = false; break }
+                                    pieces.add(Triple(wStart + run.first, wStart + run.second, r.substring(rPos, found)))
+                                    rPos = found + kanaBetween.length
+                                }
+                            }
+                        }
+                        if (splitOk && pieces.size == runs.size) out.addAll(pieces)
+                        else out.add(Triple(wStart, wEnd, r))
+                    }
                 }
                 idx = text.indexOf(word, idx + 1)
             }
