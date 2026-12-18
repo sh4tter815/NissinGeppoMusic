@@ -482,15 +482,15 @@ object FuriganaState {
     var loaded = false
     // M563: 編集中の行テキスト。行が切り替わってもポップアップが閉じないよう全体で持つ
     var editText by mutableStateOf<String?>(null)
-    // M567: ポップアップを閉じた時刻。閉じた直後に歌詞が同期（追従）再開しないようにする
-    var editClosedAt = 0L
+    // M567/M568: ルビ編集後は、同期ボタンを押すまで自動で同期（追従）を再開しない
+    var suppressFollow = false
 }
 
 @Composable
 fun FuriganaEditHost() {
     val target = FuriganaState.editText
     if (target != null) {
-        FuriganaEditDialog(target) { FuriganaState.editText = null; FuriganaState.editClosedAt = System.currentTimeMillis() }
+        FuriganaEditDialog(target) { FuriganaState.editText = null; FuriganaState.suppressFollow = true }
     }
 }
 
@@ -517,7 +517,8 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
     fontFamily: FontFamily?,
     accentColor: Color = color,
     sungColor: Color? = null,
-    sungBoundary: Float = -1f
+    sungBoundary: Float = -1f,
+    outline: Boolean = false
 ) {
     val segs = YomiEstimator.rubySegments(text)
     if (segs.isEmpty()) return
@@ -544,6 +545,14 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
         // M562/M564: 文字との隙間を狭く（さらに本文へ寄せる）
         val top = first.top + topPadPx - measured.size.height * 0.52f
         val origin = androidx.compose.ui.geometry.Offset(cx - measured.size.width / 2f, top)
+        // M568: カラオケでは本文に合わせて黒の縁取りを付ける
+        if (outline) {
+            val outlineMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = Color.Black, shadow = null))
+            val o = rubySizePx * 0.09f
+            for ((dx, dy) in listOf(-o to 0f, o to 0f, 0f to -o, 0f to o, -o to -o, o to -o, -o to o, o to o)) {
+                drawText(outlineMeasured, topLeft = androidx.compose.ui.geometry.Offset(origin.x + dx, origin.y + dy))
+            }
+        }
         // M564: ワイプで塗られた部分のルビも歌唱色にする
         if (sungColor != null && sungBoundary > s) {
             val frac = ((sungBoundary - s) / (e - s).toFloat()).coerceIn(0f, 1f)
@@ -982,7 +991,7 @@ fun KaraokeLyricText(
                         break
                     }
                 }
-                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = 0.95f), -furiganaTopPad.toPx() + fontPx * 0.5f, textMeasurer, fontFamily, sungColor, sungColor, boundary)
+                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = 0.95f), -furiganaTopPad.toPx() + fontPx * 0.5f, textMeasurer, fontFamily, sungColor, sungColor, boundary, outline = unsungOutline)
             }
         }
     }
@@ -4068,9 +4077,8 @@ fun LyricsBrowseOverlay(
         if (!follow) {
             while (true) {
                 delay(400)
-                val lastTouch = maxOf(browseLastTouchMs, FuriganaState.editClosedAt)
-                val idle = System.currentTimeMillis() - lastTouch > 3000L
-                if (idle && !scrollAnim.isRunning && FuriganaState.editText == null) {
+                val idle = System.currentTimeMillis() - browseLastTouchMs > 3000L
+                if (idle && !scrollAnim.isRunning && FuriganaState.editText == null && !FuriganaState.suppressFollow) {
                     follow = true
                     break
                 }
@@ -4402,7 +4410,7 @@ fun LyricsBrowseOverlay(
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF263238))
                     .pressScale()
-                    .clickable { follow = true }
+                    .clickable { FuriganaState.suppressFollow = false; follow = true }
                     .padding(horizontal = 18.dp, vertical = 10.dp)
             ) {
                 Text("同期", color = accentColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -5689,7 +5697,10 @@ fun KaraokeTelopOverlay(
         // テロップ2行（画面中央）: 上スロット=左揃え、下スロット=右揃えの固定配置で、
         // 歌詞を行番号の偶奇で交互に入れる（下が歌い始めたら上には次の行が出る、カラオケ機式）
         val pos = positionMs + lyricOffsetMs
-        val curIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { it.timeMs <= pos }
+        // M568: 単語同期の最初の単語が行時刻より早い場合は、そちらを行の開始にする
+        val curIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast {
+            minOf(it.timeMs, it.words.firstOrNull()?.startMs ?: it.timeMs) <= pos
+        }
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
         val widthDp = if (isLandscape) maxWidth.value - 128f else maxWidth.value
