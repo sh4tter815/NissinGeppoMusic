@@ -353,7 +353,8 @@ fun LyricsTimingEditor(
         val targetIdx = texts.indices.filter { li ->
             stamps.getOrNull(li) != null || (wordStamps[li]?.any { it != null } == true)
         }
-        fun startOf(li: Int): Long? = stamps.getOrNull(li)?.takeIf { it >= 0L } ?: wordStamps[li]?.firstOrNull { it != null }
+        // M586: 単語同期を打った行は、古い行同期の時刻より最初の単語の時刻を優先する
+        fun startOf(li: Int): Long? = wordStamps[li]?.firstOrNull { it != null } ?: stamps.getOrNull(li)?.takeIf { it >= 0L }
         for (li in targetIdx) {
             val lineStart = startOf(li) ?: continue
             val segs = segmentsOf(li)
@@ -1063,11 +1064,14 @@ fun LyricsTimingEditor(
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (charModeAll == charMode) accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f))
                         .pressScale().clickable {
-                            if (charModeAll != charMode) {
+                            // M586: 前回の文字同期の区切り（1文字ずつ）が残っていると
+                            // 単語ごとを選んでも文字ごとのままになるため、単位が変わる時は切り直す
+                            val preloadCharSegs = customSegs.values.any { segs -> segs.isNotEmpty() && segs.all { it.length == 1 } }
+                            if (charModeAll != charMode || preloadCharSegs != charMode) {
                                 charModeAll = charMode
                                 segEditMode = false
-                                // 区切り自体が変わるため、カスタム区切りの行以外は打刻をリセットする
-                                wordStamps = wordStamps.filterKeys { it in customSegs }
+                                customSegs = emptyMap()
+                                wordStamps = emptyMap()
                                 curSeg = 0
                             }
                             showSegDialog = false
