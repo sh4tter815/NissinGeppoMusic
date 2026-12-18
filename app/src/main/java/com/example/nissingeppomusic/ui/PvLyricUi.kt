@@ -1092,6 +1092,8 @@ fun PvLyricLine(
     // 改行位置は塊（文節・英単語）の境界で決める。描画とアニメーションは文字ごと（英単語だけ単語ごと）
     val chunks = remember(text, songTitle) { splitLyricUnits(text, songTitle) }
     val pvFuriganaOn = rememberFuriganaEnabled()
+    // M573: ルビは行全体で計算する（標準歌詞で登録した文脈キーの修正をPVにも反映するため）
+    val pvRubyAll = remember(text, pvFuriganaOn) { if (pvFuriganaOn) YomiEstimator.rubySegments(text) else emptyList() }
     if (chunks.isEmpty()) return
     // 行頭の1・2文字目が両方ひらがなの行は、先頭文字だけを大きくして行の入りを読みやすくする
     val leadHiraganaBoost = remember(text) {
@@ -1756,6 +1758,7 @@ fun PvLyricLine(
             modifier = Modifier.fillMaxWidth()
         ) {
         var globalIndex = 0
+        var pvTextPos = 0
         var prevUnitGi = -1
         var prevCharFactor = 1f
         // M553: 小文字・伸ばし棒・中点の位置を前の文字に合わせるための保持
@@ -1977,7 +1980,12 @@ fun PvLyricLine(
                 val chunkArrow = Regex("行[くきけこっか]").containsMatchIn(chunk)
                 // M559: 品詞で動き分け（名詞・動詞等=大きく派手、助詞だけ=控えめ）
                 val chunkStrength = YomiEstimator.chunkStrength(chunk)
-                val pvRubySegs = if (pvFuriganaOn) YomiEstimator.rubySegments(chunk) else emptyList()
+                val foundAt = text.indexOf(chunk, pvTextPos)
+                val chunkTextStart = if (foundAt >= 0) foundAt else pvTextPos
+                pvTextPos = chunkTextStart + chunk.length
+                val pvRubySegs = pvRubyAll
+                    .filter { it.first in chunkTextStart until chunkTextStart + chunk.length }
+                    .map { Triple(it.first - chunkTextStart, it.second - chunkTextStart, it.third) }
                 val chunkUnits = renderUnitsOf(chunk)
                 var chunkCharPos = 0
                 var unitIdxInChunk = 0
