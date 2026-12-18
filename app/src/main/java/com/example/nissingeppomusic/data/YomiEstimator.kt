@@ -228,18 +228,55 @@ object YomiEstimator {
             var s0 = 0
             var s1 = surface.length
             // 先頭の共通仮名を外す
-            while (s0 < s1 && reading.isNotEmpty() && surface[s0] == reading[0]) {
+            while (s0 < s1 && reading.isNotEmpty() && toHira(surface[s0].toString()) == reading[0].toString()) {
                 s0++; reading = reading.drop(1)
             }
             // 末尾の共通仮名（送り仮名）を外す
-            while (s1 > s0 && reading.isNotEmpty() && surface[s1 - 1] == reading.last()) {
+            // M580: カタカナ部分（段ボール等）も送り仮名と同じくルビ範囲から外す
+            while (s1 > s0 && reading.isNotEmpty() && toHira(surface[s1 - 1].toString()) == reading.last().toString()) {
                 s1--; reading = reading.dropLast(1)
             }
             if (reading.isEmpty() || s1 <= s0) continue
             if (surface.substring(s0, s1).none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
             val surfacePart = surface.substring(s0, s1)
             val ctxKey = rubyOverrideKey(text, start + s0, start + s1)
-            out.add(Triple(start + s0, start + s1, rubyOverrides[ctxKey] ?: rubyOverrides[surfacePart] ?: reading))
+            val override = rubyOverrides[ctxKey] ?: rubyOverrides[surfacePart]
+            if (override != null) {
+                out.add(Triple(start + s0, start + s1, override))
+            } else {
+                // M580: 当て字（あてじ）のように漢字の間に仮名がある語は、仮名で割って
+                // 当（あ）て字（じ）の形に分ける
+                val runs = mutableListOf<Pair<Int, Int>>() // surfacePart内の漢字ラン
+                var ri = 0
+                while (ri < surfacePart.length) {
+                    if (surfacePart[ri] in '\u4E00'..'\u9FFF' || surfacePart[ri] == '々') {
+                        var rj = ri
+                        while (rj < surfacePart.length && (surfacePart[rj] in '\u4E00'..'\u9FFF' || surfacePart[rj] == '々')) rj++
+                        runs.add(ri to rj)
+                        ri = rj
+                    } else ri++
+                }
+                var splitOk = runs.size >= 2
+                val pieces = mutableListOf<Triple<Int, Int, String>>()
+                var rPos = 0
+                if (splitOk) {
+                    for ((idx, run) in runs.withIndex()) {
+                        if (idx == runs.lastIndex) {
+                            val rest = reading.substring(rPos)
+                            if (rest.isEmpty()) { splitOk = false; break }
+                            pieces.add(Triple(start + s0 + run.first, start + s0 + run.second, rest))
+                        } else {
+                            val kanaBetween = toHira(surfacePart.substring(run.second, runs[idx + 1].first))
+                            val found = reading.indexOf(kanaBetween, rPos)
+                            if (found <= rPos) { splitOk = false; break }
+                            pieces.add(Triple(start + s0 + run.first, start + s0 + run.second, reading.substring(rPos, found)))
+                            rPos = found + kanaBetween.length
+                        }
+                    }
+                }
+                if (splitOk && pieces.size == runs.size) out.addAll(pieces)
+                else out.add(Triple(start + s0, start + s1, reading))
+            }
         }
         // M565: どのセグメントにも入らなかった漢字（已など）も、1文字ずつ引き直して付ける
         val covered = BooleanArray(text.length)
