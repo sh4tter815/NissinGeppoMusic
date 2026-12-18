@@ -482,13 +482,15 @@ object FuriganaState {
     var loaded = false
     // M563: 編集中の行テキスト。行が切り替わってもポップアップが閉じないよう全体で持つ
     var editText by mutableStateOf<String?>(null)
+    // M567: ポップアップを閉じた時刻。閉じた直後に歌詞が同期（追従）再開しないようにする
+    var editClosedAt = 0L
 }
 
 @Composable
 fun FuriganaEditHost() {
     val target = FuriganaState.editText
     if (target != null) {
-        FuriganaEditDialog(target) { FuriganaState.editText = null }
+        FuriganaEditDialog(target) { FuriganaState.editText = null; FuriganaState.editClosedAt = System.currentTimeMillis() }
     }
 }
 
@@ -4066,8 +4068,9 @@ fun LyricsBrowseOverlay(
         if (!follow) {
             while (true) {
                 delay(400)
-                val idle = System.currentTimeMillis() - browseLastTouchMs > 3000L
-                if (idle && !scrollAnim.isRunning) {
+                val lastTouch = maxOf(browseLastTouchMs, FuriganaState.editClosedAt)
+                val idle = System.currentTimeMillis() - lastTouch > 3000L
+                if (idle && !scrollAnim.isRunning && FuriganaState.editText == null) {
                     follow = true
                     break
                 }
