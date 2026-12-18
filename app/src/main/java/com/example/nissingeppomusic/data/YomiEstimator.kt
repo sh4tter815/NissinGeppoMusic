@@ -141,7 +141,7 @@ object YomiEstimator {
     @Volatile
     var rubyOverrides: Map<String, String> = emptyMap()
 
-    fun setRubyOverrides(map: Map<String, String>) {
+    fun applyRubyOverrides(map: Map<String, String>) {
         rubyOverrides = map
         synchronized(rubyCache) { rubyCache.clear() }
     }
