@@ -2534,7 +2534,7 @@ fun PvLyricUnit(
                             val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
                             layout(0, 0) { placeable.placeRelative(-placeable.width / 2, -placeable.height) }
                         }
-                        .offset(x = (((pvRubySpan - 1) / 2f - pvRubySpan / 2) * uSize.value * 1.35f).dp, y = (-(uSize.value * 0.16f)).dp)
+                        .offset(x = (((pvRubySpan - 1) / 2f - pvRubySpan / 2) * uSize.value * 0.85f).dp, y = (uSize.value * 0.04f).dp)
                 )
             }
         Box(
@@ -4124,19 +4124,7 @@ fun LyricsBrowseOverlay(
             )
         }
     }
-    // M261: 手動で歌詞を動かしても、3秒触らずスクロールの勢いも止まれば、自動で同期（追従）を再開する
-    LaunchedEffect(follow) {
-        if (!follow) {
-            while (true) {
-                delay(400)
-                val idle = System.currentTimeMillis() - browseLastTouchMs > 3000L
-                if (idle && !scrollAnim.isRunning && FuriganaState.editText == null && !FuriganaState.suppressFollow) {
-                    follow = true
-                    break
-                }
-            }
-        }
-    }
+    // M584: 数秒後の自動同期再開は廃止。同期ボタンでだけ再開する
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
