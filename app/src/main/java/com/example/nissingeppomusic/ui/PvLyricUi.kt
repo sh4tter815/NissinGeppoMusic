@@ -2527,8 +2527,11 @@ fun PvLyricUnit(
                     ),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        // M576: ルビの幅で文字間隔が広がらないよう、レイアウト幅に数えない
-                        .wrapContentWidth(unbounded = true)
+                        // M581: ルビはレイアウト上ゼロサイズにして、文字間隔に一切影響させない
+                        .layout { measurable, _ ->
+                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
+                            layout(0, 0) { placeable.placeRelative(-placeable.width / 2, -placeable.height) }
+                        }
                         .offset(x = (((pvRubySpan - 1) / 2f - pvRubySpan / 2) * uSize.value * 1.35f).dp, y = (-(uSize.value * 0.16f)).dp)
                 )
             }
