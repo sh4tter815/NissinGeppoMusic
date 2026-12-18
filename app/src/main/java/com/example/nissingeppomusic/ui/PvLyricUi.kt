@@ -2138,8 +2138,8 @@ fun PvLyricLine(
                         lineDurationMs = lineDurationMs,
                         rubyKana = false,
                         rubyBaseSizeSp = 0f,
-                        pvRuby = pvRubySegs.firstOrNull { it.first == unitStart }?.third ?: "",
-                        pvRubySpan = pvRubySegs.firstOrNull { it.first == unitStart }?.let { it.second - it.first } ?: 1,
+                        pvRuby = pvRubySegs.firstOrNull { it.first + (it.second - it.first) / 2 == unitStart }?.third ?: "",
+                        pvRubySpan = pvRubySegs.firstOrNull { it.first + (it.second - it.first) / 2 == unitStart }?.let { it.second - it.first } ?: 1,
                         parallaxState = camTransState,
                         parallaxDepth = effCharFactor - 1f
                     )
@@ -2529,7 +2529,7 @@ fun PvLyricUnit(
                         .align(Alignment.TopCenter)
                         // M576: ルビの幅で文字間隔が広がらないよう、レイアウト幅に数えない
                         .wrapContentWidth(unbounded = true)
-                        .offset(x = ((pvRubySpan - 1) / 2f * uSize.value * 1.35f).dp, y = (-(uSize.value * 0.16f)).dp)
+                        .offset(x = (((pvRubySpan - 1) / 2f - pvRubySpan / 2) * uSize.value * 1.35f).dp, y = (-(uSize.value * 0.16f)).dp)
                 )
             }
         Box(
