@@ -153,6 +153,23 @@ object YomiEstimator {
         return prev + "|" + text.substring(start, end) + "|" + next
     }
 
+    // M569: 熟字訓・特別な読みの辞書（形態素解析が苦手なもの）。ユーザーの修正が優先
+    private val specialReadings = mapOf(
+        "梅雨" to "つゆ", "台詞" to "せりふ", "祝詞" to "のりと", "取り憑く" to "とりつく", "取憑く" to "とりつく", "憑く" to "つく", "憑依" to "ひょうい", "憑き物" to "つきもの", "仄暗い" to "ほのぐらい", "仄か" to "ほのか", "仄明かり" to "ほのあかり", "仄白い" to "ほのじろい", "仄赤い" to "ほのあかい", "仄めく" to "ほのめく", "憂鬱" to "ゆううつ", "躊躇" to "ためらい", "躊躇い" to "ためらい", "彷徨う" to "さまよう", "彷徨" to "さまよい", "躑躅" to "つつじ", "菖蒲" to "あやめ", "杜若" to "かきつばた", "撫子" to "なでしこ", "勿忘草" to "わすれなぐさ", "秋桜" to "こすもす", "彼岸花" to "ひがんばな", "曼珠沙華" to "まんじゅしゃげ", "曼荼羅" to "まんだら", "菩薩" to "ぼさつ", "阿修羅" to "あしゅら", "夜叉" to "やしゃ", "羅刹" to "らせつ", "餓鬼" to "がき", "閻魔" to "えんま", "地蔵" to "じぞう", "観音" to "かんのん", "如来" to "にょらい", "釈迦" to "しゃか", "弥勒" to "みろく", "文殊" to "もんじゅ", "普賢" to "ふげん", "毘沙門天" to "びしゃもんてん", "弁財天" to "べんざいてん", "大黒天" to "だいこくてん", "恵比寿" to "えびす", "布袋" to "ほてい", "髑髏" to "どくろ", "骸骨" to "がいこつ", "脊髄" to "せきずい", "骨髄" to "こつずい", "血潮" to "ちしお", "血飛沫" to "ちしぶき", "霹靂" to "へきれき", "稲妻" to "いなずま", "疾風" to "はやて", "竜巻" to "たつまき", "旋風" to "つむじかぜ", "木枯らし" to "こがらし", "微風" to "そよかぜ", "嚔" to "くしゃみ", "嚏" to "くしゃみ", "神楽" to "かぐら", "巫女" to "みこ", "御神輿" to "おみこし", "祭囃子" to "まつりばやし", "囃子" to "はやし", "言葉" to "ことば", "物語" to "ものがたり", "昔話" to "むかしばなし", "御伽噺" to "おとぎばなし", "嘘吐き" to "うそつき", "噂話" to "うわさばなし", "亡骸" to "なきがら", "屍" to "しかばね", "黄泉" to "よみ", "常世" to "とこよ", "彼方" to "かなた", "彼奴" to "あいつ", "此奴" to "こいつ", "其奴" to "そいつ", "明日" to "あした",
+        "昨日" to "きのう", "一人" to "ひとり", "二人" to "ふたり",
+        "時計" to "とけい", "眼鏡" to "めがね", "景色" to "けしき", "団扇" to "うちわ",
+        "扇子" to "せんす", "土産" to "みやげ", "迷子" to "まいご", "博士" to "はかせ",
+        "浴衣" to "ゆかた", "雪崩" to "なだれ", "吹雪" to "ふぶき", "海老" to "えび",
+        "雲雀" to "ひばり", "啄木鳥" to "きつつき", "山葵" to "わさび", "葡萄" to "ぶどう",
+        "蜜柑" to "みかん", "林檎" to "りんご", "西瓜" to "すいか", "南瓜" to "かぼちゃ",
+        "胡瓜" to "きゅうり", "茄子" to "なす", "桔梗" to "ききょう", "紫陽花" to "あじさい",
+        "向日葵" to "ひまわり", "蒲公英" to "たんぽぽ", "薔薇" to "ばら", "風邪" to "かぜ",
+        "欠伸" to "あくび", "欠片" to "かけら", "部屋" to "へや", "上手" to "うまい",
+        "下手" to "へた", "下手くそ" to "へたくそ", "今朝" to "けさ", "今夜" to "こんや",
+        "今年" to "ことし", "去年" to "きょねん", "一昨日" to "おととい", "明後日" to "あさって",
+        "何故" to "なぜ", "何処" to "どこ", "何時" to "いつ", "貴方" to "あなた", "彼女" to "かのじょ", "雷" to "かみなり"
+    )
+
     fun rubySegments(text: String): List<Triple<Int, Int, String>> {
         if (text.none { it in '\u4E00'..'\u9FFF' || it == '々' }) return emptyList()
         synchronized(rubyCache) { rubyCache[text]?.let { return it } }
@@ -164,11 +181,30 @@ object YomiEstimator {
         if (tokens.joinToString("") { it.surface } != text) return emptyList()
         fun toHira(s: String) = s.map { ch -> if (ch in 'ァ'..'ヶ') (ch.code - 0x60).toChar() else ch }.joinToString("")
         val out = mutableListOf<Triple<Int, Int, String>>()
+        val dictCovered = BooleanArray(text.length)
+        for ((word, reading) in specialReadings.entries.sortedByDescending { it.key.length }) {
+            var idx = text.indexOf(word)
+            while (idx >= 0) {
+                val end = idx + word.length
+                if ((idx until end).none { dictCovered[it] }) {
+                    for (i in idx until end) dictCovered[i] = true
+                    var wEnd = end
+                    var r = reading
+                    while (wEnd > idx && r.isNotEmpty() && text[wEnd - 1] == r.last()) {
+                        wEnd--; r = r.dropLast(1)
+                    }
+                    val key = rubyOverrideKey(text, idx, wEnd)
+                    out.add(Triple(idx, wEnd, rubyOverrides[key] ?: rubyOverrides[word] ?: r))
+                }
+                idx = text.indexOf(word, idx + 1)
+            }
+        }
         var pos = 0
         for (token in tokens) {
             val surface = token.surface
             val start = pos
             pos += surface.length
+            if ((start until pos).any { it in dictCovered.indices && dictCovered[it] }) continue
             if (surface.none { it in '\u4E00'..'\u9FFF' || it == '々' }) continue
             val readingRaw = token.reading?.takeIf { it.isNotBlank() && it != "*" }
             if (readingRaw == null) {
@@ -221,6 +257,22 @@ object YomiEstimator {
             // 読みが引けなくてもセグメントには入れる（長押し修正で自分で付けられるように）
             val reading = rubyOverrides[key] ?: rubyOverrides[ch.toString()] ?: single?.let { toHira(it) } ?: ""
             out.add(Triple(i, i + 1, reading))
+        }
+        // M569: 角は単体（次が漢字でない）なら「かど」
+        for (i in out.indices) {
+            val seg = out[i]
+            if (text.substring(seg.first, seg.second) == "角" && seg.third == "かく") {
+                val next = text.getOrNull(seg.second)
+                val prev = text.getOrNull(seg.first - 1)
+                val nextKanji = next != null && (next in '\u4E00'..'\u9FFF' || next == '々')
+                val prevKanji = prev != null && (prev in '\u4E00'..'\u9FFF' || prev == '々')
+                if (!nextKanji && !prevKanji) {
+                    val key = rubyOverrideKey(text, seg.first, seg.second)
+                    if (rubyOverrides[key] == null && rubyOverrides["角"] == null) {
+                        out[i] = Triple(seg.first, seg.second, "かど")
+                    }
+                }
+            }
         }
         out.sortBy { it.first }
         synchronized(rubyCache) { rubyCache[text] = out }
