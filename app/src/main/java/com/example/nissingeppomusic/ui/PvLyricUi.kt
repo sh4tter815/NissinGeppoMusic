@@ -819,7 +819,8 @@ fun KaraokeLyricText(
     // wordColors のときは色スパンだけを足した版を使う（色スパンは字形の進み幅を変えないのでワイプはズレない）。
     // 単語色は「アクセント色で塗られる場所＝歌唱済みレイヤー」でだけ出すのが仕様（2026-12-04 ユーザー指定）
     val sungAnnotated = if (wordColors) coloredLyricText(effLine.text, enFontFamily) else lyricMixedFontText(effLine.text, enFontFamily)
-    var layoutResult by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    // M583: 行が変わったら前の行のレイアウトを使わない（切り替わり直後に縁取りが消えるため）
+    var layoutResult by remember(effLine.text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     val furiganaOn = rememberFuriganaEnabled()
     val furiganaTopPad = if (furiganaOn && fontSize != androidx.compose.ui.unit.TextUnit.Unspecified) (fontSize.value * 0.5f).dp else 0.dp
     Box(
@@ -901,7 +902,8 @@ fun KaraokeLyricText(
             textAlign = textAlign,
             maxLines = maxLines,
             overflow = if (maxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-            style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight)
+            style = LocalTextStyle.current.copy(fontFamily = fontFamily, shadow = shadow, lineHeight = lineHeight),
+            onTextLayout = { layoutResult = it }
         )
         // 歌唱済み（カラオケ式ワイプ: 境界のx座標で切り取って重ねる）
         Box(
