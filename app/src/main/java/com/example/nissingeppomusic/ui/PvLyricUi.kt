@@ -4231,7 +4231,7 @@ fun LyricsBrowseOverlay(
                         shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null,
                         sungUnderlay = karaokeUnderlay,
                         underlayHaloDp = underlayHaloDp,
-                        wordColors = true,
+                        // M566: 標準歌詞ではキーワード色付けをしない
                         lineHeight = if (isFocusedLine) 48.sp else 34.sp,
                         maxLines = Int.MAX_VALUE
                     )
