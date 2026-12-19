@@ -372,6 +372,38 @@ object CacheWarmupManager {
                     }
                 }
             }
+            // M594: ニコニコ由来の背景を iTunes 公式MV画像で取り直す（初回のみ。取れなければ既存のまま）
+            val itunesUpgrade = try {
+                libraryDb.getMetaValue("itunes_upgrade_v1") != "1"
+            } catch (e: Exception) {
+                false
+            }
+            if (itunesUpgrade) {
+                var itunesCompleted = true
+                val itunesTargets = records.filter { r ->
+                    r.nicoId.isNotBlank() && ThumbnailManager.thumbFileForId(context, r.id).exists()
+                }
+                for ((i, r) in itunesTargets.withIndex()) {
+                    statusText = "背景画像を iTunes で取り直し中…（${i + 1}/${itunesTargets.size}）"
+                    if (NetworkGate.isMetered(context)) {
+                        itunesCompleted = false
+                        break
+                    }
+                    try {
+                        ThumbnailManager.upgradeThumbViaItunes(context, r.id, r.title, r.artist)
+                    } catch (e: Exception) {
+                        // 1曲の失敗で残りを止めない
+                    }
+                    delay(1100)
+                }
+                if (itunesCompleted) {
+                    try {
+                        libraryDb.setMetaValue("itunes_upgrade_v1", "1")
+                    } catch (e: Exception) {
+                        // フラグが書けなくても取り直し自体は進める
+                    }
+                }
+            }
             val thumbWork = records.filter { r ->
                 if (r.thumbState == 3) {
                     // アートワーク代用（M416）は自動取得の対象外
