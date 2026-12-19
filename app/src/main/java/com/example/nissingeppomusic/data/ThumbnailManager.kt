@@ -478,6 +478,21 @@ return null
 * 今のサムネイルより大きいものが取れたら差し替える（M417。先行キャッシュの初回アップグレード用）。
 * 見つからなければ既存のサムネイルと状態はそのまま。アートワークと同一だった場合は代用（状態3）へ切り替える。
 */
+/** ニコニコ由来の背景を iTunes 公式MV画像で取り直す（M594）。取れたら差し替えて nicoId を消す。見つからなければ既存のまま */
+suspend fun upgradeThumbViaItunes(context: Context, id: Long, title: String, artist: String): Boolean {
+val url = try {
+findItunesMvArtwork(title, artist)
+} catch (e: Exception) {
+null
+} ?: return false
+val bmp = downloadUrlImage(url) ?: return false
+if (isSameAsArtwork(context, id, bmp)) return false
+if (!saveBitmap(idFile(context, id), bmp)) return false
+updateDb(context, id, 1, 0L, "")
+thumbRevision++
+return true
+}
+
 suspend fun upgradeThumbViaDiscovery(context: Context, id: Long, title: String, artist: String): Boolean {
 var ytId: String? = null
 try {
