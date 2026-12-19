@@ -54,7 +54,11 @@ fun WallpaperBackground(
     liquidSpeed: Float = 1f,
     liquidAlphaMul: Float = 1f,
     wallpaperBlurDp: Float = 0f,
-    staticMode: Boolean = false
+    staticMode: Boolean = false,
+    // 背景画像の切り取り範囲（曲ごと、M593）: 中心位置の偏り(-1..1)と拡大率
+    cropFocusX: Float = 0f,
+    cropFocusY: Float = 0f,
+    cropZoom: Float = 1f
 ) {
     val context = LocalContext.current
     val prefManager = remember { AppPreferenceManager(context) }
@@ -105,7 +109,11 @@ fun WallpaperBackground(
                 bitmap = currentAlbumArt.asImageBitmap(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                alignment = androidx.compose.ui.BiasAlignment(cropFocusX.coerceIn(-1f, 1f), cropFocusY.coerceIn(-1f, 1f)),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = cropZoom.coerceIn(1f, 3f)
+                    scaleY = cropZoom.coerceIn(1f, 3f)
+                }
             )
             Box(
                 modifier = Modifier
