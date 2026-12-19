@@ -4,6 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -219,27 +223,21 @@ fun AudioQualityPanel(
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
             when (category) {
                 0 -> {
-                    EffectToggleRow("ノーマライズ", normalizeEnabled, accentColor, onToggleNormalize, desc = "曲ごとの音量差を整えます", icon = LucideEqual)
-                    EffectToggleRow("コンプレッサー", compressorEnabled, accentColor, onToggleCompressor, desc = "曲中の音量差を整えます", icon = LucideChevronsDownUp)
-                    EffectLevelSlider("強さ", compressorLevel, compressorEnabled, onCompressorLevelChange, accentColor)
+                    RackEffectUnit("NORMALIZE", "ノーマライズ", "曲ごとの音量差を整えます", LucideEqual, normalizeEnabled, accentColor, onToggleNormalize)
+                    RackEffectUnit("COMPRESSOR", "コンプレッサー", "曲中の音量差を整えます", LucideChevronsDownUp, compressorEnabled, accentColor, onToggleCompressor, knobLabel = "強さ", knobValue = compressorLevel, onKnobChange = onCompressorLevelChange)
                 }
                 1 -> {
-                    EffectToggleRow("エンハンサー", enhancerEnabled, accentColor, onToggleEnhancer, desc = "音にメリハリを足します", icon = LucideSparkles)
-                    EffectLevelSlider("強さ", enhancerLevel, enhancerEnabled, onEnhancerLevelChange, accentColor)
-                    EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto, desc = "圧縮音源では自動でONにします")
-                    EffectToggleRow("帯域拡張（DSP）", bandwidthExtEnabled, accentColor, onToggleBandwidthExt, desc = "失われた高音を補います", icon = LucideExpand)
-                    EffectLevelSlider("強さ", bandwidthExtLevel, bandwidthExtEnabled, onBandwidthLevelChange, accentColor)
-                    EffectToggleRow("サラウンド", surroundEnabled, accentColor, onToggleSurround, desc = "音の広がりを足します", icon = LucideVolume2)
-                    EffectLevelSlider("広がり", surroundLevel, surroundEnabled, onSurroundLevelChange, accentColor)
+                    RackEffectUnit("ENHANCER", "エンハンサー", "音にメリハリを足します", LucideSparkles, enhancerEnabled, accentColor, onToggleEnhancer, knobLabel = "強さ", knobValue = enhancerLevel, onKnobChange = onEnhancerLevelChange) {
+                        EffectToggleRow("300kbps以下の圧縮音源で自動で有効化", enhancerAutoCompressed, accentColor, onToggleEnhancerAuto, desc = "圧縮音源では自動でONにします")
+                    }
+                    RackEffectUnit("BANDWIDTH EXT", "帯域拡張（DSP）", "失われた高音を補います", LucideExpand, bandwidthExtEnabled, accentColor, onToggleBandwidthExt, knobLabel = "強さ", knobValue = bandwidthExtLevel, onKnobChange = onBandwidthLevelChange)
+                    RackEffectUnit("SURROUND", "サラウンド", "音の広がりを足します", LucideVolume2, surroundEnabled, accentColor, onToggleSurround, knobLabel = "広がり", knobValue = surroundLevel, onKnobChange = onSurroundLevelChange)
                 }
                 2 -> {
-                    EffectToggleRow("アナログアンプ", analogAmpEnabled, accentColor, onToggleAnalogAmp, desc = "低音を丸く温かくします", icon = LucideFlame)
-                    EffectLevelSlider("強さ", analogAmpLevel, analogAmpEnabled, onAnalogAmpLevelChange, accentColor)
-                    EffectToggleRow("カセットモード", cassetteEnabled, accentColor, onToggleCassette, desc = "テープの劣化と揺れを再現します", icon = LucideCassetteTape)
-                    EffectLevelSlider("劣化ぐあい", cassetteLevel, cassetteEnabled, onCassetteLevelChange, accentColor)
-                    EffectToggleRow("432Hzモード", pitch432Enabled, accentColor, onTogglePitch432, desc = "落ち着くのに効果的な低い音にします", icon = LucideMoon)
-                    EffectToggleRow("レコードノイズ", vinylNoiseEnabled, accentColor, onToggleVinylNoise, desc = "レコードの針ノイズを足します", icon = LucideDisc)
-                    EffectLevelSlider("ノイズ量", vinylNoiseLevel, vinylNoiseEnabled, onVinylNoiseLevelChange, accentColor)
+                    RackEffectUnit("ANALOG AMP", "アナログアンプ", "低音を丸く温かくします", LucideFlame, analogAmpEnabled, accentColor, onToggleAnalogAmp, knobLabel = "強さ", knobValue = analogAmpLevel, onKnobChange = onAnalogAmpLevelChange)
+                    RackEffectUnit("CASSETTE", "カセットモード", "テープの劣化と揺れを再現します", LucideCassetteTape, cassetteEnabled, accentColor, onToggleCassette, knobLabel = "劣化ぐあい", knobValue = cassetteLevel, onKnobChange = onCassetteLevelChange)
+                    RackEffectUnit("432Hz", "432Hzモード", "落ち着くのに効果的な低い音にします", LucideMoon, pitch432Enabled, accentColor, onTogglePitch432)
+                    RackEffectUnit("VINYL NOISE", "レコードノイズ", "レコードの針ノイズを足します", LucideDisc, vinylNoiseEnabled, accentColor, onToggleVinylNoise, knobLabel = "ノイズ量", knobValue = vinylNoiseLevel, onKnobChange = onVinylNoiseLevelChange)
                 }
                 else -> {
                     KaraokeCategoryControls(
@@ -273,7 +271,7 @@ fun AudioQualityPanel(
             // ビットパーフェクトはスクロールエリアの外に出し、区切り線つきで画面下部に常時固定する
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.8f)))
             Spacer(Modifier.height(10.dp))
-            EffectToggleRow("ビットパーフェクト", bitPerfectEnabled, accentColor, onToggleBitPerfect, desc = "加工せず元の音で出します", icon = LucideBinary)
+            RackEffectUnit("BIT PERFECT", "ビットパーフェクト", "加工せず元の音で出します", LucideBinary, bitPerfectEnabled, accentColor, onToggleBitPerfect)
             if (bitPerfectEnabled) {
                 Text(
                     if (outputSampleRate > 0) "出力サンプルレート: ${outputSampleRate} Hz（DSP全バイパス中）" else "DSP全バイパス中",
@@ -402,6 +400,155 @@ private fun CategoryPedal(
                 color = if (selected || anyOn) accentColor else Color.White.copy(alpha = 0.5f)
             )
         }
+    }
+}
+
+/** ラック機材風ユニット（M592）: 左右のラック耳＋ネジ、アイコン＋英字名＋日本語名、電源LED＋トグル、ノブ */
+@Composable
+private fun RackEffectUnit(
+    english: String,
+    label: String,
+    desc: String,
+    icon: LucideDraw,
+    on: Boolean,
+    accentColor: Color,
+    onToggle: () -> Unit,
+    knobLabel: String? = null,
+    knobValue: Float = 0f,
+    knobMax: Float = 1f,
+    onKnobChange: ((Float) -> Unit)? = null,
+    extra: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+    ) {
+        RackEar()
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LucideIcon(icon, size = 24.dp, color = if (on) accentColor else Color.White.copy(alpha = 0.85f))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(english, color = accentColor.copy(alpha = if (on) 0.95f else 0.55f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                // 電源LED
+                Box(
+                    Modifier.size(9.dp).clip(CircleShape)
+                        .background(if (on) Color(0xFFFF5A50) else Color.White.copy(alpha = 0.25f))
+                )
+                Spacer(Modifier.width(10.dp))
+                Switch(
+                    checked = on,
+                    onCheckedChange = { onToggle() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = accentColor,
+                        uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+                        uncheckedTrackColor = Color.White.copy(alpha = 0.25f),
+                        checkedBorderColor = accentColor,
+                        uncheckedBorderColor = Color.White.copy(alpha = 0.35f)
+                    )
+                )
+            }
+            Text(desc, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+            if (knobLabel != null && onKnobChange != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
+                    EffectKnob(knobValue, knobMax, on, accentColor, onKnobChange)
+                    Spacer(Modifier.width(12.dp))
+                    Text("${(knobValue / knobMax * 100f).toInt()}%", color = Color.White.copy(alpha = if (on) 0.95f else 0.5f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(8.dp))
+                    Text(knobLabel, color = Color.White.copy(alpha = if (on) 0.7f else 0.45f), fontSize = 12.sp)
+                }
+            }
+            if (extra != null) extra()
+        }
+        RackEar()
+    }
+}
+
+/** ラック耳（ネジ2つ付きの縦帯） */
+@Composable
+private fun RackEar() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.width(22.dp).background(Color.Black.copy(alpha = 0.28f)).padding(vertical = 10.dp)
+    ) {
+        RackScrew()
+        Spacer(Modifier.height(36.dp))
+        RackScrew()
+    }
+}
+
+@Composable
+private fun RackScrew() {
+    Canvas(Modifier.size(11.dp)) {
+        drawCircle(color = Color.White.copy(alpha = 0.45f), style = Stroke(width = 1.6f))
+        drawLine(
+            color = Color.White.copy(alpha = 0.45f),
+            start = Offset(size.width * 0.18f, size.height / 2f),
+            end = Offset(size.width * 0.82f, size.height / 2f),
+            strokeWidth = 1.6f
+        )
+    }
+}
+
+/** 上下ドラッグで回すノブ（目盛り付き）。スクロールと競合しないよう縦ドラッグを消費する */
+@Composable
+private fun EffectKnob(
+    value: Float,
+    maxValue: Float,
+    enabled: Boolean,
+    accentColor: Color,
+    onValueChange: (Float) -> Unit
+) {
+    val frac = (value / maxValue).coerceIn(0f, 1f)
+    Canvas(
+        modifier = Modifier.size(64.dp).pointerInput(maxValue) {
+            var cur = value
+            detectVerticalDragGestures(
+                onDragStart = { cur = value },
+                onVerticalDrag = { change, dragAmount ->
+                    change.consume()
+                    cur = (cur - dragAmount / 220f * maxValue).coerceIn(0f, maxValue)
+                    onValueChange(cur)
+                }
+            )
+        }
+    ) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val tickR1 = size.minDimension * 0.42f
+        val tickR2 = size.minDimension * 0.49f
+        for (k in 0..10) {
+            val ang = Math.toRadians(135.0 + 27.0 * k)
+            val active = k / 10f <= frac + 0.001f
+            drawLine(
+                color = if (active && enabled) accentColor else Color.White.copy(alpha = 0.35f),
+                start = Offset(cx + tickR1 * kotlin.math.cos(ang).toFloat(), cy + tickR1 * kotlin.math.sin(ang).toFloat()),
+                end = Offset(cx + tickR2 * kotlin.math.cos(ang).toFloat(), cy + tickR2 * kotlin.math.sin(ang).toFloat()),
+                strokeWidth = 2.5f
+            )
+        }
+        val knobR = size.minDimension * 0.34f
+        drawCircle(color = Color.White.copy(alpha = 0.10f), radius = knobR, center = Offset(cx, cy))
+        drawCircle(
+            color = Color.White.copy(alpha = if (enabled) 0.85f else 0.4f),
+            radius = knobR, center = Offset(cx, cy), style = Stroke(width = 3f)
+        )
+        val ang = Math.toRadians(135.0 + 270.0 * frac)
+        drawLine(
+            color = if (enabled) accentColor else Color.White.copy(alpha = 0.5f),
+            start = Offset(cx, cy),
+            end = Offset(cx + knobR * 0.8f * kotlin.math.cos(ang).toFloat(), cy + knobR * 0.8f * kotlin.math.sin(ang).toFloat()),
+            strokeWidth = 4f
+        )
     }
 }
 
