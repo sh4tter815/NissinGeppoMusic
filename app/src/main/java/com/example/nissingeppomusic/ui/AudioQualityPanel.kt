@@ -33,7 +33,11 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameMillis
+import com.example.nissingeppomusic.data.LevelMeterState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -268,6 +272,7 @@ fun AudioQualityPanel(
                 }
             }
             }
+            VuMeterUnit(accentColor)
             // ビットパーフェクトはスクロールエリアの外に出し、区切り線つきで画面下部に常時固定する
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.8f)))
             Spacer(Modifier.height(10.dp))
@@ -765,14 +770,23 @@ fun KaraokeCategoryControls(
     onSpeedMinus: () -> Unit,
     onSpeedPlus: () -> Unit
 ) {
-    EffectToggleRow("ボーカルキャンセル", vocalCancelEnabled, accentColor, onToggleVocalCancel, desc = "歌声を消してカラオケ風にします", icon = LucideMicOff)
-    EffectToggleRow("間奏バイパス", interludeBypass, accentColor, onToggleInterludeBypass, desc = "歌詞の間奏パートではボーカルキャンセルを自動で外します")
-    if (!compact) {
-        EffectLevelSlider("センター幅", vocalCancelWidth, vocalCancelEnabled, onVocalCancelWidthChange, accentColor, desc = "センター寄りの成分を拾う広さ。広いほど、左右に少し広がった声も消える", maxValue = 2f)
-        EffectLevelSlider("センター声域カット量", vocalCancelLevel, vocalCancelEnabled, onVocalCancelLevelChange, accentColor, desc = "声の帯域のセンター成分を消す量")
-        BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor, desc = "声とみなす周波数の範囲")
-        EffectLevelSlider("センター高域カット量", vocalCancelHighCut, vocalCancelEnabled, onVocalCancelHighCutChange, accentColor, desc = "声域より上のセンター成分を消す量。上げすぎるとドラムやシンバルが痩せる")
-        EffectLevelSlider("中域ブースト", vocalCancelMidBoost, vocalCancelEnabled, onVocalCancelMidBoostChange, accentColor, desc = "声を消した穴埋めに、サイドの中域を持ち上げる量")
+    RackEffectUnit(
+        "VOCAL CANCEL", "ボーカルキャンセル", "歌声を消してカラオケ風にします", LucideMicOff,
+        vocalCancelEnabled, accentColor, onToggleVocalCancel
+    ) {
+        EffectToggleRow("間奏バイパス", interludeBypass, accentColor, onToggleInterludeBypass, desc = "歌詞の間奏パートではボーカルキャンセルを自動で外します")
+        if (!compact) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                KaraokeKnob("センター幅", vocalCancelWidth, 2f, vocalCancelEnabled, accentColor, onVocalCancelWidthChange)
+                KaraokeKnob("声域カット", vocalCancelLevel, 1f, vocalCancelEnabled, accentColor, onVocalCancelLevelChange)
+                KaraokeKnob("高域カット", vocalCancelHighCut, 1f, vocalCancelEnabled, accentColor, onVocalCancelHighCutChange)
+                KaraokeKnob("中域ブースト", vocalCancelMidBoost, 1f, vocalCancelEnabled, accentColor, onVocalCancelMidBoostChange)
+            }
+            BandRangeRow(vocalBandLowHz, vocalBandHighHz, vocalCancelEnabled, onVocalBandChange, accentColor, desc = "声とみなす周波数の範囲")
+        }
     }
     KeySpeedRow(
         keySemitones = keySemitones,
@@ -784,4 +798,102 @@ fun KaraokeCategoryControls(
         onSpeedMinus = onSpeedMinus,
         onSpeedPlus = onSpeedPlus
     )
+}
+
+/** カラオケのつまみ（ノブ＋%＋ラベル、M595） */
+@Composable
+private fun KaraokeKnob(
+    label: String,
+    value: Float,
+    maxValue: Float,
+    enabled: Boolean,
+    accentColor: Color,
+    onValueChange: (Float) -> Unit
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        EffectKnob(value, maxValue, enabled, accentColor, onValueChange)
+        Text(
+            "${(value / maxValue * 100f).toInt()}%",
+            color = Color.White.copy(alpha = if (enabled) 0.95f else 0.5f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(label, color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 10.5.sp)
+    }
+}
+
+/**
+ * VUメーター（M595）: 出力レベル（LevelMeterState）のRMSを針で出す。
+ * 針はバネ物理で揺らし、描画はCanvasだけ。更新が止まったら静かに0へ戻る。
+ */
+@Composable
+private fun VuMeterUnit(accentColor: Color) {
+    val needleState = remember { mutableFloatStateOf(0f) }
+    var needle = 0f
+    LaunchedEffect(Unit) {
+        var velocity = 0f
+        var lastMs = 0L
+        while (true) {
+            withFrameMillis { frameMs ->
+                val dt = if (lastMs == 0L) 0.016f else ((frameMs - lastMs) / 1000f).coerceIn(0.001f, 0.05f)
+                lastMs = frameMs
+                val stale = System.currentTimeMillis() - LevelMeterState.updatedAtMs > 400L
+                val rms = if (stale) 0f else LevelMeterState.rms
+                // RMSをdB寄りの見え方に変換（小さい音でも針が動く）
+                val target = if (rms <= 0.0001f) 0f else {
+                    val db = 20f * kotlin.math.log10(rms)
+                    ((db + 40f) / 40f).coerceIn(0f, 1.08f)
+                }
+                // バネ＋減衰（少しだけ行き過ぎて戻るアナログ感）
+                val accel = (target - needle) * 90f - velocity * 11f
+                velocity += accel * dt
+                needle = (needle + velocity * dt).coerceIn(-0.04f, 1.12f)
+                needleState.floatValue = needle
+            }
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
+    ) {
+        RackEar()
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("VU METER", color = accentColor.copy(alpha = 0.95f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("出力レベル", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Canvas(Modifier.fillMaxWidth().height(64.dp).padding(top = 4.dp)) {
+                val cx = size.width / 2f
+                val cy = size.height * 1.55f
+                val r = size.height * 1.35f
+                // 目盛り（-40dB〜0dB、0付近は赤）
+                for (k in 0..10) {
+                    val frac = k / 10f
+                    val ang = Math.toRadians(-52.0 + 104.0 * frac)
+                    val inner = r * 0.86f
+                    val outer = r * 0.97f
+                    drawLine(
+                        color = if (frac >= 0.8f) Color(0xFFFF5A50) else Color.White.copy(alpha = 0.55f),
+                        start = Offset(cx + inner * kotlin.math.sin(ang).toFloat(), cy - inner * kotlin.math.cos(ang).toFloat()),
+                        end = Offset(cx + outer * kotlin.math.sin(ang).toFloat(), cy - outer * kotlin.math.cos(ang).toFloat()),
+                        strokeWidth = 2.5f
+                    )
+                }
+                // 針
+                val ang = Math.toRadians(-52.0 + 104.0 * needleState.floatValue.coerceIn(0f, 1.08f))
+                drawLine(
+                    color = accentColor,
+                    start = Offset(cx, cy),
+                    end = Offset(cx + r * 0.94f * kotlin.math.sin(ang).toFloat(), cy - r * 0.94f * kotlin.math.cos(ang).toFloat()),
+                    strokeWidth = 3.5f
+                )
+                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 5f, center = Offset(cx, cy - r * 0.55f))
+            }
+        }
+        RackEar()
+    }
 }

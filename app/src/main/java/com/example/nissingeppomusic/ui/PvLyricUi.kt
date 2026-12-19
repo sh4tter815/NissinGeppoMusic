@@ -2534,7 +2534,7 @@ fun PvLyricUnit(
                     overflow = TextOverflow.Visible,
                     style = LocalTextStyle.current.copy(
                         fontFamily = fontFamily,
-                        shadow = Shadow(color = accentColor.copy(alpha = 0.50f * if (exiting) 1f else uAnimVal), blurRadius = uSize.value * 0.18f)
+                        shadow = Shadow(color = accentColor.copy(alpha = (0.50f * if (exiting) 1f else uAnimVal * 20f).toInt() / 20f), blurRadius = uSize.value * 0.10f)
                     ),
                     modifier = Modifier
                         .align(Alignment.TopCenter)

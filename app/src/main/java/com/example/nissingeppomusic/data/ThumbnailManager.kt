@@ -387,19 +387,21 @@ return out
 /** iTunes で曲を検索し、照合できた曲のアルバム画像（1200px）を候補にする（M510） */
 private fun findItunesArtworkCandidates(title: String, artist: String): List<ArtworkCandidate> {
 val term = URLEncoder.encode("$title $artist", "UTF-8")
-val url = "https://itunes.apple.com/search?term=$term&media=music&entity=song&limit=8&country=JP"
+val url = "https://itunes.apple.com/search?term=$term&media=music&entity=song&limit=15&country=JP"
 val json = httpGetText(url)?: throw IllegalStateException("itunes search failed")
 val results = JSONObject(json).optJSONArray("results")?: return emptyList()
 val nts = listOf(normalize(title), normalize(strippedSearchTitle(title))).filter { it.isNotEmpty() }.distinct()
 val na = normalize(artist)
+val artistParts = splitArtists(artist).map { normalize(it) }.filter { it.isNotEmpty() }
 val out = mutableListOf<ArtworkCandidate>()
 for (i in 0 until results.length()) {
 val item = results.optJSONObject(i)?: continue
 val track = normalize(item.optString("trackName"))
+val trackStripped = normalize(strippedSearchTitle(item.optString("trackName")))
 val art = normalize(item.optString("artistName"))
 if (track.isEmpty() || art.isEmpty()) continue
-val titleOk = nts.any { nt -> track == nt || track.contains(nt) || nt.contains(track) }
-val artistOk = art == na || art.contains(na) || na.contains(art)
+val titleOk = nts.any { nt -> track == nt || track.contains(nt) || nt.contains(track) || (trackStripped.isNotEmpty() && (trackStripped == nt || trackStripped.contains(nt) || nt.contains(trackStripped))) }
+val artistOk = art == na || art.contains(na) || na.contains(art) || artistParts.any { part -> art.contains(part) || part.contains(art) }
 if (!titleOk || !artistOk) continue
 val aw = item.optString("artworkUrl100")
 if (aw.isEmpty()) continue
@@ -707,21 +709,23 @@ return null
 /** iTunes の公式MV候補を照合できた順に返す（M509。候補ピッカー共用） */
 private fun findItunesMvCandidates(title: String, artist: String): List<ThumbCandidate> {
 val term = URLEncoder.encode("$title $artist", "UTF-8")
-val url = "https://itunes.apple.com/search?term=$term&media=musicVideo&entity=musicVideo&limit=5&country=JP"
+val url = "https://itunes.apple.com/search?term=$term&media=musicVideo&entity=musicVideo&limit=15&country=JP"
 val json = httpGetText(url)?: throw IllegalStateException("itunes search failed")
 val results = JSONObject(json).optJSONArray("results")?: return emptyList()
 val nts = listOf(normalize(title), normalize(strippedSearchTitle(title))).filter { it.isNotEmpty() }.distinct()
 val na = normalize(artist)
+val artistParts = splitArtists(artist).map { normalize(it) }.filter { it.isNotEmpty() }
 val out = mutableListOf<ThumbCandidate>()
 for (i in 0 until results.length()) {
 val item = results.optJSONObject(i)?: continue
 val trackName = item.optString("trackName")
 val artistName = item.optString("artistName")
 val track = normalize(trackName)
+val trackStripped = normalize(strippedSearchTitle(trackName))
 val art = normalize(artistName)
 if (track.isEmpty() || art.isEmpty()) continue
-val titleOk = nts.any { nt -> track == nt || track.contains(nt) || nt.contains(track) }
-val artistOk = art == na || art.contains(na) || na.contains(art)
+val titleOk = nts.any { nt -> track == nt || track.contains(nt) || nt.contains(track) || (trackStripped.isNotEmpty() && (trackStripped == nt || trackStripped.contains(nt) || nt.contains(trackStripped))) }
+val artistOk = art == na || art.contains(na) || na.contains(art) || artistParts.any { part -> art.contains(part) || part.contains(art) }
 if (!titleOk || !artistOk) continue
 val aw = item.optString("artworkUrl100")
 if (aw.isEmpty()) continue
