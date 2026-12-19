@@ -1427,6 +1427,9 @@ fun PvLyricLine(
     // 入場アニメーションが過ぎた分だけスキップされて一瞬で全文字が出てしまっていた。
     // 表示された瞬間から1文字50msずつずらして入場させる
     val entryBaseMs = remember { if (words.isEmpty() && !exiting) lineClock.value else 0L }
+    // M590: 装飾エフェクト（白スワイプ・粒子等）は表示開始を起点にする。単語同期の行は
+    // 行切り替わり検出が遅れるとエフェクトが途中／終了状態から始まって一瞬しか見えなかった
+    val fxBaseMs = remember { if (!exiting) lineClock.value else 0L }
     if (!exiting) {
         LaunchedEffect(Unit) {
             var freeRunStart = -1L
@@ -1537,10 +1540,11 @@ fun PvLyricLine(
     }
     val barValue by remember(exiting) {
         derivedStateOf {
+            val el = (lineClock.value - fxBaseMs).coerceAtLeast(0L)
             when {
                 exiting -> 0f
-                lineClock.value < 190L -> pvElapsedProgress(lineClock.value, 0L, 190L, FastOutSlowInEasing)
-                else -> 1f + pvElapsedProgress(lineClock.value, 250L, 220L, FastOutSlowInEasing)
+                el < 260L -> pvElapsedProgress(el, 0L, 260L, FastOutSlowInEasing)
+                else -> 1f + pvElapsedProgress(el, 330L, 300L, FastOutSlowInEasing)
             }
         }
     }
@@ -1548,10 +1552,10 @@ fun PvLyricLine(
     // 以前は再生位置駆動のままだったため、行切り替わり検出が遅れると
     // 粒子バースト等の入場エフェクトが途中／終了状態から始まって見えなかった
     val rippleValue by remember(exiting) {
-        derivedStateOf { if (exiting) 0f else pvElapsedProgress((lineClock.value - entryBaseMs).coerceAtLeast(0L), 470L, 1150L, LinearEasing) }
+        derivedStateOf { if (exiting) 0f else pvElapsedProgress((lineClock.value - fxBaseMs).coerceAtLeast(0L), 470L, 1150L, LinearEasing) }
     }
     val fxValue by remember(exiting) {
-        derivedStateOf { if (exiting) 0f else pvElapsedProgress((lineClock.value - entryBaseMs).coerceAtLeast(0L), 0L, 1000L, LinearEasing) }
+        derivedStateOf { if (exiting) 0f else pvElapsedProgress((lineClock.value - fxBaseMs).coerceAtLeast(0L), 0L, 1300L, LinearEasing) }
     }
     Box(
         modifier = modifier
@@ -1731,7 +1735,7 @@ fun PvLyricLine(
                         val dist = pe * size.width * (0.16f + (i % 4) * 0.05f)
                         val px = bcx + kotlin.math.cos(ang.toDouble()).toFloat() * dist
                         val py = bcy + kotlin.math.sin(ang.toDouble()).toFloat() * dist * 0.6f
-                        val pa = (1f - ft) * 0.8f
+                        val pa = (1f - ft * 0.7f) * 0.85f
                         if (i % 3 == 0) {
                             drawSparkle(px, py, (1f - ft * 0.5f) * 13f, accentColor, pa)
                         } else {
