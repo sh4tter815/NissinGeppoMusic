@@ -80,7 +80,7 @@ object PlaybackCore {
                 enableAudioTrackPlaybackParams: Boolean
             ): AudioSink {
                 return DefaultAudioSink.Builder()
-                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), WideCenterProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor(), VinylNoiseProcessor(), PitchShiftProcessor()))
+                    .setAudioProcessors(arrayOf(NormalizeProcessor(), CompressorProcessor(), WideCenterProcessor(), VocalCancelProcessor(), EnhancerProcessor(), SurroundProcessor(), BandwidthExtensionProcessor(), AnalogAmpProcessor(), CassetteProcessor(), VinylNoiseProcessor(), PitchShiftProcessor(), LevelMeterProcessor()))
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .build()
