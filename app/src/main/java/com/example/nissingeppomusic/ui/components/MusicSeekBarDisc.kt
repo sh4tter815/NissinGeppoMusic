@@ -124,7 +124,8 @@ fun MusicSeekBarDisc(
         }
         anchorTimeMs = nowMs
     }
-    var smoothPosMs by remember { mutableLongStateOf(currentPositionMs) }
+    val smoothPosState = remember { mutableLongStateOf(currentPositionMs) }
+    var smoothPosMs by smoothPosState
     LaunchedEffect(isPlaying, isDragging, durationMs) {
         if (isDragging) return@LaunchedEffect
         if (!isPlaying) {
@@ -142,13 +143,14 @@ fun MusicSeekBarDisc(
             }
         }
     }
-    val smoothSeconds = (smoothPosMs / 1000f).coerceIn(0f, totalSeconds)
-
-    val activeSeconds = if (isDragging) dragSeekSeconds else if (isPlaying || seekTargetMs >= 0L) smoothSeconds else currentSeconds
     val totalSpanDegrees = 300f // 1周（360度）より少し足りない300度にして0と終端が被らないようにする
     val anglePerSecond = totalSpanDegrees / totalSeconds
-    // 一番左（180度）に activeSeconds が来るような回転角度
-    val rotationDegrees = 180f - (activeSeconds * anglePerSecond)
+    // M589: 現在位置はCanvasの描画フェーズでのみ読む。コンポジションで読むと
+    // 毎フレーム全体が再構成されてPVのかくつきの原因になる
+    fun activeSecondsNow(): Float {
+        val smoothSeconds = (smoothPosState.longValue / 1000f).coerceIn(0f, totalSeconds)
+        return if (isDragging) dragSeekSeconds else if (isPlaying || seekTargetMs >= 0L) smoothSeconds else currentSeconds
+    }
 
     // 現在位置の丸ぽちの鼓動（パルス）アニメーション
     val infiniteTransition = rememberInfiniteTransition(label = "DotPulse")
@@ -167,6 +169,13 @@ fun MusicSeekBarDisc(
         ),
         label = "PulseScale"
     )
+
+    // M589: 描画用Paintは使い回す（以前は毎フレーム目盛りの数だけ生成していた）
+    val tickPaintMajor = remember { android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = 2f; isAntiAlias = true } }
+    val tickPaintMedium = remember { android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = 1.5f; isAntiAlias = true } }
+    val tickPaintMinor = remember { android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = 0.8f; isAntiAlias = true } }
+    val endTickPaint = remember { android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = 3f; isAntiAlias = true; setShadowLayer(3f, 0f, 0f, android.graphics.Color.BLACK) } }
+    val iconPaint = remember { android.graphics.Paint().apply { color = android.graphics.Color.WHITE; isAntiAlias = true; style = android.graphics.Paint.Style.FILL; setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK) } }
 
     val fontChoice = prefManager.getFontChoice()
     val customFontPath = if (prefManager.isUseCustomFont()) prefManager.getCustomFontPath() else null
@@ -260,6 +269,9 @@ fun MusicSeekBarDisc(
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val activeSeconds = activeSecondsNow()
+            // 一番左（180度）に activeSeconds が来るような回転角度
+            val rotationDegrees = 180f - (activeSeconds * anglePerSecond)
             val cx = centerPx.x
             val cy = centerPx.y
             val r = radiusPx
@@ -315,12 +327,6 @@ fun MusicSeekBarDisc(
 
             val nativeCanvas = drawContext.canvas.nativeCanvas
 
-            val iconPaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.WHITE
-                isAntiAlias = true
-                style = android.graphics.Paint.Style.FILL
-                setShadowLayer(4f, 0f, 0f, android.graphics.Color.BLACK)
-            }
             // 現在地点マーカーは再生アイコンだけにし、向きで状態を表す（M467）。
             // 再生中は進行方向（この円では現在地点から上方向）へ、一時停止では右向きへ回転する
             val triW = 10.dp.toPx()
@@ -372,11 +378,7 @@ fun MusicSeekBarDisc(
                 // 目盛り線
                 nativeCanvas.drawLine(
                     x1, y1, x2, y2,
-                    android.graphics.Paint().apply {
-                        color = android.graphics.Color.WHITE
-                        strokeWidth = if (is15SecMajor) 2f else if (is5SecMedium) 1.5f else 0.8f
-                        isAntiAlias = true
-                    }
+                    if (is15SecMajor) tickPaintMajor else if (is5SecMedium) tickPaintMedium else tickPaintMinor
                 )
 
                 // タイムスタンプテキストは常に15秒単位（0s, 15s, 30s, 45s, 1:00, 1:15, 1:30...）で統一描画
@@ -400,12 +402,7 @@ fun MusicSeekBarDisc(
                 cy + endTickInnerRadius * sin(endRad).toFloat(),
                 cx + r * cos(endRad).toFloat(),
                 cy + r * sin(endRad).toFloat(),
-                android.graphics.Paint().apply {
-                    color = android.graphics.Color.WHITE
-                    strokeWidth = 3f
-                    isAntiAlias = true
-                    setShadowLayer(3f, 0f, 0f, android.graphics.Color.BLACK)
-                }
+                endTickPaint
             )
             val endTextRadius = r + 14.dp.toPx()
             nativeCanvas.drawText(
@@ -430,12 +427,7 @@ fun MusicSeekBarDisc(
                 cy + endTickInnerRadius * sin(startRad).toFloat(),
                 cx + r * cos(startRad).toFloat(),
                 cy + r * sin(startRad).toFloat(),
-                android.graphics.Paint().apply {
-                    color = android.graphics.Color.WHITE
-                    strokeWidth = 3f
-                    isAntiAlias = true
-                    setShadowLayer(3f, 0f, 0f, android.graphics.Color.BLACK)
-                }
+                endTickPaint
             )
             nativeCanvas.drawText(
                 "START",
@@ -471,6 +463,7 @@ fun MusicSeekBarDisc(
                 )
         ) {
             if (!emptyState) { // M506: 未再生（空状態）では時刻を出さない
+            val activeSeconds = activeSecondsNow()
             val nativeCanvas = drawContext.canvas.nativeCanvas
             // 右の円の画面に見えているアーチエリアの中に「経過時間」と「曲の長さ」を2行で直線区切り表示
             val activeMin = activeSeconds.toInt() / 60
