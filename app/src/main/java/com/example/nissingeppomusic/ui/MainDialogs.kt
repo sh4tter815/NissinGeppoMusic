@@ -48,7 +48,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import com.example.nissingeppomusic.data.AppInfo
+import com.example.nissingeppomusic.data.AppPreferenceManager
 import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.data.MusicRepository
@@ -280,6 +288,7 @@ fun ArtworkViewerDialog(
     var bgImage by remember { mutableStateOf<Bitmap?>(null) }
     var hasCustom by remember { mutableStateOf(false) }
     var bgPickerOpen by remember { mutableStateOf(false) }
+    var bgCropOpen by remember { mutableStateOf(false) }
     var jacketPickerOpen by remember { mutableStateOf(false) }
     var artistPickerOpen by remember { mutableStateOf(false) }
     var artistInfo by remember { mutableStateOf<ArtistInfoManager.Info?>(null) }
@@ -410,7 +419,13 @@ fun ArtworkViewerDialog(
         Spacer(modifier = Modifier.height(14.dp))
         when {
             showingArtist -> wideChangeButton("アーティスト画像を変更") { if (mainArtist.isNotBlank()) artistPickerOpen = true }
-            showingBg -> wideChangeButton("背景画像を変更") { bgPickerOpen = true }
+            showingBg -> {
+                wideChangeButton("背景画像を変更") { bgPickerOpen = true }
+                if (bgImage != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    wideChangeButton("切り取り範囲を編集") { bgCropOpen = true }
+                }
+            }
             else -> wideChangeButton("ジャケットを変更") { jacketPickerOpen = true }
         }
         if (!showingBg && !showingArtist && hasCustom) {
@@ -447,6 +462,17 @@ fun ArtworkViewerDialog(
                 .clickable { onDismiss() }
                 .padding(vertical = 6.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+    if (bgCropOpen && bgImage != null) {
+        BgCropEditorDialog(
+            track = track,
+            image = bgImage!!,
+            onDismiss = { bgCropOpen = false },
+            onSaved = {
+                bgCropOpen = false
+                onArtworkChanged()
+            }
         )
     }
     if (bgPickerOpen) {
@@ -598,5 +624,106 @@ private fun FavoritePlayScopeRow(icon: LucideDraw, label: String, onClick: () ->
         LucideIcon(icon = icon, size = 20.dp, color = Color.White)
         Spacer(modifier = Modifier.width(12.dp))
         Text(text = label, color = Color.White, fontSize = 15.sp)
+    }
+}
+
+/**
+ * 背景画像の切り取り範囲エディタ（M593）: 曲ごとに中心位置（-1..1）と拡大率を保存する。
+ * プレビューは縦長（画面比の目安）で、ドラッグで位置、ピンチ／スライダーで拡大する。
+ */
+@Composable
+private fun BgCropEditorDialog(
+    track: AppInfo,
+    image: Bitmap,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit
+) {
+    val context = LocalContext.current
+    val prefManager = remember { AppPreferenceManager(context) }
+    val initial = remember { prefManager.getBgCrop(track.label, track.artist) }
+    var focusX by remember { mutableFloatStateOf(initial?.first ?: 0f) }
+    var focusY by remember { mutableFloatStateOf(initial?.second ?: 0f) }
+    var zoom by remember { mutableFloatStateOf(initial?.third ?: 1f) }
+    BlurDialog(onDismissRequest = onDismiss) {
+        Text("背景の切り取り範囲", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text("ドラッグで位置、ピンチ／スライダーで拡大", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.62f)
+                .clip(RoundedCornerShape(16.dp))
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, gestureZoom, _ ->
+                        focusX = (focusX - pan.x / size.width * 2f / zoom).coerceIn(-1f, 1f)
+                        focusY = (focusY - pan.y / size.height * 2f / zoom).coerceIn(-1f, 1f)
+                        zoom = (zoom * gestureZoom).coerceIn(1f, 3f)
+                    }
+                }
+        ) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = androidx.compose.ui.BiasAlignment(focusX, focusY),
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.62f).graphicsLayer {
+                    scaleX = zoom
+                    scaleY = zoom
+                }
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("拡大", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+            Slider(
+                value = zoom,
+                onValueChange = { zoom = it },
+                valueRange = 1f..3f,
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White.copy(alpha = 0.8f),
+                    inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                )
+            )
+            Text("${(zoom * 100).toInt()}%", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "リセット",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.5.sp,
+                modifier = Modifier.pressScale().clickable {
+                    focusX = 0f
+                    focusY = 0f
+                    zoom = 1f
+                }.padding(vertical = 6.dp, horizontal = 4.dp)
+            )
+            Text(
+                "キャンセル",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.5.sp,
+                modifier = Modifier.pressScale().clickable { onDismiss() }.padding(vertical = 6.dp, horizontal = 4.dp)
+            )
+            Text(
+                "保存",
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.pressScale().clickable {
+                    prefManager.setBgCrop(
+                        track.label, track.artist,
+                        if (focusX == 0f && focusY == 0f && zoom == 1f) null else Triple(focusX, focusY, zoom)
+                    )
+                    onSaved()
+                }.padding(vertical = 6.dp, horizontal = 4.dp)
+            )
+        }
     }
 }
