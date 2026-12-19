@@ -820,6 +820,30 @@ class AppPreferenceManager(private val context: Context) {
         for ((k, v) in map) obj.put(k, v)
         prefs.edit().putString("lyric_furigana_overrides", obj.toString()).apply()
     }
+    // 背景画像の切り取り範囲（曲ごと、M593）: "focusX,focusY,zoom"（focusは-1..1、zoomは1以上）
+    fun getBgCrop(title: String, artist: String): Triple<Float, Float, Float>? {
+        val raw = prefs.getString("bg_crop_map", null) ?: return null
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val v = obj.optString("$title|$artist", "")
+            if (v.isBlank()) null else {
+                val parts = v.split(",")
+                Triple(parts[0].toFloat(), parts[1].toFloat(), parts[2].toFloat())
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+    fun setBgCrop(title: String, artist: String, crop: Triple<Float, Float, Float>?) {
+        val obj = try {
+            org.json.JSONObject(prefs.getString("bg_crop_map", null) ?: "{}")
+        } catch (e: Exception) {
+            org.json.JSONObject()
+        }
+        if (crop == null) obj.remove("$title|$artist")
+        else obj.put("$title|$artist", "${crop.first},${crop.second},${crop.third}")
+        prefs.edit().putString("bg_crop_map", obj.toString()).apply()
+    }
     fun getKaraokeUnderlayHalo(): Float = prefs.getFloat("karaoke_underlay_halo", 0.75f)
     fun setKaraokeUnderlayHalo(v: Float) = prefs.edit().putFloat("karaoke_underlay_halo", v).apply()
     // PV: 文字サイズ倍率 / 縦位置オフセット(dp) / 文字色 / ルビ / 間奏アート
