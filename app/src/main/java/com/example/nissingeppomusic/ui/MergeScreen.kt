@@ -1227,6 +1227,12 @@ DisposableEffect(overlayLifecycleOwner) {
             // 背景の切り替わりはディゾルブ（クロスフェード）でつなぐ（M224）
             val playingArtNow = if (localInCharge) musicPlayerManager.currentAlbumArt else music.art ?: musicPlayerManager.currentAlbumArt
             val bgArtNow = if (browseBgActive) (if (settings.bgMode == "youtube") browseFocus.thumbnail ?: browseFocus.artwork else browseFocus.artwork) else if (useArtworkBg || settings.bgOverlay == "artwork" || settings.bgOverlay == "blur") (if (settings.bgMode == "youtube") paletteState.currentThumbnail ?: playingArtNow else playingArtNow) else null
+            // 背景の切り取り範囲（曲ごと、M593）
+            val bgCrop = if (browseBgActive) {
+                browseFocus.track?.let { repo.prefManager.getBgCrop(it.label, it.artist) }
+            } else {
+                repo.prefManager.getBgCrop(musicPlayerManager.currentTitle, musicPlayerManager.currentArtist)
+            }
             val bgColorNow = browsePalette?.background ?: paletteState.artworkBackground
             val bgAccentNow = browsePalette?.primary ?: effectiveAccent
             val bgSubNow = browsePalette?.secondary ?: effectiveSub
@@ -1262,7 +1268,10 @@ DisposableEffect(overlayLifecycleOwner) {
                     staticMode = bgStatic,
                     liquidSpeed = settings.liquidSpeed,
                     liquidAlphaMul = settings.liquidAlpha,
-                    wallpaperBlurDp = settings.wallpaperBlur
+                    wallpaperBlurDp = settings.wallpaperBlur,
+                    cropFocusX = bgCrop?.first ?: 0f,
+                    cropFocusY = bgCrop?.second ?: 0f,
+                    cropZoom = bgCrop?.third ?: 1f
                 )
             }
             WallpaperBackground(
@@ -1281,7 +1290,10 @@ DisposableEffect(overlayLifecycleOwner) {
                 staticMode = bgStatic,
                 liquidSpeed = settings.liquidSpeed,
                 liquidAlphaMul = settings.liquidAlpha,
-                wallpaperBlurDp = settings.wallpaperBlur
+                wallpaperBlurDp = settings.wallpaperBlur,
+                cropFocusX = bgCrop?.first ?: 0f,
+                cropFocusY = bgCrop?.second ?: 0f,
+                cropZoom = bgCrop?.third ?: 1f
             )
 
             val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()
