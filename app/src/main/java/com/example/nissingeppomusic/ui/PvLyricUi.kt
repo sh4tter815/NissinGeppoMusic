@@ -2653,8 +2653,9 @@ fun PvLyricUnit(
 
             if (dripColor != null) {
                 // 液体エフェクト: 文字の下端から液が垂れ、周期的に伸びて滴が落ちる（位相は既存の揺れ時計を流用）
+                // M591: 文字が出る前から垂れ線だけ見えないよう、入場の進みに合わせて出す
                 val dc = dripColor
-                Canvas(modifier = Modifier.matchParentSize()) {
+                Canvas(modifier = Modifier.matchParentSize().graphicsLayer { alpha = if (exiting) 1f else uAnimVal }) {
                     val t = swayPhase()
                     for (k in 0 until 3) {
                         val fx = (0.22f + 0.28f * k + ((uSeed * (k + 3)) % 10) * 0.012f).coerceIn(0.08f, 0.92f)
@@ -2685,7 +2686,7 @@ fun PvLyricUnit(
             }
             if (ghost) {
                 // 「透明」は中身を透けさせ、点線の輪郭だけで描く
-                Canvas(modifier = Modifier.matchParentSize()) {
+                Canvas(modifier = Modifier.matchParentSize().graphicsLayer { alpha = if (exiting) 1f else uAnimVal }) {
                     drawRoundRect(
                         color = Color.White.copy(alpha = 0.6f),
                         topLeft = Offset(1f, 1f),
@@ -2808,7 +2809,7 @@ fun PvLyricUnit(
             }
             if (!exiting && SPARKLE_WORDS.any { unitText.contains(it) }) {
                 // 「光」「輝」はコーティングが反射するみたいにキラキラさせる
-                Canvas(modifier = Modifier.matchParentSize()) {
+                Canvas(modifier = Modifier.matchParentSize().graphicsLayer { alpha = uAnimVal }) {
                     val phBase = swayPhase() * 6.2832f
                     val sparkleCol = Color(0xFFFFF2B0)
                     val positions = listOf(0.10f to 0.02f, 0.90f to 0.22f, 0.58f to -0.06f)
