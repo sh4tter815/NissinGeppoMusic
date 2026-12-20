@@ -49,7 +49,7 @@ class LevelMeterProcessor : BaseAudioProcessor() {
         val format = inputAudioFormat
         val isFloat = format.encoding == C.ENCODING_PCM_FLOAT
         val frameSize = format.channelCount * if (isFloat) 4 else 2
-        if (frameSize > 0 && (channelCount == 1 || channelCount == 2)) {
+        if (frameSize > 0 && (format.channelCount == 1 || format.channelCount == 2)) { try { // M618: 形式切り替え時の例外で再生が止まらないよう守る
             val src = inputBuffer.duplicate().order(ByteOrder.nativeOrder())
             val frames = size / frameSize
             var sumSq = 0.0
@@ -61,7 +61,7 @@ class LevelMeterProcessor : BaseAudioProcessor() {
             // 全サンプルは重いので4フレームに1回だけ測る
             var f = 0
             while (f < frames) {
-                for (c in 0 until channelCount) {
+                for (c in 0 until format.channelCount) {
                     val v = if (isFloat) src.getFloat() else src.getShort() / 32768f
                     sumSq += (v * v).toDouble()
                     val a = if (v < 0f) -v else v
@@ -84,9 +84,10 @@ class LevelMeterProcessor : BaseAudioProcessor() {
                 LevelMeterState.rmsL = if (countCh[0] > 0) sqrt(sumSqCh[0] / countCh[0]).toFloat() else 0f
                 LevelMeterState.rmsR = if (countCh[1] > 0) sqrt(sumSqCh[1] / countCh[1]).toFloat() else LevelMeterState.rmsL
                 LevelMeterState.peakL = peakCh[0]
-                LevelMeterState.peakR = if (channelCount > 1) peakCh[1] else peakCh[0]
+                LevelMeterState.peakR = if (format.channelCount > 1) peakCh[1] else peakCh[0]
                 LevelMeterState.updatedAtMs = System.currentTimeMillis()
             }
+            } catch (_: Exception) {}
         }
         val out = replaceOutputBuffer(size)
         out.put(inputBuffer)
