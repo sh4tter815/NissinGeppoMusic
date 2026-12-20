@@ -63,6 +63,7 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("cat::ranking", "ランキング"),
             FolderNavEntry("cat::recommend", "おすすめ"),
             FolderNavEntry("cat::tags", "タグ"),
+            FolderNavEntry("cat::meaning", "意味マップ"),
             FolderNavEntry("cat::myplaylists", "Myプレイリスト")
         )
         path == listOf("ranking") -> listOf(
@@ -76,6 +77,7 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("smart::nolyrics", "歌詞なし"),
             FolderNavEntry("smart::noruby", "読み仮名なし")
         )
+        path == listOf("meaning") -> listOf(FolderNavEntry("meaning::map", "意味マップ"))
         path == listOf("tags") -> tagCounts(tracks).map { (tag, count) ->
             FolderNavEntry("tag::$tag", "$tag（$count）")
         }
@@ -306,6 +308,7 @@ fun folderNavTransition(current: List<String>, id: String): List<String> = when 
     "cat::recommend" -> listOf("recommend")
     "cat::myplaylists" -> listOf("myplaylists")
     "cat::tags" -> listOf("tags")
+    "cat::meaning" -> listOf("meaning")
     else -> current
 }
 
@@ -316,6 +319,7 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
     id == "cat::recommend" -> "再生履歴から自動で集めたフォルダ"
     id == "cat::myplaylists" -> "手動で作ったプレイリスト"
     id == "cat::tags" -> "VocaDBのタグで分類"
+    id == "cat::meaning" || id == "meaning::map" -> "歌詞によく出る言葉の地図"
     id.startsWith("tag::") -> "「${id.removePrefix("tag::")}」タグの曲"
     id == "rank::title" -> "再生回数順のトップ5"
     id == "rank::artist" -> "アーティスト別の再生回数トップ5"
