@@ -329,17 +329,96 @@ fun MusicSeekBarDisc(
 
             // 現在地点マーカーは再生アイコンだけにし、向きで状態を表す（M467）。
             // 再生中は進行方向（この円では現在地点から上方向）へ、一時停止では右向きへ回転する
-            val triW = 10.dp.toPx()
-            val triH = 12.dp.toPx()
-            val triPath = android.graphics.Path().apply {
-                moveTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY - triH / 2f)
-                lineTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY + triH / 2f)
-                lineTo(leftDotX + triW / 2f + 1.dp.toPx(), leftDotY)
-                close()
-            }
+            // M600: マーカーの形はテーマ設定で選べる
+            val markerKind = prefManager.getSeekMarker()
             nativeCanvas.save()
             nativeCanvas.rotate(markerRotation, leftDotX, leftDotY)
-            nativeCanvas.drawPath(triPath, iconPaint)
+            when (markerKind) {
+                "rocket" -> {
+                    val s = 1.dp.toPx()
+                    val rk = android.graphics.Path().apply {
+                        moveTo(leftDotX, leftDotY - 11f * s)
+                        lineTo(leftDotX + 5f * s, leftDotY + 3f * s)
+                        lineTo(leftDotX + 2f * s, leftDotY + 3f * s)
+                        lineTo(leftDotX + 2f * s, leftDotY + 7f * s)
+                        lineTo(leftDotX - 2f * s, leftDotY + 7f * s)
+                        lineTo(leftDotX - 2f * s, leftDotY + 3f * s)
+                        lineTo(leftDotX - 5f * s, leftDotY + 3f * s)
+                        close()
+                    }
+                    nativeCanvas.drawPath(rk, iconPaint)
+                    val flamePaint = android.graphics.Paint(iconPaint).apply { color = android.graphics.Color.rgb(255, 170, 60) }
+                    val fl = android.graphics.Path().apply {
+                        moveTo(leftDotX - 2f * s, leftDotY + 8f * s)
+                        lineTo(leftDotX + 2f * s, leftDotY + 8f * s)
+                        lineTo(leftDotX, leftDotY + 13f * s)
+                        close()
+                    }
+                    nativeCanvas.drawPath(fl, flamePaint)
+                }
+                "star" -> {
+                    val st = android.graphics.Path()
+                    for (k in 0 until 10) {
+                        val a = -Math.PI / 2 + k * Math.PI / 5
+                        val rr = if (k % 2 == 0) 9.dp.toPx() else 4.dp.toPx()
+                        val px = leftDotX + (rr * kotlin.math.cos(a)).toFloat()
+                        val py = leftDotY + (rr * kotlin.math.sin(a)).toFloat()
+                        if (k == 0) st.moveTo(px, py) else st.lineTo(px, py)
+                    }
+                    st.close()
+                    val starPaint = android.graphics.Paint(iconPaint).apply { color = android.graphics.Color.rgb(255, 220, 90) }
+                    nativeCanvas.drawPath(st, starPaint)
+                }
+                "note" -> {
+                    val s = 1.dp.toPx()
+                    nativeCanvas.drawCircle(leftDotX - 3f * s, leftDotY + 6f * s, 4f * s, iconPaint)
+                    val stemPaint = android.graphics.Paint(iconPaint).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 2.2f * s }
+                    nativeCanvas.drawLine(leftDotX + 0.8f * s, leftDotY + 6f * s, leftDotX + 0.8f * s, leftDotY - 9f * s, stemPaint)
+                    val flag = android.graphics.Path().apply {
+                        moveTo(leftDotX + 0.8f * s, leftDotY - 9f * s)
+                        lineTo(leftDotX + 7f * s, leftDotY - 6f * s)
+                        lineTo(leftDotX + 0.8f * s, leftDotY - 2f * s)
+                        close()
+                    }
+                    nativeCanvas.drawPath(flag, iconPaint)
+                }
+                "dot" -> {
+                    nativeCanvas.drawCircle(leftDotX, leftDotY, 6.dp.toPx(), iconPaint)
+                }
+                "walk" -> {
+                    // 輪郭を地面に立って歩く人。足元が現在地点、体は円の外側へ。
+                    // 再生中は足踏み（脚の開きが脈動に連動）
+                    val s = 1.dp.toPx()
+                    val swing = if (isPlaying) (pulseScale - 1.225f) * 14f * s else 0f
+                    val limbPaint = android.graphics.Paint(iconPaint).apply {
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 2.6f * s
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                    }
+                    // 頭と胴（外側=左へ倒れる向きに、進行方向=上へ歩く）
+                    nativeCanvas.drawCircle(leftDotX - 7f * s, leftDotY - 10f * s, 4.2f * s, iconPaint)
+                    nativeCanvas.drawLine(leftDotX - 6f * s, leftDotY - 6f * s, leftDotX - 3f * s, leftDotY + 1f * s, limbPaint)
+                    // 腕
+                    nativeCanvas.drawLine(leftDotX - 5.5f * s, leftDotY - 4f * s, leftDotX - 1f * s + swing * 0.6f, leftDotY, limbPaint)
+                    nativeCanvas.drawLine(leftDotX - 5.5f * s, leftDotY - 4f * s, leftDotX - 9f * s - swing * 0.6f, leftDotY + 1f * s, limbPaint)
+                    // 脚（足は輪郭=現在地点付近に着く）
+                    nativeCanvas.drawLine(leftDotX - 3f * s, leftDotY + 1f * s, leftDotX + swing, leftDotY + 6f * s, limbPaint)
+                    nativeCanvas.drawLine(leftDotX + swing, leftDotY + 6f * s, leftDotX + swing - 1f * s, leftDotY + 11f * s, limbPaint)
+                    nativeCanvas.drawLine(leftDotX - 3f * s, leftDotY + 1f * s, leftDotX - 6f * s - swing, leftDotY + 6f * s, limbPaint)
+                    nativeCanvas.drawLine(leftDotX - 6f * s - swing, leftDotY + 6f * s, leftDotX - 8f * s - swing, leftDotY + 10f * s, limbPaint)
+                }
+                else -> {
+                    val triW = 10.dp.toPx()
+                    val triH = 12.dp.toPx()
+                    val triPath = android.graphics.Path().apply {
+                        moveTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY - triH / 2f)
+                        lineTo(leftDotX - triW / 2f + 1.dp.toPx(), leftDotY + triH / 2f)
+                        lineTo(leftDotX + triW / 2f + 1.dp.toPx(), leftDotY)
+                        close()
+                    }
+                    nativeCanvas.drawPath(triPath, iconPaint)
+                }
+            }
             nativeCanvas.restore()
 
 
