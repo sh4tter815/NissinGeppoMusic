@@ -404,6 +404,23 @@ object CacheWarmupManager {
                     }
                 }
             }
+            // M603: 埋め込み絵が無い曲（.noneマーカー）にジャケットを自動取得する
+            val artDir = java.io.File(context.filesDir, "album_art")
+            val jacketTargets = records.filter { r ->
+                java.io.File(artDir, "track_${r.id}.none").exists() &&
+                    !java.io.File(artDir, "track_${r.id}_hq.jpg").exists() &&
+                    !java.io.File(artDir, "track_${r.id}_custom.jpg").exists()
+            }
+            for ((i, r) in jacketTargets.withIndex()) {
+                statusText = "ジャケットを自動取得中…（${i + 1}/${jacketTargets.size}）"
+                if (NetworkGate.isMetered(context)) break
+                try {
+                    ThumbnailManager.autoFetchArtwork(context, r.id, r.title, r.artist)
+                } catch (e: Exception) {
+                    // 1曲の失敗で残りを止めない
+                }
+                delay(1100)
+            }
             val thumbWork = records.filter { r ->
                 if (r.thumbState == 3) {
                     // アートワーク代用（M416）は自動取得の対象外
