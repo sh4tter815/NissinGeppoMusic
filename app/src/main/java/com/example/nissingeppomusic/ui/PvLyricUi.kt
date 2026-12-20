@@ -4265,17 +4265,9 @@ fun LyricsBrowseOverlay(
             Column(
                 modifier = Modifier
                     .offset(
-                        x = (listLeftDp + relPos * 7f).dp,
+                        x = (listLeftDp + relPos * 5f).dp,
                         y = (centerYDp + offsetDpFor(idx) - myHeightDp / 2f).dp
                     )
-                    // M596: キューの奥行き。上の行ほど小さく薄く、下の行ほど大きく濃くして立体に見せる
-                    .graphicsLayer {
-                        val depthScale = (1f + relPos * 0.05f).coerceIn(0.68f, 1.34f)
-                        scaleX = depthScale
-                        scaleY = depthScale
-                        alpha = if (relPos < 0f) (1f + relPos * 0.13f).coerceIn(0.3f, 1f) else 1f
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    }
                     .fillMaxWidth(
                         if (isLandscapeList) ((listRightDp - listLeftDp) / browseWidthDp).coerceIn(0.3f, 0.9f)
                         else if (isFocusedLine) ((browseWidthDp - 118f) / browseWidthDp).coerceIn(0.3f, 0.85f)

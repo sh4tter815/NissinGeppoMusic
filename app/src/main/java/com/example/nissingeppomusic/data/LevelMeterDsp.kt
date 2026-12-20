@@ -11,6 +11,10 @@ import kotlin.math.sqrt
 object LevelMeterState {
     @Volatile var rms: Float = 0f
     @Volatile var peak: Float = 0f
+    @Volatile var rmsL: Float = 0f
+    @Volatile var rmsR: Float = 0f
+    @Volatile var peakL: Float = 0f
+    @Volatile var peakR: Float = 0f
     @Volatile var updatedAtMs: Long = 0L
 }
 
@@ -33,6 +37,10 @@ class LevelMeterProcessor : BaseAudioProcessor() {
         channelCount = 0
         LevelMeterState.rms = 0f
         LevelMeterState.peak = 0f
+        LevelMeterState.rmsL = 0f
+        LevelMeterState.rmsR = 0f
+        LevelMeterState.peakL = 0f
+        LevelMeterState.peakR = 0f
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -47,6 +55,9 @@ class LevelMeterProcessor : BaseAudioProcessor() {
             var sumSq = 0.0
             var peak = 0f
             var count = 0
+            val sumSqCh = DoubleArray(2)
+            val peakCh = FloatArray(2)
+            val countCh = IntArray(2)
             // 全サンプルは重いので4フレームに1回だけ測る
             var f = 0
             while (f < frames) {
@@ -56,6 +67,9 @@ class LevelMeterProcessor : BaseAudioProcessor() {
                     val a = if (v < 0f) -v else v
                     if (a > peak) peak = a
                     count++
+                    sumSqCh[c] += (v * v).toDouble()
+                    if (a > peakCh[c]) peakCh[c] = a
+                    countCh[c]++
                 }
                 f++
                 if (f < frames) {
@@ -67,6 +81,10 @@ class LevelMeterProcessor : BaseAudioProcessor() {
             if (count > 0) {
                 LevelMeterState.rms = sqrt(sumSq / count).toFloat()
                 LevelMeterState.peak = peak
+                LevelMeterState.rmsL = if (countCh[0] > 0) sqrt(sumSqCh[0] / countCh[0]).toFloat() else 0f
+                LevelMeterState.rmsR = if (countCh[1] > 0) sqrt(sumSqCh[1] / countCh[1]).toFloat() else LevelMeterState.rmsL
+                LevelMeterState.peakL = peakCh[0]
+                LevelMeterState.peakR = if (channelCount > 1) peakCh[1] else peakCh[0]
                 LevelMeterState.updatedAtMs = System.currentTimeMillis()
             }
         }
