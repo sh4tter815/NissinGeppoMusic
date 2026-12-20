@@ -32,7 +32,7 @@ import com.example.nissingeppomusic.ui.components.folderPseudoIcon
 data class FolderNavEntry(val id: String, val label: String)
 
 /** 階層ごとの左円項目。ルート以外では末尾に「戻る」が付く */
-fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<String, List<String>>>): List<FolderNavEntry> {
+fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<String, List<String>>>, tracks: List<AppInfo> = emptyList()): List<FolderNavEntry> {
     // どこかのフォルダの中身に "folder::<id>" として入っているフォルダは子フォルダ（入れ子）で、
     // Myプレイリストのトップレベルには出さない（M274）
     val childIds = foldersMap.values.flatMap { it.second }
@@ -45,6 +45,7 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("smart::favorites", "お気に入り"),
             FolderNavEntry("cat::ranking", "ランキング"),
             FolderNavEntry("cat::recommend", "おすすめ"),
+            FolderNavEntry("cat::tags", "タグ"),
             FolderNavEntry("cat::myplaylists", "Myプレイリスト")
         )
         path == listOf("ranking") -> listOf(
@@ -58,6 +59,9 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("smart::nolyrics", "歌詞なし"),
             FolderNavEntry("smart::noruby", "読み仮名なし")
         )
+        path == listOf("tags") -> tagCounts(tracks).map { (tag, count) ->
+            FolderNavEntry("tag::$tag", "$tag（$count）")
+        }
         path == listOf("myplaylists") -> foldersMap.entries
             .filter { it.key !in childIds }
             .map { FolderNavEntry("folder::" + it.key, it.value.first) } +
@@ -141,6 +145,14 @@ fun rankingTopArtists(tracks: List<AppInfo>, stats: Map<String, Pair<Int, Long>>
     return byArtist.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
 }
 
+/** VocaDBタグと曲数（多い順、M601） */
+fun tagCounts(tracks: List<AppInfo>): List<Pair<String, Int>> {
+    val counts = mutableMapOf<String, Int>()
+    for (t in tracks) for (tag in t.vocadbTags) counts[tag] = (counts[tag] ?: 0) + 1
+    return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .map { it.key to it.value }
+}
+
 /** おすすめ配下の動的フォルダの中身を計算する */
 fun smartFolderTracks(
     kind: String,
@@ -199,7 +211,10 @@ fun smartFolderTracks(
             )
         }
     }
-    else -> emptyList()
+    else -> if (kind.startsWith("tag::")) {
+        val tag = kind.removePrefix("tag::")
+        tracks.filter { tag in it.vocadbTags }
+    } else emptyList()
 }
 
 /** 読み仮名の登録が必要か（M231、M395で改訂）: 未登録で、冒頭（括弧・引用符を飛ばした先）が「かな・英字・数字」以外（漢字・括弧以外の記号など）の名前だけ対象 */
@@ -258,6 +273,9 @@ fun folderCategoryChildren(
         "smart::nolyrics" to "歌詞なし",
         "smart::noruby" to "読み仮名なし"
     ).map { (id, label) -> pseudoApp(id, label, "", null) }
+    "cat::tags" -> tagCounts(tracks).map { (tag, count) ->
+        pseudoApp("tag::$tag", tag, "${count}曲", tracks.firstOrNull { tag in it.vocadbTags })
+    }
     "cat::myplaylists" -> manualFolders.map { (id, pair) ->
         pseudoApp("folder::$id", pair.first, "", null)
     } + pseudoApp("NEW_FOLDER", "新規作成", "", null)
@@ -270,6 +288,7 @@ fun folderNavTransition(current: List<String>, id: String): List<String> = when 
     "cat::ranking" -> listOf("ranking")
     "cat::recommend" -> listOf("recommend")
     "cat::myplaylists" -> listOf("myplaylists")
+    "cat::tags" -> listOf("tags")
     else -> current
 }
 
@@ -279,6 +298,8 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
     id == "cat::ranking" -> "再生回数の多い曲とアーティスト"
     id == "cat::recommend" -> "再生履歴から自動で集めたフォルダ"
     id == "cat::myplaylists" -> "手動で作ったプレイリスト"
+    id == "cat::tags" -> "VocaDBのタグで分類"
+    id.startsWith("tag::") -> "「${id.removePrefix("tag::")}」タグの曲"
     id == "rank::title" -> "再生回数順のトップ5"
     id == "rank::artist" -> "アーティスト別の再生回数トップ5"
     id == "smart::unplayed" -> "まだ再生していない曲"
