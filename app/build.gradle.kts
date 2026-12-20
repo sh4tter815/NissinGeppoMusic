@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.nissingeppomusic"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1125
-        versionName = "0.2.119"
+        versionCode = 1126
+        versionName = "0.2.120"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
