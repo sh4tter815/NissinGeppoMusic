@@ -3810,7 +3810,7 @@ fun LyricsPvLayer(
                                 exiting = false,
                                 suppressWave = suppressLineWave,
                                 words = lines[curIdx].words,
-                                lineStartMs = lines[curIdx].timeMs,
+                                lineStartMs = lines[curIdx].words.firstOrNull()?.startMs ?: lines[curIdx].timeMs, // M613: 最初の単語基準（行時刻より前だと1文字目だけ先に出た）
                                 positionMs = pvPos,
                                 isPlaying = isPlaying,
                                 partsEntry = partsEntry,
@@ -5241,7 +5241,7 @@ fun LyricsFullscreenOverlay(
                                 tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = title,
                                 exiting = false,
                                 words = fsLines[curIdx].words,
-                                lineStartMs = fsLines[curIdx].timeMs,
+                                lineStartMs = fsLines[curIdx].words.firstOrNull()?.startMs ?: fsLines[curIdx].timeMs, // M613
                                 positionMs = fsPos,
                                 isPlaying = isPlaying,
                                 effectKind = Math.floorMod(Math.floorMod(curIdx * 31 + curText.hashCode(), 997), 8),
