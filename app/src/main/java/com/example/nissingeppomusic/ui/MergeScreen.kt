@@ -2381,6 +2381,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 folderNavPath.lastOrNull() == "myplaylists" -> "Myプレイリスト"
                 folderNavPath.lastOrNull() == "tags" -> "タグ"
                 folderNavPath.lastOrNull() == "meaning" -> "意味マップ"
+                folderNavPath.lastOrNull() == "color" -> "ジャケット色"
                 else -> null
             },
             folderDescText = if (rankingArtist != null) "${rankingArtist} の曲" else folderEntryDescription(selectedNavId, foldersMap),
@@ -2430,6 +2431,12 @@ DisposableEffect(overlayLifecycleOwner) {
         )
 
         // M602: タグ階層ではチップ表示を重ねる
+        if (currentLauncherPage == 3 && folderNavPath == listOf("color")) {
+            JacketColorLayer(
+                tracks = allApps,
+                onPlaySong = { uri, songs -> onAppClick(uri, songs) }
+            )
+        }
         if (currentLauncherPage == 3 && folderNavPath == listOf("meaning")) {
             MeaningMapLayer(
                 tracks = allApps,
