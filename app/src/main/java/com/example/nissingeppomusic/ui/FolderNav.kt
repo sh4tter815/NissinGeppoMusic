@@ -59,14 +59,14 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
     val last = path.lastOrNull()
     val base = when {
         path.isEmpty() -> listOf(
-            FolderNavEntry("smart::favorites", "お気に入り"),
-            FolderNavEntry("cat::ranking", "ランキング"),
-            FolderNavEntry("cat::recommend", "おすすめ"),
-            FolderNavEntry("cat::tags", "タグ"),
-            FolderNavEntry("cat::meaning", "意味マップ"),
-            FolderNavEntry("cat::color", "ジャケット色"),
-            FolderNavEntry("cat::quiz", "イントロクイズ"),
-            FolderNavEntry("cat::myplaylists", "Myプレイリスト")
+            FolderNavEntry("smart::favorites", com.example.nissingeppomusic.data.AppConfigData.folderLabel("smart::favorites", "お気に入り")),
+            FolderNavEntry("cat::ranking", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::ranking", "ランキング")),
+            FolderNavEntry("cat::recommend", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::recommend", "おすすめ")),
+            FolderNavEntry("cat::tags", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::tags", "タグ")),
+            FolderNavEntry("cat::meaning", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::meaning", "意味マップ")),
+            FolderNavEntry("cat::color", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::color", "ジャケット色")),
+            FolderNavEntry("cat::quiz", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::quiz", "イントロクイズ")),
+            FolderNavEntry("cat::myplaylists", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::myplaylists", "Myプレイリスト"))
         )
         path == listOf("ranking") -> listOf(
             FolderNavEntry("rank::title", "曲名"),
