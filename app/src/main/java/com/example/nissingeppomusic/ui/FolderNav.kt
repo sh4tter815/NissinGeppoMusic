@@ -16,6 +16,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.ui.components.DiscEntry
 import com.example.nissingeppomusic.ui.components.DiscGlyph
@@ -452,5 +469,58 @@ class YomiEditState {
     fun clear() {
         queue = emptyList()
         index = 0
+    }
+}
+
+/**
+ * タグのチップ表示（M602）: 多いタグほど大きく、色付きチップを流し込む。
+ * タップで左円のフォーカスをそのタグへ移し、右円に曲一覧が出る。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagChipsLayer(
+    tracks: List<AppInfo>,
+    selectedId: String?,
+    onTagTap: (String) -> Unit
+) {
+    val counts = remember(tracks) { tagCounts(tracks) }
+    val maxCount = counts.maxOfOrNull { it.second } ?: 1
+    val palette = listOf(
+        Color(0xFFFF8FA3), Color(0xFF8FB8FF), Color(0xFF6FD3E7), Color(0xFFFFD166),
+        Color(0xFF8FE3B0), Color(0xFFFFB27A), Color(0xFFB8A7FF), Color(0xFF7AE0D3)
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 170.dp, end = 16.dp, top = 120.dp, bottom = 120.dp)
+    ) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            counts.forEachIndexed { i, (tag, count) ->
+                val frac = count.toFloat() / maxCount
+                val color = palette[i % palette.size]
+                val selected = selectedId == "tag::$tag"
+                val shape = RoundedCornerShape(999.dp)
+                Box(
+                    modifier = Modifier
+                        .background(color.copy(alpha = if (selected) 0.45f else 0.18f), shape)
+                        .border(if (selected) 2.dp else 1.dp, color.copy(alpha = 0.85f), shape)
+                        .clickable { onTagTap("tag::$tag") }
+                        .padding(horizontal = (10 + frac * 8).dp, vertical = (5 + frac * 5).dp)
+                ) {
+                    Text(
+                        text = "$tag $count",
+                        color = Color.White,
+                        fontSize = (12 + frac * 9).sp,
+                        fontWeight = if (frac > 0.5f) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
     }
 }
