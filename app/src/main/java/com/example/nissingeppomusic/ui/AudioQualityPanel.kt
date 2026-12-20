@@ -168,7 +168,7 @@ fun AudioQualityPanel(
                 ChainJack(label = "Source", dotColor = Color.White.copy(alpha = 0.85f))
                 ChainLink()
                 CategoryPedal(
-                    english = "Dynamics",
+                    english = com.example.nissingeppomusic.data.AppConfigData.pedals[0].first,
                     icon = LucideAudioLinesIcon,
                     anyOn = normalizeEnabled || compressorEnabled,
                     selected = category == 0,
@@ -177,7 +177,7 @@ fun AudioQualityPanel(
                 ) { category = 0 }
                 ChainLink()
                 CategoryPedal(
-                    english = "Hi-Fi",
+                    english = com.example.nissingeppomusic.data.AppConfigData.pedals[1].first,
                     icon = LucideSparkles,
                     anyOn = enhancerEnabled || bandwidthExtEnabled || surroundEnabled,
                     selected = category == 1,
@@ -186,7 +186,7 @@ fun AudioQualityPanel(
                 ) { category = 1 }
                 ChainLink()
                 CategoryPedal(
-                    english = "Lo-Fi",
+                    english = com.example.nissingeppomusic.data.AppConfigData.pedals[2].first,
                     icon = LucideDisc,
                     anyOn = analogAmpEnabled || cassetteEnabled || pitch432Enabled || vinylNoiseEnabled,
                     selected = category == 2,
@@ -195,7 +195,7 @@ fun AudioQualityPanel(
                 ) { category = 2 }
                 ChainLink()
                 CategoryPedal(
-                    english = "Karaoke",
+                    english = com.example.nissingeppomusic.data.AppConfigData.pedals[3].first,
                     icon = LucideMic,
                     anyOn = vocalCancelEnabled || keySemitones != 0 || playbackSpeed != 1.0f,
                     selected = category == 3,
@@ -215,7 +215,7 @@ fun AudioQualityPanel(
             ) {
                 Box(Modifier.weight(1f).height(2.dp).background(Color.White.copy(alpha = 0.8f)))
                 Text(
-                    text = "  " + listOf("音量調整", "高音質化", "アナログ", "カラオケ")[category] + "  ",
+                    text = "  " + com.example.nissingeppomusic.data.AppConfigData.pedals[category].second + "  ",
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
