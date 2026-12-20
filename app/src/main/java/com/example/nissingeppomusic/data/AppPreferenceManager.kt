@@ -932,6 +932,9 @@ class AppPreferenceManager(private val context: Context) {
     // テーマ: ディスクの見た目（digital / vinyl / cd）とターンテーブル（none / wood / silver / black）
     fun getDiscStyle(): String = prefs.getString("disc_style", "digital") ?: "digital"
     fun setDiscStyle(v: String) = prefs.edit().putString("disc_style", v).apply()
+    // M600: シーク円盤の現在地点マーカーの形（triangle/rocket/star/note/dot/walk）
+    fun getSeekMarker(): String = prefs.getString("seek_marker", "triangle") ?: "triangle"
+    fun setSeekMarker(v: String) = prefs.edit().putString("seek_marker", v).apply()
     // ランダムモードの候補（CSV保存。未設定なら空＝全種類が候補）
     fun getDiscRandomPool(): Set<String> {
         val raw = prefs.getString("disc_random_pool", null)
