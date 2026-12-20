@@ -245,7 +245,8 @@ class MusicPlayerManager(context: Context) {
             if (prev in queue.indices) {
                 exoPlayer.replaceMediaItem(prev, buildMediaItem(queue[prev], withArtwork = false))
             }
-            if (index in queue.indices) {
+            if (index in queue.indices && index != exoPlayer.currentMediaItemIndex) {
+                // 再生中の曲を差し替えると0秒で止まるため、現在曲は差し替えない（M608）
                 exoPlayer.replaceMediaItem(index, buildMediaItem(queue[index], withArtwork = true))
             }
             artworkItemIndex = index
