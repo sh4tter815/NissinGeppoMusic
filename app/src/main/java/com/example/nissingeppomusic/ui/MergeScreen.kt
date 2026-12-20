@@ -1085,6 +1085,10 @@ DisposableEffect(overlayLifecycleOwner) {
     // 曲タップ: 表示中の一覧をそのまま再生キューにして、タップした曲から再生する
     val onAppClick: (String, List<AppInfo>) -> Unit = { songUri, contextList ->
         coroutineScope.launch {
+            // M610: タグ等の疑似項目は曲ではないので再生しない（タイトルにタグ名が入って止まる不具合）
+            if (listOf("tag::", "cat::", "smart::", "meaning::", "color::", "quiz::", "rank::", "folder::").any { songUri.startsWith(it) }) {
+                return@launch
+            }
             if (songUri.startsWith("ext|")) {
                 // 外部お気に入りの再生は FavoriteManager 側の集約関数で処理する（M253）
                 handleExtFavoriteTap(songUri, music, context) { kind, q -> openExternalSearchForQuery(context, kind, q) }
@@ -1095,6 +1099,8 @@ DisposableEffect(overlayLifecycleOwner) {
             if (song != null) {
                 val queueApps = contextList.filter {
                     !it.packageName.startsWith("album::") && !it.packageName.startsWith("artist::") &&
+                        !it.packageName.startsWith("tag::") && !it.packageName.startsWith("cat::") &&
+                        !it.packageName.startsWith("smart::") &&
                         !it.packageName.startsWith("ext|") &&
                         // 苦手の曲は自動でキューに入れない（M435。タップした曲自身は自分で選んだので例外）
                         (!it.isNigate || it.packageName == songUri)
