@@ -1,5 +1,5 @@
 {
- "version": 102,
+ "version": 103,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -1948,6 +1948,45 @@
      "label": "リスト式"
     }
    ]
+  },
+  "seekMarker": {
+   "label": "シークマーカー",
+   "desc": "シーク円盤の現在地点マーカーの形です。「歩く人」は円の輪郭を地面にして歩きます",
+   "glyph": "play",
+   "type": "choices",
+   "bind": "seekMarker",
+   "choices": [
+    {
+     "v": "triangle",
+     "label": "三角",
+     "illo": "marker_triangle"
+    },
+    {
+     "v": "rocket",
+     "label": "ロケット",
+     "illo": "marker_rocket"
+    },
+    {
+     "v": "star",
+     "label": "星",
+     "illo": "marker_star"
+    },
+    {
+     "v": "note",
+     "label": "音符",
+     "illo": "marker_note"
+    },
+    {
+     "v": "dot",
+     "label": "丸",
+     "illo": "marker_dot"
+    },
+    {
+     "v": "walk",
+     "label": "歩く人",
+     "illo": "marker_walk"
+    }
+   ]
   }
  },
  "tree": [
@@ -2283,6 +2322,9 @@
         },
         {
          "item": "tonearmStyle"
+        },
+        {
+         "item": "seekMarker"
         }
        ],
        "desc": "円盤のレコードやカセットなど、再生画面のテーマ設定です"
