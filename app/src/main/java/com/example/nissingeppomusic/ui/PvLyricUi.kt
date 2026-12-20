@@ -2046,8 +2046,8 @@ fun PvLyricLine(
                     // 文字同期がある行では、このユニットの実時刻（行頭からの差分）で入場させる
                     var unitDelayMs = -1L
                     if (charStartArr != null) {
-                        charStartArr.getOrNull(pvCharCursor)?.let { unitDelayMs = (it - lineStartMs).coerceIn(0L, 6000L) }
-                        pvCharCursor += ru.length
+                        // M614: 累積カーソルだと空白等でずれて次の単語の1文字目が早まるため、行内絶対位置で引く
+                        charStartArr.getOrNull(chunkTextStart + unitStart)?.let { unitDelayMs = (it - lineStartMs).coerceIn(0L, 6000L) }
                     }
                     // モザイク対象語の文字にだけモザイクをかける
                     val mosaicStart = chunkMosaicStart
