@@ -65,6 +65,36 @@ object YomiEstimator {
     fun bunsetsuSegments(text: String): List<String>? {
         if (text.isEmpty()) return null
         synchronized(segmentCache) { segmentCache[text]?.let { return it } }
+        // M598: 意図的なスペースは意味の区切り。形態素解析より優先し、スペースをまたぐ塊を作らない
+        if (text.any { it == ' ' || it == '\u3000' }) {
+            val parts = mutableListOf<String>()
+            var cur = StringBuilder()
+            for (ch in text) {
+                cur.append(ch)
+                if (ch == ' ' || ch == '\u3000') {
+                    parts.add(cur.toString())
+                    cur = StringBuilder()
+                }
+            }
+            if (cur.isNotEmpty()) parts.add(cur.toString())
+            val out = mutableListOf<String>()
+            for (part in parts) {
+                val core = part.trimEnd(' ', '\u3000')
+                val trail = part.substring(core.length)
+                if (core.isEmpty()) {
+                    if (out.isNotEmpty()) out[out.lastIndex] = out.last() + part else out.add(part)
+                } else {
+                    val segs = bunsetsuSegments(core)
+                    if (segs == null) out.add(part) else {
+                        out.addAll(segs)
+                        if (trail.isNotEmpty()) out[out.lastIndex] = out.last() + trail
+                    }
+                }
+            }
+            if (out.isEmpty() || out.joinToString("") != text) return null
+            synchronized(segmentCache) { segmentCache[text] = out }
+            return out
+        }
         val tokens = try {
             tokenizer().tokenize(text)
         } catch (e: Exception) {
