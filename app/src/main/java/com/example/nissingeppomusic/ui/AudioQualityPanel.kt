@@ -37,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameMillis
-import com.example.nissingeppomusic.data.LevelMeterState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -272,7 +271,6 @@ fun AudioQualityPanel(
                 }
             }
             }
-            VuMeterUnit(accentColor)
             // ビットパーフェクトはスクロールエリアの外に出し、区切り線つきで画面下部に常時固定する
             Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.8f)))
             Spacer(Modifier.height(10.dp))
@@ -819,95 +817,5 @@ private fun KaraokeKnob(
             fontWeight = FontWeight.Bold
         )
         Text(label, color = Color.White.copy(alpha = if (enabled) 0.7f else 0.45f), fontSize = 10.5.sp)
-    }
-}
-
-/**
- * デジタルレベルメーター（M597）: DAW風のL/Rセグメントバー（緑→黄→赤）。
- * ピークホールド付き。針式VU（M595）から置き換え、場所を取らない薄型。
- */
-@Composable
-private fun VuMeterUnit(accentColor: Color) {
-    val levelState = remember { mutableFloatStateOf(0f) }
-    val levelStateR = remember { mutableFloatStateOf(0f) }
-    val peakState = remember { mutableFloatStateOf(0f) }
-    val peakStateR = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var dispL = 0f
-        var dispR = 0f
-        var holdL = 0f
-        var holdR = 0f
-        var holdUntilL = 0L
-        var holdUntilR = 0L
-        while (true) {
-            withFrameMillis {
-                val now = System.currentTimeMillis()
-                val stale = now - LevelMeterState.updatedAtMs > 400L
-                fun toFrac(v: Float): Float =
-                    if (stale || v <= 0.0001f) 0f
-                    else ((20f * kotlin.math.log10(v) + 48f) / 48f).coerceIn(0f, 1f)
-                val targetL = toFrac(LevelMeterState.rmsL)
-                val targetR = toFrac(LevelMeterState.rmsR)
-                // 上がりは速く、下がりはゆっくり（DAWメーターの動き）
-                dispL = if (targetL > dispL) targetL else dispL + (targetL - dispL) * 0.18f
-                dispR = if (targetR > dispR) targetR else dispR + (targetR - dispR) * 0.18f
-                val pkL = toFrac(LevelMeterState.peakL)
-                val pkR = toFrac(LevelMeterState.peakR)
-                if (pkL >= holdL) { holdL = pkL; holdUntilL = now + 900L }
-                else if (now > holdUntilL) holdL = (holdL - 0.008f).coerceAtLeast(0f)
-                if (pkR >= holdR) { holdR = pkR; holdUntilR = now + 900L }
-                else if (now > holdUntilR) holdR = (holdR - 0.008f).coerceAtLeast(0f)
-                levelState.floatValue = dispL
-                levelStateR.floatValue = dispR
-                peakState.floatValue = holdL
-                peakStateR.floatValue = holdR
-            }
-        }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.07f))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
-    ) {
-        RackEar()
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("LEVEL", color = accentColor.copy(alpha = 0.95f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Spacer(Modifier.width(8.dp))
-                Text("出力レベル", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(6.dp))
-            Canvas(Modifier.fillMaxWidth().height(30.dp)) {
-                val segments = 36
-                val gap = 2f
-                val segW = (size.width - gap * (segments - 1)) / segments
-                val barH = (size.height - 6f) / 2f
-                fun drawBar(y: Float, level: Float, peak: Float) {
-                    for (i in 0 until segments) {
-                        val frac = i / (segments - 1f)
-                        val lit = frac <= level
-                        val isPeak = kotlin.math.abs(frac - peak) < 1f / segments && peak > 0.02f
-                        val base = when {
-                            frac >= 0.92f -> Color(0xFFFF3B30)
-                            frac >= 0.78f -> Color(0xFFFFCC00)
-                            else -> Color(0xFF30D158)
-                        }
-                        drawRect(
-                            color = when {
-                                isPeak -> base
-                                lit -> base.copy(alpha = 0.95f)
-                                else -> base.copy(alpha = 0.13f)
-                            },
-                            topLeft = Offset(i * (segW + gap), y),
-                            size = Size(segW, barH)
-                        )
-                    }
-                }
-                drawBar(0f, levelState.floatValue, peakState.floatValue)
-                drawBar(barH + 6f, levelStateR.floatValue, peakStateR.floatValue)
-            }
-        }
-        RackEar()
     }
 }
