@@ -823,32 +823,44 @@ private fun KaraokeKnob(
 }
 
 /**
- * VUメーター（M595）: 出力レベル（LevelMeterState）のRMSを針で出す。
- * 針はバネ物理で揺らし、描画はCanvasだけ。更新が止まったら静かに0へ戻る。
+ * デジタルレベルメーター（M597）: DAW風のL/Rセグメントバー（緑→黄→赤）。
+ * ピークホールド付き。針式VU（M595）から置き換え、場所を取らない薄型。
  */
 @Composable
 private fun VuMeterUnit(accentColor: Color) {
-    val needleState = remember { mutableFloatStateOf(0f) }
-    var needle = 0f
+    val levelState = remember { mutableFloatStateOf(0f) }
+    val levelStateR = remember { mutableFloatStateOf(0f) }
+    val peakState = remember { mutableFloatStateOf(0f) }
+    val peakStateR = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
-        var velocity = 0f
-        var lastMs = 0L
+        var dispL = 0f
+        var dispR = 0f
+        var holdL = 0f
+        var holdR = 0f
+        var holdUntilL = 0L
+        var holdUntilR = 0L
         while (true) {
-            withFrameMillis { frameMs ->
-                val dt = if (lastMs == 0L) 0.016f else ((frameMs - lastMs) / 1000f).coerceIn(0.001f, 0.05f)
-                lastMs = frameMs
-                val stale = System.currentTimeMillis() - LevelMeterState.updatedAtMs > 400L
-                val rms = if (stale) 0f else LevelMeterState.rms
-                // RMSをdB寄りの見え方に変換（小さい音でも針が動く）
-                val target = if (rms <= 0.0001f) 0f else {
-                    val db = 20f * kotlin.math.log10(rms)
-                    ((db + 40f) / 40f).coerceIn(0f, 1.08f)
-                }
-                // バネ＋減衰（少しだけ行き過ぎて戻るアナログ感）
-                val accel = (target - needle) * 90f - velocity * 11f
-                velocity += accel * dt
-                needle = (needle + velocity * dt).coerceIn(-0.04f, 1.12f)
-                needleState.floatValue = needle
+            withFrameMillis {
+                val now = System.currentTimeMillis()
+                val stale = now - LevelMeterState.updatedAtMs > 400L
+                fun toFrac(v: Float): Float =
+                    if (stale || v <= 0.0001f) 0f
+                    else ((20f * kotlin.math.log10(v) + 48f) / 48f).coerceIn(0f, 1f)
+                val targetL = toFrac(LevelMeterState.rmsL)
+                val targetR = toFrac(LevelMeterState.rmsR)
+                // 上がりは速く、下がりはゆっくり（DAWメーターの動き）
+                dispL = if (targetL > dispL) targetL else dispL + (targetL - dispL) * 0.18f
+                dispR = if (targetR > dispR) targetR else dispR + (targetR - dispR) * 0.18f
+                val pkL = toFrac(LevelMeterState.peakL)
+                val pkR = toFrac(LevelMeterState.peakR)
+                if (pkL >= holdL) { holdL = pkL; holdUntilL = now + 900L }
+                else if (now > holdUntilL) holdL = (holdL - 0.008f).coerceAtLeast(0f)
+                if (pkR >= holdR) { holdR = pkR; holdUntilR = now + 900L }
+                else if (now > holdUntilR) holdR = (holdR - 0.008f).coerceAtLeast(0f)
+                levelState.floatValue = dispL
+                levelStateR.floatValue = dispR
+                peakState.floatValue = holdL
+                peakStateR.floatValue = holdR
             }
         }
     }
@@ -859,39 +871,41 @@ private fun VuMeterUnit(accentColor: Color) {
             .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp))
     ) {
         RackEar()
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("VU METER", color = accentColor.copy(alpha = 0.95f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text("出力レベル", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
+                Text("LEVEL", color = accentColor.copy(alpha = 0.95f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.width(8.dp))
+                Text("出力レベル", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
-            Canvas(Modifier.fillMaxWidth().height(64.dp).padding(top = 4.dp)) {
-                val cx = size.width / 2f
-                val cy = size.height * 1.55f
-                val r = size.height * 1.35f
-                // 目盛り（-40dB〜0dB、0付近は赤）
-                for (k in 0..10) {
-                    val frac = k / 10f
-                    val ang = Math.toRadians(-52.0 + 104.0 * frac)
-                    val inner = r * 0.86f
-                    val outer = r * 0.97f
-                    drawLine(
-                        color = if (frac >= 0.8f) Color(0xFFFF5A50) else Color.White.copy(alpha = 0.55f),
-                        start = Offset(cx + inner * kotlin.math.sin(ang).toFloat(), cy - inner * kotlin.math.cos(ang).toFloat()),
-                        end = Offset(cx + outer * kotlin.math.sin(ang).toFloat(), cy - outer * kotlin.math.cos(ang).toFloat()),
-                        strokeWidth = 2.5f
-                    )
+            Spacer(Modifier.height(6.dp))
+            Canvas(Modifier.fillMaxWidth().height(30.dp)) {
+                val segments = 36
+                val gap = 2f
+                val segW = (size.width - gap * (segments - 1)) / segments
+                val barH = (size.height - 6f) / 2f
+                fun drawBar(y: Float, level: Float, peak: Float) {
+                    for (i in 0 until segments) {
+                        val frac = i / (segments - 1f)
+                        val lit = frac <= level
+                        val isPeak = kotlin.math.abs(frac - peak) < 1f / segments && peak > 0.02f
+                        val base = when {
+                            frac >= 0.92f -> Color(0xFFFF3B30)
+                            frac >= 0.78f -> Color(0xFFFFCC00)
+                            else -> Color(0xFF30D158)
+                        }
+                        drawRect(
+                            color = when {
+                                isPeak -> base
+                                lit -> base.copy(alpha = 0.95f)
+                                else -> base.copy(alpha = 0.13f)
+                            },
+                            topLeft = Offset(i * (segW + gap), y),
+                            size = Size(segW, barH)
+                        )
+                    }
                 }
-                // 針
-                val ang = Math.toRadians(-52.0 + 104.0 * needleState.floatValue.coerceIn(0f, 1.08f))
-                drawLine(
-                    color = accentColor,
-                    start = Offset(cx, cy),
-                    end = Offset(cx + r * 0.94f * kotlin.math.sin(ang).toFloat(), cy - r * 0.94f * kotlin.math.cos(ang).toFloat()),
-                    strokeWidth = 3.5f
-                )
-                drawCircle(color = Color.White.copy(alpha = 0.85f), radius = 5f, center = Offset(cx, cy - r * 0.55f))
+                drawBar(0f, levelState.floatValue, peakState.floatValue)
+                drawBar(barH + 6f, levelStateR.floatValue, peakStateR.floatValue)
             }
         }
         RackEar()
