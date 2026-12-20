@@ -113,7 +113,9 @@ class MusicPlayerManager(context: Context) {
                 val idx = queue.indexOfFirst { it.uriString == item.mediaId }
                 if (idx >= 0) {
                     applyQueueItem(queue[idx], idx)
-                    moveArtworkTo(idx)
+                    // M609: 曲切り替わり直後にキュー項目を差し替えると再生が点滅して止まるため、
+                    // アートワークの付け替えはしない（表示側は currentAlbumArt を使う）
+                    artworkItemIndex = idx
                 }
                 refreshPlayOrder()
             }
