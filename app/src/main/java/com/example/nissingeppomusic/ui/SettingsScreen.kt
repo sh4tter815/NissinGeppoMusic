@@ -387,6 +387,56 @@ fun ChoiceIllustration(kind: String, accentColor: Color, selected: Boolean) {
                 drawCircle(color = ink.copy(alpha = 0.35f), radius = w * 0.20f, center = Offset(w * 0.62f, h * 0.42f))
                 drawCircle(color = Color(0xFF9AA0A6).copy(alpha = 0.40f), radius = w * 0.20f, center = Offset(w * 0.50f, h * 0.63f))
             }
+            "marker_triangle" -> {
+                drawArc(color = ink.copy(alpha = 0.5f), startAngle = 90f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = Stroke(width = w * 0.035f))
+                val tri = Path()
+                tri.moveTo(w * 0.13f, h * 0.42f); tri.lineTo(w * 0.13f, h * 0.58f); tri.lineTo(w * 0.24f, h * 0.50f); tri.close()
+                drawPath(path = tri, color = accentColor)
+            }
+            "marker_rocket" -> {
+                drawArc(color = ink.copy(alpha = 0.5f), startAngle = 90f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = Stroke(width = w * 0.035f))
+                val rk = Path()
+                rk.moveTo(w * 0.18f, h * 0.34f); rk.lineTo(w * 0.24f, h * 0.52f); rk.lineTo(w * 0.20f, h * 0.52f); rk.lineTo(w * 0.20f, h * 0.60f); rk.lineTo(w * 0.16f, h * 0.60f); rk.lineTo(w * 0.16f, h * 0.52f); rk.lineTo(w * 0.12f, h * 0.52f); rk.close()
+                drawPath(path = rk, color = accentColor)
+                val fl = Path()
+                fl.moveTo(w * 0.16f, h * 0.62f); fl.lineTo(w * 0.20f, h * 0.62f); fl.lineTo(w * 0.18f, h * 0.70f); fl.close()
+                drawPath(path = fl, color = Color(0xFFFFAA3C))
+            }
+            "marker_star" -> {
+                drawArc(color = ink.copy(alpha = 0.5f), startAngle = 90f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = Stroke(width = w * 0.035f))
+                val st = Path()
+                for (k in 0 until 10) {
+                    val a = -Math.PI / 2 + k * Math.PI / 5
+                    val rr = if (k % 2 == 0) w * 0.11f else w * 0.05f
+                    val px = w * 0.18f + (rr * kotlin.math.cos(a)).toFloat()
+                    val py = h * 0.50f + (rr * kotlin.math.sin(a)).toFloat()
+                    if (k == 0) st.moveTo(px, py) else st.lineTo(px, py)
+                }
+                st.close()
+                drawPath(path = st, color = Color(0xFFFFDC5A))
+            }
+            "marker_note" -> {
+                drawArc(color = ink.copy(alpha = 0.5f), startAngle = 90f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = Stroke(width = w * 0.035f))
+                drawCircle(color = accentColor, radius = w * 0.055f, center = Offset(w * 0.16f, h * 0.58f))
+                drawLine(color = accentColor, start = Offset(w * 0.215f, h * 0.58f), end = Offset(w * 0.215f, h * 0.38f), strokeWidth = w * 0.035f)
+                val nt = Path()
+                nt.moveTo(w * 0.215f, h * 0.38f); nt.lineTo(w * 0.30f, h * 0.42f); nt.lineTo(w * 0.215f, h * 0.48f); nt.close()
+                drawPath(path = nt, color = accentColor)
+            }
+            "marker_dot" -> {
+                drawArc(color = ink.copy(alpha = 0.5f), startAngle = 90f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = Stroke(width = w * 0.035f))
+                drawCircle(color = accentColor, radius = w * 0.07f, center = Offset(w * 0.18f, h * 0.50f))
+            }
+            "marker_walk" -> {
+                drawArc(color = ink.copy(alpha = 0.5f), startAngle = 90f, sweepAngle = 300f, useCenter = false, topLeft = Offset(w * 0.18f, h * 0.18f), size = Size(w * 0.64f, h * 0.64f), style = Stroke(width = w * 0.035f))
+                // 輪郭を地面に立って歩く人
+                drawCircle(color = accentColor, radius = w * 0.055f, center = Offset(w * 0.13f, h * 0.34f))
+                drawLine(color = accentColor, start = Offset(w * 0.13f, h * 0.40f), end = Offset(w * 0.15f, h * 0.50f), strokeWidth = w * 0.04f, cap = StrokeCap.Round)
+                drawLine(color = accentColor, start = Offset(w * 0.135f, h * 0.43f), end = Offset(w * 0.20f, h * 0.48f), strokeWidth = w * 0.032f, cap = StrokeCap.Round)
+                drawLine(color = accentColor, start = Offset(w * 0.15f, h * 0.50f), end = Offset(w * 0.19f, h * 0.56f), strokeWidth = w * 0.032f, cap = StrokeCap.Round)
+                drawLine(color = accentColor, start = Offset(w * 0.19f, h * 0.56f), end = Offset(w * 0.18f, h * 0.62f), strokeWidth = w * 0.032f, cap = StrokeCap.Round)
+                drawLine(color = accentColor, start = Offset(w * 0.15f, h * 0.50f), end = Offset(w * 0.10f, h * 0.57f), strokeWidth = w * 0.032f, cap = StrokeCap.Round)
+            }
             "disc_digital" -> {
                 drawCircle(color = accentColor, radius = w * 0.34f, center = Offset(w * 0.5f, h * 0.5f))
                 drawCircle(color = ink, radius = w * 0.05f, center = Offset(w * 0.5f, h * 0.5f))
@@ -827,6 +877,7 @@ fun SettingsScreen(
     var widgetDoubleTapHoldAction by remember { mutableStateOf(repo.prefManager.getWidgetDoubleTapHoldAction()) }
     var widgetTripleTapAction by remember { mutableStateOf(repo.prefManager.getWidgetTripleTapAction()) }
     var discStyle by remember { mutableStateOf(repo.prefManager.getDiscStyle()) }
+    var seekMarker by remember { mutableStateOf(repo.prefManager.getSeekMarker()) }
     val showRandomPoolDialogState = remember { mutableStateOf(false) }
     var showRandomPoolDialog by showRandomPoolDialogState
     val discPoolLabels = listOf(
@@ -1452,6 +1503,7 @@ fun SettingsScreen(
         "widgetDoubleTapHoldAction" to Pair({ widgetDoubleTapHoldAction }, { v: String -> widgetDoubleTapHoldAction = v; repo.prefManager.setWidgetDoubleTapHoldAction(v); onChanged() }),
         "widgetTripleTapAction" to Pair({ widgetTripleTapAction }, { v: String -> widgetTripleTapAction = v; repo.prefManager.setWidgetTripleTapAction(v); onChanged() }),
         "discStyle" to Pair({ discStyle }, { v: String -> discStyle = v; repo.prefManager.setDiscStyle(v); onChanged() }),
+        "seekMarker" to Pair({ seekMarker }, { v: String -> seekMarker = v; repo.prefManager.setSeekMarker(v); onChanged() }),
         "tonearmStyle" to Pair({ tonearmStyle }, { v: String -> tonearmStyle = v; repo.prefManager.setTonearmStyle(v); onChanged() }),
         "cassetteStyle" to Pair({ cassetteStyle }, { v: String -> cassetteStyle = v; repo.prefManager.setCassetteStyle(v); onChanged() }),
         "powerSaveMode" to Pair({ powerSaveMode }, { v: String -> powerSaveMode = v; repo.prefManager.setPowerSaveMode(v); onChanged() }),
