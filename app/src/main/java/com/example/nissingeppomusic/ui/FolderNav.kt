@@ -62,7 +62,6 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("smart::favorites", com.example.nissingeppomusic.data.AppConfigData.folderLabel("smart::favorites", "お気に入り")),
             FolderNavEntry("cat::ranking", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::ranking", "ランキング")),
             FolderNavEntry("cat::recommend", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::recommend", "おすすめ")),
-            FolderNavEntry("cat::tags", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::tags", "タグ")),
             FolderNavEntry("cat::meaning", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::meaning", "意味マップ")),
             FolderNavEntry("cat::color", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::color", "ジャケット色")),
             FolderNavEntry("cat::quiz", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::quiz", "イントロクイズ")),
@@ -82,9 +81,6 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
         path == listOf("quiz") -> listOf(FolderNavEntry("quiz::map", "イントロクイズ"))
         path == listOf("color") -> listOf(FolderNavEntry("color::map", "ジャケット色"))
         path == listOf("meaning") -> listOf(FolderNavEntry("meaning::map", "意味マップ"))
-        path == listOf("tags") -> tagCounts(tracks).map { (tag, count) ->
-            FolderNavEntry("tag::$tag", "$tag（$count）")
-        }
         path == listOf("myplaylists") -> foldersMap.entries
             .filter { it.key !in childIds }
             .map { FolderNavEntry("folder::" + it.key, it.value.first) } +
@@ -296,9 +292,6 @@ fun folderCategoryChildren(
         "smart::nolyrics" to "歌詞なし",
         "smart::noruby" to "読み仮名なし"
     ).map { (id, label) -> pseudoApp(id, label, "", null) }
-    "cat::tags" -> tagCounts(tracks).map { (tag, count) ->
-        pseudoApp("tag::$tag", tag, "${count}曲", tracks.firstOrNull { tag in it.vocadbTags })
-    }
     "cat::myplaylists" -> manualFolders.map { (id, pair) ->
         pseudoApp("folder::$id", pair.first, "", null)
     } + pseudoApp("NEW_FOLDER", "新規作成", "", null)
@@ -311,7 +304,6 @@ fun folderNavTransition(current: List<String>, id: String): List<String> = when 
     "cat::ranking" -> listOf("ranking")
     "cat::recommend" -> listOf("recommend")
     "cat::myplaylists" -> listOf("myplaylists")
-    "cat::tags" -> listOf("tags")
     "cat::meaning" -> listOf("meaning")
     "cat::color" -> listOf("color")
     "cat::quiz" -> listOf("quiz")
@@ -324,11 +316,9 @@ fun folderEntryDescription(id: String?, foldersMap: Map<String, Pair<String, Lis
     id == "cat::ranking" -> "再生回数の多い曲とアーティスト"
     id == "cat::recommend" -> "再生履歴から自動で集めたフォルダ"
     id == "cat::myplaylists" -> "手動で作ったプレイリスト"
-    id == "cat::tags" -> "VocaDBのタグで分類"
     id == "cat::meaning" || id == "meaning::map" -> "歌詞によく出る言葉の地図"
     id == "cat::color" || id == "color::map" -> "ジャケットの色で曲を探す"
     id == "cat::quiz" || id == "quiz::map" -> "曲の頭だけ聴いて当てる"
-    id.startsWith("tag::") -> "「${id.removePrefix("tag::")}」タグの曲"
     id == "rank::title" -> "再生回数順のトップ5"
     id == "rank::artist" -> "アーティスト別の再生回数トップ5"
     id == "smart::unplayed" -> "まだ再生していない曲"
@@ -481,58 +471,5 @@ class YomiEditState {
     fun clear() {
         queue = emptyList()
         index = 0
-    }
-}
-
-/**
- * タグのチップ表示（M602）: 多いタグほど大きく、色付きチップを流し込む。
- * タップで左円のフォーカスをそのタグへ移し、右円に曲一覧が出る。
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun TagChipsLayer(
-    tracks: List<AppInfo>,
-    selectedId: String?,
-    onTagTap: (String) -> Unit
-) {
-    val counts = remember(tracks) { tagCounts(tracks) }
-    val maxCount = counts.maxOfOrNull { it.second } ?: 1
-    val palette = listOf(
-        Color(0xFFFF8FA3), Color(0xFF8FB8FF), Color(0xFF6FD3E7), Color(0xFFFFD166),
-        Color(0xFF8FE3B0), Color(0xFFFFB27A), Color(0xFFB8A7FF), Color(0xFF7AE0D3)
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(start = 170.dp, end = 16.dp, top = 120.dp, bottom = 120.dp)
-    ) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            counts.forEachIndexed { i, (tag, count) ->
-                val frac = count.toFloat() / maxCount
-                val color = palette[i % palette.size]
-                val selected = selectedId == "tag::$tag"
-                val shape = RoundedCornerShape(999.dp)
-                Box(
-                    modifier = Modifier
-                        .background(color.copy(alpha = if (selected) 0.45f else 0.18f), shape)
-                        .border(if (selected) 2.dp else 1.dp, color.copy(alpha = 0.85f), shape)
-                        .clickable { onTagTap("tag::$tag") }
-                        .padding(horizontal = (10 + frac * 8).dp, vertical = (5 + frac * 5).dp)
-                ) {
-                    Text(
-                        text = "$tag $count",
-                        color = Color.White,
-                        fontSize = (12 + frac * 9).sp,
-                        fontWeight = if (frac > 0.5f) FontWeight.Bold else FontWeight.Normal
-                    )
-                }
-            }
-        }
     }
 }

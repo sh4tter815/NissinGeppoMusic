@@ -2462,13 +2462,6 @@ DisposableEffect(overlayLifecycleOwner) {
                 onPlaySong = { uri, songs -> onAppClick(uri, songs) }
             )
         }
-        if (currentLauncherPage == 3 && folderNavPath == listOf("tags")) {
-            TagChipsLayer(
-                tracks = allApps,
-                selectedId = selectedNavId,
-                onTagTap = { id -> folderPendingFocusId = id }
-            )
-        }
 
     }
 
