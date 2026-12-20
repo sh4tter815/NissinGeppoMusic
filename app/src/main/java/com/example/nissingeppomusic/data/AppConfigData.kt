@@ -18,13 +18,6 @@ object AppConfigData {
     private const val CACHE_FILE = "app_config_cache.json"
     private const val ASSET_FILE = "app_config.json"
 
-    @Volatile var folderLabels: Map<String, String> = emptyMap(); private set
-    @Volatile var sortModes: List<Pair<String, String>> = DEFAULT_SORT_MODES; private set
-    @Volatile var pedals: List<Pair<String, String>> = DEFAULT_PEDALS; private set
-    @Volatile var creditWordsExtra: List<String> = DEFAULT_CREDIT_EXTRA; private set
-    @Volatile private var loaded = false
-    @Volatile private var appliedVersion = 0
-
     val DEFAULT_SORT_MODES = listOf(
         "title" to "曲名", "artist" to "アーティスト", "album" to "アルバム",
         "added" to "追加日", "usage" to "再生数順", "recent" to "最近再生順"
@@ -34,6 +27,14 @@ object AppConfigData {
         "Lo-Fi" to "アナログ", "Karaoke" to "カラオケ"
     )
     val DEFAULT_CREDIT_EXTRA = listOf("詞：", "曲：", "词：", "词:", "詞:", "曲:")
+
+    @Volatile var folderLabels: Map<String, String> = emptyMap(); private set
+    @Volatile var sortModes: List<Pair<String, String>> = DEFAULT_SORT_MODES; private set
+    @Volatile var pedals: List<Pair<String, String>> = DEFAULT_PEDALS; private set
+    @Volatile var creditWordsExtra: List<String> = DEFAULT_CREDIT_EXTRA; private set
+    @Volatile private var loaded = false
+    @Volatile private var appliedVersion = 0
+
 
     fun folderLabel(id: String, fallback: String): String = folderLabels[id] ?: fallback
 
