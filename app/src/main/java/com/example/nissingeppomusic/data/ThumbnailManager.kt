@@ -453,6 +453,18 @@ if (out.size >= 4) return out
 return out
 }
 
+/** 埋め込み絵が無い曲にジャケットを自動取得して保存する（M603。iTunes→MusicBrainzの先頭候補） */
+suspend fun autoFetchArtwork(context: Context, id: Long, title: String, artist: String): Boolean {
+val dir = File(context.filesDir, "album_art").apply { mkdirs() }
+if (File(dir, "track_${id}_hq.jpg").exists() || File(dir, "track_${id}_custom.jpg").exists()) return false
+val candidate = findArtworkCandidates(title, artist).firstOrNull() ?: return false
+val bmp = downloadUrlImage(candidate.imageUrl) ?: return false
+if (!saveBitmap(File(dir, "track_${id}_hq.jpg"), bmp)) return false
+try { File(dir, "track_$id.none").delete() } catch (e: Exception) { }
+thumbRevision++
+return true
+}
+
 /** 選んだジャケット候補をダウンロードして、この曲の手動ジャケットとして保存する（M510） */
 suspend fun applyArtworkCandidate(context: Context, filePath: String, uriString: String, candidate: ArtworkCandidate): Boolean {
 val bmp = downloadUrlImage(candidate.imageUrl)?: return false
