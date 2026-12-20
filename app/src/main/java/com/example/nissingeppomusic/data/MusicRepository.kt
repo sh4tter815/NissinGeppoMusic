@@ -525,6 +525,7 @@ class MusicRepository(private val context: Context) {
                 artist = rec.artist,
                 album = rec.album,
                 titleEn = rec.titleEn,
+                vocadbTags = rec.vocadbTags.split(",").map { it.trim() }.filter { it.isNotEmpty() },
                 filePath = rec.filePath,
                 trackNumber = rec.track,
                 dateAdded = rec.dateAdded * 1000L,
