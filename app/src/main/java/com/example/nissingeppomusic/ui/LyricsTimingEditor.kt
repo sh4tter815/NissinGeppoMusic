@@ -1056,7 +1056,7 @@ fun LyricsTimingEditor(
             )
             Spacer(Modifier.height(8.dp))
             listOf(
-                Triple(false, "単語ごと", "空白・句読点・助詞で自動に区切る"),
+                Triple(false, "単語ごと", "形態素解析で文節ごとに自動で区切る"),
                 Triple(true, "文字ごと", "1文字ずつタップで打っていく")
             ).forEach { (charMode, label, note) ->
                 Row(
@@ -1067,7 +1067,31 @@ fun LyricsTimingEditor(
                             // M586: 前回の文字同期の区切り（1文字ずつ）が残っていると
                             // 単語ごとを選んでも文字ごとのままになるため、単位が変わる時は切り直す
                             val preloadCharSegs = customSegs.values.any { segs -> segs.isNotEmpty() && segs.all { it.length == 1 } }
-                            if (charModeAll != charMode || preloadCharSegs != charMode) {
+                            if (!charMode && customSegs.isNotEmpty()) {
+                                // M599: 既存の単語区切り（取得元由来など）が残っていると
+                                // 形態素解析が効かないため、単語ごと選択時は文節で切り直す。
+                                // 打刻済みの時刻は文字位置で新しい区切りへ引き継ぐ
+                                val remapped = mutableMapOf<Int, List<Long?>>()
+                                for ((li, oldSegs) in customSegs) {
+                                    val oldStamps = wordStamps[li] ?: continue
+                                    val newSegs = splitSegmentsAuto(texts.getOrElse(li) { "" })
+                                    if (newSegs.isEmpty()) continue
+                                    val oldStarts = mutableListOf<Int>()
+                                    var acc = 0
+                                    for (s in oldSegs) { oldStarts.add(acc); acc += s.length }
+                                    var pos = 0
+                                    remapped[li] = newSegs.map { seg ->
+                                        val oi = oldStarts.indexOf(pos)
+                                        pos += seg.length
+                                        if (oi >= 0) oldStamps.getOrNull(oi) else null
+                                    }
+                                }
+                                charModeAll = false
+                                segEditMode = false
+                                customSegs = emptyMap()
+                                wordStamps = remapped
+                                curSeg = 0
+                            } else if (charModeAll != charMode || preloadCharSegs != charMode) {
                                 charModeAll = charMode
                                 segEditMode = false
                                 customSegs = emptyMap()
