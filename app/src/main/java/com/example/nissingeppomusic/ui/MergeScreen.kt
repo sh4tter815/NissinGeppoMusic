@@ -856,7 +856,7 @@ DisposableEffect(overlayLifecycleOwner) {
     var folderPendingFocusId by folderPendingFocusIdState
     val rankingArtistState = remember { mutableStateOf<String?>(null) }
     var rankingArtist by rankingArtistState
-    val folderNavEntries = remember(folderNavPath, foldersMap) { buildFolderNavEntries(folderNavPath, foldersMap) }
+    val folderNavEntries = remember(folderNavPath, foldersMap, allApps) { buildFolderNavEntries(folderNavPath, foldersMap, allApps) }
     // フォルダ/並び替えまわりの効果は FolderNav 側（M387）。ここは呼び出しだけ
     FolderNavEffects(
         sortState = librarySortState,
@@ -2379,6 +2379,7 @@ DisposableEffect(overlayLifecycleOwner) {
                 folderNavPath.lastOrNull() == "ranking" -> "ランキング"
                 folderNavPath.lastOrNull() == "recommend" -> "おすすめ"
                 folderNavPath.lastOrNull() == "myplaylists" -> "Myプレイリスト"
+                folderNavPath.lastOrNull() == "tags" -> "タグ"
                 else -> null
             },
             folderDescText = if (rankingArtist != null) "${rankingArtist} の曲" else folderEntryDescription(selectedNavId, foldersMap),
