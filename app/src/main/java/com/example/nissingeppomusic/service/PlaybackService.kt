@@ -24,11 +24,8 @@ class PlaybackService : MediaSessionService() {
         PlaybackCore.session(this)
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = PlaybackCore.sessionOrNull()?.player
-        if (player == null || !player.playWhenReady || player.mediaItemCount == 0 ||
-            player.playbackState == Player.STATE_ENDED
-        ) {
-            stopSelf()
-        }
+        // M620: タスクキルしたら再生も止める（残ると再生/停止を繰り返すことがある）
+        PlaybackCore.sessionOrNull()?.player?.pause()
+        stopSelf()
     }
 }
