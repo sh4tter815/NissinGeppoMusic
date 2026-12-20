@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "folderLabels": {
+  "smart::favorites": "お気に入り",
+  "cat::ranking": "ランキング",
+  "cat::recommend": "おすすめ",
+  "cat::tags": "タグ",
+  "cat::meaning": "意味マップ",
+  "cat::color": "ジャケット色",
+  "cat::quiz": "イントロクイズ",
+  "cat::myplaylists": "Myプレイリスト"
+ },
+ "sortModes": [
+  {"mode": "title", "label": "曲名"},
+  {"mode": "artist", "label": "アーティスト"},
+  {"mode": "album", "label": "アルバム"},
+  {"mode": "added", "label": "追加日"},
+  {"mode": "usage", "label": "再生数順"},
+  {"mode": "recent", "label": "最近再生順"}
+ ],
+ "pedals": [
+  {"english": "Dynamics", "japanese": "音量調整"},
+  {"english": "Hi-Fi", "japanese": "高音質化"},
+  {"english": "Lo-Fi", "japanese": "アナログ"},
+  {"english": "Karaoke", "japanese": "カラオケ"}
+ ],
+ "creditWordsExtra": ["詞：", "曲：", "词：", "词:", "詞:", "曲:"]
+}

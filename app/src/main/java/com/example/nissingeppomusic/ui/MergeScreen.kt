@@ -145,6 +145,7 @@ fun MergeScreen() {
 
     val coroutineScope = rememberCoroutineScope()
     val repo = remember { AppRepository(context) }
+    remember { com.example.nissingeppomusic.data.AppConfigData.ensureLoaded(context); true }
     val music = remember { MusicController(context.applicationContext, repo.prefManager) }
     val musicPlayerManager = remember { MusicPlayerManager(context) }
     val keyboardController = LocalSoftwareKeyboardController.current

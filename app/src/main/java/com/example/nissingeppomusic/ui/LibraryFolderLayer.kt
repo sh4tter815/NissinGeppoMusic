@@ -634,14 +634,7 @@ fun LibraryFolderLayer(
                             sortMenuOpen = false
                         }
                     } else {
-                        for ((mode, label) in listOf(
-                            "title" to "曲名",
-                            "artist" to "アーティスト",
-                            "album" to "アルバム",
-                            "added" to "追加日",
-                            "usage" to "再生数順",
-                            "recent" to "最近再生順"
-                        )) {
+                        for ((mode, label) in com.example.nissingeppomusic.data.AppConfigData.sortModes) {
                             val sel = librarySortState.mode == mode
                             SortMenuRow(
                                 icon = { itemIcon(mode, if (sel) accentColor else Color.White.copy(alpha = 0.85f)) },

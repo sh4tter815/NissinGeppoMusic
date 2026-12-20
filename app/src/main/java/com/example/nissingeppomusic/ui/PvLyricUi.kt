@@ -257,7 +257,7 @@ private val LucideSmartphoneLandscape = LucideDraw(
     )
 )
 
-private val PV_CREDIT_WORDS = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：", "混音", "录音", "錄音", "制作人", "製作人", "监制", "監製", "填词", "填詞", "编配", "編配", "和声", "和聲", "母带", "母帶", "合声", "合聲", "コーラス", "Chorus", "伴奏", "出品", "发行", "發行", "Mastering", "Produced by", "詞:", "曲:", "词：", "词:")
+private val PV_CREDIT_WORDS get() = (LyricEffectsData.creditKeywords + com.example.nissingeppomusic.data.AppConfigData.creditWordsExtra).distinct()
 
 /** クレジット行（作詞・作曲などの表記行）かどうか */
 fun isPvCreditLine(text: String): Boolean {
@@ -1313,7 +1313,7 @@ fun PvLyricLine(
         else -> rowsBuilt
     }
     // クレジット行（作詞・作曲・編曲など）は「：」の直後を改行位置にする
-    val creditWords = listOf("作詞", "作曲", "編曲", "作词", "编曲", "歌唱", "演唱", "ボーカル", "Vocal", "Lyrics", "Composer", "Arranger", "詞：", "曲：")
+    val creditWords = PV_CREDIT_WORDS
     val colonChunkIdx = if (creditWords.any { text.contains(it) }) chunks.indexOfFirst { it.contains("：") || it.contains(":") } else -1
     val rowsRaw: List<List<String>> = if (colonChunkIdx in 0 until chunks.size - 1) {
         listOf(chunks.subList(0, colonChunkIdx + 1), chunks.subList(colonChunkIdx + 1, chunks.size))
