@@ -239,23 +239,6 @@ class MusicPlayerManager(context: Context) {
             .build()
     }
 
-    /** 曲が切り替わったら、アートワーク埋め込みを新しい再生曲へ付け替える */
-    private fun moveArtworkTo(index: Int) {
-        try {
-            if (artworkItemIndex == index) return
-            val prev = artworkItemIndex
-            if (prev in queue.indices) {
-                exoPlayer.replaceMediaItem(prev, buildMediaItem(queue[prev], withArtwork = false))
-            }
-            if (index in queue.indices && index != exoPlayer.currentMediaItemIndex) {
-                // 再生中の曲を差し替えると0秒で止まるため、現在曲は差し替えない（M608）
-                exoPlayer.replaceMediaItem(index, buildMediaItem(queue[index], withArtwork = true))
-            }
-            artworkItemIndex = index
-        } catch (_: Exception) {
-        }
-    }
-
     private fun applyQueueItem(item: QueueItem, index: Int) {
         currentQueueIndex = index
         currentSongUri = item.uriString
@@ -275,8 +258,11 @@ class MusicPlayerManager(context: Context) {
 
     /**
      * 選択中の曲の原画（最大1000px）が読み込めたら差し替える。
-     * ホームの大円盤表示・セッション用アート・キュー内アートが差し替わる。
+     * ホームの大円盤表示とキュー内アートが差し替わる。
      * 今表示中のものより小さい画像では差し替えない。
+     * M611: 再生中の曲を exoPlayer.replaceMediaItem で差し替えると、
+     * 2曲目が0秒で止まり通知が点滅するため、プレイヤー側の項目は差し替えない。
+     * （通知側アートは選曲時に埋め込んだ1曲目のままになる代償がある）
      */
     fun upgradeCurrentArtwork(uriString: String, bitmap: Bitmap) {
         try {
@@ -289,9 +275,6 @@ class MusicPlayerManager(context: Context) {
                 val updated = queue.toMutableList()
                 updated[idx] = updated[idx].copy(albumArt = bitmap)
                 queue = updated
-                if (artworkItemIndex == idx) {
-                    exoPlayer.replaceMediaItem(idx, buildMediaItem(updated[idx], withArtwork = true))
-                }
             }
         } catch (_: Exception) {}
     }
