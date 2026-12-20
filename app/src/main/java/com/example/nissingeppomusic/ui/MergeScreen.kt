@@ -2428,6 +2428,15 @@ DisposableEffect(overlayLifecycleOwner) {
             folderListStyle = settings.uiStyleFolder == "list",
         )
 
+        // M602: タグ階層ではチップ表示を重ねる
+        if (currentLauncherPage == 3 && folderNavPath == listOf("tags")) {
+            TagChipsLayer(
+                tracks = allApps,
+                selectedId = selectedNavId,
+                onTagTap = { id -> folderPendingFocusId = id }
+            )
+        }
+
     }
 
         // --- ダイアログ類 ---
