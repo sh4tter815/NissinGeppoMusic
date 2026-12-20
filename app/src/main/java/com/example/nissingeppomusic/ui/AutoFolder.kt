@@ -86,7 +86,7 @@ val discApps = when {
             }
         }
     }
-    selectedNavId?.startsWith("smart::") == true -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, favoriteOrder, yomiMap, estimatedYomiKeys, extArtworks, extSourceIcons)
+    (selectedNavId?.startsWith("smart::") == true || selectedNavId?.startsWith("tag::") == true) -> smartFolderTracks(selectedNavId.orEmpty(), allApps, trackPlayStats, lyricsPresence, favoritePaths, favoriteOrder, yomiMap, estimatedYomiKeys, extArtworks, extSourceIcons)
     selectedNavId?.startsWith("cat::") == true -> folderCategoryChildren(selectedNavId.orEmpty(), allApps, foldersMap)
     else -> {
         // 手動フォルダの中身: 曲に混ざっている "folder::<id>" は子フォルダ項目として出す（入れ子、M274）
