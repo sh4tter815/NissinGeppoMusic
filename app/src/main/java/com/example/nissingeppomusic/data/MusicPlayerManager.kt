@@ -118,6 +118,22 @@ class MusicPlayerManager(context: Context) {
                     artworkItemIndex = idx
                 }
                 refreshPlayOrder()
+                // M615: 自動送りで次の曲が再生開始しないことがあるため、再生を明示する
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    exoPlayer.play()
+                    startProgressTicker()
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // M615: エラーで止まったら次の曲へ進めて再生を続ける
+                try {
+                    if (exoPlayer.hasNextMediaItem()) {
+                        exoPlayer.seekToNextMediaItem()
+                        exoPlayer.prepare()
+                        exoPlayer.play()
+                    }
+                } catch (_: Exception) {}
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -175,7 +191,7 @@ class MusicPlayerManager(context: Context) {
         progressJob?.cancel()
         progressJob = playerScope.launch {
             while (true) {
-                if (exoPlayer.isPlaying) {
+                if (exoPlayer.isPlaying || exoPlayer.playWhenReady) { // M615: isPlaying判定で位置が止まる対策
                     val rawPos = exoPlayer.currentPosition
                     // M319: スピードを自前DSPで処理するため、プレイヤーの位置報告は
                     // 実コンテンツ位置より 1/speed 倍速く進む。speed を掛けて戻してから、
