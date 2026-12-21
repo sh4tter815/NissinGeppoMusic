@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,9 @@ fun IntroQuizLayer(
         round++
         onPlaySong(a.packageName, listOf(a))
     }
+
+    // M623: 閉じたら再生も止める
+    DisposableEffect(Unit) { onDispose { onPause() } }
 
     LaunchedEffect(round) {
         if (round > 0 && picked == null) {

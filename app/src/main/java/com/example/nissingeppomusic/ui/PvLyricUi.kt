@@ -1059,6 +1059,13 @@ private fun pvElapsedProgress(elapsedMs: Long, delayMs: Long, durationMs: Long, 
 }
 
 
+// M624: タイトルコールの括弧部分を分ける（曲名より小さく、アーティストより大きく2行目に出す）
+fun splitTitleParen(title: String): Pair<String, String> {
+    val idx = title.indexOfFirst { it == '（' || it == '(' || it == '【' || it == '[' }
+    if (idx <= 0) return title to ""
+    return title.substring(0, idx).trim() to title.substring(idx).trim()
+}
+
 @Composable
 fun PvLyricLine(
     text: String,
@@ -3600,7 +3607,7 @@ fun LyricsPvLayer(
             ) {
                 PvLyricLine(
                     bold = bold,
-                    text = songTitle,
+                    text = splitTitleParen(songTitle).first,
                     baseSeed = Math.floorMod(songTitle.hashCode(), 997),
                     fontFamily = fontFamily,
                     accentColor = accentColor,
@@ -3619,6 +3626,9 @@ fun LyricsPvLayer(
                     tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = "",
                     modifier = Modifier
                 )
+                if (splitTitleParen(songTitle).second.isNotBlank()) {
+                    Text(text = splitTitleParen(songTitle).second, color = Color.White.copy(alpha = 0.9f), fontSize = (24f * stageScale).sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (songArtist.isNotBlank() || songSubTitle.isNotBlank()) {
                     Column(
                         modifier = Modifier.graphicsLayer { alpha = pvCallSubAlpha.value },
@@ -5263,7 +5273,7 @@ fun LyricsFullscreenOverlay(
                         ) {
                             PvLyricLine(
                                 bold = bold,
-                                text = title,
+                                text = splitTitleParen(title).first,
                                 baseSeed = Math.floorMod(title.hashCode(), 997),
                                 fontFamily = fontFamily,
                                 accentColor = accentColor,
@@ -5282,6 +5292,9 @@ fun LyricsFullscreenOverlay(
                                 tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = "",
                                 modifier = Modifier
                             )
+                            if (splitTitleParen(title).second.isNotBlank()) {
+                                Text(text = splitTitleParen(title).second, color = Color.White.copy(alpha = 0.9f), fontSize = 28.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             if (artist.isNotBlank() || subTitle.isNotBlank()) {
                                 Column(
                                     modifier = Modifier.graphicsLayer { alpha = fsCallSubAlpha.value },
@@ -5803,7 +5816,7 @@ fun KaraokeTelopOverlay(
             ) {
                 PvLyricLine(
                     bold = true,
-                    text = title,
+                    text = splitTitleParen(title).first,
                     baseSeed = Math.floorMod(title.hashCode(), 997),
                     fontFamily = fontFamily,
                     accentColor = accentColor,
@@ -5822,6 +5835,9 @@ fun KaraokeTelopOverlay(
                     tilt3d = false, fontScale = 1f, baseColor = Color.White, songTitle = "",
                     modifier = Modifier
                 )
+                if (splitTitleParen(title).second.isNotBlank()) {
+                    Text(text = splitTitleParen(title).second, color = Color.White.copy(alpha = 0.9f), fontSize = 24.sp, fontFamily = fontFamily, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (artist.isNotBlank() || subTitle.isNotBlank()) {
                     Column(
                         modifier = Modifier.graphicsLayer { alpha = telopCallAlpha.value },
