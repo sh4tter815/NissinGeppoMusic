@@ -362,6 +362,7 @@ fun MusicVinylWidget(
     val spinState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isPlaying, spinFrozen) {
         var lastFrameMs = -1L
+        var jankCount = 0
         if (isPlaying) {
             while (true) {
                 if (!(context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive) {
@@ -376,6 +377,17 @@ fun MusicVinylWidget(
                     continue
                 }
                 val frameMs = withFrameMillis { it }
+                val rawDtMs = if (lastFrameMs < 0L) 16L else frameMs - lastFrameMs
+                // M625: フレーム落ちが続いたら回転更新を少し止めてPV描画を優先する
+                if (rawDtMs > 34L) {
+                    jankCount++
+                    if (jankCount >= 3) {
+                        jankCount = 0
+                        delay(500)
+                        lastFrameMs = -1L
+                        continue
+                    }
+                } else jankCount = 0
                 val dt = if (lastFrameMs < 0L) 0.016f else ((frameMs - lastFrameMs) / 1000f).coerceIn(0.001f, 0.05f)
                 lastFrameMs = frameMs
                 discSpin[1] += (72f - discSpin[1]) * (dt * 1.6f).coerceAtMost(1f)
