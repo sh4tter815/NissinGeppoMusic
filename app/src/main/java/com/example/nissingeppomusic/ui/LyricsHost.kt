@@ -263,7 +263,9 @@ fun BoxScope.LyricsBrowseChrome(
     onPvMenuOpen: () -> Unit,
     activeAlbum: String,
     isFavorite: Boolean,
-    onFavoriteClick: () -> Unit
+    onFavoriteClick: () -> Unit,
+    tiltX: androidx.compose.runtime.State<Float>? = null,
+    tiltY: androidx.compose.runtime.State<Float>? = null
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browsePvMode by browsePvModeState
@@ -485,6 +487,7 @@ fun BoxScope.LyricsBrowseChrome(
         Box(modifier = Modifier.fillMaxSize().zIndex(290f)) {
             KaraokeTelopOverlay(
                 lines = activeLyricsLines ?: emptyList(),
+        tiltX = tiltX, tiltY = tiltY,
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
                 fontFamily = lyricsFontFamily,
@@ -828,6 +831,8 @@ fun LyricsBrowseLayer(
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
+    tiltX: androidx.compose.runtime.State<Float>? = null,
+    tiltY: androidx.compose.runtime.State<Float>? = null,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcHighCutState: androidx.compose.runtime.MutableState<Float>,
     karaokeInterludeBypassState: androidx.compose.runtime.MutableState<Boolean>,
@@ -940,7 +945,8 @@ fun LyricsBrowseLayer(
             timingEditorOpenState = timingEditorOpenState,
             positionProvider = positionProvider,
             isFavorite = isFavorite,
-            onFavoriteClick = onFavoriteClick
+            onFavoriteClick = onFavoriteClick,
+            tiltX = tiltX, tiltY = tiltY
         )
         }
     }
