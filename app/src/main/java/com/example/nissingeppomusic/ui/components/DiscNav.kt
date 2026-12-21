@@ -353,10 +353,10 @@ fun DiscWheel(
                 }
                 val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
                 if (isSelected) {
-                    drawPath(clipped, Color.White.copy(alpha = 0.30f)) // M639: 半透明ピル（色なし）
-                    drawPath(clipped, Color.White.copy(alpha = 0.9f), style = Stroke(width = 1.5f))
+                    drawPath(clipped, accentColor.copy(alpha = 0.28f)) // M642: アクセント半透明ピルに戻す
+                    drawPath(clipped, accentColor.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
                 } else {
-                    // M622: 非選択は背景なし
+                    drawPath(clipped, Color.White.copy(alpha = 0.06f))
                 }
             }
             Box(
@@ -1469,10 +1469,10 @@ fun DiscAppItem(
                 }
                 val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
                 if (isFocused) {
-                    drawPath(clipped, Color.White.copy(alpha = 0.30f * labelAlpha)) // M639
-                    drawPath(clipped, Color.White.copy(alpha = 0.9f * labelAlpha), style = Stroke(width = 1.5f))
+                    drawPath(clipped, effAccent.copy(alpha = 0.28f * labelAlpha)) // M642
+                    drawPath(clipped, effAccent.copy(alpha = 0.55f * labelAlpha), style = Stroke(width = 1.5f))
                 } else {
-                    // M622: 非選択は背景なし
+                    drawPath(clipped, Color.White.copy(alpha = 0.06f * labelAlpha))
                 }
             }
             if (showLabels) Box(
