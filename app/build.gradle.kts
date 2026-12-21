@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.nissingeppomusic"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1150
-        versionName = "0.2.144"
+        versionCode = 1149
+        versionName = "0.2.143"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -80,6 +80,8 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     // 読み仮名の推定（M405。IPADIC辞書同梱でオフライン動作）
     implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
+    // 中国語歌詞への拼音ルビ（M635）
+    implementation("com.belerweb:pinyin4j:2.5.1")
     // タグ編集（M437。音声ファイルへの曲名・アーティスト名・アルバム名の書き込み）
     implementation("net.jthink:jaudiotagger:3.0.1")
     testImplementation(libs.junit)
