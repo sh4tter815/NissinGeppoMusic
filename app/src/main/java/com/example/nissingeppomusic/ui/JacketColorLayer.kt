@@ -68,7 +68,8 @@ fun JacketColorLayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 170.dp, end = 16.dp, top = 190.dp, bottom = 90.dp)
+            .background(Color.Black.copy(alpha = 0.55f)) // M645: ぼかしポップアップ風に画面いっぱい
+            .padding(start = 16.dp, end = 16.dp, top = 80.dp, bottom = 40.dp)
     ) {
         when {
             loading -> Text("ジャケットを読み込み中…", color = Color.White, fontSize = 14.sp)
