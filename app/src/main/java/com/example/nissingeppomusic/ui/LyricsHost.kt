@@ -487,7 +487,6 @@ fun BoxScope.LyricsBrowseChrome(
         Box(modifier = Modifier.fillMaxSize().zIndex(290f)) {
             KaraokeTelopOverlay(
                 lines = activeLyricsLines ?: emptyList(),
-        tiltX = tiltX, tiltY = tiltY,
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
                 fontFamily = lyricsFontFamily,
@@ -591,7 +590,9 @@ fun LyricsBrowseOverlayHost(
     timingEditorOpenState: androidx.compose.runtime.MutableState<Boolean>,
     positionProvider: () -> Long,
     isFavorite: Boolean,
-    onFavoriteClick: () -> Unit
+    onFavoriteClick: () -> Unit,
+    tiltX: androidx.compose.runtime.State<Float>? = null,
+    tiltY: androidx.compose.runtime.State<Float>? = null
 ) {
     var isLyricsBrowsing by isLyricsBrowsingState
     var browseFullscreen by browseFullscreenState
@@ -625,6 +626,7 @@ fun LyricsBrowseOverlayHost(
     }
     LyricsBrowseOverlay(
         lines = activeLyricsLines ?: emptyList(),
+        tiltX = tiltX, tiltY = tiltY,
         timingEditorOpenState = timingEditorOpenState,
         positionProvider = positionProvider,
         emptyMessage = when {
