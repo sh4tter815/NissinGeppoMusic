@@ -305,7 +305,7 @@ fun pvLeadingCreditCount(lines: List<LyricLine>, songTitle: String): Int {
  */
 /** 同期なし歌詞か（M491: VocaDB由来など、時刻が無い行だけの歌詞） */
 fun isUntimedLines(lines: List<LyricLine>): Boolean =
-    lines.size >= 2 && lines.all { it.timeMs < 0L }
+    lines.isNotEmpty() && lines.all { it.timeMs < 0L } // M630
 
 fun lyricInterludeThresholdMs(lines: List<LyricLine>): Long {
     if (lines.size < 2) return Long.MAX_VALUE / 4
@@ -712,10 +712,10 @@ fun KaraokeLyricText(
 ) {
     // 行同期（words なし）でも、次の行の開始（lineEndMs）が分かれば行全体を1セグメントとして
     // 均等割りワイプにする。上限10秒（間奏が長い行で間延びしないように）。終了が不明なときは開始+5秒で代用
+    // M629: 行同期のみは補完ワイプせず、行開始で一気に塗る
     val effLine = if (line.words.isEmpty()) {
         val t0 = line.timeMs
-        val t1 = if (lineEndMs > t0) minOf(lineEndMs, t0 + 10_000L) else t0 + 5_000L
-        line.copy(words = listOf(LyricWord(line.text, t0, t1)))
+        line.copy(words = listOf(LyricWord(line.text, t0, t0 + 1L)))
     } else line
     // 文字ごとの開始・終了時刻（セグメントの中は均等割りで補間する）
     // 単語テキストと行テキストは一致するとは限らない（英字の字間スペースや括弧の有無など）ため、
@@ -3600,7 +3600,7 @@ fun LyricsPvLayer(
     // アーティスト名と英題は下に小さくフェードで出す。前奏中は pvIndex>=0 のブロック内と、
     // 最初の行が来る前（pvIndex<0）ではブロック外の両方から呼ばれる
     val pvTitleCallContent: @Composable () -> Unit = {
-        if (pvTitleCall && songTitle.isNotBlank()) {
+        if (pvTitleCall && songTitle.isNotBlank() && !isUntimedLines(lines)) { // M629: 同期なしはPV出さない
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp + (64f * stageScale).dp, start = 32.dp, end = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -4784,7 +4784,9 @@ fun LyricsBrowseOverlay(
                         modifier = Modifier.fillMaxSize().padding(top = 76.dp)
                             .then(
                                 if (menuDisc3d) Modifier.graphicsLayer {
-                                    rotationX = 40f
+                                    // M632: 端末の角度で傾きが変わる
+                                    rotationX = 40f + (tiltX?.value ?: 0f)
+                                    rotationY = tiltY?.value ?: 0f
                                     cameraDistance = 6.5f * density
                                 } else Modifier
                             )
@@ -4801,7 +4803,7 @@ fun LyricsBrowseOverlay(
                             accentColor = accentColor,
                             modifier = Modifier.fillMaxSize(),
                             state = menuDiscState,
-                            tiltBaseX = if (menuDisc3d) 40f else 0f,
+                            tiltBaseX = if (menuDisc3d) 40f else 0f, tiltX = tiltX, tiltY = tiltY,
                             gesturesEnabled = false,
                             stepAngle = 30f,
                             discCenterXDp = -80f,
@@ -4824,9 +4826,13 @@ fun LyricsBrowseOverlay(
                             },
                             side = DiscSide.RIGHT,
                             accentColor = accentColor,
-                            modifier = Modifier.fillMaxSize(),
+                            // M631: 左カテゴリ操作中は右を少し引っ込める
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                val s = if (menuLeftHeld) 0.94f else 1f
+                                scaleX = s; scaleY = s
+                            },
                             state = menuActionDiscState,
-                            tiltBaseX = if (menuDisc3d) 40f else 0f,
+                            tiltBaseX = if (menuDisc3d) 40f else 0f, tiltX = tiltX, tiltY = tiltY,
                             stepAngle = 30f,
                             contentKey = menuFocusIdx,
                             tapToApply = true,
