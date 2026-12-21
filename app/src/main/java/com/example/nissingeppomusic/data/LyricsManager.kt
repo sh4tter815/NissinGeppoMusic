@@ -2112,7 +2112,8 @@ object LyricsManager {
     /** 文のまとまり（次の行が小文字で始まる間は同じ文）の行indexグループを返す */
     private fun translationGroups(lines: List<LyricLine>): List<List<Int>> {
         val translatable = lines.map { l ->
-            l.text.isNotBlank() && !l.text.any { it in '\u3040'..'\u30FF' } && !isCreditLine(l.text)
+            l.text.isNotBlank() && !l.text.any { it in '\u3040'..'\u30FF' } && !isCreditLine(l.text) &&
+                !YomiEstimator.isJapaneseKanjiLine(l.text) // M634: 漢字熟語だけの日本語行は翻訳しない
         }
         fun endsSentence(t: String): Boolean {
             val s = t.trim().trimEnd('"', '”', '’', '\'', ')', '）')
