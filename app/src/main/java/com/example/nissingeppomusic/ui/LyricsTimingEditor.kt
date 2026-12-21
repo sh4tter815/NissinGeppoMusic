@@ -866,43 +866,46 @@ fun LyricsTimingEditor(
                     val cur = built[curIdx]
                     val prev = built.getOrNull(curIdx - 1)
                     val next = built.getOrNull(curIdx + 1)
-                    Column(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)
+                    // M641: 標準歌詞と全く同じ見た目で、縦に広くスクロール可能
+                    val previewListState = rememberLazyListState()
+                    LaunchedEffect(curIdx) {
+                        previewListState.animateScrollToItem((curIdx - 2).coerceAtLeast(0))
+                    }
+                    LazyColumn(
+                        state = previewListState,
+                        modifier = Modifier.fillMaxWidth().height(460.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        Text(
-                            prev?.text ?: " ",
-                            color = Color.White.copy(alpha = 0.40f),
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            modifier = if (prev != null) Modifier.clickable { onSeek(prev.timeMs) } else Modifier
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        // 本番のカラオケ表示と同じ部品でワイプ表示する（M192）。文字同期・単語同期とも文字単位でなめらかに塗る
-                        KaraokeLyricText(
-                            line = cur,
-                            positionMs = pos,
-                            sungColor = accentColor,
-                            baseColor = Color.White.copy(alpha = 0.92f),
-                            fontSize = 26.sp,
-                            fontWeight = lyricWeight,
-                            fontFamily = fontFamily,
-                            lineHeight = 34.sp,
-                            lineEndMs = next?.timeMs ?: -1L
-                        )
-                        // M626: 標準歌詞と同じ進行バー
-                        Spacer(Modifier.height(6.dp))
-                        Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.15f))) {
-                            val frac = if (next != null && next.timeMs > cur.timeMs) ((pos - cur.timeMs).toFloat() / (next.timeMs - cur.timeMs)).coerceIn(0f, 1f) else 0f
-                            Box(modifier = Modifier.fillMaxWidth(frac).height(3.dp).background(accentColor))
+                        itemsIndexed(built) { idx, line ->
+                            val isCur = idx == curIdx
+                            Column(modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 6.dp)) {
+                                if (isCur) {
+                                    KaraokeLyricText(
+                                        line = line,
+                                        positionMs = pos,
+                                        sungColor = accentColor,
+                                        baseColor = Color.White.copy(alpha = 0.92f),
+                                        fontSize = 26.sp,
+                                        fontWeight = lyricWeight,
+                                        fontFamily = fontFamily,
+                                        lineHeight = 34.sp,
+                                        lineEndMs = built.getOrNull(idx + 1)?.timeMs ?: -1L
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.15f))) {
+                                        val nx = built.getOrNull(idx + 1)
+                                        val frac = if (nx != null && nx.timeMs > line.timeMs) ((pos - line.timeMs).toFloat() / (nx.timeMs - line.timeMs)).coerceIn(0f, 1f) else 0f
+                                        Box(modifier = Modifier.fillMaxWidth(frac).height(3.dp).background(accentColor))
+                                    }
+                                } else {
+                                    Text(
+                                        line.text,
+                                        color = Color.White.copy(alpha = 0.40f),
+                                        fontSize = 15.sp,
+                                        fontFamily = fontFamily
+                                    )
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            next?.text ?: " ",
-                            color = Color.White.copy(alpha = 0.40f),
-                            fontSize = 15.sp,
-                            maxLines = 1,
-                            modifier = if (next != null) Modifier.clickable { onSeek(next.timeMs) } else Modifier
-                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -1171,8 +1174,7 @@ private fun TimingPreviewLine(
             fontSize = if (big) 20.sp else 13.sp,
             fontWeight = if (big) lyricWeight else FontWeight.Normal,
             fontFamily = fontFamily,
-            maxLines = if (big) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
+            // M640: プレビュー行は省略せず折り返す
             modifier = Modifier.weight(1f)
         )
     }
