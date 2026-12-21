@@ -67,6 +67,12 @@ import kotlin.math.sqrt
  * アプリ円盤本体には一切手を入れていないので、アプリ一覧のデザイン・操作感は変わらない。
  * 項目の中身（アイコンやラベルの描画）は itemContent で呼び出し側が差し替える。
  */
+/** M621: 操作中の円盤を大きく、反対側を小さくするための共有状態 */
+object DiscInteractionState {
+    var leftScrolling by mutableStateOf(false)
+    var seekDragging by mutableStateOf(false)
+}
+
 class DiscCarouselState internal constructor(
     private val scope: CoroutineScope,
     initialIndex: Int,
@@ -250,6 +256,12 @@ fun DiscCarousel(
     var internalHold by remember { mutableStateOf(false) }
     LaunchedEffect(internalHold) { onHoldingChanged?.invoke(internalHold) }
     val holdNow = holdActive ?: internalHold
+    // M621: 左を操作中は右円盤を少し小さく
+    val focusScaleAnim by animateFloatAsState(
+        targetValue = if (isRightDisc && DiscInteractionState.leftScrolling) 0.94f else 1.0f,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "DiscFocusScale"
+    )
     val holdScaleAnim by animateFloatAsState(
         targetValue = if (holdExpand && holdNow) 1.30f else 1.0f,
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
@@ -334,6 +346,7 @@ fun DiscCarousel(
                             if (abs(totalDy) > 6f || abs(totalDx) > 6f || !isInsideCircle) {
                                 isDragStarted = true
                                 state.isScrolling = true
+                                if (!isRightDisc) DiscInteractionState.leftScrolling = true
                             }
                         }
 
@@ -377,6 +390,7 @@ fun DiscCarousel(
                                     animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing)
                                 )
                                 state.isScrolling = false
+                                if (!isRightDisc) DiscInteractionState.leftScrolling = false
                             }
                         } else {
                             val inertiaTarget = state.rawRotation + lastDeltaAngle * 6f * discInertia
@@ -390,10 +404,12 @@ fun DiscCarousel(
                                     animationSpec = spring(stiffness = 220f, dampingRatio = 0.65f)
                                 )
                                 state.isScrolling = false
+                                if (!isRightDisc) DiscInteractionState.leftScrolling = false
                             }
                         }
                     } else {
                         state.isScrolling = false
+                                if (!isRightDisc) DiscInteractionState.leftScrolling = false
                     }
                 }
             }
@@ -412,9 +428,13 @@ fun DiscCarousel(
                 .graphicsLayer {
                     translationX = slideOut.value * slideTravelPx * if (isRightDisc) 1f else -1f
                     alpha = 1f - slideOut.value
+                    scaleX = focusScaleAnim * if (holdExpand) holdScaleAnim else 1f
+                    scaleY = focusScaleAnim * if (holdExpand) holdScaleAnim else 1f
+                    transformOrigin = TransformOrigin(
+                        (centerPx.x / size.width).coerceIn(0f, 1f),
+                        (centerPx.y / size.height).coerceIn(0f, 1f)
+                    )
                     if (holdExpand) {
-                        scaleX = holdScaleAnim
-                        scaleY = holdScaleAnim
                         transformOrigin = TransformOrigin(
                             (centerPx.x / size.width).coerceIn(0f, 1f),
                             (centerPx.y / size.height).coerceIn(0f, 1f)

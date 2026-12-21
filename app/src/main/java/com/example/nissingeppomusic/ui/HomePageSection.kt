@@ -420,6 +420,12 @@ fun HomePageSection(
     }
 
     // M245: ラック表示中は端末の傾き検知を切り、円盤の傾きを滑らかにゼロへ戻す
+    // M621: シーク操作中は右円盤を少し大きく
+    val seekScaleAnim by animateFloatAsState(
+        targetValue = if (DiscInteractionState.seekDragging) 1.06f else 1.0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "seekScale"
+    )
     val rackTiltFactor by animateFloatAsState(
         targetValue = if (isRackShown) 0f else 1f,
         animationSpec = tween(durationMillis = 250),
@@ -436,6 +442,9 @@ fun HomePageSection(
         MusicSeekBarDisc(
             modifier = Modifier.fillMaxSize().graphicsLayer {
                                                 alpha = rackChromeFade
+                                                scaleX = seekScaleAnim
+                                                scaleY = seekScaleAnim
+                                                if (!disc3d) transformOrigin = TransformOrigin((animatedDisc2CenterX / screenWidthDp).coerceIn(0f, 1f), (disc2CenterY / screenHeightDp).coerceIn(0f, 1f))
                                                 if (disc3d) {
                                                 // M530/M531: 支点の横は画面中央で左右を同じ水平面に揃え、縦は円盤中心の高さに
                                                 // 合わせる（画面中央だと円盤が手前に来て大きく見えてしまうため）

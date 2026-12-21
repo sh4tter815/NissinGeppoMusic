@@ -81,6 +81,7 @@ fun MusicSeekBarDisc(
     val radiusPx = with(density) { discRadiusDp.dp.toPx() }
 
     var isDragging by remember { mutableStateOf(false) }
+    LaunchedEffect(isDragging) { DiscInteractionState.seekDragging = isDragging } // M621
     var dragSeekSeconds by remember { mutableFloatStateOf(currentSeconds) }
     // シーク直後のチカチカ防止: プレイヤーの位置報告が移動先に追いつくまで、表示を移動先に固定する
     var seekTargetMs by remember { mutableLongStateOf(-1L) }
