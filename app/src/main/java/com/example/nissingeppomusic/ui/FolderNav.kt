@@ -62,9 +62,6 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("smart::favorites", com.example.nissingeppomusic.data.AppConfigData.folderLabel("smart::favorites", "お気に入り")),
             FolderNavEntry("cat::ranking", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::ranking", "ランキング")),
             FolderNavEntry("cat::recommend", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::recommend", "おすすめ")),
-            FolderNavEntry("cat::meaning", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::meaning", "意味マップ")),
-            FolderNavEntry("cat::color", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::color", "ジャケット色")),
-            FolderNavEntry("cat::quiz", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::quiz", "イントロクイズ")),
             FolderNavEntry("cat::myplaylists", com.example.nissingeppomusic.data.AppConfigData.folderLabel("cat::myplaylists", "Myプレイリスト"))
         )
         path == listOf("ranking") -> listOf(
@@ -76,7 +73,10 @@ fun buildFolderNavEntries(path: List<String>, foldersMap: Map<String, Pair<Strin
             FolderNavEntry("smart::frequent", "よく聴く"),
             FolderNavEntry("smart::stale", "最近聴いてない"),
             FolderNavEntry("smart::nolyrics", "歌詞なし"),
-            FolderNavEntry("smart::noruby", "読み仮名なし")
+            FolderNavEntry("smart::noruby", "読み仮名なし"),
+            FolderNavEntry("cat::meaning", "意味マップ"),
+            FolderNavEntry("cat::color", "ジャケット色"),
+            FolderNavEntry("cat::quiz", "イントロクイズ")
         )
         path == listOf("quiz") -> listOf(FolderNavEntry("quiz::map", "イントロクイズ"))
         path == listOf("color") -> listOf(FolderNavEntry("color::map", "ジャケット色"))
@@ -290,7 +290,10 @@ fun folderCategoryChildren(
         "smart::frequent" to "よく聴く",
         "smart::stale" to "最近聴いてない",
         "smart::nolyrics" to "歌詞なし",
-        "smart::noruby" to "読み仮名なし"
+        "smart::noruby" to "読み仮名なし",
+        "cat::meaning" to "意味マップ",
+        "cat::color" to "ジャケット色",
+        "cat::quiz" to "イントロクイズ"
     ).map { (id, label) -> pseudoApp(id, label, "", null) }
     "cat::myplaylists" -> manualFolders.map { (id, pair) ->
         pseudoApp("folder::$id", pair.first, "", null)
