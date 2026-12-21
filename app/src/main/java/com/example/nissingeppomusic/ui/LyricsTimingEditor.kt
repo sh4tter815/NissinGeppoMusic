@@ -231,6 +231,7 @@ fun LyricsTimingEditor(
         idx
     }
     var wordStamps by remember { mutableStateOf<Map<Int, List<Long?>>>(preloadWordStamps) }
+    var interludeStamps by remember { mutableStateOf<List<Long>>(emptyList()) } // M626: 間奏開始（行の終わり）
     // 区切りモード（自動/文字ごと）は全行共通。行を移動してもリセットされない
     var charModeAll by remember { mutableStateOf(false) }
     var wordLinePos by remember { mutableStateOf(0) }
@@ -389,7 +390,9 @@ fun LyricsTimingEditor(
             }
             out.add(LyricLine(lineStart, texts[li], words))
         }
-        return out
+        // M626: 間奏マーカー（♪行）を行の終わりとして差し込む
+        interludeStamps.forEach { out.add(LyricLine(it, "♪")) }
+        return out.sortedBy { it.timeMs }
     }
 
     // 再生中は自分で定期的に再描画して再生位置を読み直す。
@@ -622,6 +625,8 @@ fun LyricsTimingEditor(
                     Spacer(Modifier.width(8.dp))
                     SmallButton("全体 ＋0.1秒") { stamps = stamps.map { s -> s?.plus(100L) } }
                     Spacer(Modifier.width(8.dp))
+                    SmallButton("間奏ここから") { interludeStamps = (interludeStamps + currentPositionMs).distinct().sorted() }
+                    Spacer(Modifier.width(8.dp))
                     SmallButton("リセット") {
                         stamps = List(texts.size) { null }
                         curLine = 0
@@ -701,7 +706,7 @@ fun LyricsTimingEditor(
                                         Text(
                                             seg,
                                             color = if (done) accentColor else Color.White.copy(alpha = 0.92f),
-                                            fontSize = 20.sp,
+                                            fontSize = 26.sp,
                                             fontFamily = fontFamily,
                                             fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal,
                                             maxLines = 1, softWrap = false
@@ -735,6 +740,12 @@ fun LyricsTimingEditor(
                     Spacer(Modifier.height(10.dp))
                     Row {
                         SmallButton("戻る") {
+                            // M627: 行の先頭で戻るを押したら前の行の最後の単語を選択
+                            if (curSeg == 0 && wordLinePos > 0) {
+                                wordLinePos--
+                                curSeg = (segmentsOf(targets[wordLinePos]).size - 1).coerceAtLeast(0)
+                                editSegSel = curSeg
+                            } else {
                             val m = wordStamps.toMutableMap()
                             val list = (m[lineIdx] ?: List(segs.size) { null }).toMutableList()
                             val target = (curSeg downTo 0).firstOrNull { list.getOrNull(it) != null }
@@ -744,6 +755,7 @@ fun LyricsTimingEditor(
                                 m[lineIdx] = list
                                 wordStamps = m
                                 curSeg = target
+                            }
                             }
                         }
                         Spacer(Modifier.width(8.dp))
@@ -859,7 +871,7 @@ fun LyricsTimingEditor(
                         Text(
                             prev?.text ?: " ",
                             color = Color.White.copy(alpha = 0.40f),
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             modifier = if (prev != null) Modifier.clickable { onSeek(prev.timeMs) } else Modifier
                         )
@@ -870,17 +882,23 @@ fun LyricsTimingEditor(
                             positionMs = pos,
                             sungColor = accentColor,
                             baseColor = Color.White.copy(alpha = 0.92f),
-                            fontSize = 20.sp,
+                            fontSize = 26.sp,
                             fontWeight = lyricWeight,
                             fontFamily = fontFamily,
-                            lineHeight = 30.sp,
+                            lineHeight = 34.sp,
                             lineEndMs = next?.timeMs ?: -1L
                         )
+                        // M626: 標準歌詞と同じ進行バー
+                        Spacer(Modifier.height(6.dp))
+                        Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.15f))) {
+                            val frac = if (next != null && next.timeMs > cur.timeMs) ((pos - cur.timeMs).toFloat() / (next.timeMs - cur.timeMs)).coerceIn(0f, 1f) else 0f
+                            Box(modifier = Modifier.fillMaxWidth(frac).height(3.dp).background(accentColor))
+                        }
                         Spacer(Modifier.height(8.dp))
                         Text(
                             next?.text ?: " ",
                             color = Color.White.copy(alpha = 0.40f),
-                            fontSize = 13.sp,
+                            fontSize = 15.sp,
                             maxLines = 1,
                             modifier = if (next != null) Modifier.clickable { onSeek(next.timeMs) } else Modifier
                         )
