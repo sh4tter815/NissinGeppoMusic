@@ -2594,7 +2594,7 @@ fun PvLyricUnit(
                 for (layer in 2 downTo 1) {
                     Text(
                         text = annotatedUnit,
-                        color = baseColor.copy(alpha = (if (dimmed) 0.40f else 0.92f) * (if (layer == 1) 0.38f else 0.20f)),
+                        color = baseColor.copy(alpha = (if (dimmed) 0.40f else 0.92f) * (if (layer == 1) 0.38f else 0.20f) * (if (exiting) 1f else uAnimVal)), // M636: 重ねは文字入場に合わせて出す
                         fontSize = uSize,
                         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
@@ -3987,7 +3987,9 @@ fun LyricsBrowseOverlay(
     emptyMessage: String = "",
     onResearch: (() -> Unit)? = null,
     timingEditorOpenState: androidx.compose.runtime.MutableState<Boolean>? = null,
-    positionProvider: (() -> Long)? = null
+    positionProvider: (() -> Long)? = null,
+    tiltX: State<Float>? = null,
+    tiltY: State<Float>? = null
 ) {
     val scope = rememberCoroutineScope()
     val toastCtx = LocalContext.current
