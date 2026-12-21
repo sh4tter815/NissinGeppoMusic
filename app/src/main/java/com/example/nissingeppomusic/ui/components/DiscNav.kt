@@ -353,7 +353,7 @@ fun DiscWheel(
                 }
                 val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
                 if (isSelected) {
-                    drawPath(clipped, Color.White.copy(alpha = 0.85f)) // M622: 白半透明ピル
+                    drawPath(clipped, Color.White.copy(alpha = 0.30f)) // M639: 半透明ピル（色なし）
                     drawPath(clipped, Color.White.copy(alpha = 0.9f), style = Stroke(width = 1.5f))
                 } else {
                     // M622: 非選択は背景なし
@@ -1469,7 +1469,7 @@ fun DiscAppItem(
                 }
                 val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
                 if (isFocused) {
-                    drawPath(clipped, Color.White.copy(alpha = 0.85f * labelAlpha)) // M622
+                    drawPath(clipped, Color.White.copy(alpha = 0.30f * labelAlpha)) // M639
                     drawPath(clipped, Color.White.copy(alpha = 0.9f * labelAlpha), style = Stroke(width = 1.5f))
                 } else {
                     // M622: 非選択は背景なし
