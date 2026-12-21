@@ -170,6 +170,18 @@ object CacheWarmupManager {
             }
         }
 
+        // M634: 翻訳もWi-Fiのうちに取得しておく
+        for (t in tracks) {
+            if (NetworkGate.isMetered(context)) return
+            try {
+                val lines = LyricsManager.getSyncedLyrics(context, t.label, t.artist, t.album, 0L, t.filePath)
+                if (!lines.isNullOrEmpty()) {
+                    LyricsManager.translateToJapanese(context, t.label, t.artist, t.album, lines)
+                }
+            } catch (e: Exception) {}
+            delay(150)
+        }
+
         // VocaDBメタデータ（M424）: 英題とタグ。未取得と「未発見から30日経過した分」だけを対象にする
         if (libraryDb != null) {
             val vocaNow = System.currentTimeMillis()
