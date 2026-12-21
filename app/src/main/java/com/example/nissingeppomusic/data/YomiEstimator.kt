@@ -20,6 +20,14 @@ object YomiEstimator {
     }
 
     /** 名前の読み仮名を推定する（ひらがな。長音・中点は残す）。推定できなければ null */
+    // M634: 漢字だけの行が日本語の熟語として読めるか（読めれば翻訳不要）
+    fun isJapaneseKanjiLine(text: String): Boolean {
+        val s = text.trim()
+        if (s.isEmpty() || !s.all { it in '\u4E00'..'\u9FFF' }) return false
+        val tokens = try { tokenizer().tokenize(s) } catch (e: Exception) { return false }
+        return tokens.isNotEmpty() && tokens.all { it.reading != null && it.surface.length >= 2 }
+    }
+
     fun estimateYomi(name: String): String? {
         val cleaned = name.trim()
         if (cleaned.isEmpty()) return null
@@ -200,8 +208,31 @@ object YomiEstimator {
         "何故" to "なぜ", "何処" to "どこ", "何時" to "いつ", "貴方" to "あなた", "彼女" to "かのじょ", "雷" to "かみなり"
     )
 
+    // M635: 中国語行への拼音（声調記号付き）。仮名が無く、日本語の熟語として読めない漢字行が対象
+    private fun pinyinSegments(text: String): List<Triple<Int, Int, String>> {
+        if (text.any { it in '\u3040'..'\u30FF' }) return emptyList()
+        if (isJapaneseKanjiLine(text)) return emptyList()
+        val fmt = net.sourceforge.pinyin4j.format.HanyuPinyinOutputFormat().apply {
+            toneType = net.sourceforge.pinyin4j.format.HanyuPinyinToneType.WITH_TONE_MARK
+            vCharType = net.sourceforge.pinyin4j.format.HanyuPinyinVCharType.WITH_U_UNICODE
+            caseType = net.sourceforge.pinyin4j.format.HanyuPinyinCaseType.LOWERCASE
+        }
+        val out = mutableListOf<Triple<Int, Int, String>>()
+        for (i in text.indices) {
+            val c = text[i]
+            if (c !in '\u4E00'..'\u9FFF') continue
+            val py = try {
+                net.sourceforge.pinyin4j.PinyinHelper.toHanyuPinyinStringArray(c, fmt)?.firstOrNull()
+            } catch (e: Exception) { null }
+            if (!py.isNullOrBlank()) out.add(Triple(i, i + 1, py))
+        }
+        return out
+    }
+
     fun rubySegments(text: String): List<Triple<Int, Int, String>> {
         if (text.none { it in '\u4E00'..'\u9FFF' || it == '々' }) return emptyList()
+        val pinyin = pinyinSegments(text)
+        if (pinyin.isNotEmpty()) return pinyin
         synchronized(rubyCache) { rubyCache[text]?.let { return it } }
         val tokens = try {
             tokenizer().tokenize(text)

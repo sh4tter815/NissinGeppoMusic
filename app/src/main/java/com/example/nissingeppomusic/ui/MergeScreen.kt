@@ -3044,6 +3044,7 @@ DisposableEffect(overlayLifecycleOwner) {
                     // 歌詞ブラウズ中: 本体とクローム（別ファイルの層に切り出し）
                     LyricsBrowseLayer(
                         isLyricsBrowsing = isLyricsBrowsing,
+                        tiltX = discTiltX, tiltY = discTiltY,
                         isLyricsBrowsingState = lyricsUi.isLyricsBrowsingState,
                         browseFullscreenState = lyricsUi.browseFullscreenState,
                         pvEnabledState = pvEnabledState,
