@@ -61,7 +61,7 @@ fun IntroQuizLayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 170.dp, end = 16.dp, top = 120.dp, bottom = 120.dp)
+            .padding(start = 170.dp, end = 16.dp, top = 190.dp, bottom = 90.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("イントロクイズ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
