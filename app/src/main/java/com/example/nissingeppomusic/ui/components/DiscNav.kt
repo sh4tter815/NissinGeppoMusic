@@ -353,10 +353,10 @@ fun DiscWheel(
                 }
                 val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
                 if (isSelected) {
-                    drawPath(clipped, accentColor.copy(alpha = 0.28f))
-                    drawPath(clipped, accentColor.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
+                    drawPath(clipped, Color.White.copy(alpha = 0.85f)) // M622: 白半透明ピル
+                    drawPath(clipped, Color.White.copy(alpha = 0.9f), style = Stroke(width = 1.5f))
                 } else {
-                    drawPath(clipped, Color.White.copy(alpha = 0.06f))
+                    // M622: 非選択は背景なし
                 }
             }
             Box(
@@ -383,7 +383,7 @@ fun DiscWheel(
                     if (isSelected) {
                         MarqueeText(
                             text = entry.label + if (entry.checked) "  ✓" else "",
-                            color = if (entry.checked || ((focusedLabelOnly || accentSelectedLabel) && isSelected)) accentColor else Color.White.copy(alpha = 0.9f),
+                            color = if (isSelected || entry.checked) accentColor else Color.White,
                             fontWeight = if (isSelected || entry.checked) FontWeight.Bold else FontWeight.Medium,
                             alignEnd = side == DiscSide.RIGHT,
                             fontSizeSp = textSizeSp,
@@ -392,7 +392,7 @@ fun DiscWheel(
                     } else {
                         Text(
                             text = entry.label + if (entry.checked) "  ✓" else "",
-                            color = if (entry.checked || ((focusedLabelOnly || accentSelectedLabel) && isSelected)) accentColor else Color.White.copy(alpha = 0.9f),
+                            color = if (isSelected || entry.checked) accentColor else Color.White,
                             fontSize = textSizeSp.sp,
                             letterSpacing = letterSpacingSp.sp,
                             fontWeight = if (isSelected || entry.checked) FontWeight.Bold else FontWeight.Medium,
@@ -1469,10 +1469,10 @@ fun DiscAppItem(
                 }
                 val clipped = Path.combine(PathOperation.Difference, rectPath, circlePath)
                 if (isFocused) {
-                    drawPath(clipped, effAccent.copy(alpha = 0.28f * labelAlpha))
-                    drawPath(clipped, effAccent.copy(alpha = 0.55f * labelAlpha), style = Stroke(width = 1.5f))
+                    drawPath(clipped, Color.White.copy(alpha = 0.85f * labelAlpha)) // M622
+                    drawPath(clipped, Color.White.copy(alpha = 0.9f * labelAlpha), style = Stroke(width = 1.5f))
                 } else {
-                    drawPath(clipped, Color.White.copy(alpha = 0.06f * labelAlpha))
+                    // M622: 非選択は背景なし
                 }
             }
             if (showLabels) Box(
