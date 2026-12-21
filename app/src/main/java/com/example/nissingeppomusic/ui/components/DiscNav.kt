@@ -1293,7 +1293,26 @@ fun DiscAppItem(
                     .discCounterTilt(),
                 contentAlignment = Alignment.CenterEnd
             ) {
-                Text(
+                // M643: インデックスのハイライトにもアクセント半透明ピル
+                if (isFocused) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(effAccent.copy(alpha = 0.28f * labelAlpha))
+                            .border(1.dp, effAccent.copy(alpha = 0.55f * labelAlpha), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = item.char,
+                            color = effAccent.copy(alpha = labelAlpha),
+                            fontSize = textSizeSp.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = letterSpacingSp.sp,
+                            textAlign = TextAlign.End
+                        )
+                    }
+                } else Text(
                     text = item.char,
                     color = effAccent.copy(alpha = labelAlpha),
                     fontSize = textSizeSp.sp,

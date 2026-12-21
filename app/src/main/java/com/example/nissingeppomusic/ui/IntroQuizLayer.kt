@@ -65,7 +65,8 @@ fun IntroQuizLayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(start = 170.dp, end = 16.dp, top = 190.dp, bottom = 90.dp)
+            .background(Color.Black.copy(alpha = 0.55f)) // M645: ぼかしポップアップ風に画面いっぱい
+            .padding(start = 16.dp, end = 16.dp, top = 80.dp, bottom = 40.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("イントロクイズ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
