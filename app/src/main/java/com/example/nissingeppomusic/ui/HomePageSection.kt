@@ -422,7 +422,7 @@ fun HomePageSection(
     // M245: ラック表示中は端末の傾き検知を切り、円盤の傾きを滑らかにゼロへ戻す
     // M621: シーク操作中は右円盤を少し大きく
     val seekScaleAnim by animateFloatAsState(
-        targetValue = if (DiscInteractionState.seekDragging) 1.06f else 1.0f,
+        targetValue = if (DiscInteractionState.seekDragging) 1.12f else 1.0f,
         animationSpec = tween(durationMillis = 180),
         label = "seekScale"
     )
@@ -478,6 +478,9 @@ fun HomePageSection(
             .fillMaxSize()
             .zIndex(50f)
             .graphicsLayer {
+                                                // M622: シーク拡大中は左アートワークを少し引っ込める
+                                                val ls = 1f - (seekScaleAnim - 1f) * 0.65f
+                                                scaleX = ls; scaleY = ls
                                                                                 if (disc3d) {
                                                 // M530/M531: 支点の横は画面中央で左右を同じ水平面に揃え、縦は円盤中心の高さに
                                                 // 合わせる（画面中央だと円盤が手前に来て大きく見えてしまうため）
