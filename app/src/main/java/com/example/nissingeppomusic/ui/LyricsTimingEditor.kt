@@ -717,6 +717,7 @@ fun LyricsTimingEditor(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.weight(1f)) // M628: ボタンを下寄せ固定
                     Box(
                         modifier = Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)).background(accentColor)
                             .pressScale()
