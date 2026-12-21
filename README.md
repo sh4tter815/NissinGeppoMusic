@@ -102,6 +102,12 @@ VocaDB, MusicBrainz, ニコニコ動画からミュージックビデオのサ�
 - 再生: Media3 ExoPlayer / MediaSession
 - ライブラリ取得: MediaStore API
 
+### 使用ライブラリ
+
+- [Kuromoji](https://github.com/atilika/kuromoji)（Apache License 2.0）: 日本語の形態素解析・読み仮名推定
+- [pinyin4j](https://github.com/belerweb/pinyin4j)（BSD License）: 中国語歌詞への拼音付与
+- [JAudioTagger](https://github.com/jaudiotagger/jaudiotagger)（LGPL）: 音声ファイルのタグ編集
+
 ## 🤖 開発について
 
 Kotlin未経験の作者が、生成AI（前半Gemini、後半Muse）を相棒に日々試行錯誤しながら開発しています。名前の通り、日々少しずつ、一歩ずつアップデートしていきます。
