@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import com.example.nissingeppomusic.data.YomiEstimator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 /**
  * 歌詞の意味マップ（M604）: キャッシュ済み歌詞からよく出る言葉を集め、
@@ -46,42 +48,63 @@ fun MeaningMapLayer(
 ) {
     val context = LocalContext.current
     var wordSongs by remember { mutableStateOf<Map<String, List<AppInfo>>>(emptyMap()) }
+    var readCount by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var selectedWord by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(tracks) {
+        if (tracks.isEmpty()) return@LaunchedEffect
         loading = true
-        wordSongs = withContext(Dispatchers.IO) {
+        val (result, read) = withContext(Dispatchers.IO) {
             val records = try { LibraryDatabase(context).loadTracks() ?: emptyList() } catch (e: Exception) { emptyList() }
             val byTitleArtist = tracks.associateBy { it.label to it.artist }
             val dir = File(context.filesDir, "lyrics")
-            val map = mutableMapOf<String, MutableList<AppInfo>>()
-            if (dir.exists()) {
-                for (rec in records) {
-                    val app = byTitleArtist[rec.title to rec.artist] ?: continue
-                    val file = File(dir, "${rec.id}.lrc")
-                    if (!file.exists()) continue
-                    val text = try { file.readText() } catch (e: Exception) { continue }
-                    val words = mutableSetOf<String>()
-                    for (rawLine in text.lineSequence()) {
-                        val line = rawLine.replace(Regex("\\[[^\\]]*]"), "").trim()
-                        if (line.isEmpty()) continue
-                        val segs = YomiEstimator.bunsetsuSegments(line) ?: continue
-                        for (seg in segs) {
-                            val w = seg.trim().trim('、', '。', '！', '？', '!', '?', '「', '」', '(', ')', '（', '）')
-                            if (w.length < 2) continue
-                            if (YomiEstimator.chunkStrength(w) != 2) continue
-                            words.add(w)
-                        }
-                    }
-                    for (w in words) map.getOrPut(w) { mutableListOf() }.add(app)
-                }
+            // M649: 旧キー（MD5）名のキャッシュも拾う。LyricsManager.cacheKey と同じ作り方
+            fun legacyFile(title: String, artist: String, album: String): File {
+                val raw = "v5|$title|$artist|$album"
+                val digest = MessageDigest.getInstance("MD5").digest(raw.toByteArray(Charsets.UTF_8))
+                return File(dir, digest.joinToString("") { "%02x".format(it) } + ".lrc")
             }
-            map.filterValues { it.size >= 2 }
+            val map = mutableMapOf<String, MutableList<AppInfo>>()
+            var readSongs = 0
+            for (rec in records) {
+                val app = byTitleArtist[rec.title to rec.artist] ?: continue
+                // M649: 同フォルダ .lrc → ID名キャッシュ → 旧キー名キャッシュ の順で探す
+                val candidates = listOfNotNull(
+                    if (rec.filePath.isNotEmpty() && !rec.filePath.startsWith("content://"))
+                        File(rec.filePath.substringBeforeLast('.') + ".lrc") else null,
+                    File(dir, "${rec.id}.lrc"),
+                    legacyFile(rec.title, rec.artist, rec.album),
+                    legacyFile(rec.title, rec.artist, "")
+                )
+                val file = candidates.firstOrNull { it.exists() } ?: continue
+                val text = try { file.readText() } catch (e: Exception) { continue }
+                readSongs++
+                val words = mutableSetOf<String>()
+                for (rawLine in text.lineSequence()) {
+                    // M649: [mm:ss] と単語タイミング <mm:ss> の両方を外す
+                    val line = rawLine.replace(Regex("\\[[^\\]]*]"), "").replace(Regex("<[^>]*>"), "").trim()
+                    if (line.isEmpty() || line == "[untimed]") continue
+                    val segs = YomiEstimator.bunsetsuSegments(line) ?: continue
+                    for (seg in segs) {
+                        var w = seg.trim().trim('、', '。', '！', '？', '!', '?', '「', '」', '(', ')', '（', '）')
+                        // M649: 文節末尾の助詞を落として「世界は/世界が」を同じ言葉に寄せる
+                        while (w.length >= 3 && w.last() in "はがをにへとものでや") w = w.dropLast(1)
+                        if (w.length < 2) continue
+                        if (YomiEstimator.chunkStrength(w) != 2) continue
+                        words.add(w)
+                    }
+                }
+                for (w in words) map.getOrPut(w) { mutableListOf() }.add(app)
+            }
+            val filtered = map.filterValues { it.size >= 2 }
                 .entries.sortedByDescending { it.value.size }
                 .take(60)
                 .associate { it.key to it.value }
+            filtered to readSongs
         }
+        wordSongs = result
+        readCount = read
         loading = false
     }
 
@@ -91,17 +114,16 @@ fun MeaningMapLayer(
     )
     Box(
         modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f)) // M645: ぼかしポップアップ風に画面いっぱい
-            .padding(start = 16.dp, end = 16.dp, top = 80.dp, bottom = 40.dp)
+            .fillMaxWidth()
+            .padding(8.dp)
     ) {
         when {
             loading -> Text("歌詞を読み込み中…", color = Color.White, fontSize = 14.sp)
-            wordSongs.isEmpty() -> Text("まだ歌詞が集まっていないよ", color = Color.White, fontSize = 14.sp)
+            wordSongs.isEmpty() -> Text("まだ歌詞が集まっていないよ（読めた歌詞 ${readCount}曲）", color = Color.White, fontSize = 14.sp)
             selectedWord != null -> {
                 val songs = wordSongs[selectedWord] ?: emptyList()
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().height(520.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -128,7 +150,7 @@ fun MeaningMapLayer(
             else -> {
                 val maxCount = wordSongs.values.maxOfOrNull { it.size } ?: 1
                 FlowRow(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().height(520.dp).verticalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
