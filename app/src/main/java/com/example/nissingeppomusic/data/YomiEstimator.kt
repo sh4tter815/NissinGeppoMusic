@@ -212,10 +212,10 @@ object YomiEstimator {
 
     // M657: 日本語・中国語まざり曲向けに、行単位でなく漢字の塊単位で拼音／ふりがなを分ける。
     // 簡体字特有の字（日本語の漢字と字形が違うものだけ）
-    private val simplifiedOnly = "这爱们时个对开关现进远运还过谢请让认识说话语读谁么没为与万东车马龙见长门问间闻阳阴队阶际陆陈随难离岛广应庆欢乐风云电书听买卖".toSet()
+    private val simplifiedOnly = "这爱们时个对开关现进远运还过谢请让认识说话语读谁么没为与万东车马龙见长门问间闻阳阴队阶际陆陈随难离岛广应庆欢乐风云电书听买卖妈".toSet()
 
     // 中国語の決まり文句（日本語として読むと誤るものだけ。中国・北京など日本語でも普通の語は入れない）
-    private val chinesePhrases = listOf("你好", "谢谢", "謝謝", "对不起", "没关系", "我爱你", "我想你", "早上好", "晚安", "再见")
+    private val chinesePhrases = listOf("你好", "谢谢", "謝謝", "对不起", "没关系", "我爱你", "我想你", "早上好", "晚安", "再见", "好好大家", "大家好", "再見", "多少錢", "多少钱", "小姐")
 
     /** 漢字の塊が日本語の熟語として読めるか */
     private fun isJapaneseKanjiChunk(chunk: String): Boolean {
@@ -245,9 +245,10 @@ object YomiEstimator {
         }
         val chineseRanges = chunks.filter { (a, b) ->
             val chunk = text.substring(a, b)
-            chunk.any { it in simplifiedOnly } ||
+            // M660: 円・年月日など日本語の単位を含む塊は日本語（万は簡体字扱いだが一万三千円は日本語）
+            !chunk.any { it in "円年月日時分秒歳才" } && (chunk.any { it in simplifiedOnly } ||
                 chinesePhrases.any { chunk.contains(it) } ||
-                (!lineHasKana && chunk.length >= 2 && !isJapaneseKanjiChunk(chunk))
+                (!lineHasKana && chunk.length >= 2 && !isJapaneseKanjiChunk(chunk)))
         }
         if (chineseRanges.isEmpty()) return emptyList()
         val fmt = net.sourceforge.pinyin4j.format.HanyuPinyinOutputFormat().apply {

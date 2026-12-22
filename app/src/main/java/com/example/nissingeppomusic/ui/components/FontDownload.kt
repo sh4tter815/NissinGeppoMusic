@@ -100,6 +100,7 @@ object FontDownloader {
 /** 解決済み UI フォントの共有ホルダー（M389）。MergeScreen の外（MainActivity 側の上部ピルなど）からも選択フォントを参照するための置き場で、rememberAppFontFamilies が解決のたびに最新化する */
 object AppFontHolder {
     var uiFamily: FontFamily by mutableStateOf(FontFamily.Default)
+    var lyricsFamily: FontFamily by mutableStateOf(FontFamily.Default)
 }
 
 /** 解決済みのフォント一式（UI／歌詞／歌詞英字） */
@@ -142,6 +143,6 @@ fun rememberAppFontFamilies(
     val enChoice = prefs.getLyricsEnFont()
     val en = if (enChoice == "same") lyrics else parseFontFamily(enChoice, if (enChoice == "custom") prefs.getLyricsEnCustomFontPath() else null)
     // MergeScreen の外の表示でも選択フォントが効くよう、解決結果を共有ホルダーへ出す（M389）
-    SideEffect { AppFontHolder.uiFamily = ui }
+    SideEffect { AppFontHolder.uiFamily = ui; AppFontHolder.lyricsFamily = lyrics }
     return AppFontFamilies(ui, lyrics, en)
 }
