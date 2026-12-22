@@ -147,6 +147,33 @@ fun hiraganaSortKey(text: String): String {
     }.joinToString("")
 }
 
+// M659: 文字単位索引（あいうえお）。濁点・小文字は清音に寄せる
+val INDEX_ITEMS_KANA = listOf(
+    "あ","い","う","え","お","か","き","く","け","こ","さ","し","す","せ","そ",
+    "た","ち","つ","て","と","な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ",
+    "ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","を","ん","＃"
+) + ('A'..'Z').map { it.toString() }
+
+fun kanaInitialOf(app: AppInfo): String {
+    val src = if (app.customYomi.isNotBlank()) app.customYomi else app.label
+    val ch = firstIndexChar(src) ?: return "＃"
+    val hira = if (ch.code in 0x30A1..0x30FA) (ch.code - 0x60).toChar() else ch
+    val base = when (hira) {
+        'ぁ' -> 'あ'; 'ぃ' -> 'い'; 'ぅ' -> 'う'; 'ぇ' -> 'え'; 'ぉ' -> 'お'
+        'が' -> 'か'; 'ぎ' -> 'き'; 'ぐ' -> 'く'; 'げ' -> 'け'; 'ご' -> 'こ'
+        'ざ' -> 'さ'; 'じ' -> 'し'; 'ず' -> 'す'; 'ぜ' -> 'せ'; 'ぞ' -> 'そ'
+        'だ' -> 'た'; 'ぢ' -> 'ち'; 'づ' -> 'つ'; 'で' -> 'て'; 'ど' -> 'と'; 'っ' -> 'つ'
+        'ば', 'ぱ' -> 'は'; 'び', 'ぴ' -> 'ひ'; 'ぶ', 'ぷ' -> 'ふ'; 'べ', 'ぺ' -> 'へ'; 'ぼ', 'ぽ' -> 'ほ'
+        'ゃ' -> 'や'; 'ゅ' -> 'ゆ'; 'ょ' -> 'よ'; 'ゎ' -> 'わ'
+        else -> hira
+    }
+    return when {
+        base.toString() in INDEX_ITEMS_KANA -> base.toString()
+        ch.isLetter() && ch.code < 128 -> ch.uppercaseChar().toString()
+        else -> app.initialJapanese.ifBlank { "＃" }
+    }
+}
+
 fun japaneseGroupOf(ch: Char): String {
     val code = ch.code
     val hiraChar = when (code) {
