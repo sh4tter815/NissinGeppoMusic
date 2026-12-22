@@ -356,7 +356,7 @@ fun DiscWheel(
                     drawPath(clipped, accentColor.copy(alpha = 0.28f)) // M642: アクセント半透明ピルに戻す
                     drawPath(clipped, accentColor.copy(alpha = 0.55f), style = Stroke(width = 1.5f))
                 } else {
-                    drawPath(clipped, Color.White.copy(alpha = 0.06f))
+                    // M648: 設定はハイライトだけ背景
                 }
             }
             Box(
