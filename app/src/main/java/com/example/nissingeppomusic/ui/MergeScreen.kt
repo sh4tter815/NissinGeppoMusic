@@ -995,16 +995,19 @@ DisposableEffect(overlayLifecycleOwner) {
     // 以前は文字ごとに allApps.any {} を回していたため、再コンポーズのたびに全件走査が走って更新が遅かった
     val presentInitials = remember(allApps) { computePresentInitials(allApps) }
     val indexShowEnglish = repo.prefManager.isIndexShowEnglish()
+    val indexKanaMode = repo.prefManager.getIndexMode() == "kana"
     val indexHideEmpty = repo.prefManager.isIndexHideEmptyEnabled()
-    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, addedIndexActive, presentInitials, recentIndexData, addedIndexData, indexShowEnglish, indexHideEmpty) {
+    val indexItems: List<String> = remember(usageIndexActive, recentIndexActive, addedIndexActive, presentInitials, recentIndexData, addedIndexData, indexShowEnglish, indexHideEmpty, indexKanaMode, allApps) {
         when {
             usageIndexActive -> listOf("★★★★★", "★★★★", "★★★", "★★", "★")
             recentIndexActive -> RECENT_INDEX_ORDER.filter { it in recentIndexData.presentLabels }
             addedIndexActive -> ADDED_INDEX_ORDER.filter { it in addedIndexData.presentLabels }
             else -> {
                 // 索引の英語行の表示と、該当する曲がない行の非表示（ランチャー版の索引仕様を移行）
-                val base = if (indexShowEnglish) INDEX_ITEMS else INDEX_ITEMS.filter { it[0].code > 128 }
-                if (!indexHideEmpty) base else base.filter { it in presentInitials }.ifEmpty { base }
+                val all = if (indexKanaMode) INDEX_ITEMS_KANA else INDEX_ITEMS
+                val base = if (indexShowEnglish) all else all.filter { it[0].code > 128 }
+                val present = if (indexKanaMode) allApps.filter { !it.isHidden }.map { kanaInitialOf(it) }.toSet() else presentInitials
+                if (!indexHideEmpty) base else base.filter { it in present }.ifEmpty { base }
             }
         }
     }
@@ -1013,7 +1016,7 @@ DisposableEffect(overlayLifecycleOwner) {
             usageIndexActive -> "★".repeat(usageTierOf[app.packageName] ?: 1)
             recentIndexActive -> recentIndexData.labelOf[app.packageName] ?: "未再生"
             addedIndexActive -> addedIndexData.labelOf[app.packageName] ?: "不明"
-            else -> app.initialJapanese.ifBlank { "＃" }
+            else -> if (indexKanaMode) kanaInitialOf(app) else app.initialJapanese.ifBlank { "＃" }
         }
     }
 
