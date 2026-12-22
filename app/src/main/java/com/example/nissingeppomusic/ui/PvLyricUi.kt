@@ -310,8 +310,20 @@ fun pvLeadingCreditCount(lines: List<LyricLine>, songTitle: String): Int {
  * 曲のペースに合わせて変わるので、速い曲では短い空白でも間奏になり、遅い曲では相当長くないとならない。
  */
 /** 同期なし歌詞か（M491: VocaDB由来など、時刻が無い行だけの歌詞） */
-fun isUntimedLines(lines: List<LyricLine>): Boolean =
-    lines.isNotEmpty() && lines.all { it.timeMs < 0L } // M630
+fun isUntimedLines(lines: List<LyricLine>): Boolean {
+    if (lines.isEmpty()) return false
+    if (lines.all { it.timeMs < 0L }) return true // M630
+    // M661: 均等割り付けの偽タイムスタンプ（同期なし歌詞に機械的に時刻を振ったもの）は同期なし扱い
+    if (lines.size >= 8 && lines.none { it.words.isNotEmpty() }) {
+        val gaps = lines.zipWithNext { a, b -> b.timeMs - a.timeMs }.filter { it > 0 }
+        if (gaps.size >= 7) {
+            val avg = gaps.average()
+            val uniform = gaps.count { kotlin.math.abs(it - avg) < avg * 0.15 } 
+            if (uniform >= gaps.size * 0.85) return true
+        }
+    }
+    return false
+}
 
 fun lyricInterludeThresholdMs(lines: List<LyricLine>): Long {
     if (lines.size < 2) return Long.MAX_VALUE / 4
@@ -610,45 +622,22 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
             Spacer(modifier = Modifier.height(8.dp))
             Text("この行にふりがなはありません", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
         } else {
-            // M654: 上に元の文章、文節タップで下に入力欄
-            val annotated = androidx.compose.ui.text.buildAnnotatedString {
-                var pos = 0
-                segs.forEachIndexed { i, seg ->
-                    if (seg.first > pos) append(text.substring(pos, seg.first))
-                    pushStringAnnotation("seg", i.toString())
-                    pushStyle(androidx.compose.ui.text.SpanStyle(
-                        color = if (i == selIdx) Color.White else Color.White.copy(alpha = 0.75f),
-                        fontWeight = FontWeight.Bold,
-                        background = if (i == selIdx) Color.White.copy(alpha = 0.25f) else Color.Transparent
-                    ))
-                    append(text.substring(seg.first, seg.second))
-                    pop(); pop()
-                    pos = seg.second
-                }
-                if (pos < text.length) append(text.substring(pos))
-            }
             // M658: 現在のルビをプレビュー表示（入力で更新）
-            Row(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                val lyricFont = com.example.nissingeppomusic.ui.components.AppFontHolder.lyricsFamily
                 var pos2 = 0
                 segs.forEachIndexed { i, seg ->
-                    if (seg.first > pos2) Text(text.substring(pos2, seg.first), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+                    if (seg.first > pos2) Text(text.substring(pos2, seg.first), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontFamily = lyricFont)
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(readings.getOrElse(i) { "" }.ifEmpty { " " }, color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, maxLines = 1)
-                        Text(text.substring(seg.first, seg.second), color = if (i == selIdx) Color.White else Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        Text(readings.getOrElse(i) { "" }.ifEmpty { " " }, color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, maxLines = 1, fontFamily = lyricFont)
+                        Text(text.substring(seg.first, seg.second), color = if (i == selIdx) Color.White else Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = lyricFont,
                             modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(if (i == selIdx) Color.White.copy(alpha = 0.25f) else Color.Transparent).clickable { selIdx = i }.padding(horizontal = 2.dp))
                     }
                     pos2 = seg.second
                 }
-                if (pos2 < text.length) Text(text.substring(pos2), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+                if (pos2 < text.length) Text(text.substring(pos2), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontFamily = lyricFont)
             }
             Spacer(modifier = Modifier.height(6.dp))
-            androidx.compose.foundation.text.ClickableText(
-                text = annotated,
-                style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, lineHeight = 26.sp),
-                onClick = { offset ->
-                    annotated.getStringAnnotations("seg", offset, offset).firstOrNull()?.let { selIdx = it.item.toInt() }
-                }
-            )
             Spacer(modifier = Modifier.height(14.dp))
             if (selIdx in segs.indices) {
                 val seg = segs[selIdx]
