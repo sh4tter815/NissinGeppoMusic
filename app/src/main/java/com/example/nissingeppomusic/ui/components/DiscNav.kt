@@ -1491,7 +1491,7 @@ fun DiscAppItem(
                     drawPath(clipped, effAccent.copy(alpha = 0.28f * labelAlpha)) // M642
                     drawPath(clipped, effAccent.copy(alpha = 0.55f * labelAlpha), style = Stroke(width = 1.5f))
                 } else {
-                    drawPath(clipped, Color.White.copy(alpha = 0.06f * labelAlpha))
+                    // M652: ハイライトだけ背景
                 }
             }
             if (showLabels) Box(
