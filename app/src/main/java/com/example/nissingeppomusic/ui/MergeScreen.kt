@@ -2442,8 +2442,9 @@ DisposableEffect(overlayLifecycleOwner) {
             folderListStyle = settings.uiStyleFolder == "list",
         )
 
-        // M602: タグ階層ではチップ表示を重ねる
+        // M650: ぼかしポップアップで画面中央に
         if (currentLauncherPage == 3 && folderNavPath == listOf("quiz")) {
+          BlurDialog(onDismissRequest = { folderNavPath = listOf("recommend") }) {
             IntroQuizLayer(
                 tracks = allApps,
                 onPlaySong = { uri, songs ->
@@ -2453,18 +2454,23 @@ DisposableEffect(overlayLifecycleOwner) {
                 },
                 onPause = { musicPlayerManager.pause() }
             )
+          }
         }
         if (currentLauncherPage == 3 && folderNavPath == listOf("color")) {
+          BlurDialog(onDismissRequest = { folderNavPath = listOf("recommend") }) {
             JacketColorLayer(
                 tracks = allApps,
                 onPlaySong = { uri, songs -> onAppClick(uri, songs) }
             )
+          }
         }
         if (currentLauncherPage == 3 && folderNavPath == listOf("meaning")) {
+          BlurDialog(onDismissRequest = { folderNavPath = listOf("recommend") }) {
             MeaningMapLayer(
                 tracks = allApps,
                 onPlaySong = { uri, songs -> onAppClick(uri, songs) }
             )
+          }
         }
 
     }

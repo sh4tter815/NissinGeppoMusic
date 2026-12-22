@@ -38,6 +38,7 @@ val LucideMenu = LucideDraw(listOf("M4 5h16", "M4 12h16", "M4 19h16"))
 val LucideRotateCcw = LucideDraw(listOf("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"))
 val LucideHeart = LucideDraw(listOf("M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"))
 val LucideCrown = LucideDraw(listOf("M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z", "M5 21h14"))
+val LucideExternalLink = LucideDraw(listOf("M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"))
 val LucideFolder = LucideDraw(listOf("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"))
 val LucidePlus = LucideDraw(listOf("M5 12h14", "M12 5v14"))
 val LucidePencil = LucideDraw(listOf("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z", "m15 5 4 4"))
@@ -76,6 +77,7 @@ fun folderPseudoIcon(id: String): LucideDraw? = when (id) {
     "smart::favorites" -> LucideHeart
     "cat::ranking" -> LucideCrown
     "cat::recommend" -> LucideSparkles
+    "cat::meaning", "cat::color", "cat::quiz" -> LucideExternalLink
     "rank::title" -> LucideMusic
     "rank::artist" -> LucideUser
     "smart::unplayed" -> LucideSparkles
