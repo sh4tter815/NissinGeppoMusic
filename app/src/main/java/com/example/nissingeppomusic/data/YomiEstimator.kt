@@ -22,10 +22,12 @@ object YomiEstimator {
     /** 名前の読み仮名を推定する（ひらがな。長音・中点は残す）。推定できなければ null */
     // M634: 漢字だけの行が日本語の熟語として読めるか（読めれば翻訳不要）
     fun isJapaneseKanjiLine(text: String): Boolean {
-        val s = text.trim()
+        val s = text.replace(" ", "").replace("　", "").trim()
         if (s.isEmpty() || !s.all { it in '\u4E00'..'\u9FFF' }) return false
         val tokens = try { tokenizer().tokenize(s) } catch (e: Exception) { return false }
-        return tokens.isNotEmpty() && tokens.all { it.reading != null && it.surface.length >= 2 }
+        // M656: 空白入り住所等も日本語判定。読みのある熟語が2つ以上あれば日本語
+        return tokens.isNotEmpty() && tokens.all { it.reading != null } &&
+            tokens.count { it.surface.length >= 2 } >= 2
     }
 
     fun estimateYomi(name: String): String? {
@@ -205,7 +207,7 @@ object YomiEstimator {
         "欠伸" to "あくび", "欠片" to "かけら", "部屋" to "へや", "上手" to "うまい",
         "下手" to "へた", "下手くそ" to "へたくそ", "今朝" to "けさ", "今夜" to "こんや",
         "今年" to "ことし", "去年" to "きょねん", "一昨日" to "おととい", "明後日" to "あさって",
-        "何故" to "なぜ", "何処" to "どこ", "何時" to "いつ", "貴方" to "あなた", "彼女" to "かのじょ", "雷" to "かみなり"
+        "何故" to "なぜ", "何処" to "どこ", "何時" to "いつ", "貴方" to "あなた", "彼女" to "かのじょ", "雷" to "かみなり", "你好" to "にいはお", "謝謝" to "しぇしぇ"
     )
 
     // M635: 中国語行への拼音（声調記号付き）。仮名が無く、日本語の熟語として読めない漢字行が対象
