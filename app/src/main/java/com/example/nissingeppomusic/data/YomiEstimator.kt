@@ -207,35 +207,79 @@ object YomiEstimator {
         "欠伸" to "あくび", "欠片" to "かけら", "部屋" to "へや", "上手" to "うまい",
         "下手" to "へた", "下手くそ" to "へたくそ", "今朝" to "けさ", "今夜" to "こんや",
         "今年" to "ことし", "去年" to "きょねん", "一昨日" to "おととい", "明後日" to "あさって",
-        "何故" to "なぜ", "何処" to "どこ", "何時" to "いつ", "貴方" to "あなた", "彼女" to "かのじょ", "雷" to "かみなり", "你好" to "にいはお", "謝謝" to "しぇしぇ"
+        "何故" to "なぜ", "何処" to "どこ", "何時" to "いつ", "貴方" to "あなた", "彼女" to "かのじょ", "雷" to "かみなり"
     )
 
-    // M635: 中国語行への拼音（声調記号付き）。仮名が無く、日本語の熟語として読めない漢字行が対象
+    // M657: 日本語・中国語まざり曲向けに、行単位でなく漢字の塊単位で拼音／ふりがなを分ける。
+    // 簡体字特有の字（日本語の漢字と字形が違うものだけ）
+    private val simplifiedOnly = "这爱们时个对开关现进远运还过谢请让认识说话语读谁么没为与万东车马龙见长门问间闻阳阴队阶际陆陈随难离岛广应庆欢乐风云电书听买卖".toSet()
+
+    // 中国語の決まり文句（日本語として読むと誤るものだけ。中国・北京など日本語でも普通の語は入れない）
+    private val chinesePhrases = listOf("你好", "谢谢", "謝謝", "对不起", "没关系", "我爱你", "我想你", "早上好", "晚安", "再见")
+
+    /** 漢字の塊が日本語の熟語として読めるか */
+    private fun isJapaneseKanjiChunk(chunk: String): Boolean {
+        if (chunk.length == 1) return true // 1文字は日本語読みを優先（簡体字・決まり文句は呼び出し側で先に判定）
+        val tokens = try { tokenizer().tokenize(chunk) } catch (e: Exception) { return false }
+        return tokens.isNotEmpty() && tokens.all { !it.reading.isNullOrBlank() && it.reading != "*" } &&
+            tokens.any { it.surface.length >= 2 }
+    }
+
+    /**
+     * 中国語と判定した漢字の塊だけに拼音（声調記号付き）を付ける（M635→M657で塊単位化）。
+     * 判定: 簡体字特有の字を含む／中国語の決まり文句を含む／（仮名の無い行で）日本語熟語として読めない。
+     * 仮名のある行では未知語の日本語（固有名詞など）を誤って拼音にしないよう、簡体字・決まり文句のときだけ拼音にする。
+     */
     private fun pinyinSegments(text: String): List<Triple<Int, Int, String>> {
-        if (text.any { it in '\u3040'..'\u30FF' }) return emptyList()
-        if (isJapaneseKanjiLine(text)) return emptyList()
+        val lineHasKana = text.any { it in '\u3040'..'\u30FF' }
+        // 漢字の連続（塊）を集める。々は日本語の印なので塊に入れない
+        val chunks = mutableListOf<Pair<Int, Int>>()
+        var i = 0
+        while (i < text.length) {
+            if (text[i] in '\u4E00'..'\u9FFF') {
+                var j = i
+                while (j < text.length && text[j] in '\u4E00'..'\u9FFF') j++
+                chunks.add(i to j)
+                i = j
+            } else i++
+        }
+        val chineseRanges = chunks.filter { (a, b) ->
+            val chunk = text.substring(a, b)
+            chunk.any { it in simplifiedOnly } ||
+                chinesePhrases.any { chunk.contains(it) } ||
+                (!lineHasKana && chunk.length >= 2 && !isJapaneseKanjiChunk(chunk))
+        }
+        if (chineseRanges.isEmpty()) return emptyList()
         val fmt = net.sourceforge.pinyin4j.format.HanyuPinyinOutputFormat().apply {
             toneType = net.sourceforge.pinyin4j.format.HanyuPinyinToneType.WITH_TONE_MARK
             vCharType = net.sourceforge.pinyin4j.format.HanyuPinyinVCharType.WITH_U_UNICODE
             caseType = net.sourceforge.pinyin4j.format.HanyuPinyinCaseType.LOWERCASE
         }
         val out = mutableListOf<Triple<Int, Int, String>>()
-        for (i in text.indices) {
-            val c = text[i]
-            if (c !in '\u4E00'..'\u9FFF') continue
-            val py = try {
-                net.sourceforge.pinyin4j.PinyinHelper.toHanyuPinyinStringArray(c, fmt)?.firstOrNull()
-            } catch (e: Exception) { null }
-            if (!py.isNullOrBlank()) out.add(Triple(i, i + 1, py))
+        for ((a, b) in chineseRanges) {
+            for (k in a until b) {
+                val py = try {
+                    net.sourceforge.pinyin4j.PinyinHelper.toHanyuPinyinStringArray(text[k], fmt)?.firstOrNull()
+                } catch (e: Exception) { null }
+                if (!py.isNullOrBlank()) out.add(Triple(k, k + 1, py))
+            }
         }
         return out
     }
 
     fun rubySegments(text: String): List<Triple<Int, Int, String>> {
         if (text.none { it in '\u4E00'..'\u9FFF' || it == '々' }) return emptyList()
+        // M657: 中国語の塊は拼音、それ以外はふりがな。同じ行に混ざっても両方出す
         val pinyin = pinyinSegments(text)
-        if (pinyin.isNotEmpty()) return pinyin
-        synchronized(rubyCache) { rubyCache[text]?.let { return it } }
+        if (pinyin.isEmpty()) return furiganaSegments(text, null)
+        val mask = BooleanArray(text.length)
+        for (seg in pinyin) for (k in seg.first until seg.second) if (k in mask.indices) mask[k] = true
+        return (pinyin + furiganaSegments(text, mask)).sortedBy { it.first }
+    }
+
+    /** ふりがな本体（M560〜）。exclude の範囲（拼音の塊）には付けない */
+    private fun furiganaSegments(text: String, exclude: BooleanArray?): List<Triple<Int, Int, String>> {
+        if (exclude == null) synchronized(rubyCache) { rubyCache[text]?.let { return it } }
         val tokens = try {
             tokenizer().tokenize(text)
         } catch (e: Exception) {
@@ -244,7 +288,7 @@ object YomiEstimator {
         if (tokens.joinToString("") { it.surface } != text) return emptyList()
         fun toHira(s: String) = s.map { ch -> if (ch in 'ァ'..'ヶ') (ch.code - 0x60).toChar() else ch }.joinToString("")
         val out = mutableListOf<Triple<Int, Int, String>>()
-        val dictCovered = BooleanArray(text.length)
+        val dictCovered = exclude?.copyOf() ?: BooleanArray(text.length)
         for ((word, reading) in specialReadings.entries.sortedByDescending { it.key.length }) {
             var idx = text.indexOf(word)
             while (idx >= 0) {
@@ -383,7 +427,7 @@ object YomiEstimator {
             }
         }
         // M565: どのセグメントにも入らなかった漢字（已など）も、1文字ずつ引き直して付ける
-        val covered = BooleanArray(text.length)
+        val covered = exclude?.copyOf() ?: BooleanArray(text.length)
         for (seg in out) for (i in seg.first until seg.second) if (i in covered.indices) covered[i] = true
         for (i in text.indices) {
             val ch = text[i]
@@ -416,7 +460,7 @@ object YomiEstimator {
             }
         }
         out.sortBy { it.first }
-        synchronized(rubyCache) { rubyCache[text] = out }
+        if (exclude == null) synchronized(rubyCache) { rubyCache[text] = out }
         return out
     }
 }

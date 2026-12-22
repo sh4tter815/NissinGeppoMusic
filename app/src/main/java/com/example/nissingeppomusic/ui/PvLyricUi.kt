@@ -627,6 +627,21 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
                 }
                 if (pos < text.length) append(text.substring(pos))
             }
+            // M658: 現在のルビをプレビュー表示（入力で更新）
+            Row(modifier = Modifier.fillMaxWidth()) {
+                var pos2 = 0
+                segs.forEachIndexed { i, seg ->
+                    if (seg.first > pos2) Text(text.substring(pos2, seg.first), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(readings.getOrElse(i) { "" }.ifEmpty { " " }, color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, maxLines = 1)
+                        Text(text.substring(seg.first, seg.second), color = if (i == selIdx) Color.White else Color.White.copy(alpha = 0.85f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp)).background(if (i == selIdx) Color.White.copy(alpha = 0.25f) else Color.Transparent).clickable { selIdx = i }.padding(horizontal = 2.dp))
+                    }
+                    pos2 = seg.second
+                }
+                if (pos2 < text.length) Text(text.substring(pos2), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             androidx.compose.foundation.text.ClickableText(
                 text = annotated,
                 style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, lineHeight = 26.sp),
