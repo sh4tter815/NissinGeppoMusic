@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,9 +68,8 @@ fun JacketColorLayer(
     )
     Box(
         modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f)) // M645: ぼかしポップアップ風に画面いっぱい
-            .padding(start = 16.dp, end = 16.dp, top = 80.dp, bottom = 40.dp)
+            .fillMaxWidth()
+            .padding(8.dp)
     ) {
         when {
             loading -> Text("ジャケットを読み込み中…", color = Color.White, fontSize = 14.sp)
@@ -77,7 +77,7 @@ fun JacketColorLayer(
             selectedColor != null -> {
                 val songs = colorSongs[selectedColor] ?: emptyList()
                 Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().height(520.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
@@ -104,7 +104,7 @@ fun JacketColorLayer(
             else -> {
                 val maxCount = colorSongs.values.maxOfOrNull { it.size } ?: 1
                 FlowRow(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().height(520.dp).verticalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
