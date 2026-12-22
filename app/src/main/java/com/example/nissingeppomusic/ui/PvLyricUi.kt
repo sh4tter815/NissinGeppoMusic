@@ -601,15 +601,42 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
     val readings = remember(text) {
         androidx.compose.runtime.mutableStateListOf<String>().apply { addAll(segs.map { it.third }) }
     }
+    var selIdx by remember(text) { mutableStateOf(if (segs.isEmpty()) -1 else 0) }
     BlurDialog(onDismissRequest = onClose) {
         BlurDialogTitle(text = "ふりがなを修正", onClose = onClose)
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp)
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         if (segs.isEmpty()) {
+            Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp)
+            Spacer(modifier = Modifier.height(8.dp))
             Text("この行にふりがなはありません", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
         } else {
-            segs.forEachIndexed { i, seg ->
+            // M654: 上に元の文章、文節タップで下に入力欄
+            val annotated = androidx.compose.ui.text.buildAnnotatedString {
+                var pos = 0
+                segs.forEachIndexed { i, seg ->
+                    if (seg.first > pos) append(text.substring(pos, seg.first))
+                    pushStringAnnotation("seg", i.toString())
+                    pushStyle(androidx.compose.ui.text.SpanStyle(
+                        color = if (i == selIdx) Color.White else Color.White.copy(alpha = 0.75f),
+                        fontWeight = FontWeight.Bold,
+                        background = if (i == selIdx) Color.White.copy(alpha = 0.25f) else Color.Transparent
+                    ))
+                    append(text.substring(seg.first, seg.second))
+                    pop(); pop()
+                    pos = seg.second
+                }
+                if (pos < text.length) append(text.substring(pos))
+            }
+            androidx.compose.foundation.text.ClickableText(
+                text = annotated,
+                style = androidx.compose.ui.text.TextStyle(color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp, lineHeight = 26.sp),
+                onClick = { offset ->
+                    annotated.getStringAnnotations("seg", offset, offset).firstOrNull()?.let { selIdx = it.item.toInt() }
+                }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            if (selIdx in segs.indices) {
+                val seg = segs[selIdx]
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text.substring(seg.first, seg.second),
@@ -617,8 +644,16 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
                         modifier = Modifier.width(90.dp), maxLines = 1
                     )
                     OutlinedTextField(
-                        value = readings.getOrElse(i) { "" },
-                        onValueChange = { if (i < readings.size) readings[i] = it },
+                        value = readings.getOrElse(selIdx) { "" },
+                        onValueChange = { v ->
+                            if (selIdx < readings.size) {
+                                readings[selIdx] = v
+                                val surface = text.substring(seg.first, seg.second)
+                                segs.forEachIndexed { j, s2 ->
+                                    if (j != selIdx && j < readings.size && text.substring(s2.first, s2.second) == surface) readings[j] = v
+                                }
+                            }
+                        },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
@@ -630,9 +665,8 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClose) { Text("キャンセル", color = Color.White.copy(alpha = 0.8f)) }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -640,7 +674,6 @@ fun FuriganaEditDialog(text: String, onClose: () -> Unit) {
                     val prefs = AppPreferenceManager(context)
                     val map = prefs.getFuriganaOverrides().toMutableMap()
                     segs.forEachIndexed { i, seg ->
-                        // M565: 同じ漢字でも位置で読みを分けられるよう、前後の文字を含むキーで保存する
                         val key = YomiEstimator.rubyOverrideKey(text, seg.first, seg.second)
                         val v = readings.getOrElse(i) { "" }.trim()
                         if (v.isEmpty()) map.remove(key) else map[key] = v
@@ -1229,7 +1262,7 @@ fun PvLyricLine(
                     if (diff < auxDiff) { auxDiff = diff; auxBest = idx }
                 }
             }
-            if (auxBest > 0 && auxDiff <= totalEm * 0.35f) best = auxBest
+            if (auxBest > 0 && auxDiff <= totalEm * 0.18f) best = auxBest // M655: 極端に偏る文節区切りはしない
             // 行頭禁則: 次の行が「ー・小さいカナ・句読点・閉じ括弧」で始まる場合は、分割点をずらす
             val noLineStart = "ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ・、。，．！!？?）)】」』"
             while (best > 1 && list[best].isNotEmpty() && list[best][0] in noLineStart) best--
