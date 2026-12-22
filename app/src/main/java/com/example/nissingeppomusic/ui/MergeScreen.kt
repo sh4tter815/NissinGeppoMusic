@@ -2023,6 +2023,10 @@ DisposableEffect(overlayLifecycleOwner) {
                             folderNavPath = listOf("recommend")
                             folderPendingFocusId = app.packageName
                         }
+                        // M646: おすすめ内の意味マップ等は右円タップでも開く
+                        app.packageName == "cat::meaning" -> folderNavPath = listOf("meaning")
+                        app.packageName == "cat::color" -> folderNavPath = listOf("color")
+                        app.packageName == "cat::quiz" -> folderNavPath = listOf("quiz")
                         app.packageName == "NEW_FOLDER" -> {
                             // 新規作成は階層移動せず、作成ポップアップを開く（M274）
                             folderEdit.showNewFolderDialog =  true
