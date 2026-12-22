@@ -767,6 +767,9 @@ fun LyricsTimingEditor(
                             curSeg = 0
                             if (wordLinePos < targets.size - 1) wordLinePos++
                         }
+                        Spacer(Modifier.width(8.dp))
+                        // M647: 単語同期側にも間奏ボタン
+                        SmallButton("間奏ここから") { interludeStamps = (interludeStamps + currentPositionMs).distinct().sorted() }
                         Spacer(Modifier.weight(1f))
                         SmallButton("前の行") {
                             if (wordLinePos > 0) {
