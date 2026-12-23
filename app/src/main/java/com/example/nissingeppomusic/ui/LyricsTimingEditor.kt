@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -618,6 +621,10 @@ fun LyricsTimingEditor(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0B0F14))
+            // M676: ナビゲーションバーに被らないよう、その分の inset を内側に取る。
+            // 背景は inset の外まで塗り、中身（下部ボタン等）はバーより上に収める。
+            // 高さが足りない分は weight(1f) の入力欄／一覧／プレビューが吸収する
+            .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = 20.dp, end = 20.dp, top = editorTopPad, bottom = 18.dp)
     ) {
         // M663: タイトルは削除。✕はヘッダーの♡の横（出せない場合だけここに✕）
