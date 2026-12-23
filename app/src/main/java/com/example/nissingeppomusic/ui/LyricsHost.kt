@@ -210,7 +210,7 @@ fun MusicMultiLineLyrics(
 // 横画面ボタンのアイコン（スマートフォンを横向きにした形）
 private val LucideSmartphoneLandscape = LucideDraw(
     listOf(
-        "M2 7v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z",
+        "M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z",
         "M18 12h.01"
     )
 )
@@ -608,10 +608,10 @@ fun LyricsBrowseOverlayHost(
     var lyricsLines by lyricsLinesState
     var showLyricSearch by showLyricSearchState
     var lyricsRefreshTick by lyricsRefreshTickState
-    val timingSaveLocal: ((String, (String) -> Unit) -> Unit)? = if (isLocalPlayback) {
-        { text: String, report: (String) -> Unit ->
+    val timingSaveLocal: ((String, String?, (String) -> Unit) -> Unit)? = if (isLocalPlayback) {
+        { text: String, chorusSub: String?, report: (String) -> Unit ->
             val localPath = musicPlayerManager.queue.getOrNull(musicPlayerManager.currentQueueIndex)?.filePath ?: ""
-            report(if (LyricsManager.saveLocalLrcFile(localPath, text)) "OK" else "保存できませんでした")
+            report(if (LyricsManager.saveLocalLrcFile(localPath, text, chorusSub)) "OK" else "保存できませんでした")
         }
     } else null
     // M327: この曲の同名 .lrc（あれば）とその無視状態。歌詞メニューの「ローカルファイルを無視」用
@@ -693,8 +693,8 @@ fun LyricsBrowseOverlayHost(
         } else null,
         enFontFamily = lyricsEnFontFamily,
         uiFontFamily = currentFontFamily,
-        onSaveEditedLyrics = { editedText ->
-            LyricsManager.saveEditedLyrics(context, activeTitle, activeArtist, activeAlbum, editedText)
+        onSaveEditedLyrics = { editedText, chorusSub ->
+            LyricsManager.saveEditedLyrics(context, activeTitle, activeArtist, activeAlbum, editedText, chorusSub)
             if (isLocalPlayback) {
                 // 取得済みフラグを戻さないと、Main 側の取得が「同じ曲」と判断して再取得しない
                 lyricsSongUri = null
@@ -871,6 +871,7 @@ fun LyricsBrowseLayer(
                     bold = lyricsBoldUiState.value && boldScopeUiState.value != "pages",
                     fontFamily = lyricsFontFamily,
                     accentColor = accentColor,
+                    subColor = effectiveSub,
                     screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat(),
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
