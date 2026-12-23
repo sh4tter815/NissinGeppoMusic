@@ -193,4 +193,6 @@ val LucideUndo2 = LucideDraw(listOf("M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.
 val LucideBan = LucideDraw(listOf("m4.9 4.9 14.2 14.2"), listOf(Triple(12f, 12f, 10f)))
 val LucideScissors = LucideDraw(listOf("M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"), listOf(Triple(6f, 6f, 3f), Triple(6f, 18f, 3f)))
 val LucideMinus = LucideDraw(listOf("M5 12h14"))
+// M664: 同期ボタン用の磁石
+val LucideMagnet = LucideDraw(listOf("M6 3v8a6 6 0 0 0 12 0V3", "M6 3h4v5H6z", "M14 3h4v5h-4z"))
 val LucideRedo2 = LucideDraw(listOf("m15 14 5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"))

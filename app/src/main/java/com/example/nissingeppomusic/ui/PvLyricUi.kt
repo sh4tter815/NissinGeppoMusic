@@ -546,7 +546,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
         color = color,
         fontSize = with(androidx.compose.ui.unit.Density(density)) { rubySizePx.toSp() },
         fontFamily = fontFamily,
-        shadow = if (outline) null else Shadow(color = accentColor.copy(alpha = 0.85f), blurRadius = rubySizePx * 0.45f)
+        shadow = if (outline) null else Shadow(color = accentColor.copy(alpha = accentColor.alpha * color.alpha * 0.85f), blurRadius = rubySizePx * 0.45f)
     )
     for ((s, e, reading) in segs) {
         if (s >= text.length || e <= s) continue
@@ -565,7 +565,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
         val origin = androidx.compose.ui.geometry.Offset(cx - measured.size.width / 2f, top)
         // M568: カラオケでは本文に合わせて黒の縁取りを付ける
         if (outline) {
-            val outlineMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = Color.Black, shadow = null))
+            val outlineMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = Color.Black.copy(alpha = color.alpha), shadow = null))
             val o = rubySizePx * 0.09f
             for ((dx, dy) in listOf(-o to 0f, o to 0f, 0f to -o, 0f to o, -o to -o, o to -o, -o to o, o to o)) {
                 drawText(outlineMeasured, topLeft = androidx.compose.ui.geometry.Offset(origin.x + dx, origin.y + dy))
@@ -575,10 +575,10 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFurigana(
         // M571: カラオケではテロップ本文と同じく、未歌唱=白＋黒縁取り、歌唱済み=歌唱色＋白縁取り
         if (sungColor != null && sungBoundary > s) {
             val frac = ((sungBoundary - s) / (e - s).toFloat()).coerceIn(0f, 1f)
-            val sungMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = sungColor))
+            val sungMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = sungColor.copy(alpha = sungColor.alpha * color.alpha)))
             fun drawSung() {
                 if (outline) {
-                    val whiteMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = Color.White, shadow = null))
+                    val whiteMeasured = textMeasurer.measure(reading, rubyStyle.copy(color = Color.White.copy(alpha = color.alpha), shadow = null))
                     val o = rubySizePx * 0.09f
                     for ((dx, dy) in listOf(-o to 0f, o to 0f, 0f to -o, 0f to o, -o to -o, o to -o, -o to o, o to o)) {
                         drawText(whiteMeasured, topLeft = androidx.compose.ui.geometry.Offset(origin.x + dx, origin.y + dy))
@@ -702,12 +702,19 @@ fun FuriganaPlainText(
     fontFamily: FontFamily?,
     lineHeight: androidx.compose.ui.unit.TextUnit,
     shadow: Shadow?,
-    accentColor: Color = color
+    accentColor: Color = color,
+    // M664: 行タップで移動。長押し（ルビ修正）と干渉しないよう combinedClickable で受ける
+    onTap: (() -> Unit)? = null
 ) {
     val furiganaOn = rememberFuriganaEnabled()
     var lr by remember(text) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
     Box(
-        modifier = if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { FuriganaState.editText = text }) else Modifier
+        modifier = (if (onTap != null) Modifier.fillMaxWidth() else Modifier).then(
+            if (furiganaOn || onTap != null) Modifier.combinedClickable(
+            onClick = { onTap?.invoke() },
+                onLongClick = if (furiganaOn) ({ FuriganaState.editText = text }) else null
+            ) else Modifier
+        )
     ) {
         Text(
             text = lyricMixedFontText(text, enFontFamily),
@@ -724,7 +731,7 @@ fun FuriganaPlainText(
             val textMeasurer = androidx.compose.ui.text.rememberTextMeasurer()
             Canvas(modifier = Modifier.matchParentSize()) {
                 val layout = lr ?: return@Canvas
-                drawFurigana(text, layout, with(densityF) { fontSize.toPx() }, color.copy(alpha = 0.95f), 0f, textMeasurer, fontFamily, accentColor)
+                drawFurigana(text, layout, with(densityF) { fontSize.toPx() }, color.copy(alpha = color.alpha * 0.95f), 0f, textMeasurer, fontFamily, accentColor)
             }
         }
     }
@@ -751,7 +758,9 @@ fun KaraokeLyricText(
     underlayHaloDp: Float = 0.75f,
     lineHeight: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     lineEndMs: Long = -1L,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // M664: 行タップで移動。長押し（ルビ修正）と干渉しないよう combinedClickable で受ける
+    onTap: (() -> Unit)? = null
 ) {
     // 行同期（words なし）でも、次の行の開始（lineEndMs）が分かれば行全体を1セグメントとして
     // 均等割りワイプにする。上限10秒（間奏が長い行で間延びしないように）。終了が不明なときは開始+5秒で代用
@@ -867,8 +876,11 @@ fun KaraokeLyricText(
     val furiganaOn = rememberFuriganaEnabled()
     val furiganaTopPad = if (furiganaOn && fontSize != androidx.compose.ui.unit.TextUnit.Unspecified) (fontSize.value * 0.5f).dp else 0.dp
     Box(
-        modifier = modifier.padding(top = furiganaTopPad).then(
-            if (furiganaOn) Modifier.combinedClickable(onClick = {}, onLongClick = { FuriganaState.editText = effLine.text }) else Modifier
+        modifier = modifier.then(if (onTap != null) Modifier.fillMaxWidth() else Modifier).padding(top = furiganaTopPad).then(
+            if (furiganaOn || onTap != null) Modifier.combinedClickable(
+                onClick = { onTap?.invoke() },
+                onLongClick = if (furiganaOn) ({ FuriganaState.editText = effLine.text }) else null
+            ) else Modifier
         )
     ) {
         if (unsungOutline) {
@@ -1052,7 +1064,7 @@ fun KaraokeLyricText(
                         break
                     }
                 }
-                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = 0.95f), -furiganaTopPad.toPx() + fontPx * 0.5f, textMeasurer, fontFamily, sungColor, sungColor, boundary, outline = unsungOutline)
+                drawFurigana(effLine.text, lr, fontPx, baseColor.copy(alpha = baseColor.alpha * 0.95f), -furiganaTopPad.toPx() + fontPx * 0.5f, textMeasurer, fontFamily, sungColor, sungColor, boundary, outline = unsungOutline)
             }
         }
     }
@@ -4293,31 +4305,11 @@ fun LyricsBrowseOverlay(
             val isFocusedLine = idx == focusedIdx
             val fade = (1f - (abs(relPos) - 4f) / 3f).coerceIn(0f, 1f)
             val myHeightDp = (lineHeightsPx[idx]?.let { it / densityNow.density } ?: 34f)
-            if (isFocusedLine && !isLandscapeList) {
-                // 「移動」ボタンは選択中の行の横に丸いアイコンボタンで置く（幅を取らず、歌詞にも被せない）
-                // 横画面では右端のボタン列に固定するので、行の横には出さない
-                Box(
-                    modifier = Modifier
-                        .offset(
-                            x = (browseWidthDp - 58f).dp,
-                            y = (centerYDp + offsetDpFor(idx) - 21f).dp
-                        )
-                        .zIndex(95f)
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.30f))
-                        .pressScale()
-                        .clickable {
-                            // 移動しても歌詞ページは閉じない（閉じたいときは✕で閉じる）
-                            // 止まっているときは、移動と同時に再生も始める
-                            onSeek((lines[idx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
-                            if (!isPlaying) onPlayPause()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    LucideIcon(LucidePlay, size = 24.dp, color = Color.White)
-                }
-            }
+            // M664: スナップをなくし、中心に近づくにつれて滑らかに大きくなるだけにする
+            val focusT = (1f - abs(relPos)).coerceIn(0f, 1f)
+            val lineFontSp = 15f + 11f * focusT
+            val lineHeightSp = 34f + 14f * focusT
+            val lineAlpha = (0.92f + 0.08f * focusT) * fade
             Column(
                 modifier = Modifier
                     .offset(
@@ -4326,7 +4318,6 @@ fun LyricsBrowseOverlay(
                     )
                     .fillMaxWidth(
                         if (isLandscapeList) ((listRightDp - listLeftDp) / browseWidthDp).coerceIn(0.3f, 0.9f)
-                        else if (isFocusedLine) ((browseWidthDp - 118f) / browseWidthDp).coerceIn(0.3f, 0.85f)
                         else 0.85f
                     )
                     .onGloballyPositioned { lineHeightsPx[idx] = it.size.height }
@@ -4337,10 +4328,10 @@ fun LyricsBrowseOverlay(
                         line = lines[idx],
                         lineEndMs = lines.getOrNull(idx + 1)?.timeMs ?: -1L,
                         positionMs = positionMs + lyricOffsetMs,
-                        sungColor = sungColorWithFallback(accentColor, subColor, thirdColor).let { sc -> if (isFocusedLine) sc else sc.copy(alpha = 0.92f * fade) },
-                        baseColor = if (isFocusedLine) Color.White else Color.White.copy(alpha = 0.92f * fade),
-                        fontSize = (if (isFocusedLine) 26f else 15f).sp,
-                        fontWeight = if (isFocusedLine) lyricWeight else FontWeight.Normal,
+                        sungColor = sungColorWithFallback(accentColor, subColor, thirdColor).let { sc -> sc.copy(alpha = sc.alpha * lineAlpha) },
+                        baseColor = Color.White.copy(alpha = lineAlpha),
+                        fontSize = lineFontSp.sp,
+                        fontWeight = if (focusT > 0.5f) lyricWeight else FontWeight.Normal,
                         fontFamily = fontFamily,
                         enFontFamily = enFontFamily,
                         letterSpacing = 1.0.sp,
@@ -4349,20 +4340,30 @@ fun LyricsBrowseOverlay(
                         sungUnderlay = karaokeUnderlay,
                         underlayHaloDp = underlayHaloDp,
                         // M566: 標準歌詞ではキーワード色付けをしない
-                        lineHeight = if (isFocusedLine) 48.sp else 34.sp,
-                        maxLines = Int.MAX_VALUE
+                        lineHeight = lineHeightSp.sp,
+                        maxLines = Int.MAX_VALUE,
+                        // M664: 行タップでその行へ移動（止まっていたら再生も始める）
+                        onTap = {
+                            onSeek((lines[idx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
+                            if (!isPlaying) onPlayPause()
+                        }
                     )
                 } else {
                     FuriganaPlainText(
                         text = lines[idx].text,
                         enFontFamily = enFontFamily,
-                        color = if (isFocusedLine) Color.White else Color.White.copy(alpha = 0.92f * fade),
-                        fontSize = (if (isFocusedLine) 26f else 15f).sp,
-                        fontWeight = if (isFocusedLine) lyricWeight else FontWeight.Normal,
+                        color = Color.White.copy(alpha = lineAlpha),
+                        fontSize = lineFontSp.sp,
+                        fontWeight = if (focusT > 0.5f) lyricWeight else FontWeight.Normal,
                         fontFamily = fontFamily,
-                        lineHeight = if (isFocusedLine) 48.sp else 34.sp,
+                        lineHeight = lineHeightSp.sp,
                         shadow = if (accentGlow && isFocusedLine) Shadow(color = accentColor, blurRadius = 14f) else null,
-                        accentColor = accentColor
+                        accentColor = accentColor,
+                        // M664: 行タップでその行へ移動（止まっていたら再生も始める）
+                        onTap = {
+                            onSeek((lines[idx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
+                            if (!isPlaying) onPlayPause()
+                        }
                     )
                 }
                 if (idx == browsePlayingIdx) {
@@ -4434,29 +4435,6 @@ fun LyricsBrowseOverlay(
                 }
             }
         }
-        if (isLandscapeList && !isFullscreen && lines.isNotEmpty()) {
-            // 横画面: 「移動」ボタンは右端のボタン列の左に固定し、選択中の行へ移動する
-            Box(
-                modifier = Modifier
-                    .offset(
-                        x = (browseWidthDp - 88f).dp,
-                        y = (centerYDp - 21f).dp
-                    )
-                    .zIndex(95f)
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.30f))
-                    .pressScale()
-                    .clickable {
-                        // 止まっているときは、移動と同時に再生も始める
-                        onSeek((lines[focusedIdx].timeMs - lyricOffsetMs).coerceAtLeast(0L))
-                        if (!isPlaying) onPlayPause()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                LucideIcon(LucidePlay, size = 24.dp, color = Color.White)
-            }
-        }
     }
     // ヘッダー（アートワーク＋曲名／再検索／編集／閉じる）: フェードマスクの外（ルートBox直下）に置く
     // 没入中（isFullscreen）はヘッダーを隠す
@@ -4504,6 +4482,19 @@ fun LyricsBrowseOverlay(
         ) {
             LucideIcon(LucideMenu, size = 26.dp, color = if (showBrowseMenu) accentColor else Color.White.copy(alpha = 0.85f))
         }
+        // M664: 横画面の同期ボタン（磁石・背景なし）は右下
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 20.dp, bottom = 42.dp)
+                .zIndex(95f)
+                .size(52.dp)
+                .pressScale()
+                .clickable { FuriganaState.suppressFollow = false; follow = true },
+            contentAlignment = Alignment.Center
+        ) {
+            LucideIcon(LucideMagnet, size = 26.dp, color = if (follow) accentColor else Color.White.copy(alpha = 0.85f))
+        }
     }
     if (!showTimingEditor) Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -4512,19 +4503,7 @@ fun LyricsBrowseOverlay(
             .padding(bottom = 88.dp)
             .zIndex(95f)
     ) {
-        if (!follow) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF263238))
-                    .pressScale()
-                    .clickable { FuriganaState.suppressFollow = false; follow = true }
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
-            ) {
-                Text("同期", color = accentColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-        }
+        // M664: 同期ボタンは左下の磁石（下のRow、ハンバーガーと対称）に移した
         if (showOffsetPanel) {
             // タイミング調整ポップアップ
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
@@ -4943,6 +4922,19 @@ fun LyricsBrowseOverlay(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.Top
         ) {
+            // M664: 同期ボタン（磁石・背景なし）。左下でハンバーガーと対称。
+            // ずれている（追従していない）ときは白、同期追従中はアクセントカラー
+            if (!isFullscreen && !isLandscape) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .pressScale()
+                    .clickable { FuriganaState.suppressFollow = false; follow = true },
+                contentAlignment = Alignment.Center
+            ) {
+                LucideIcon(LucideMagnet, size = 26.dp, color = if (follow) accentColor else Color.White.copy(alpha = 0.85f))
+            }
+            }
             Spacer(modifier = Modifier.weight(1f))
             // ハンバーガーメニュー（ラベルなし）: 没入中は隠す。横画面では左下（マイクの隣）に別に出す
             if (!isFullscreen && !isLandscape) {
