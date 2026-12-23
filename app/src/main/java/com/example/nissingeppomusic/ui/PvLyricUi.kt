@@ -78,7 +78,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -4297,18 +4296,7 @@ fun LyricsBrowseOverlay(
     if (!showTimingEditor) BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.30f to Color.Black,
-                        0.86f to Color.Black,
-                        1f to Color.Transparent
-                    ),
-                    blendMode = BlendMode.DstIn
-                )
-            }
+            // M678: 画面端はフェードマスクではなく行ごとのぼかしで消す（下の blurRadius 参照）
             .zIndex(90f)
             .pointerInput(lines.size) {
                 awaitPointerEventScope {
@@ -4329,7 +4317,7 @@ fun LyricsBrowseOverlay(
                                 browseLastTouchMs = System.currentTimeMillis()
                                 done = true
                                 if (moved && abs(velocityPx) > 60f) {
-                                    val linePx = 48f * density
+                                    val linePx = 56f * density
                                     val vLines = (-velocityPx / linePx) * dirSign
                                     scope.launch { scrollAnim.animateDecay(vLines, exponentialDecay()) }
                                 }
@@ -4346,7 +4334,7 @@ fun LyricsBrowseOverlay(
                                         follow = false
                                     }
                                     if (moved) {
-                                        val linePx = 48f * density
+                                        val linePx = 56f * density
                                         val delta = (-dy / linePx) * dirSign
                                         val target = (scrollAnim.value + delta).coerceIn(0f, maxPos)
                                         scope.launch { scrollAnim.snapTo(target) }
@@ -4366,7 +4354,7 @@ fun LyricsBrowseOverlay(
         val lineHeightsPx = remember { mutableStateMapOf<Int, Int>() }
         fun stepDp(i: Int): Float {
             val hPx = lineHeightsPx[i]
-            return if (hPx != null) hPx / densityNow.density else 34f
+            return if (hPx != null) hPx / densityNow.density else 42f
         }
         val baseIdx = floor(virtualPos).toInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         val fracPart = virtualPos - floor(virtualPos)
@@ -4396,16 +4384,52 @@ fun LyricsBrowseOverlay(
             // M669: ハイライトはスクロール中心ではなく同期中の行（メイン＋重なるコーラス）
             val lineActive = idx == browsePlayingIdx || isLyricLineActive(lines, idx, browsePosMs)
             val isFocusedLine = idx == browsePlayingIdx || idx == browseChorusIdx
-            val fade = (1f - (abs(relPos) - 4f) / 3f).coerceIn(0f, 1f)
-            val myHeightDp = (lineHeightsPx[idx]?.let { it / densityNow.density } ?: 34f)
+            // M678: 端は薄くするのではなくぼかす。中心から離れるほど強くぼかし、
+            // 描画範囲の外へ出る直前だけ僅かに薄くして出現・消滅の段差を消す
+            val edgeT = ((abs(relPos) - 3.5f) / 3.5f).coerceIn(0f, 1f)
+            val blurRadiusDp = edgeT * edgeT * 7f
+            val fade = (1f - (abs(relPos) - 6.2f) / 1.3f).coerceIn(0f, 1f)
+            val myHeightDp = (lineHeightsPx[idx]?.let { it / densityNow.density } ?: 42f)
             // M664: スナップをなくし、中心に近づくにつれて滑らかに大きくなるだけにする
             // M664/M669: スナップなし。大きさは同期中の行からの距離で滑らかに補間する
             val mainFocusT = if (browsePlayingIdx >= 0) (1f - abs(idx - playFocusAnim.value)).coerceIn(0f, 1f) else 0f
             val chorusFocusT = if (browseChorusIdx >= 0) (1f - abs(idx - browseChorusIdx.toFloat())).coerceIn(0f, 1f) else 0f
             val focusT = maxOf(mainFocusT, chorusFocusT)
             val lineFontSp = 15f + 11f * focusT
-            val lineHeightSp = 34f + 14f * focusT
+            val lineHeightSp = 42f + 14f * focusT
             val lineAlpha = (0.92f + 0.08f * focusT) * fade
+            // M678: 進行バーは行の下の細線ではなく、文字の後ろを超薄く左から塗る背景にする
+            val lineStartP = lyricLineStartMs(lines[idx])
+            val lineEndP = lyricLineEndMs(lines, idx)
+            var barAnchorPos by remember(idx) { mutableStateOf(LyricWipeClock.estimate(System.currentTimeMillis(), positionMs + lyricOffsetMs)) }
+            var barAnchorWall by remember(idx) { mutableStateOf(System.currentTimeMillis()) }
+            var barFrameMs by remember(idx) { mutableStateOf(System.currentTimeMillis()) }
+            if (lineActive) {
+                LaunchedEffect(positionMs, lyricOffsetMs) {
+                    val nowMs = System.currentTimeMillis()
+                    val reported = positionMs + lyricOffsetMs
+                    val curEst = barAnchorPos + (nowMs - barAnchorWall).coerceIn(0L, 500L)
+                    barAnchorPos = if (reported < curEst && curEst - reported <= 800L) curEst else reported
+                    barAnchorWall = nowMs
+                    LyricWipeClock.update(barAnchorPos, barAnchorWall)
+                }
+                LaunchedEffect(idx) {
+                    var barLastWriteMs = 0L
+                    while (true) {
+                        withFrameMillis {
+                            val now = System.currentTimeMillis()
+                            if (now - barLastWriteMs >= 41L) {
+                                val prevEst = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 500L)
+                                val nextEst = barAnchorPos + (now - barAnchorWall).coerceIn(0L, 500L)
+                                if (nextEst != prevEst) {
+                                    barFrameMs = now
+                                    barLastWriteMs = now
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Column(
                 modifier = Modifier
                     .offset(
@@ -4415,6 +4439,19 @@ fun LyricsBrowseOverlay(
                     .fillMaxWidth(
                         if (isLandscapeList) ((listRightDp - listLeftDp) / browseWidthDp).coerceIn(0.3f, 0.9f)
                         else 0.85f
+                    )
+                    .then(if (blurRadiusDp > 0.05f) Modifier.blur(blurRadiusDp.dp) else Modifier)
+                    .then(
+                        if (lineActive) Modifier.drawWithContent {
+                            val estP = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 500L)
+                            val frac = ((estP - lineStartP).toFloat() / (lineEndP - lineStartP).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                            // 本当に超薄く（alpha 0.06）
+                            drawRect(
+                                color = (if (lines[idx].chorus) subColor else accentColor).copy(alpha = 0.06f),
+                                size = Size(size.width * frac, size.height)
+                            )
+                            drawContent()
+                        } else Modifier
                     )
                     .onGloballyPositioned { lineHeightsPx[idx] = it.size.height }
             ) {
@@ -4462,58 +4499,6 @@ fun LyricsBrowseOverlay(
                             if (!isPlaying) onPlayPause()
                         }
                     )
-                }
-                if (lineActive) {
-                    // 再生中の行には進行バーを付ける（文字同期の行も、カラオケ色付けと併せて出す）
-                    val lineStartP = lyricLineStartMs(lines[idx])
-                    val lineEndP = lyricLineEndMs(lines, idx)
-                    // ワイプと同じく、届いた位置をアンカーに経過時間で外挿して毎フレーム進める
-                    var barAnchorPos by remember(idx) { mutableStateOf(LyricWipeClock.estimate(System.currentTimeMillis(), positionMs + lyricOffsetMs)) }
-                    var barAnchorWall by remember(idx) { mutableStateOf(System.currentTimeMillis()) }
-                    LaunchedEffect(positionMs, lyricOffsetMs) {
-                        val nowMs = System.currentTimeMillis()
-                        // ワイプと同じ単調増加ガード（報告値のブレでバーが前後に揺れるのを防ぐ）
-                        val reported = positionMs + lyricOffsetMs
-                        val curEst = barAnchorPos + (nowMs - barAnchorWall).coerceIn(0L, 500L)
-                        barAnchorPos = if (reported < curEst && curEst - reported <= 800L) curEst else reported
-                        barAnchorWall = nowMs
-                        LyricWipeClock.update(barAnchorPos, barAnchorWall)
-                    }
-                    var barFrameMs by remember { mutableStateOf(System.currentTimeMillis()) }
-                    LaunchedEffect(idx) {
-                        var barLastWriteMs = 0L
-                        while (true) {
-                            withFrameMillis {
-                                // 外挿した再生位置が変わっていない間は状態を書かない（無駄な再描画を止める）
-                                // 描画更新は24fps（約41ms間隔）に間引く
-                                val now = System.currentTimeMillis()
-                                if (now - barLastWriteMs >= 41L) {
-                                    val prevEst = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 500L)
-                                    val nextEst = barAnchorPos + (now - barAnchorWall).coerceIn(0L, 500L)
-                                    if (nextEst != prevEst) {
-                                        barFrameMs = now
-                                        barLastWriteMs = now
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp).height(3.dp)
-                            .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp))
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(3.dp)
-                                .graphicsLayer {
-                                    scaleX = run {
-                                        val estP = barAnchorPos + (barFrameMs - barAnchorWall).coerceIn(0L, 500L)
-                                        ((estP - lineStartP).toFloat() / (lineEndP - lineStartP).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-                                    }
-                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                                }
-                                .background(if (lines[idx].chorus) subColor else accentColor, RoundedCornerShape(2.dp))
-                        )
-                    }
                 }
                 // 翻訳ONのときは、各行の下に小さく対訳を添える
                 if (translationEnabled) {
@@ -4796,8 +4781,16 @@ fun LyricsBrowseOverlay(
                 properties = DialogProperties(usePlatformDefaultWidth = false)
             ) {
                 DialogBlurBehind()
+                // M678: ダイアログ窓を画面いっぱいに広げ、円盤の下の余白でも回せるようにする。
+                // 見た目（430dpの箱が中央）は変えず、下の帯だけタッチを受け付ける
+                val menuListStyle = remember { AppPreferenceManager(toastCtx).getUiStylePopup() == "list" }
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val menuTopPadDp = ((maxHeight.value - 430f) / 2f).coerceAtLeast(0f)
+                val menuScreenWidthDp = maxWidth.value
                 Box(
                     modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = menuTopPadDp.dp)
                         .fillMaxWidth(0.94f)
                         .height(430.dp)
                         .clip(RoundedCornerShape(24.dp))
@@ -4824,7 +4817,6 @@ fun LyricsBrowseOverlay(
                     // M496fix: 歌詞メニューの円盤にも円盤3Dの傾き（27度）を付ける。
                     // この関数には傾き値（State）が渡されていないため、設定の有効/無効だけを見て静的な傾きにする
                     val menuDisc3d = remember { AppPreferenceManager(toastCtx).isDisc3dEnabled() }
-                    val menuListStyle = remember { AppPreferenceManager(toastCtx).getUiStylePopup() == "list" }
                     if (menuListStyle) {
                         // リスト式（M514。UIの形=ポップアップのリスト式に追随）: カテゴリを見出しに、
                         // その配下のアクションを行として並べる。タップで円盤と同じ run() を実行する
@@ -5012,6 +5004,50 @@ fun LyricsBrowseOverlay(
                         }
                     }
                     }
+                }
+                // M678: 円盤の下の帯（従来はダイアログ外でタッチが届かなかった場所）でも
+                // 左右の円を回せるようにする。中心は帯の上177dpにあるので中心Yは負値で渡す
+                if (!menuListStyle && menuTopPadDp > 0f) {
+                    val stripDensity = LocalDensity.current.density
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(menuTopPadDp.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            DiscTouchHalf(
+                                state = menuDiscState,
+                                isRight = false,
+                                radiusPx = 165f * stripDensity,
+                                isReverseScroll = { AppPreferenceManager(toastCtx).isReverseScroll() },
+                                modifier = Modifier.fillMaxSize(),
+                                onHoldingChanged = { menuLeftHeld = it },
+                                discCenterXPx = (menuScreenWidthDp * 0.03f - 80f) * stripDensity,
+                                discCenterYPx = -177f * stripDensity,
+                                onItemTap = { idx -> menuDiscState.animateToIndex(idx); menuFocusIdx = idx; menuActionFocusIdx = 0; menuDescFromAction = false }
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            DiscTouchHalf(
+                                state = menuActionDiscState,
+                                isRight = true,
+                                radiusPx = 165f * stripDensity,
+                                isReverseScroll = { AppPreferenceManager(toastCtx).isReverseScroll() },
+                                modifier = Modifier.fillMaxSize(),
+                                discCenterXPx = (menuScreenWidthDp * 0.47f + 80f) * stripDensity,
+                                discCenterYPx = -177f * stripDensity,
+                                onItemTap = { idx ->
+                                    menuEntries.getOrNull(menuFocusIdx)?.actions?.getOrNull(idx)?.let { a ->
+                                        menuActionDiscState.animateToIndex(idx)
+                                        a.run()
+                                        if (!a.keepOpen) showBrowseMenu = false
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
                 }
             }
         }
