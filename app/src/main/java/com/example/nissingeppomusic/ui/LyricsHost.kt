@@ -294,8 +294,8 @@ fun BoxScope.LyricsBrowseChrome(
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
+                .align(if (chromeLandscape) Alignment.BottomStart else Alignment.BottomCenter)
+                .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
                 .padding(bottom = bottomPaddingDp + 100.dp)
                 .zIndex(300f),
             contentAlignment = Alignment.Center
@@ -303,7 +303,9 @@ fun BoxScope.LyricsBrowseChrome(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF263238))
+                    // M683: 詳細設定ボタンは半透明に
+                    .background(Color(0xFF263238).copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(999.dp))
                     .pressScale()
                     .clickable { onOpenKaraokeSettings() },
                 contentAlignment = Alignment.Center
@@ -349,7 +351,7 @@ fun BoxScope.LyricsBrowseChrome(
                                     else -> { exitKaraokeMode(); browsePvMode = true }
                                 }
                             }
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                            .padding(horizontal = if (chromeLandscape) 10.dp else 18.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LucideIcon(
@@ -369,9 +371,9 @@ fun BoxScope.LyricsBrowseChrome(
             }
         }
         if (chromeLandscape) {
-            // 横画面: 左ペイン（幅30%）の中央に揃える
+            // M683: 横画面2カラムの左カラム内、ヘッダー＋再生バーの下に置く
             Box(
-                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(0.30f).padding(top = topPaddingDp + 48.dp).zIndex(300f),
+                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).padding(top = topPaddingDp + 152.dp).zIndex(300f),
                 contentAlignment = Alignment.TopCenter
             ) { pillContent() }
         } else {
@@ -448,8 +450,8 @@ fun BoxScope.LyricsBrowseChrome(
                 accentColor = accentColor,
                 sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
                 modifier = if (chromeLandscape) {
-                    // 横画面も上部に全幅で出す（M415。左ペイン配置は廃止）
-                    Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 56.dp)
+                    // M683: 横画面2カラムの左カラムに収める
+                    Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).zIndex(300f).padding(start = 20.dp, top = topPaddingDp + 16.dp, end = 8.dp)
                 } else {
                     Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
                 }
@@ -476,8 +478,8 @@ fun BoxScope.LyricsBrowseChrome(
             accentColor = accentColor,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .padding(start = 28.dp, end = 28.dp, top = topPaddingDp + if (chromeLandscape) 104.dp else 122.dp)
+                .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
+                .padding(start = if (chromeLandscape) 20.dp else 28.dp, end = if (chromeLandscape) 12.dp else 28.dp, top = topPaddingDp + if (chromeLandscape) 104.dp else 122.dp)
                 .zIndex(295f)
         )
     }
@@ -864,6 +866,13 @@ fun LyricsBrowseLayer(
             // PVの歌詞は画面の縦中央に置く（従来は上から195dp固定で、上寄りになっていた）
             val browsePvTopDp = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f - 75f).dp.coerceAtLeast(0.dp)
             if (browsePvLines != null) {
+                // M683: 横画面2カラムではPVは右64%。没入では全画面
+                val pvConfig = androidx.compose.ui.platform.LocalConfiguration.current
+                val pvTwoColumn = pvConfig.screenWidthDp > pvConfig.screenHeightDp && !browseFullscreenState.value
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                        .padding(start = if (pvTwoColumn) (pvConfig.screenWidthDp * 0.36f).dp else 0.dp)
+                ) {
                 LyricsPvLayer(
                     lines = browsePvLines,
                     positionMs = activePositionMs,
@@ -872,7 +881,7 @@ fun LyricsBrowseLayer(
                     fontFamily = lyricsFontFamily,
                     accentColor = accentColor,
                     subColor = effectiveSub,
-                    screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat(),
+                    screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat() * if (pvTwoColumn) 0.64f else 1f,
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
                     pvTopDp = browsePvTopDp,
@@ -899,6 +908,7 @@ fun LyricsBrowseLayer(
                     songArtist = activeArtist,
                     songSubTitle = activeTitleEn
                 )
+                }
             }
         } else if (!karaokeMode) {
         LyricsBrowseOverlayHost(
