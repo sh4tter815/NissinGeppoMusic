@@ -4252,7 +4252,7 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 64.dp)
+                .padding(bottom = 64.dp, start = if (isLandscape && !isFullscreen) (browseConfig.screenWidthDp * 0.36f).dp else 0.dp)
                 .zIndex(91f)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White.copy(alpha = 0.10f))
@@ -4279,16 +4279,18 @@ fun LyricsBrowseOverlay(
     val browseChorusIdx = if (isUntimedLines(lines)) -1 else lines.indices.lastOrNull {
         lines[it].chorus && isLyricLineActive(lines, it, browsePosMs)
     } ?: -1
+    // M683: 行切り替わりのスクロールは緩急をはっきり付ける（easeOutQuint寄り、少し長め）
     LaunchedEffect(browsePlayingIdx) {
         if (browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != playFocusAnim.value) {
-            playFocusAnim.animateTo(browsePlayingIdx.toFloat(), tween(durationMillis = 300, easing = FastOutSlowInEasing))
+            playFocusAnim.animateTo(browsePlayingIdx.toFloat(), tween(durationMillis = 550, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
         }
     }
     LaunchedEffect(browsePlayingIdx, follow) {
         if (!showTimingEditor && follow && browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != scrollAnim.value) {
+            val dist = kotlin.math.abs(browsePlayingIdx.toFloat() - scrollAnim.value)
             scrollAnim.animateTo(
                 browsePlayingIdx.toFloat(),
-                tween(durationMillis = 300, easing = FastOutSlowInEasing)
+                tween(durationMillis = if (dist > 1.5f) 700 else 550, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
             )
         }
     }
@@ -4372,11 +4374,13 @@ fun LyricsBrowseOverlay(
             return acc - fracPart * ((stepDp(baseIdx) + stepDp(baseIdx + 1)) / 2f) + focusSpread
         }
         val browseWidthDp = maxWidth.value
-        // 横画面も「上部に共通ヘッダー＋下に歌詞」の全幅レイアウトに統一する（M415）。
-        // 右端のボタン列（✕／没入／横画面）の分だけ右を空ける。没入中は歌詞だけを全幅に出す
+        // M683: 横画面は2カラム。左36%にヘッダー・再生・タブ、右64%が歌詞領域。
+        // 没入（isFullscreen）では2カラムを解除して歌詞を全画面に出す
         val isLandscapeList = browseWidthDp > maxHeight.value
-        val listLeftDp = 40f
-        val listRightDp = if (isLandscapeList && !isFullscreen) browseWidthDp - 96f else browseWidthDp
+        val twoColumn = isLandscapeList && !isFullscreen
+        val listLeftDp = if (twoColumn) browseWidthDp * 0.36f + 24f else 40f
+        val listRightDp = if (twoColumn) browseWidthDp - 96f else browseWidthDp
+        val progressMeasurer = rememberTextMeasurer()
         val firstIdx = maxOf(0, floor(virtualPos - 7f).toInt())
         val lastIdx = minOf(lines.size - 1, ceil(virtualPos + 7f).toInt())
         for (idx in firstIdx..lastIdx) {
@@ -4430,6 +4434,28 @@ fun LyricsBrowseOverlay(
                     }
                 }
             }
+            // M683: 進行の塗りは列幅ではなく実際のテキスト幅で終える。
+            // 列幅いっぱいに塗ると右端が文字の先（画面外寄り）まで伸びて速く見える
+            val progressTextWidthPx = if (lineActive) {
+                val colWidthDp = if (isLandscapeList) (listRightDp - listLeftDp) else browseWidthDp * 0.85f
+                val maxPx = with(densityNow) { colWidthDp.dp.roundToPx() }.coerceAtLeast(1)
+                try {
+                    val measured = progressMeasurer.measure(
+                        lyricMixedFontText(lines[idx].text, enFontFamily),
+                        TextStyle(
+                            fontSize = lineFontSp.sp,
+                            fontWeight = if (focusT > 0.5f) lyricWeight else FontWeight.Normal,
+                            fontFamily = fontFamily,
+                            letterSpacing = 1.0.sp,
+                            lineHeight = lineHeightSp.sp
+                        ),
+                        constraints = Constraints(maxWidth = maxPx)
+                    )
+                    (0 until measured.lineCount).maxOfOrNull { measured.getLineRight(it) } ?: measured.size.width.toFloat()
+                } catch (e: Exception) {
+                    maxPx.toFloat()
+                }
+            } else 0f
             Column(
                 modifier = Modifier
                     .offset(
@@ -4448,7 +4474,7 @@ fun LyricsBrowseOverlay(
                             // 本当に超薄く（alpha 0.06）
                             drawRect(
                                 color = (if (lines[idx].chorus) subColor else accentColor).copy(alpha = 0.06f),
-                                size = Size(size.width * frac, size.height)
+                                size = Size(minOf(size.width, progressTextWidthPx) * frac, size.height)
                             )
                             drawContent()
                         } else Modifier
@@ -4541,9 +4567,11 @@ fun LyricsBrowseOverlay(
             status = SongHeaderStatus.NOW_PLAYING,
             accentColor = accentColor,
             sourceApp = sourceApp,
-            modifier = if (isLandscape) {
-                // 横画面も上部に全幅で出す（M415。左ペイン配置は廃止）
-                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(if (showTimingEditor) 401f else 96f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = if (showTimingEditor) 20.dp else 56.dp)
+            modifier = if (isLandscape && !showTimingEditor) {
+                // M683: 横画面2カラムの左カラムに収める（タイミング作成中は従来どおり全幅）
+                Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).zIndex(96f).padding(start = 20.dp, top = topPaddingDp + 16.dp, end = 8.dp)
+            } else if (isLandscape) {
+                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(401f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 20.dp)
             } else {
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(if (showTimingEditor) 401f else 96f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = if (showTimingEditor) 20.dp else 56.dp)
             }
@@ -4555,7 +4583,7 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = (browseConfig.screenWidthDp * 0.15f + 8f).dp, bottom = 42.dp)
+                .padding(start = 20.dp, bottom = 42.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .pressScale()
@@ -5866,8 +5894,10 @@ fun KaraokeTelopOverlay(
                 onFavoriteClick = onFavoriteClick,
                 status = SongHeaderStatus.NOW_PLAYING,
                 accentColor = accentColor,
-                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f)
-                    .padding(start = 28.dp, top = topPaddingDp + if (isLandscape) 16.dp else 48.dp, end = 56.dp)
+                modifier = Modifier.align(Alignment.TopStart)
+                    .then(if (isLandscape && !isFullscreen) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
+                    .zIndex(96f)
+                    .padding(start = if (isLandscape && !isFullscreen) 20.dp else 28.dp, top = topPaddingDp + if (isLandscape) 16.dp else 48.dp, end = if (isLandscape && !isFullscreen) 8.dp else 56.dp)
             )
         }
         // 操作系（キー／スピード／ボーカルキャンセル）の本体（M415）。
@@ -6025,7 +6055,9 @@ fun KaraokeTelopOverlay(
         }
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
-        val widthDp = if (isLandscape) maxWidth.value - 128f else maxWidth.value
+        // M683: 横画面2カラムではテロップは右64%の中。没入では全画面
+        val karaokeTwoColumn = isLandscape && !isFullscreen
+        val widthDp = if (karaokeTwoColumn) maxWidth.value * 0.64f - 128f else if (isLandscape) maxWidth.value - 128f else maxWidth.value
         // M669: メインとバックコーラスが重なったら、上下スロットに両方を入れて同時に塗る
         val telopMainIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { !it.chorus && lyricLineStartMs(it) <= pos }
         val telopChorusIdx = if (isUntimedLines(lines)) -1 else lines.indices.lastOrNull {
@@ -6088,7 +6120,8 @@ fun KaraokeTelopOverlay(
             // タイトルコールは PV と同じものを使う（M438）: 曲名は通常のPV行と同じ文字バラバラアニメで出し、
             // アーティスト名と英題は下に小さくフェードで出す。旧カラオケ専用の中央タイトル＋右下クレジットは廃止
             Column(
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(start = 32.dp, end = 32.dp),
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth()
+                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else 32.dp, end = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 PvLyricLine(
@@ -6097,7 +6130,7 @@ fun KaraokeTelopOverlay(
                     baseSeed = Math.floorMod(title.hashCode(), 997),
                     fontFamily = fontFamily,
                     accentColor = accentColor,
-                    screenWidthDp = telopStageWidthDp,
+                    screenWidthDp = if (karaokeTwoColumn) telopStageWidthDp * 0.64f else telopStageWidthDp,
                     bigText = true,
                     singleLine = true,
                     titleCallSplit = true,
@@ -6135,7 +6168,8 @@ fun KaraokeTelopOverlay(
         if (inKaraokeInterlude) {
             PvInterludeArt(
                 accentColor = accentColor,
-                modifier = Modifier.align(Alignment.Center).fillMaxWidth().padding(start = 32.dp, end = 32.dp).height(230.dp),
+                modifier = Modifier.align(Alignment.Center).fillMaxWidth()
+                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else 32.dp, end = 32.dp).height(230.dp),
                 isPlaying = isPlaying
             )
         }
@@ -6165,12 +6199,11 @@ fun KaraokeTelopOverlay(
         val bottomMaxLines = (if (topIsCurrentTelop) otherAllocTelop else curAllocTelop).coerceAtLeast(1)
         Column(
             modifier = (if (isLandscape) {
-                // 横画面（M415）: テロップは全幅に出し、上下スロットの左右ずらしは維持。
-                // 右端のボタン列と左下の操作ボタンの分だけ余白を取り、表示中心を少し上へ寄せる
+                // M683: 横画面2カラムでは右カラムにテロップ。没入では全幅（右ボタン列分だけ空ける）
                 Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxWidth()
-                    .padding(start = 32.dp, end = 96.dp, bottom = 96.dp)
+                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else 32.dp, end = 96.dp, bottom = if (karaokeTwoColumn) 0.dp else 96.dp)
             } else {
                 // 縦画面（M483）: 操作パネル表示時は下に余白を取り、テロップの中心を上へ逃がす
                 // （折り返して背が伸びても下のパネルに被らないように）
