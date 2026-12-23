@@ -4151,7 +4151,8 @@ fun LyricsBrowseOverlay(
             }
         }
     // M234: 取得した歌詞の同期種別（単語同期／行同期）とソースをチップで表示（旧: 「歌詞ソース: ○○」の地の文）
-    if (lines.isNotEmpty() && !isFullscreen) {
+    // M663: タイミング作成中は歌詞ウィンドウの要素を描かない（軽量化＋余計なボタン防止）
+    if (lines.isNotEmpty() && !isFullscreen && !showTimingEditor) {
         val syncLabel = when {
             lines.any { it.words.isNotEmpty() } -> "単語同期"
             isUntimedLines(lines) -> "同期なし"
@@ -4182,7 +4183,7 @@ fun LyricsBrowseOverlay(
     // 同期モード中は再生中の行へ自動で追従する
     val browsePlayingIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { (it.words.firstOrNull()?.startMs ?: it.timeMs) <= positionMs + lyricOffsetMs }
     LaunchedEffect(browsePlayingIdx, follow) {
-        if (follow && browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != scrollAnim.value) {
+        if (!showTimingEditor && follow && browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != scrollAnim.value) {
             scrollAnim.animateTo(
                 browsePlayingIdx.toFloat(),
                 tween(durationMillis = 300, easing = FastOutSlowInEasing)
@@ -4190,7 +4191,7 @@ fun LyricsBrowseOverlay(
         }
     }
     // M584: 数秒後の自動同期再開は廃止。同期ボタンでだけ再開する
-    BoxWithConstraints(
+    if (!showTimingEditor) BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawWithContent {
@@ -4472,6 +4473,8 @@ fun LyricsBrowseOverlay(
             isFavorite = isFavorite,
             accentGlow = accentGlow,
             onFavoriteClick = onFavoriteClick,
+            // M663: タイミング作成中は✕を♡の横に出す
+            onCloseClick = if (showTimingEditor) ({ showTimingEditor = false }) else null,
             sampleRateHz = sampleRateHz,
             bitsPerSample = bitsPerSample,
             bitrateKbps = bitrateKbps,
@@ -4480,15 +4483,15 @@ fun LyricsBrowseOverlay(
             sourceApp = sourceApp,
             modifier = if (isLandscape) {
                 // 横画面も上部に全幅で出す（M415。左ペイン配置は廃止）
-                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 56.dp)
+                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(if (showTimingEditor) 401f else 96f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = if (showTimingEditor) 20.dp else 56.dp)
             } else {
-                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(96f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
+                Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(if (showTimingEditor) 401f else 96f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = if (showTimingEditor) 20.dp else 56.dp)
             }
         )
     }
     // ✕／没入／横画面ボタンは LyricsBrowseChrome 側（標準・PV共通の位置）に移した
     // 横画面: ☰は左下（カラオケのマイクボタンの隣）に置く
-    if (!isFullscreen && isLandscape) {
+    if (!isFullscreen && isLandscape && !showTimingEditor) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -4502,7 +4505,7 @@ fun LyricsBrowseOverlay(
             LucideIcon(LucideMenu, size = 26.dp, color = if (showBrowseMenu) accentColor else Color.White.copy(alpha = 0.85f))
         }
     }
-    Column(
+    if (!showTimingEditor) Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .align(Alignment.BottomCenter)
@@ -4955,7 +4958,7 @@ fun LyricsBrowseOverlay(
             }
         }
         // 文字設定ポップアップ（白枠線／太字／太字の範囲をまとめたもの）
-        if (showTextSettings) {
+        if (showTextSettings && !showTimingEditor) {
             BlurDialog(onDismissRequest = { showTextSettings = false }) {
                 BlurDialogTitle(text = "文字設定", onClose = { showTextSettings = false })
                 Spacer(modifier = Modifier.height(14.dp))
@@ -4991,7 +4994,7 @@ fun LyricsBrowseOverlay(
             }
         }
         // 表示設定ポップアップ（ランチャー表示／再生中ページ表示をまとめたもの）
-        if (showDisplaySettings) {
+        if (showDisplaySettings && !showTimingEditor) {
             BlurDialog(onDismissRequest = { showDisplaySettings = false }) {
                 BlurDialogTitle(text = "表示設定", onClose = { showDisplaySettings = false })
                 Spacer(modifier = Modifier.height(14.dp))
@@ -5059,6 +5062,7 @@ fun LyricsBrowseOverlay(
                     onSaveInApp = { text -> onSaveEditedLyrics?.invoke(text) },
                     onSaveLocal = onSaveLocalLrc,
                     onPublish = { text, report -> onPublishLyrics?.invoke(text, report) },
+                    showOwnClose = isFullscreen || trackTitle.isBlank(),
                     onClose = { showTimingEditor = false }
                 )
             }
