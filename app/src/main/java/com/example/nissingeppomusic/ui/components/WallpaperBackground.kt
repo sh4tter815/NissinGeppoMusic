@@ -58,7 +58,9 @@ fun WallpaperBackground(
     // 背景画像の切り取り範囲（曲ごと、M593）: 中心位置の偏り(-1..1)と拡大率
     cropFocusX: Float = 0f,
     cropFocusY: Float = 0f,
-    cropZoom: Float = 1f
+    cropZoom: Float = 1f,
+    // M669: 横向き全体表示（切り抜かず fit で全体を出す）
+    cropFitWhole: Boolean = false
 ) {
     val context = LocalContext.current
     val prefManager = remember { AppPreferenceManager(context) }
@@ -105,14 +107,20 @@ fun WallpaperBackground(
     Box(modifier = modifier.fillMaxSize()) {
         if (currentAlbumArt != null && artworkBackgroundStyle == "raw") {
             // アートワークそのものを背景にする（再生中の曲の画像をそのまま敷く）
+            // M669: 横向き全体表示では切り抜かず fit。余白は抽出背景色で埋める
+            if (cropFitWhole) {
+                Box(modifier = Modifier.fillMaxSize().background(dynamicBackground ?: Color(0xFF0B101D)))
+            }
             Image(
                 bitmap = currentAlbumArt.asImageBitmap(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(cropFocusX.coerceIn(-1f, 1f), cropFocusY.coerceIn(-1f, 1f)),
+                contentScale = if (cropFitWhole) ContentScale.Fit else ContentScale.Crop,
+                alignment = if (cropFitWhole) androidx.compose.ui.Alignment.Center
+                    else androidx.compose.ui.BiasAlignment(cropFocusX.coerceIn(-1f, 1f), cropFocusY.coerceIn(-1f, 1f)),
                 modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = cropZoom.coerceIn(1f, 3f)
-                    scaleY = cropZoom.coerceIn(1f, 3f)
+                    val z = if (cropFitWhole) 1f else cropZoom.coerceIn(1f, 3f)
+                    scaleX = z
+                    scaleY = z
                 }
             )
             Box(
