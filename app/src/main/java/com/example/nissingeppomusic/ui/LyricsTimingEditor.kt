@@ -229,6 +229,23 @@ private fun LineNavChevron(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** M682: 行の両端に置く左右カーソル（◀ ▶）。上下の∧∨と合わせて十字カーソルのイメージ */
+@Composable
+private fun RowCursorBtn(left: Boolean, color: Color, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = if (enabled) 0.22f else 0.06f))
+            .pressScale().clickable(enabled = enabled) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        LucideIcon(
+            if (left) LucideChevronLeft else LucideChevronRight,
+            size = 24.dp,
+            color = if (enabled) color else Color.White.copy(alpha = 0.25f)
+        )
+    }
+}
+
 /**
  * 歌詞のタイミング作成エディタ。
  * テキスト確認 → タイミング（入る時に行同期／単語同期を選ぶ。単語だけでも可）→ プレビュー → 保存先を選んで保存。
@@ -312,7 +329,7 @@ fun LyricsTimingEditor(
     // コーラス側カーソル（コーラス行リスト内の位置と区切り位置）と、最後に打ったトラック
     var chLinePos by remember { mutableStateOf(0) }
     var chSeg by remember { mutableStateOf(0) }
-    var lastTrack by remember { mutableStateOf(0) } // 0=メイン、1=コーラス（戻る／歌い切ったの対象）
+    var lastTrack by remember { mutableStateOf(0) } // 0=メイン、1=コーラス（歌い切ったの対象。戻るはM682で分離）
     var curLine by remember { mutableStateOf(0) }
     // 再生中の行（打刻済みの時刻から推定。行リストと3行表示の「現在」タグ用）
     val playingIdx: Int = run {
@@ -525,84 +542,92 @@ fun LyricsTimingEditor(
         phase = idx
     }
 
-    // M677: 戻る／文字なし（単語なし）は上部（モード／区切りの並び）へ移したため、
-    // 処理をここに切り出し、押した時点の状態から対象を計算する（挙動は従来どおり）
-    fun undoTiming() {
-        if (timingMode == 0) {
-            val mainIndices = texts.indices.filter { it !in chorusSet }
-            val chorusIndices = texts.indices.filter { it in chorusSet }
-            val effCurLine = if (curLine in chorusSet)
-                mainIndices.firstOrNull { it >= curLine } ?: mainIndices.lastOrNull() ?: curLine
-            else curLine
-            // M669: 最後に打ったトラック側を戻す
-            if (lastTrack == 1 && chorusIndices.isNotEmpty()) {
-                val target = chorusIndices.asReversed().firstOrNull { stamps.getOrNull(it) != null }
-                if (target != null) {
-                    val m = stamps.toMutableList()
-                    m[target] = null
-                    stamps = m
-                    chLinePos = chorusIndices.indexOf(target).coerceAtLeast(0)
-                }
-            } else {
-                val target = (effCurLine downTo 0).firstOrNull { it !in chorusSet && stamps.getOrNull(it) != null }
-                if (target != null) {
-                    val m = stamps.toMutableList()
-                    m[target] = null
-                    stamps = m
-                    curLine = target
-                }
-            }
-            return
-        }
-        val targets = texts.indices.filter { it !in chorusSet }
-        if (targets.isEmpty()) return
-        val chorusTargets = texts.indices.filter { it in chorusSet }
-        val chWordLineIdx = chorusTargets.getOrNull(chLinePos.coerceIn(0, maxOf(0, chorusTargets.size - 1)))
-        val lineIdx = targets.getOrElse(wordLinePos.coerceIn(0, targets.size - 1)) { targets.last() }
-        val segs = segmentsOf(lineIdx)
-        // M669: 最後に打ったのがコーラス側ならコーラス側を戻す
-        if (lastTrack == 1 && chWordLineIdx != null) {
-            val chSegsNow = segmentsOf(chWordLineIdx)
-            if (chSeg == 0 && chLinePos > 0) {
-                chLinePos--
-                chSeg = (segmentsOf(chorusTargets[chLinePos]).size - 1).coerceAtLeast(0)
-            } else {
-                val m = wordStamps.toMutableMap()
-                val list = (m[chWordLineIdx] ?: List(chSegsNow.size) { null }).toMutableList()
-                val target = (chSeg downTo 0).firstOrNull { list.getOrNull(it) != null }
-                    ?: (chSegsNow.size - 1 downTo 0).firstOrNull { list.getOrNull(it) != null }
-                if (target != null) {
-                    list[target] = null
-                    m[chWordLineIdx] = list
-                    wordStamps = m
-                    endStamps[chWordLineIdx]?.let { ends ->
-                        endStamps = endStamps + (chWordLineIdx to (ends - target))
+    // M682: 行ごとの左右カーソル。左は戻る（直前の打刻を消してそこへ）、
+    // 右は打刻せずカーソルだけ次へ進める。track 0=メイン、1=コーラス
+    fun moveCursor(track: Int, dir: Int) {
+        if (dir < 0) {
+            // 左: カーソルを1つ戻し、戻った先の打刻（と歌い切り）を消す。
+            // 打刻直後はカーソルが次へ進んでいるので、1回で直前の打刻を取り消せる
+            if (timingMode == 0) {
+                if (track == 1) {
+                    val chorusIndices = texts.indices.filter { it in chorusSet }
+                    if (chLinePos > 0) chLinePos--
+                    chorusIndices.getOrNull(chLinePos)?.let { idx ->
+                        if (stamps.getOrNull(idx) != null) {
+                            val m = stamps.toMutableList(); m[idx] = null; stamps = m
+                        }
                     }
-                    chSeg = target
+                } else {
+                    val mainIndices = texts.indices.filter { it !in chorusSet }
+                    val eff = if (curLine in chorusSet)
+                        mainIndices.firstOrNull { it >= curLine } ?: mainIndices.lastOrNull() ?: curLine
+                    else curLine
+                    val prev = mainIndices.lastOrNull { it < eff }
+                    if (prev != null) curLine = prev
+                    val target = prev ?: eff
+                    if (stamps.getOrNull(target) != null) {
+                        val m = stamps.toMutableList(); m[target] = null; stamps = m
+                    }
+                }
+                return
+            }
+            if (track == 1) {
+                val chorusTargets = texts.indices.filter { it in chorusSet }
+                if (chSeg > 0) chSeg--
+                else if (chLinePos > 0) {
+                    chLinePos--
+                    chSeg = (segmentsOf(chorusTargets[chLinePos]).size - 1).coerceAtLeast(0)
+                }
+                val chIdx = chorusTargets.getOrNull(chLinePos) ?: return
+                val m = wordStamps.toMutableMap()
+                val list = m[chIdx]?.toMutableList() ?: return
+                if (list.getOrNull(chSeg) != null) {
+                    list[chSeg] = null; m[chIdx] = list; wordStamps = m
+                    endStamps[chIdx]?.let { ends -> endStamps = endStamps + (chIdx to (ends - chSeg)) }
+                }
+            } else {
+                val targets = texts.indices.filter { it !in chorusSet }
+                if (curSeg > 0) curSeg--
+                else if (wordLinePos > 0) {
+                    wordLinePos--
+                    curSeg = (segmentsOf(targets[wordLinePos]).size - 1).coerceAtLeast(0)
+                }
+                editSegSel = curSeg
+                val lineIdx = targets.getOrNull(wordLinePos) ?: return
+                val m = wordStamps.toMutableMap()
+                val list = m[lineIdx]?.toMutableList() ?: return
+                if (list.getOrNull(curSeg) != null) {
+                    list[curSeg] = null; m[lineIdx] = list; wordStamps = m
+                    endStamps[lineIdx]?.let { ends -> endStamps = endStamps + (lineIdx to (ends - curSeg)) }
                 }
             }
             return
         }
-        // M627: 行の先頭で戻るを押したら前の行の最後の単語を選択
-        if (curSeg == 0 && wordLinePos > 0) {
-            wordLinePos--
-            curSeg = (segmentsOf(targets[wordLinePos]).size - 1).coerceAtLeast(0)
-            editSegSel = curSeg
-        } else {
-            val m = wordStamps.toMutableMap()
-            val list = (m[lineIdx] ?: List(segs.size) { null }).toMutableList()
-            val target = (curSeg downTo 0).firstOrNull { list.getOrNull(it) != null }
-                ?: (segs.size - 1 downTo 0).firstOrNull { list.getOrNull(it) != null }
-            if (target != null) {
-                list[target] = null
-                m[lineIdx] = list
-                wordStamps = m
-                // M664: 打刻を戻したらその区切りの歌い切りも消す
-                endStamps[lineIdx]?.let { ends ->
-                    endStamps = endStamps + (lineIdx to (ends - target))
-                }
-                curSeg = target
+        if (timingMode == 0) {
+            if (track == 1) {
+                val chorusIndices = texts.indices.filter { it in chorusSet }
+                if (chLinePos < chorusIndices.size - 1) chLinePos++
+            } else {
+                val mainIndices = texts.indices.filter { it !in chorusSet }
+                val eff = if (curLine in chorusSet)
+                    mainIndices.firstOrNull { it >= curLine } ?: mainIndices.lastOrNull() ?: curLine
+                else curLine
+                mainIndices.firstOrNull { it > eff }?.let { curLine = it }
             }
+            return
+        }
+        if (track == 1) {
+            val chorusTargets = texts.indices.filter { it in chorusSet }
+            val chIdx = chorusTargets.getOrNull(chLinePos) ?: return
+            val chSegCount = segmentsOf(chIdx).size
+            if (chSeg < chSegCount - 1) chSeg++
+            else if (chLinePos < chorusTargets.size - 1) { chLinePos++; chSeg = 0 }
+        } else {
+            val targets = texts.indices.filter { it !in chorusSet }
+            val lineIdx = targets.getOrNull(wordLinePos) ?: return
+            val segCount = segmentsOf(lineIdx).size
+            if (curSeg < segCount - 1) { curSeg++; editSegSel = curSeg }
+            else if (wordLinePos < targets.size - 1) { wordLinePos++; curSeg = 0; editSegSel = 0 }
         }
     }
 
@@ -877,7 +902,7 @@ fun LyricsTimingEditor(
                         EditorIconBtn(LucideBan, if (timingMode == 2) "文字なし" else "単語なし", accentColor = accentColor, enabled = !segEditMode) { markNoWords() }
                         Spacer(Modifier.width(8.dp))
                     }
-                    EditorIconBtn(LucideUndo2, "戻る", accentColor = accentColor, enabled = timingMode == 0 || !segEditMode) { undoTiming() }
+                    // M682: 戻るは各行両端の左右カーソル（◀）に移したため上部には置かない
                     if (timingMode != 0) {
                         Spacer(Modifier.width(8.dp))
                         EditorIconBtn(LucideScissors, "区切り", selected = segEditMode, accentColor = accentColor) {
@@ -930,22 +955,47 @@ fun LyricsTimingEditor(
                     )
                     if (chLineIdx != null && chorusAttachIdx == prevMainIdx) {
                         Spacer(Modifier.height(4.dp))
-                        ChorusLineInline(texts.getOrElse(chLineIdx) { "" }, stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――", subColor, fontFamily)
+                        ChorusLineInline(
+                            texts.getOrElse(chLineIdx) { "" },
+                            stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――",
+                            subColor, fontFamily,
+                            leftEnabled = chLinePos > 0 || (chLineIdx != null && stamps.getOrNull(chLineIdx) != null),
+                            rightEnabled = chLinePos < chorusIndices.size - 1,
+                            onLeft = { moveCursor(1, -1) },
+                            onRight = { moveCursor(1, 1) }
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
-                    TimingPreviewLine(
-                        text = curText ?: "（おわり）",
-                        isSetting = true,
-                        isPlaying = playingIdx == effCurLine,
-                        accentColor = accentColor,
-                        fontFamily = fontFamily,
-                        big = true,
-                        lyricWeight = lyricWeight,
-                        availDp = editorConfig.screenWidthDp - 110f
-                    )
+                    // M682: メイン行の両端に左右カーソル
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RowCursorBtn(left = true, color = accentColor, enabled = mainIndices.any { it < effCurLine } || stamps.getOrNull(effCurLine) != null) { moveCursor(0, -1) }
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.weight(1f)) {
+                            TimingPreviewLine(
+                                text = curText ?: "（おわり）",
+                                isSetting = true,
+                                isPlaying = playingIdx == effCurLine,
+                                accentColor = accentColor,
+                                fontFamily = fontFamily,
+                                big = true,
+                                lyricWeight = lyricWeight,
+                                availDp = editorConfig.screenWidthDp - 190f
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        RowCursorBtn(left = false, color = accentColor, enabled = mainIndices.any { it > effCurLine }) { moveCursor(0, 1) }
+                    }
                     if (chLineIdx != null && chorusAttachIdx == effCurLine) {
                         Spacer(Modifier.height(4.dp))
-                        ChorusLineInline(texts.getOrElse(chLineIdx) { "" }, stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――", subColor, fontFamily)
+                        ChorusLineInline(
+                            texts.getOrElse(chLineIdx) { "" },
+                            stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――",
+                            subColor, fontFamily,
+                            leftEnabled = chLinePos > 0 || (chLineIdx != null && stamps.getOrNull(chLineIdx) != null),
+                            rightEnabled = chLinePos < chorusIndices.size - 1,
+                            onLeft = { moveCursor(1, -1) },
+                            onRight = { moveCursor(1, 1) }
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     TimingPreviewLine(
@@ -960,7 +1010,15 @@ fun LyricsTimingEditor(
                     )
                     if (chLineIdx != null && chorusAttachIdx == nextMainIdx) {
                         Spacer(Modifier.height(4.dp))
-                        ChorusLineInline(texts.getOrElse(chLineIdx) { "" }, stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――", subColor, fontFamily)
+                        ChorusLineInline(
+                            texts.getOrElse(chLineIdx) { "" },
+                            stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――",
+                            subColor, fontFamily,
+                            leftEnabled = chLinePos > 0 || (chLineIdx != null && stamps.getOrNull(chLineIdx) != null),
+                            rightEnabled = chLinePos < chorusIndices.size - 1,
+                            onLeft = { moveCursor(1, -1) },
+                            onRight = { moveCursor(1, 1) }
+                        )
                     }
                 }
                 LineNavChevron(up = false, enabled = mainIndices.any { it > effCurLine }) {
@@ -1098,7 +1156,7 @@ fun LyricsTimingEditor(
                     ) chorusPrevMainIdx else lineIdx
                     val chSegsInline = chWordLineIdx?.let { segmentsOf(it) } ?: emptyList()
                     val chWsInline = chWordLineIdx?.let { wordStamps[it] ?: List(chSegsInline.size) { null } } ?: emptyList()
-                    val chFontSp = chWordLineIdx?.let { fitFontSp(texts.getOrElse(it) { "" }, 20f, 14f, editorConfig.screenWidthDp - 80f) } ?: 20f
+                    val chFontSp = chWordLineIdx?.let { fitFontSp(texts.getOrElse(it) { "" }, 20f, 14f, editorConfig.screenWidthDp - 160f) } ?: 20f
                     // M663: 前／次の行は歌詞表示領域の上下の▼アイコン。単語・文字でも前後行を出す
                     LineNavChevron(up = true, enabled = wordLinePos > 0) {
                         if (wordLinePos > 0) { wordLinePos--; curSeg = 0; editSegSel = 0 }
@@ -1118,11 +1176,21 @@ fun LyricsTimingEditor(
                         )
                         if (chWordLineIdx != null && chorusAttachIdx == prevMainIdx) {
                             Spacer(Modifier.height(4.dp))
-                            ChorusSegsInline(chSegsInline, chWsInline, chSeg, "${chLinePos + 1}/${chorusTargets.size}行", subColor, fontFamily, chFontSp)
+                            ChorusSegsInline(
+                            chSegsInline, chWsInline, chSeg, "${chLinePos + 1}/${chorusTargets.size}行", subColor, fontFamily, chFontSp,
+                            leftEnabled = chLinePos > 0 || chSeg > 0 || chWsInline.getOrNull(chSeg) != null,
+                            rightEnabled = chLinePos < chorusTargets.size - 1 || chSeg < chSegsInline.size - 1,
+                            onLeft = { moveCursor(1, -1) },
+                            onRight = { moveCursor(1, 1) }
+                        )
                         }
                         Spacer(Modifier.height(6.dp))
-                        val segFontSp = fitFontSp(texts.getOrElse(lineIdx) { "" }, 26f, 16f, editorConfig.screenWidthDp - 80f)
-                        FlowRow {
+                        val segFontSp = fitFontSp(texts.getOrElse(lineIdx) { "" }, 26f, 16f, editorConfig.screenWidthDp - 160f)
+                        // M682: メイン行の両端に左右カーソル
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        RowCursorBtn(left = true, color = accentColor, enabled = wordLinePos > 0 || curSeg > 0 || ws.getOrNull(curSeg) != null) { moveCursor(0, -1) }
+                        Spacer(Modifier.width(6.dp))
+                        FlowRow(modifier = Modifier.weight(1f)) {
                             segs.forEachIndexed { si, seg ->
                                 val done = ws.getOrNull(si) != null
                                 val isCur = si == curSeg
@@ -1162,9 +1230,18 @@ fun LyricsTimingEditor(
                                 }
                             }
                         }
+                        Spacer(Modifier.width(6.dp))
+                        RowCursorBtn(left = false, color = accentColor, enabled = wordLinePos < targets.size - 1 || curSeg < segs.size - 1) { moveCursor(0, 1) }
+                        }
                         if (chWordLineIdx != null && chorusAttachIdx == lineIdx) {
                             Spacer(Modifier.height(4.dp))
-                            ChorusSegsInline(chSegsInline, chWsInline, chSeg, "${chLinePos + 1}/${chorusTargets.size}行", subColor, fontFamily, chFontSp)
+                            ChorusSegsInline(
+                            chSegsInline, chWsInline, chSeg, "${chLinePos + 1}/${chorusTargets.size}行", subColor, fontFamily, chFontSp,
+                            leftEnabled = chLinePos > 0 || chSeg > 0 || chWsInline.getOrNull(chSeg) != null,
+                            rightEnabled = chLinePos < chorusTargets.size - 1 || chSeg < chSegsInline.size - 1,
+                            onLeft = { moveCursor(1, -1) },
+                            onRight = { moveCursor(1, 1) }
+                        )
                         }
                         Spacer(Modifier.height(6.dp))
                         TimingPreviewLine(
@@ -1179,7 +1256,13 @@ fun LyricsTimingEditor(
                         )
                         if (chWordLineIdx != null && chorusAttachIdx == nextMainIdx) {
                             Spacer(Modifier.height(4.dp))
-                            ChorusSegsInline(chSegsInline, chWsInline, chSeg, "${chLinePos + 1}/${chorusTargets.size}行", subColor, fontFamily, chFontSp)
+                            ChorusSegsInline(
+                            chSegsInline, chWsInline, chSeg, "${chLinePos + 1}/${chorusTargets.size}行", subColor, fontFamily, chFontSp,
+                            leftEnabled = chLinePos > 0 || chSeg > 0 || chWsInline.getOrNull(chSeg) != null,
+                            rightEnabled = chLinePos < chorusTargets.size - 1 || chSeg < chSegsInline.size - 1,
+                            onLeft = { moveCursor(1, -1) },
+                            onRight = { moveCursor(1, 1) }
+                        )
                         }
                     }
                     LineNavChevron(up = false, enabled = wordLinePos < targets.size - 1) {
@@ -1550,8 +1633,15 @@ private fun TimingLineTag(label: String, color: Color) {
 
 /** M677: コーラス行を直前のメイン行と同じ枠の中で表示する（行同期用）。別パネルにはしない */
 @Composable
-private fun ChorusLineInline(text: String, stampText: String, subColor: Color, fontFamily: FontFamily?) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
+private fun ChorusLineInline(
+    text: String, stampText: String, subColor: Color, fontFamily: FontFamily?,
+    leftEnabled: Boolean = true, rightEnabled: Boolean = true,
+    onLeft: () -> Unit = {}, onRight: () -> Unit = {}
+) {
+    // M682: コーラス行の両端にも左右カーソル（第2色）
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        RowCursorBtn(left = true, color = subColor, enabled = leftEnabled) { onLeft() }
+        Spacer(Modifier.width(6.dp))
         TimingLineTag("コーラス", subColor)
         Spacer(Modifier.width(8.dp))
         Text(
@@ -1561,6 +1651,8 @@ private fun ChorusLineInline(text: String, stampText: String, subColor: Color, f
             modifier = Modifier.weight(1f)
         )
         Text(stampText, color = subColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(6.dp))
+        RowCursorBtn(left = false, color = subColor, enabled = rightEnabled) { onRight() }
     }
 }
 
@@ -1574,9 +1666,17 @@ private fun ChorusSegsInline(
     posLabel: String,
     subColor: Color,
     fontFamily: FontFamily?,
-    fontSp: Float
+    fontSp: Float,
+    leftEnabled: Boolean = true,
+    rightEnabled: Boolean = true,
+    onLeft: () -> Unit = {},
+    onRight: () -> Unit = {}
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp)) {
+    // M682: コーラス行の両端にも左右カーソル（第2色）
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        RowCursorBtn(left = true, color = subColor, enabled = leftEnabled) { onLeft() }
+        Spacer(Modifier.width(6.dp))
+    Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TimingLineTag("コーラス", subColor)
             Spacer(Modifier.width(8.dp))
@@ -1602,6 +1702,9 @@ private fun ChorusSegsInline(
                 }
             }
         }
+    }
+        Spacer(Modifier.width(6.dp))
+        RowCursorBtn(left = false, color = subColor, enabled = rightEnabled) { onRight() }
     }
 }
 
