@@ -46,12 +46,22 @@ object LyricsManager {
     fun buildLineLrc(lines: List<LyricLine>): String =
         lines.joinToString("\n") { "[${formatLrcTime(it.timeMs)}]${it.text}" }
 
-    /** 単語タグ付きの拡張LRC文字列を作る（アプリ内・ローカル保存用） */
+    /**
+     * 単語タグ付きの拡張LRC文字列を作る（アプリ内・ローカル保存用）。
+     * M664: 単語の終了が次の単語（無ければ次の行）の開始より前で切れている場合
+     * （歌い切り）は、空の終了タグ <終了時刻> を単語の直後に書く。
+     * 読み戻し時はこの空タグを直前の単語の終了として解釈する。
+     */
     fun buildEnhancedLrc(lines: List<LyricLine>): String =
-        lines.joinToString("\n") { line ->
+        lines.mapIndexed { li, line ->
             if (line.words.isEmpty()) "[${formatLrcTime(line.timeMs)}]${line.text}"
-            else "[${formatLrcTime(line.timeMs)}]" + line.words.joinToString("") { "<${formatLrcTime(it.startMs)}>${it.text}" }
-        }
+            else "[${formatLrcTime(line.timeMs)}]" + line.words.mapIndexed { wi, w ->
+                val nextStart = line.words.getOrNull(wi + 1)?.startMs ?: lines.getOrNull(li + 1)?.timeMs
+                val endTag = if (w.endMs > w.startMs && nextStart != null && w.endMs < nextStart)
+                    "<${formatLrcTime(w.endMs)}>" else ""
+                "<${formatLrcTime(w.startMs)}>${w.text}$endTag"
+            }.joinToString("")
+        }.joinToString("\n")
 
     /** 音源ファイルに対応する同名 .lrc ファイル（存在すれば）。無ければ null */
     fun localLrcFile(filePath: String?): File? {
@@ -119,10 +129,17 @@ object LyricsManager {
                     val segEnd = if (wi + 1 < wMatches.size) wMatches[wi + 1].range.first else stripped.length
                     if (segStart > segEnd) continue
                     val segText = stripped.substring(segStart, segEnd)
-                    if (segText.isEmpty()) continue
                     val wMin = wm.groupValues[1].toLongOrNull() ?: continue
                     val wSec = wm.groupValues[2].toLongOrNull() ?: continue
                     val wStart = wMin * 60_000L + wSec * 1_000L + fracToMs(wm.groupValues[3])
+                    if (segText.isEmpty()) {
+                        // M664: 空タグは直前の単語の終了（歌い切り）。次まで補完で伸ばさない
+                        val lastIdx = lineWords.lastIndex
+                        if (lastIdx >= 0 && wStart > lineWords[lastIdx].startMs) {
+                            lineWords[lastIdx] = lineWords[lastIdx].copy(endMs = wStart)
+                        }
+                        continue
+                    }
                     lineWords.add(LyricWord(segText, wStart, wStart))
                     sb.append(segText)
                 }
@@ -158,8 +175,12 @@ object LyricsManager {
             else {
                 val nextLineStart = sorted.getOrNull(li + 1)?.timeMs
                 val ws = line.words.mapIndexed { wi, w ->
-                    val e = line.words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (w.startMs + 3000L)
-                    w.copy(endMs = if (e > w.startMs) e else w.startMs + 1L)
+                    // M664: 空の終了タグで明示された終了（endMs > startMs）は補完で上書きしない
+                    if (w.endMs > w.startMs) w
+                    else {
+                        val e = line.words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (w.startMs + 3000L)
+                        w.copy(endMs = if (e > w.startMs) e else w.startMs + 1L)
+                    }
                 }
                 LyricLine(line.timeMs, line.text, ws)
             }
