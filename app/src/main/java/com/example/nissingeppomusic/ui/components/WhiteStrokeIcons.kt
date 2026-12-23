@@ -21,7 +21,7 @@ data class LucideDraw(val paths: List<String>, val circles: List<Triple<Float, F
 
 val LucideHome = LucideDraw(listOf("M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"))
 val LucideWifi = LucideDraw(listOf("M2 8.82a15 15 0 0 1 4.17-2.65 17 17 0 0 1 11.64 0 15 15 0 0 1 4.18 2.65", "M5 12.859a10 10 0 0 1 14 0", "M8.5 16.429a5 5 0 0 1 7 0"), listOf(Triple(12f, 20f, 0.5f)))
-val LucideSignal = LucideDraw(listOf("M7 20v-4", "M12 20v-8", "M17 20V8", "M22 4v16"), listOf(Triple(2f, 20f, 0.5f)))
+val LucideSignal = LucideDraw(listOf("M2 20h.01", "M7 20v-4", "M12 20v-8", "M17 20V8", "M22 4v16"))
 val LucideSearch = LucideDraw(listOf("m21 21-4.34-4.34"), listOf(Triple(11f, 11f, 8f)))
 val LucideTag = LucideDraw(listOf("M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"), listOf(Triple(7.5f, 7.5f, 0.5f)))
 val LucideEqual = LucideDraw(listOf("M5 9h14", "M5 15h14"))
@@ -34,7 +34,7 @@ val LucideMoon = LucideDraw(listOf("M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.0
 val LucideMicOff = LucideDraw(listOf("M12 19v3", "M15 9.34V5a3 3 0 0 0-5.68-1.33", "M16.95 16.95A7 7 0 0 1 5 12v-2", "M18.89 13.23A7 7 0 0 0 19 12v-2", "m2 2 20 20", "M9 9v3a3 3 0 0 0 5.12 2.12"))
 val LucideBinary = LucideDraw(listOf("M6 6a2 2 0 0 1 4 0v2a2 2 0 0 1-4 0z", "M14 16a2 2 0 0 1 4 0v2a2 2 0 0 1-4 0z", "M6 20h4", "M14 10h4", "M6 14h2v6", "M14 4h2v6"))
 val LucideSettings = LucideDraw(listOf("M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"), listOf(Triple(12f, 12f, 3f)))
-val LucideMenu = LucideDraw(listOf("M4 5h16", "M4 12h16", "M4 19h16"))
+val LucideMenu = LucideDraw(listOf("M4 6h16", "M4 12h16", "M4 18h16"))
 val LucideRotateCcw = LucideDraw(listOf("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"))
 val LucideHeart = LucideDraw(listOf("M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"))
 val LucideCrown = LucideDraw(listOf("M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z", "M5 21h14"))
@@ -56,8 +56,8 @@ val LucideDisc = LucideDraw(emptyList(), listOf(Triple(12f, 12f, 10f), Triple(12
 val LucideImage = LucideDraw(listOf("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z", "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"), listOf(Triple(9f, 9f, 2f)))
 val LucidePlay = LucideDraw(listOf("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"))
 val LucidePause = LucideDraw(listOf("M7 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M15 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"))
-val LucideSkipForward = LucideDraw(listOf("M5 3l14 9-14 9z", "M19 5v14"))
-val LucideSkipBack = LucideDraw(listOf("M19 3L5 12l14 9z", "M5 5v14"))
+val LucideSkipForward = LucideDraw(listOf("M21 4v16", "M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"))
+val LucideSkipBack = LucideDraw(listOf("M3 4v16", "M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"))
 val LucideRefreshCcw = LucideDraw(listOf("M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16", "M16 16h5v5"))
 val LucideTimer = LucideDraw(listOf("M10 2h4", "M12 14l3-3"), listOf(Triple(12f, 14f, 8f)))
 val LucideCalendar = LucideDraw(listOf("M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M3 10h18"))
@@ -194,5 +194,6 @@ val LucideBan = LucideDraw(listOf("m4.9 4.9 14.2 14.2"), listOf(Triple(12f, 12f,
 val LucideScissors = LucideDraw(listOf("M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"), listOf(Triple(6f, 6f, 3f), Triple(6f, 18f, 3f)))
 val LucideMinus = LucideDraw(listOf("M5 12h14"))
 // M664: 同期ボタン用の磁石
-val LucideMagnet = LucideDraw(listOf("M6 3v8a6 6 0 0 0 12 0V3", "M6 3h4v5H6z", "M14 3h4v5h-4z"))
+// M669: 本家Lucideの Magnet（斜めのU字磁石）に差し替え
+val LucideMagnet = LucideDraw(listOf("m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15", "m5 8 4 4", "m12 15 4 4"))
 val LucideRedo2 = LucideDraw(listOf("m15 14 5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"))

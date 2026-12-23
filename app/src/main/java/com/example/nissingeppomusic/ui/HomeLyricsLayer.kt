@@ -151,6 +151,7 @@ fun HomeLyricsLayer(
                     bold = lyricsBold && boldScope != "pages",
                     fontFamily = fontFamily,
                     accentColor = effectiveAccent,
+                    subColor = effectiveSub,
                     screenWidthDp = pvEffWidth,
                     translationEnabled = translationEnabled,
                     translations = translations,

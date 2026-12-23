@@ -258,7 +258,7 @@ fun fitFontSizeSp(text: String, baseSp: Float, availWidthDp: Float): Float {
 // 横画面ボタンのアイコン（LyricsHost と同じ図形）
 private val LucideSmartphoneLandscape = LucideDraw(
     listOf(
-        "M2 7v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0 2-2H4a2 2 0 0 0 2-2z",
+        "M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z",
         "M18 12h.01"
     )
 )
@@ -324,6 +324,35 @@ fun isUntimedLines(lines: List<LyricLine>): Boolean {
     }
     return false
 }
+
+/** 行の開始（最初の単語の時刻を基本にし、単語データが無い行だけ行時刻） */
+fun lyricLineStartMs(line: LyricLine): Long = line.words.firstOrNull()?.startMs ?: line.timeMs
+
+/**
+ * M669: 行の終了。単語の最後の終了があればそれ、無ければ同トラック（メイン／
+ * バックコーラス）の次の行の開始。重なっている相手トラックの開始では切らない。
+ */
+fun lyricLineEndMs(lines: List<LyricLine>, idx: Int): Long {
+    val line = lines.getOrNull(idx) ?: return 0L
+    val wordEnd = line.words.lastOrNull()?.endMs ?: 0L
+    if (wordEnd > lyricLineStartMs(line)) return wordEnd
+    for (j in idx + 1 until lines.size) {
+        if (lines[j].chorus == line.chorus) return lyricLineStartMs(lines[j])
+    }
+    return lyricLineStartMs(line) + 10000L
+}
+
+/** M669: その行が今歌われている最中か（メインとコーラスが同時に true になり得る） */
+fun isLyricLineActive(lines: List<LyricLine>, idx: Int, posMs: Long): Boolean {
+    val line = lines.getOrNull(idx) ?: return false
+    val start = lyricLineStartMs(line)
+    return posMs >= start && posMs < lyricLineEndMs(lines, idx)
+}
+
+/** M669: メイン／コーラスの塗り色（メイン=アクセント、コーラス=第2色。薄くはしない） */
+fun lyricSungColor(line: LyricLine, accent: Color, sub: Color, third: Color): Color =
+    if (line.chorus) sungColorWithFallback(sub, accent, third)
+    else sungColorWithFallback(accent, sub, third)
 
 fun lyricInterludeThresholdMs(lines: List<LyricLine>): Long {
     if (lines.size < 2) return Long.MAX_VALUE / 4
@@ -3583,6 +3612,8 @@ fun LyricsPvLayer(
     bold: Boolean,
     fontFamily: FontFamily?,
     accentColor: Color,
+    // M669: バックコーラスの色（第2色）
+    subColor: Color = accentColor,
     screenWidthDp: Float,
     translationEnabled: Boolean,
     translations: List<String>?,
@@ -3616,7 +3647,15 @@ fun LyricsPvLayer(
     songSubTitle: String = ""
 ) {
     val pvPos = positionMs + lyricOffsetMs
-    val pvIndex = if (isUntimedLines(lines)) -1 else lines.indexOfLast { (it.words.firstOrNull()?.startMs ?: it.timeMs) <= pvPos }
+    // M669: PVの主役はメイン行。バックコーラスは重なってもメインを追い出さず、
+    // 自分の出現タイミングで下に同時に出る
+    val pvIndex = if (isUntimedLines(lines)) -1 else {
+        val mainIdx = lines.indexOfLast { !it.chorus && lyricLineStartMs(it) <= pvPos }
+        if (mainIdx >= 0) mainIdx else lines.indexOfLast { lyricLineStartMs(it) <= pvPos }
+    }
+    val pvChorusIndex = if (isUntimedLines(lines)) -1 else lines.indices.lastOrNull {
+        lines[it].chorus && isLyricLineActive(lines, it, pvPos)
+    } ?: -1
     // PVは間奏では何も表示しない（音符マークも出さない）
     val pvCurLine = lines.getOrNull(pvIndex)
     val pvNextLine = lines.getOrNull(pvIndex + 1)
@@ -3892,6 +3931,37 @@ fun LyricsPvLayer(
                 }
             }
         }
+        // M669: バックコーラスはメインの下に同時表示（出現タイミングはコーラス側の時刻、色は第2色）
+        if (pvChorusIndex >= 0 && pvChorusIndex != pvIndex && pvDisplayIndex != -2) {
+            val chLine = lines[pvChorusIndex]
+            key("pvchorus$pvChorusIndex") {
+                Box(modifier = Modifier.padding(top = pvTopDp + (if (pvLineHeightDp > 0.dp) pvLineHeightDp + 10.dp else (110f * stageScale).dp))) {
+                    PvLyricLine(
+                        bold = bold,
+                        text = chLine.text,
+                        baseSeed = Math.floorMod(pvChorusIndex * 31 + chLine.text.hashCode(), 997),
+                        fontFamily = fontFamily,
+                        accentColor = subColor,
+                        screenWidthDp = screenWidthDp,
+                        bigText = bigText,
+                        exiting = false,
+                        suppressWave = suppressLineWave,
+                        words = chLine.words,
+                        lineStartMs = lyricLineStartMs(chLine),
+                        positionMs = pvPos,
+                        isPlaying = isPlaying,
+                        partsEntry = partsEntry,
+                        enFontFamily = enFontFamily,
+                        camFlow = pvCamFlowFor(pvChorusIndex, chLine.text),
+                        tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = songTitle,
+                        effectKind = pvKindFor(pvChorusIndex, chLine.text),
+                        lineDurationMs = (lyricLineEndMs(lines, pvChorusIndex) - lyricLineStartMs(chLine)).coerceAtLeast(1L),
+                        startsInParen = pvStartsInParen(lines, pvChorusIndex),
+                        modifier = Modifier
+                    )
+                }
+            }
+        }
         if (pvDisplayIndex == -2) {
             if (pvInterludeArt) PvInterludeArt(accentColor = accentColor, modifier = Modifier.fillMaxWidth().padding(top = interludeTopDp).height((230f * stageScale).dp), isPlaying = isPlaying)
             // 前奏区間はタイトルコールを重ねる（M418。本体は pvTitleCallContent）
@@ -3903,7 +3973,12 @@ fun LyricsPvLayer(
             val translation = translations?.getOrNull(pvDisplayIndex)
             if (!translation.isNullOrBlank()) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = if (pvLineHeightDp > 0.dp) pvTopDp + pvLineHeightDp + (12f * stageScale).dp else translationTopDp, start = 32.dp, end = 32.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        // M669: コーラス表示中は対訳をその下へ逃がす
+                        top = (if (pvLineHeightDp > 0.dp) pvTopDp + pvLineHeightDp + (12f * stageScale).dp else translationTopDp) +
+                            if (pvChorusIndex >= 0 && pvChorusIndex != pvIndex) (90f * stageScale).dp else 0.dp,
+                        start = 32.dp, end = 32.dp
+                    ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -3998,7 +4073,8 @@ fun LyricsBrowseOverlay(
     localLrcPath: String? = null,
     localLrcIgnored: Boolean = false,
     onToggleLocalLrcIgnore: () -> Unit = {},
-    onSaveEditedLyrics: ((String) -> Unit)? = null,
+    // M669: (本家テキスト, コーラス用サブテキスト?)。サブが null ならコーラスなし
+    onSaveEditedLyrics: ((String, String?) -> Unit)? = null,
     onPublishLyrics: ((String, (String) -> Unit) -> Unit)? = null,
     isPlaying: Boolean = false,
     onPlayPause: () -> Unit = {},
@@ -4006,7 +4082,7 @@ fun LyricsBrowseOverlay(
     isLocal: Boolean = false,
     playbackSpeed: Float = 1.0f,
     onSetSpeed: (Float) -> Unit = {},
-    onSaveLocalLrc: ((String, (String) -> Unit) -> Unit)? = null,
+    onSaveLocalLrc: ((String, String?, (String) -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
     menuOpenSignal: Int = 0,
     onMenuOpenSignalConsumed: () -> Unit = {},
@@ -4094,7 +4170,7 @@ fun LyricsBrowseOverlay(
             if (lrc == null) {
                 Toast.makeText(toastCtx, "Lyricsfileを読み込めませんでした", Toast.LENGTH_SHORT).show()
             } else {
-                onSaveEditedLyrics?.invoke(lrc)
+                onSaveEditedLyrics?.invoke(lrc, null)
                 Toast.makeText(toastCtx, "歌詞を適用しました", Toast.LENGTH_SHORT).show()
             }
         }
@@ -4111,6 +4187,9 @@ fun LyricsBrowseOverlay(
     var showTimingEditor by (timingEditorOpenState ?: localTimingEditorState)
     // 自由スクロール: 位置は「行」単位の小数で持ち、指に追従させて離すと慣性で流れる
     val scrollAnim = remember { Animatable(startIndex.toFloat()) }
+    // M669: 大きくハイライトするのはスクロール中心ではなく同期中の行。
+    // 現在行の位置を滑らかに追うアニメーション値で大きさを補間する
+    val playFocusAnim = remember { Animatable(startIndex.toFloat()) }
     val maxPos = (lines.size - 1).coerceAtLeast(0).toFloat()
     LaunchedEffect(lines.size) { scrollAnim.updateBounds(0f, maxPos) }
     Box(modifier = Modifier.fillMaxSize().zIndex(96f)) {
@@ -4191,9 +4270,21 @@ fun LyricsBrowseOverlay(
         }
     }
         val virtualPos = scrollAnim.value
-        val focusedIdx = virtualPos.roundToInt().coerceIn(0, (lines.size - 1).coerceAtLeast(0))
     // 同期モード中は再生中の行へ自動で追従する
-    val browsePlayingIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { (it.words.firstOrNull()?.startMs ?: it.timeMs) <= positionMs + lyricOffsetMs }
+    // M669: 追従・ハイライトの基準はメイン行。バックコーラスは重なっても基準を奪わない
+    val browsePosMs = positionMs + lyricOffsetMs
+    val browsePlayingIdx = if (isUntimedLines(lines)) -1 else {
+        val mainIdx = lines.indexOfLast { !it.chorus && lyricLineStartMs(it) <= browsePosMs }
+        if (mainIdx >= 0) mainIdx else lines.indexOfLast { lyricLineStartMs(it) <= browsePosMs }
+    }
+    val browseChorusIdx = if (isUntimedLines(lines)) -1 else lines.indices.lastOrNull {
+        lines[it].chorus && isLyricLineActive(lines, it, browsePosMs)
+    } ?: -1
+    LaunchedEffect(browsePlayingIdx) {
+        if (browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != playFocusAnim.value) {
+            playFocusAnim.animateTo(browsePlayingIdx.toFloat(), tween(durationMillis = 300, easing = FastOutSlowInEasing))
+        }
+    }
     LaunchedEffect(browsePlayingIdx, follow) {
         if (!showTimingEditor && follow && browsePlayingIdx >= 0 && browsePlayingIdx.toFloat() != scrollAnim.value) {
             scrollAnim.animateTo(
@@ -4289,7 +4380,7 @@ fun LyricsBrowseOverlay(
                 for (i in idx until baseIdx) acc -= (stepDp(i) + stepDp(i + 1)) / 2f
             }
             // 選択中の行の前後は間隔を広げて、選択位置を分かりやすくする（スクロールに滑らかに追従）
-            val focusSpread = 13f * (idx - virtualPos).coerceIn(-1f, 1f)
+            val focusSpread = 13f * (idx - playFocusAnim.value).coerceIn(-1f, 1f)
             return acc - fracPart * ((stepDp(baseIdx) + stepDp(baseIdx + 1)) / 2f) + focusSpread
         }
         val browseWidthDp = maxWidth.value
@@ -4302,11 +4393,16 @@ fun LyricsBrowseOverlay(
         val lastIdx = minOf(lines.size - 1, ceil(virtualPos + 7f).toInt())
         for (idx in firstIdx..lastIdx) {
             val relPos = idx - virtualPos
-            val isFocusedLine = idx == focusedIdx
+            // M669: ハイライトはスクロール中心ではなく同期中の行（メイン＋重なるコーラス）
+            val lineActive = idx == browsePlayingIdx || isLyricLineActive(lines, idx, browsePosMs)
+            val isFocusedLine = idx == browsePlayingIdx || idx == browseChorusIdx
             val fade = (1f - (abs(relPos) - 4f) / 3f).coerceIn(0f, 1f)
             val myHeightDp = (lineHeightsPx[idx]?.let { it / densityNow.density } ?: 34f)
             // M664: スナップをなくし、中心に近づくにつれて滑らかに大きくなるだけにする
-            val focusT = (1f - abs(relPos)).coerceIn(0f, 1f)
+            // M664/M669: スナップなし。大きさは同期中の行からの距離で滑らかに補間する
+            val mainFocusT = if (browsePlayingIdx >= 0) (1f - abs(idx - playFocusAnim.value)).coerceIn(0f, 1f) else 0f
+            val chorusFocusT = if (browseChorusIdx >= 0) (1f - abs(idx - browseChorusIdx.toFloat())).coerceIn(0f, 1f) else 0f
+            val focusT = maxOf(mainFocusT, chorusFocusT)
             val lineFontSp = 15f + 11f * focusT
             val lineHeightSp = 34f + 14f * focusT
             val lineAlpha = (0.92f + 0.08f * focusT) * fade
@@ -4322,13 +4418,14 @@ fun LyricsBrowseOverlay(
                     )
                     .onGloballyPositioned { lineHeightsPx[idx] = it.size.height }
             ) {
-                if (idx == browsePlayingIdx) {
-                    // 再生中の行は、フォーカスが外れていてもカラオケ色付けで表示する
+                if (lineActive) {
+                    // 再生中の行は、フォーカスが外れていてもカラオケ色付けで表示する。
+                    // M669: メインとバックコーラスが重なったら同時に複数色で塗る（コーラスは第2色）
                     KaraokeLyricText(
                         line = lines[idx],
-                        lineEndMs = lines.getOrNull(idx + 1)?.timeMs ?: -1L,
+                        lineEndMs = lyricLineEndMs(lines, idx),
                         positionMs = positionMs + lyricOffsetMs,
-                        sungColor = sungColorWithFallback(accentColor, subColor, thirdColor).let { sc -> sc.copy(alpha = sc.alpha * lineAlpha) },
+                        sungColor = lyricSungColor(lines[idx], accentColor, subColor, thirdColor).let { sc -> sc.copy(alpha = sc.alpha * lineAlpha) },
                         baseColor = Color.White.copy(alpha = lineAlpha),
                         fontSize = lineFontSp.sp,
                         fontWeight = if (focusT > 0.5f) lyricWeight else FontWeight.Normal,
@@ -4366,10 +4463,10 @@ fun LyricsBrowseOverlay(
                         }
                     )
                 }
-                if (idx == browsePlayingIdx) {
+                if (lineActive) {
                     // 再生中の行には進行バーを付ける（文字同期の行も、カラオケ色付けと併せて出す）
-                    val lineStartP = lines[idx].timeMs
-                    val lineEndP = lines.getOrNull(idx + 1)?.timeMs ?: (lineStartP + 10000L)
+                    val lineStartP = lyricLineStartMs(lines[idx])
+                    val lineEndP = lyricLineEndMs(lines, idx)
                     // ワイプと同じく、届いた位置をアンカーに経過時間で外挿して毎フレーム進める
                     var barAnchorPos by remember(idx) { mutableStateOf(LyricWipeClock.estimate(System.currentTimeMillis(), positionMs + lyricOffsetMs)) }
                     var barAnchorWall by remember(idx) { mutableStateOf(System.currentTimeMillis()) }
@@ -4414,7 +4511,7 @@ fun LyricsBrowseOverlay(
                                     }
                                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                                 }
-                                .background(accentColor, RoundedCornerShape(2.dp))
+                                .background(if (lines[idx].chorus) subColor else accentColor, RoundedCornerShape(2.dp))
                         )
                     }
                 }
@@ -5042,6 +5139,7 @@ fun LyricsBrowseOverlay(
                     isLocal = isLocal,
                     playbackSpeed = playbackSpeed,
                     accentColor = accentColor,
+                    subColor = subColor,
                     fontFamily = fontFamily,
                     enFontFamily = enFontFamily,
                     uiFontFamily = uiFontFamily,
@@ -5051,7 +5149,7 @@ fun LyricsBrowseOverlay(
                     onSeek = onSeek,
                     onSetSpeed = onSetSpeed,
                     canSaveLocal = onSaveLocalLrc != null,
-                    onSaveInApp = { text -> onSaveEditedLyrics?.invoke(text) },
+                    onSaveInApp = { text, sub -> onSaveEditedLyrics?.invoke(text, sub) },
                     onSaveLocal = onSaveLocalLrc,
                     onPublish = { text, report -> onPublishLyrics?.invoke(text, report) },
                     showOwnClose = isFullscreen || trackTitle.isBlank(),
@@ -5163,7 +5261,14 @@ fun LyricsFullscreenOverlay(
             // 横画面レイアウト時: 曲情報は左ペインに出ているので、ここでは何も出さない
         } else {
         val fsPos = positionMs + lyricOffsetMs
-        val fsIndex = if (isUntimedLines(fsLines)) -1 else fsLines.indexOfLast { (it.words.firstOrNull()?.startMs ?: it.timeMs) <= fsPos }
+        // M669: 主役はメイン行。コーラスは重なっても追い出さず下に同時に出す
+        val fsIndex = if (isUntimedLines(fsLines)) -1 else {
+            val mainIdx = fsLines.indexOfLast { !it.chorus && lyricLineStartMs(it) <= fsPos }
+            if (mainIdx >= 0) mainIdx else fsLines.indexOfLast { lyricLineStartMs(it) <= fsPos }
+        }
+        val fsChorusIndex = if (isUntimedLines(fsLines)) -1 else fsLines.indices.lastOrNull {
+            fsLines[it].chorus && isLyricLineActive(fsLines, it, fsPos)
+        } ?: -1
         val fsCurLine = fsLines.getOrNull(fsIndex)
         val fsNextLine = fsLines.getOrNull(fsIndex + 1)
         val fsInterludeThreshold = remember(fsLines) { lyricInterludeThresholdMs(fsLines) }
@@ -5277,6 +5382,33 @@ fun LyricsFullscreenOverlay(
                                 exiting = true,
                                 effectKind = Math.floorMod(Math.floorMod(exIdx * 31 + exText.hashCode(), 997), 8),
                                 modifier = Modifier
+                            )
+                        }
+                    }
+                    if (fsChorusIndex >= 0 && fsChorusIndex != fsIndex && fsDisplayIndex != -2) {
+                        val chLine = fsLines[fsChorusIndex]
+                        key("fschorus$fsChorusIndex") {
+                            PvLyricLine(
+                                bold = bold,
+                                text = chLine.text,
+                                baseSeed = Math.floorMod(fsChorusIndex * 31 + chLine.text.hashCode(), 997),
+                                fontFamily = fontFamily,
+                                accentColor = subColor,
+                                screenWidthDp = fsContentWidth,
+                                bigText = true,
+                                lineDurationMs = (lyricLineEndMs(fsLines, fsChorusIndex) - lyricLineStartMs(chLine)).coerceAtLeast(1L),
+                                startsInParen = pvStartsInParen(fsLines, fsChorusIndex),
+                                partsEntry = partsEntry,
+                                enFontFamily = enFontFamily,
+                                camFlow = fsCamFlowFor(fsChorusIndex, chLine.text),
+                                tilt3d = pvTilt3d, fontScale = pvFontScale, baseColor = pvBaseColor, songTitle = title,
+                                exiting = false,
+                                words = chLine.words,
+                                lineStartMs = lyricLineStartMs(chLine),
+                                positionMs = fsPos,
+                                isPlaying = isPlaying,
+                                effectKind = Math.floorMod(Math.floorMod(fsChorusIndex * 31 + chLine.text.hashCode(), 997), 8),
+                                modifier = Modifier.offset(y = 120.dp)
                             )
                         }
                     }
@@ -5417,9 +5549,9 @@ fun LyricsFullscreenOverlay(
                             if (!fsInterlude && fsCurK != null) {
                                 KaraokeLyricText(
                                     line = fsCurK,
-                                    lineEndMs = fsNextLine?.timeMs ?: -1L,
+                                    lineEndMs = lyricLineEndMs(fsLines, fsIndex),
                                     positionMs = fsPos,
-                                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
+                                    sungColor = lyricSungColor(fsCurK, accentColor, subColor, thirdColor),
                                     baseColor = Color.White,
                                     fontSize = fitFontSizeSp(curText, 30f, fsWidth - 108f).sp,
                                     fontWeight = lyricWeight,
@@ -5447,6 +5579,27 @@ fun LyricsFullscreenOverlay(
                                 )
                             }
                         }
+                        // M669: 重なっているバックコーラスは現在行の下に第2色で同時表示
+                        if (!fsInterlude && fsChorusIndex >= 0 && fsChorusIndex != fsIndex) {
+                            val chLine = fsLines[fsChorusIndex]
+                            Spacer(Modifier.height(10.dp))
+                            KaraokeLyricText(
+                                line = chLine,
+                                lineEndMs = lyricLineEndMs(fsLines, fsChorusIndex),
+                                positionMs = fsPos,
+                                sungColor = lyricSungColor(chLine, accentColor, subColor, thirdColor),
+                                baseColor = Color.White,
+                                fontSize = fitFontSizeSp(chLine.text, 30f, fsWidth - 108f).sp,
+                                fontWeight = lyricWeight,
+                                fontFamily = fontFamily,
+                                enFontFamily = enFontFamily,
+                                letterSpacing = 3.sp,
+                                shadow = Shadow(color = Color.White.copy(alpha = 0.85f), blurRadius = 18f),
+                                sungUnderlay = karaokeUnderlay,
+                                underlayHaloDp = underlayHaloDp,
+                                modifier = Modifier.padding(start = 28.dp)
+                            )
+                        }
                         if (nextText.isNotEmpty()) {
                             Spacer(Modifier.height(14.dp))
                             Text(lyricMixedFontText(nextText, enFontFamily), color = Color.White.copy(alpha = 0.45f), fontSize = fitFontSizeSp(nextText, 18f, fsWidth - 136f).sp, letterSpacing = 2.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.copy(fontFamily = fontFamily), modifier = Modifier.padding(start = 56.dp))
@@ -5458,9 +5611,9 @@ fun LyricsFullscreenOverlay(
                             if (!fsInterlude && fsCurK2 != null) {
                                 KaraokeLyricText(
                                     line = fsCurK2,
-                                    lineEndMs = fsNextLine?.timeMs ?: -1L,
+                                    lineEndMs = lyricLineEndMs(fsLines, fsIndex),
                                     positionMs = fsPos,
-                                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
+                                    sungColor = lyricSungColor(fsCurK2, accentColor, subColor, thirdColor),
                                     baseColor = Color.White,
                                     fontSize = fitFontSizeSp(lineText, 26f, fsWidth - 80f).sp,
                                     fontWeight = lyricWeight,
@@ -5485,6 +5638,26 @@ fun LyricsFullscreenOverlay(
                                     )
                                 )
                             }
+                        }
+                        // M669: 重なっているバックコーラスは下に第2色で同時表示
+                        if (!fsInterlude && fsChorusIndex >= 0 && fsChorusIndex != fsIndex) {
+                            val chLine = fsLines[fsChorusIndex]
+                            Spacer(Modifier.height(10.dp))
+                            KaraokeLyricText(
+                                line = chLine,
+                                lineEndMs = lyricLineEndMs(fsLines, fsChorusIndex),
+                                positionMs = fsPos,
+                                sungColor = lyricSungColor(chLine, accentColor, subColor, thirdColor),
+                                baseColor = Color.White,
+                                fontSize = fitFontSizeSp(chLine.text, 26f, fsWidth - 80f).sp,
+                                fontWeight = lyricWeight,
+                                fontFamily = fontFamily,
+                                enFontFamily = enFontFamily,
+                                letterSpacing = 2.sp,
+                                shadow = Shadow(color = Color.White.copy(alpha = 0.85f), blurRadius = 18f),
+                                sungUnderlay = karaokeUnderlay,
+                                underlayHaloDp = underlayHaloDp
+                            )
                         }
                     }
                 }
@@ -5556,7 +5729,8 @@ private fun KaraokeTelopSlot(
                     line = line,
                     lineEndMs = if (isCurrent) lineEndMs else -1L,
                     positionMs = positionMs,
-                    sungColor = sungColorWithFallback(accentColor, subColor, thirdColor),
+                    // M669: コーラス行は第2色で塗る（薄くはしない）
+                    sungColor = lyricSungColor(line, accentColor, subColor, thirdColor),
                     baseColor = if (isCurrent) Color.White else Color.White.copy(alpha = 0.85f),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold,
@@ -5815,13 +5989,32 @@ fun KaraokeTelopOverlay(
         val curLine = lines.getOrNull(curIdx)
         val nextLine = lines.getOrNull(curIdx + 1)
         val widthDp = if (isLandscape) maxWidth.value - 128f else maxWidth.value
+        // M669: メインとバックコーラスが重なったら、上下スロットに両方を入れて同時に塗る
+        val telopMainIdx = if (isUntimedLines(lines)) -1 else lines.indexOfLast { !it.chorus && lyricLineStartMs(it) <= pos }
+        val telopChorusIdx = if (isUntimedLines(lines)) -1 else lines.indices.lastOrNull {
+            lines[it].chorus && isLyricLineActive(lines, it, pos)
+        } ?: -1
+        val telopDual = telopMainIdx >= 0 && telopChorusIdx >= 0 &&
+            isLyricLineActive(lines, telopMainIdx, pos)
         val topLine: LyricLine?
         val bottomLine: LyricLine?
+        val topIdx: Int
+        val bottomIdx: Int
         when {
-            curLine == null -> { topLine = nextLine; bottomLine = null }
-            curIdx % 2 == 0 -> { topLine = curLine; bottomLine = nextLine }
-            else -> { topLine = nextLine; bottomLine = curLine }
+            telopDual && telopMainIdx % 2 == 0 -> {
+                topLine = lines[telopMainIdx]; topIdx = telopMainIdx
+                bottomLine = lines[telopChorusIdx]; bottomIdx = telopChorusIdx
+            }
+            telopDual -> {
+                topLine = lines[telopChorusIdx]; topIdx = telopChorusIdx
+                bottomLine = lines[telopMainIdx]; bottomIdx = telopMainIdx
+            }
+            curLine == null -> { topLine = nextLine; topIdx = curIdx + 1; bottomLine = null; bottomIdx = -1 }
+            curIdx % 2 == 0 -> { topLine = curLine; topIdx = curIdx; bottomLine = nextLine; bottomIdx = curIdx + 1 }
+            else -> { topLine = nextLine; topIdx = curIdx + 1; bottomLine = curLine; bottomIdx = curIdx }
         }
+        fun telopSlotCurrent(idx: Int): Boolean =
+            idx >= 0 && (idx == curIdx || (telopDual && (idx == telopMainIdx || idx == telopChorusIdx)))
         // 間奏アート（M469）: 間奏の判定はPVと同じ（行間が平均+10秒を超え、前の行から10秒経過）。
         // ただしカラオケは、次の行の5秒前で間奏を抜けてテロップに戻る（歌い出しに備えるため）
         val karaokeInterludeThreshold = remember(lines) { lyricInterludeThresholdMs(lines) }
@@ -5926,7 +6119,7 @@ fun KaraokeTelopOverlay(
         }
         val topNeed = telopNeedLines(topLine)
         val bottomNeed = telopNeedLines(bottomLine)
-        val topIsCurrentTelop = topLine != null && topLine == curLine
+        val topIsCurrentTelop = telopSlotCurrent(topIdx)
         val curNeedTelop = if (topIsCurrentTelop) topNeed else bottomNeed
         val otherNeedTelop = if (topIsCurrentTelop) bottomNeed else topNeed
         val curAllocTelop = if (curNeedTelop == 0) 0 else minOf(curNeedTelop, 4 - if (otherNeedTelop > 0) 1 else 0).coerceAtLeast(1)
@@ -5952,8 +6145,8 @@ fun KaraokeTelopOverlay(
         ) {
             KaraokeTelopSlot(
                 line = topLine,
-                lineEndMs = if (topLine != null && topLine == curLine) nextLine?.timeMs ?: -1L else -1L,
-                isCurrent = topLine != null && topLine == curLine,
+                lineEndMs = if (telopSlotCurrent(topIdx)) lyricLineEndMs(lines, topIdx) else -1L,
+                isCurrent = telopSlotCurrent(topIdx),
                 alignEnd = false,
                 showPlaceholder = topLine == null && bottomLine == null,
                 positionMs = pos,
@@ -5970,8 +6163,8 @@ fun KaraokeTelopOverlay(
             Spacer(modifier = Modifier.height(14.dp))
             KaraokeTelopSlot(
                 line = bottomLine,
-                lineEndMs = if (bottomLine != null && bottomLine == curLine) nextLine?.timeMs ?: -1L else -1L,
-                isCurrent = bottomLine != null && bottomLine == curLine,
+                lineEndMs = if (telopSlotCurrent(bottomIdx)) lyricLineEndMs(lines, bottomIdx) else -1L,
+                isCurrent = telopSlotCurrent(bottomIdx),
                 alignEnd = true,
                 showPlaceholder = false,
                 positionMs = pos,

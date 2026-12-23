@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import com.example.nissingeppomusic.data.AppInfo
 import com.example.nissingeppomusic.data.AppPreferenceManager
+import com.example.nissingeppomusic.data.BgCrop
 import com.example.nissingeppomusic.data.ArtistInfoManager
 import com.example.nissingeppomusic.data.MusicPlayerManager
 import com.example.nissingeppomusic.data.MusicRepository
@@ -641,35 +642,55 @@ private fun BgCropEditorDialog(
     val context = LocalContext.current
     val prefManager = remember { AppPreferenceManager(context) }
     val initial = remember { prefManager.getBgCrop(track.label, track.artist) }
-    var focusX by remember { mutableFloatStateOf(initial?.first ?: 0f) }
-    var focusY by remember { mutableFloatStateOf(initial?.second ?: 0f) }
-    var zoom by remember { mutableFloatStateOf(initial?.third ?: 1f) }
+    var focusX by remember { mutableFloatStateOf(initial?.focusX ?: 0f) }
+    var focusY by remember { mutableFloatStateOf(initial?.focusY ?: 0f) }
+    var zoom by remember { mutableFloatStateOf(initial?.zoom ?: 1f) }
+    // M669: 縦（切り取り）／横（全体表示）の選択。既存データは縦扱い
+    var fitWhole by remember { mutableStateOf(initial?.fitWhole ?: false) }
     BlurDialog(onDismissRequest = onDismiss) {
         Text("背景の切り取り範囲", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(4.dp))
-        Text("ドラッグで位置、ピンチ／スライダーで拡大", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        Text(if (fitWhole) "横向きで全体を表示します（切り抜きません）" else "ドラッグで位置、ピンチ／スライダーで拡大", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+        Spacer(modifier = Modifier.height(10.dp))
+        // M669: 縦／横の切り替え
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false to "縦（切り取り）", true to "横（全体表示）").forEach { (fit, label) ->
+                Box(
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                        .background(if (fitWhole == fit) Color.White else Color.White.copy(alpha = 0.12f))
+                        .pressScale().clickable { fitWhole = fit }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, color = if (fitWhole == fit) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.62f)
                 .clip(RoundedCornerShape(16.dp))
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, gestureZoom, _ ->
-                        focusX = (focusX - pan.x / size.width * 2f / zoom).coerceIn(-1f, 1f)
-                        focusY = (focusY - pan.y / size.height * 2f / zoom).coerceIn(-1f, 1f)
-                        zoom = (zoom * gestureZoom).coerceIn(1f, 3f)
+                .pointerInput(fitWhole) {
+                    if (!fitWhole) {
+                        detectTransformGestures { _, pan, gestureZoom, _ ->
+                            focusX = (focusX - pan.x / size.width * 2f / zoom).coerceIn(-1f, 1f)
+                            focusY = (focusY - pan.y / size.height * 2f / zoom).coerceIn(-1f, 1f)
+                            zoom = (zoom * gestureZoom).coerceIn(1f, 3f)
+                        }
                     }
                 }
         ) {
             Image(
                 bitmap = image.asImageBitmap(),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(focusX, focusY),
+                contentScale = if (fitWhole) ContentScale.Fit else ContentScale.Crop,
+                alignment = if (fitWhole) Alignment.Center else androidx.compose.ui.BiasAlignment(focusX, focusY),
                 modifier = Modifier.fillMaxWidth().aspectRatio(0.62f).graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
+                    val z = if (fitWhole) 1f else zoom
+                    scaleX = z
+                    scaleY = z
                 }
             )
         }
@@ -678,6 +699,7 @@ private fun BgCropEditorDialog(
             Text("拡大", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
             Slider(
                 value = zoom,
+                enabled = !fitWhole,
                 onValueChange = { zoom = it },
                 valueRange = 1f..3f,
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
@@ -703,6 +725,7 @@ private fun BgCropEditorDialog(
                     focusX = 0f
                     focusY = 0f
                     zoom = 1f
+                    fitWhole = false
                 }.padding(vertical = 6.dp, horizontal = 4.dp)
             )
             Text(
@@ -719,7 +742,8 @@ private fun BgCropEditorDialog(
                 modifier = Modifier.pressScale().clickable {
                     prefManager.setBgCrop(
                         track.label, track.artist,
-                        if (focusX == 0f && focusY == 0f && zoom == 1f) null else Triple(focusX, focusY, zoom)
+                        if (!fitWhole && focusX == 0f && focusY == 0f && zoom == 1f) null
+                        else BgCrop(focusX, focusY, zoom, fitWhole)
                     )
                     onSaved()
                 }.padding(vertical = 6.dp, horizontal = 4.dp)

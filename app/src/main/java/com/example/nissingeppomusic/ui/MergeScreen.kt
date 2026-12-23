@@ -1279,9 +1279,10 @@ DisposableEffect(overlayLifecycleOwner) {
                     liquidSpeed = settings.liquidSpeed,
                     liquidAlphaMul = settings.liquidAlpha,
                     wallpaperBlurDp = settings.wallpaperBlur,
-                    cropFocusX = bgCrop?.first ?: 0f,
-                    cropFocusY = bgCrop?.second ?: 0f,
-                    cropZoom = bgCrop?.third ?: 1f
+                    cropFocusX = bgCrop?.focusX ?: 0f,
+                    cropFocusY = bgCrop?.focusY ?: 0f,
+                    cropZoom = bgCrop?.zoom ?: 1f,
+                    cropFitWhole = bgCrop?.fitWhole ?: false
                 )
             }
             WallpaperBackground(
@@ -1301,9 +1302,10 @@ DisposableEffect(overlayLifecycleOwner) {
                 liquidSpeed = settings.liquidSpeed,
                 liquidAlphaMul = settings.liquidAlpha,
                 wallpaperBlurDp = settings.wallpaperBlur,
-                cropFocusX = bgCrop?.first ?: 0f,
-                cropFocusY = bgCrop?.second ?: 0f,
-                cropZoom = bgCrop?.third ?: 1f
+                cropFocusX = bgCrop?.focusX ?: 0f,
+                cropFocusY = bgCrop?.focusY ?: 0f,
+                cropZoom = bgCrop?.zoom ?: 1f,
+                cropFitWhole = bgCrop?.fitWhole ?: false
             )
 
             val pvPartsEntry = repo.prefManager.isPvPartsEntryEnabled()

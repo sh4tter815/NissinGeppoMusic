@@ -13,7 +13,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 /** 歌詞の1行（同期歌詞用にタイムスタンプ付き） */
-data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
+data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList(), val chorus: Boolean = false)
 
 /** 文字同期の1セグメント（Kugou の KRC 由来。通常は1文字。開始・終了は曲頭からの絶対時刻ms） */
 data class LyricWord(val text: String, val startMs: Long, val endMs: Long)
@@ -54,14 +54,65 @@ object LyricsManager {
      */
     fun buildEnhancedLrc(lines: List<LyricLine>): String =
         lines.mapIndexed { li, line ->
-            if (line.words.isEmpty()) "[${formatLrcTime(line.timeMs)}]${line.text}"
-            else "[${formatLrcTime(line.timeMs)}]" + line.words.mapIndexed { wi, w ->
-                val nextStart = line.words.getOrNull(wi + 1)?.startMs ?: lines.getOrNull(li + 1)?.timeMs
-                val endTag = if (w.endMs > w.startMs && nextStart != null && w.endMs < nextStart)
+            // M669: バックコーラス行は <chorus> マーカー付き。単語の終了補完は同トラック
+            // （メイン／コーラス）の次の行までとし、重なっている相手トラックで切らない
+            val mark = if (line.chorus) CHORUS_MARKER else ""
+            if (line.words.isEmpty()) "[${formatLrcTime(line.timeMs)}]$mark${line.text}"
+            else "[${formatLrcTime(line.timeMs)}]$mark" + line.words.mapIndexed { wi, w ->
+                val nextStart = line.words.getOrNull(wi + 1)?.startMs
+                    ?: lines.drop(li + 1).firstOrNull { it.chorus == line.chorus }?.timeMs
+                // 最終行（同トラックの次が無い）も終了を残す。無いと読み戻しで+3秒に化ける
+                val endTag = if (w.endMs > w.startMs && (nextStart == null || w.endMs < nextStart))
                     "<${formatLrcTime(w.endMs)}>" else ""
                 "<${formatLrcTime(w.startMs)}>${w.text}$endTag"
             }.joinToString("")
         }.joinToString("\n")
+
+    /**
+     * M669: バックコーラス分離の保存形式。
+     * 本家ファイルにはコーラス行を「[時刻]<chorus>本文」として置く（タイミングは持たない
+     * 無視タグ扱い。時刻は行開始の目安で、サブファイルが無ければそのまま行同期として出る）。
+     * コーラス行の単語タイミングはサブファイル（.chorus）に拡張LRCで保存し、
+     * 読み込み時にマーカーを見たらサブ側の時刻・単語を参照する。
+     */
+    const val CHORUS_MARKER = "<chorus>"
+
+    /** 本家ファイル用: コーラス行はマーカーのみ（単語タグなし）、メイン行は拡張LRCのまま */
+    fun buildMainLrc(lines: List<LyricLine>): String {
+        // メイン行はメインだけの並びで拡張LRC化する（単語の終了タグ判定を
+        // 重なっているコーラス行の開始で切らないため）
+        val mainEnhanced = buildEnhancedLrc(lines.filter { !it.chorus }).lines()
+        var mi = 0
+        return lines.map { line ->
+            if (line.chorus) "[${formatLrcTime(line.timeMs)}]$CHORUS_MARKER${line.text}"
+            else mainEnhanced.getOrElse(mi++) { "[${formatLrcTime(line.timeMs)}]${line.text}" }
+        }.joinToString("\n")
+    }
+
+    /** サブファイル用: コーラス行だけの拡張LRC。コーラスが無ければ null（サブファイルは消す） */
+    fun buildChorusSubLrc(lines: List<LyricLine>): String? {
+        val chorusLines = lines.filter { it.chorus }
+        if (chorusLines.isEmpty()) return null
+        return buildEnhancedLrc(chorusLines.map { it.copy(chorus = false) })
+    }
+
+    /**
+     * 本家（マーカー付き）とサブ（コーラス行のタイミング）を合流させる。
+     * 本家の n 番目のコーラス行へ、サブの n 番目の行の時刻・単語を当てる。
+     * サブが無い／足りない行は本家の時刻のまま（行同期として表示される）。
+     */
+    fun mergeChorusSub(main: List<LyricLine>, sub: List<LyricLine>): List<LyricLine> {
+        if (sub.isEmpty() || main.none { it.chorus }) return main
+        var ci = 0
+        val merged = main.map { line ->
+            if (!line.chorus) line
+            else {
+                val s = sub.getOrNull(ci++)
+                if (s == null) line else line.copy(timeMs = s.timeMs, words = s.words)
+            }
+        }
+        return merged.sortedBy { it.timeMs }
+    }
 
     /** 音源ファイルに対応する同名 .lrc ファイル（存在すれば）。無ければ null */
     fun localLrcFile(filePath: String?): File? {
@@ -71,10 +122,14 @@ object LyricsManager {
     }
 
     /** 音源ファイルと同じ場所へ .lrc として保存する。成否を返す */
-    fun saveLocalLrcFile(audioFilePath: String, lrcText: String): Boolean {
+    fun saveLocalLrcFile(audioFilePath: String, lrcText: String, chorusSubText: String? = null): Boolean {
         if (audioFilePath.isBlank() || !audioFilePath.startsWith("/")) return false
         return try {
-            File(audioFilePath.substringBeforeLast('.') + ".lrc").writeText(lrcText, Charsets.UTF_8)
+            val lrcFile = File(audioFilePath.substringBeforeLast('.') + ".lrc")
+            lrcFile.writeText(lrcText, Charsets.UTF_8)
+            // M669: コーラスのタイミングは同名 .lrc.chorus のサブファイルへ。無ければ古いサブを消す
+            val subFile = File(lrcFile.absolutePath + ".chorus")
+            if (chorusSubText.isNullOrBlank()) subFile.delete() else subFile.writeText(chorusSubText, Charsets.UTF_8)
             true
         } catch (e: Exception) {
             false
@@ -114,7 +169,10 @@ object LyricsManager {
             if (line.isEmpty()) continue
             val matches = timestampRegex.findAll(line).toList()
             if (matches.isEmpty()) continue
-            val stripped = line.replace(timestampRegex, "")
+            val strippedRaw = line.replace(timestampRegex, "")
+            // M669: <chorus> マーカーはバックコーラス行（タイミングはサブファイル参照）
+            val isChorusLine = strippedRaw.trimStart().startsWith(CHORUS_MARKER)
+            val stripped = if (isChorusLine) strippedRaw.trimStart().removePrefix(CHORUS_MARKER) else strippedRaw
             // 単語タグ <mm:ss.xx> があれば単語同期として読む
             val wMatches = wordTagRegex.findAll(stripped).toList()
             val lineWords = mutableListOf<LyricWord>()
@@ -159,21 +217,22 @@ object LyricsManager {
                     2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
                     else -> (fracRaw.toLongOrNull() ?: 0L)
                 }
-                raw.add(LyricLine(min * 60_000L + sec * 1_000L + fracMs, rawText, lineWords))
+                raw.add(LyricLine(min * 60_000L + sec * 1_000L + fracMs, rawText, lineWords, isChorusLine))
             }
         }
         // 簡体字・繁体字の手直しは「日本語の歌詞」のときだけ行う（かなを含む行があるかで判定する。中国語の歌詞は原文のまま使う）。
         // クレジット行（作词：〜等）も、ラベル部分が簡体字のまま残らないよう一緒に変換する
         val hasKana = raw.any { line -> line.text.any { it in '\u3040'..'\u30FF' } }
         val result = if (hasKana) {
-            raw.map { line -> LyricLine(line.timeMs, toJapaneseKanji(line.text), line.words.map { it.copy(text = toJapaneseKanji(it.text)) }) }
+            raw.map { line -> LyricLine(line.timeMs, toJapaneseKanji(line.text), line.words.map { it.copy(text = toJapaneseKanji(it.text)) }, line.chorus) }
         } else raw
         val sorted = result.sortedBy { it.timeMs }
         // 単語の終了時刻を、次の単語（無ければ次の行）の開始で埋める
         val withEnds = sorted.mapIndexed { li, line ->
             if (line.words.isEmpty()) line
             else {
-                val nextLineStart = sorted.getOrNull(li + 1)?.timeMs
+                // M669: 終了補完は同トラックの次の行まで（重なるコーラス／メインで切らない）
+                val nextLineStart = sorted.drop(li + 1).firstOrNull { it.chorus == line.chorus }?.timeMs
                 val ws = line.words.mapIndexed { wi, w ->
                     // M664: 空の終了タグで明示された終了（endMs > startMs）は補完で上書きしない
                     if (w.endMs > w.startMs) w
@@ -182,7 +241,7 @@ object LyricsManager {
                         w.copy(endMs = if (e > w.startMs) e else w.startMs + 1L)
                     }
                 }
-                LyricLine(line.timeMs, line.text, ws)
+                LyricLine(line.timeMs, line.text, ws, line.chorus)
             }
         }
         // クレジット行（作詞・作曲・制作人など）は歌詞ではないので、パース時点で取り除く（M438。
@@ -450,8 +509,8 @@ object LyricsManager {
             val g1 = line.words.subList(0, wi).dropLastWhile { it.text.isBlank() }
             val g2 = line.words.subList(wi, line.words.size).dropWhile { it.text.isBlank() }
             if (g1.isEmpty() || g2.isEmpty()) return listOf(line)
-            val l1 = LyricLine(line.timeMs, g1.joinToString("") { it.text }, g1)
-            val l2 = LyricLine(g2.first().startMs, g2.joinToString("") { it.text }, g2)
+            val l1 = LyricLine(line.timeMs, g1.joinToString("") { it.text }, g1, line.chorus)
+            val l2 = LyricLine(g2.first().startMs, g2.joinToString("") { it.text }, g2, line.chorus)
             return splitOneLine(l1, l2.timeMs) + splitOneLine(l2, nextStartMs)
         }
         val t1 = text.substring(0, splitIdx).trimEnd()
@@ -460,8 +519,8 @@ object LyricsManager {
         val endMs = nextStartMs ?: (line.timeMs + 4000L)
         val span = (endMs - line.timeMs).coerceAtLeast(0L)
         val t2Start = line.timeMs + (span * splitIdx / text.length).coerceIn(0L, span)
-        val l1 = LyricLine(line.timeMs, t1)
-        val l2 = LyricLine(t2Start, t2)
+        val l1 = LyricLine(line.timeMs, t1, chorus = line.chorus)
+        val l2 = LyricLine(t2Start, t2, chorus = line.chorus)
         return splitOneLine(l1, t2Start) + splitOneLine(l2, nextStartMs)
     }
 
@@ -595,7 +654,7 @@ object LyricsManager {
                 if (legacy.exists()) {
                     try {
                         if (legacy.renameTo(idFile)) {
-                            for (ext in listOf(".krc", ".nokrc", ".miss")) {
+                            for (ext in listOf(".krc", ".nokrc", ".miss", ".chorus")) {
                                 val side = File(legacy.absolutePath + ext)
                                 if (side.exists()) {
                                     try {
@@ -631,6 +690,11 @@ object LyricsManager {
         }
         try {
             File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete()
+        } catch (e: Exception) {
+            // 削除失敗は無視する
+        }
+        try {
+            File(cacheFile(context, title, artist, album).absolutePath + ".chorus").delete()
         } catch (e: Exception) {
             // 削除失敗は無視する
         }
@@ -784,7 +848,12 @@ object LyricsManager {
         val lrcFile = localLrcFile(filePath)
         if (lrcFile != null && !AppPreferenceManager(context).isLocalLrcIgnored(lrcFile.absolutePath)) {
             val parsed = try {
-                parseLrc(lrcFile.readText(Charsets.UTF_8))
+                val main = parseLrc(lrcFile.readText(Charsets.UTF_8))
+                // M669: <chorus> マーカーがあればサブファイル（.lrc.chorus）のタイミングを参照する
+                val subFile = File(lrcFile.absolutePath + ".chorus")
+                if (main.any { it.chorus } && subFile.exists()) {
+                    mergeChorusSub(main, parseLrc(subFile.readText(Charsets.UTF_8)))
+                } else main
             } catch (e: Exception) {
                 emptyList()
             }
@@ -812,7 +881,12 @@ object LyricsManager {
                 ""
             }
             var parsed = try {
-                parseLrc(cacheText)
+                val main = parseLrc(cacheText)
+                // M669: <chorus> マーカーがあればサブファイル（キャッシュ+.chorus）を参照する
+                val subFile = File(cache.absolutePath + ".chorus")
+                if (main.any { it.chorus } && subFile.exists()) {
+                    mergeChorusSub(main, parseLrc(subFile.readText(Charsets.UTF_8)))
+                } else main
             } catch (e: Exception) {
                 emptyList()
             }
@@ -1714,6 +1788,8 @@ object LyricsManager {
         try { instrumentalFile(context, title, artist, album).delete() } catch (e: Exception) { }
         // 文字同期キャッシュも一旦消す（KRC候補を選んだ場合は、この後で保存し直される）
         try { File(cacheFile(context, title, artist, album).absolutePath + ".krc").delete() } catch (e: Exception) { }
+        // M669: 古いコーラス用サブファイルも消す（編集保存時はこの後で書き直される）
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".chorus").delete() } catch (e: Exception) { }
         try {
             cacheFile(context, title, artist, album).writeText(lrcText, Charsets.UTF_8)
         } catch (e: Exception) {
@@ -2015,8 +2091,12 @@ object LyricsManager {
     }
 
     /** 手編集した歌詞をキャッシュへ保存する（対訳キャッシュは行対応がずれるので消す） */
-    fun saveEditedLyrics(context: Context, title: String, artist: String, album: String, lrcText: String) {
+    fun saveEditedLyrics(context: Context, title: String, artist: String, album: String, lrcText: String, chorusSubText: String? = null) {
         saveLyricsOverride(context, title, artist, album, lrcText)
+        // M669: コーラスのタイミングはサブファイルへ（saveLyricsOverride が古いサブを消した後に書く）
+        if (!chorusSubText.isNullOrBlank()) {
+            try { File(cacheFile(context, title, artist, album).absolutePath + ".chorus").writeText(chorusSubText, Charsets.UTF_8) } catch (e: Exception) { }
+        }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
     }
 
@@ -2092,6 +2172,7 @@ object LyricsManager {
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".krc").delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".chorus").delete() } catch (e: Exception) { }
         saveInstrumentalOverride(context, title, artist, album)
     }
 
@@ -2102,12 +2183,13 @@ object LyricsManager {
         try { File(cacheFile(context, title, artist, album).absolutePath + ".manual").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".ja5").delete() } catch (e: Exception) { }
         try { File(cacheFile(context, title, artist, album).absolutePath + ".nokrc").delete() } catch (e: Exception) { }
+        try { File(cacheFile(context, title, artist, album).absolutePath + ".chorus").delete() } catch (e: Exception) { }
     }
 
     /** 歌詞キャッシュと付随ファイルをすべて消す（M423: ライブラリ削除に伴う掃除） */
     fun deleteLyricsCacheFiles(context: Context, title: String, artist: String, album: String) {
         val base = cacheFile(context, title, artist, album)
-        for (suffix in listOf("", ".krc", ".nokrc", ".ja5", ".miss", ".manual", ".warmbak", ".krc.warmbak")) {
+        for (suffix in listOf("", ".krc", ".nokrc", ".ja5", ".miss", ".manual", ".warmbak", ".krc.warmbak", ".chorus")) {
             try { File(base.absolutePath + suffix).delete() } catch (e: Exception) { }
         }
     }
