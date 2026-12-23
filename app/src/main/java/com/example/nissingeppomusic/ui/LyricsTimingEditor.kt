@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -264,7 +266,18 @@ fun LyricsTimingEditor(
     // タイミングのモード（M663: 0=行同期、1=単語同期、2=文字同期）と、モード選択ダイアログの表示状態
     var timingMode by remember { mutableStateOf(0) }
     var showModeDialog by remember { mutableStateOf(false) }
-    var textDraft by remember { mutableStateOf(sourceLines.joinToString("\n")) }
+    // M675: カーソル行を判定するためTextFieldValueで保持。既存コーラス行は
+    // 先頭に <chorus> マーカー文字を入れた状態で始める（保存形式と同じマーカー）
+    var textDraft by remember {
+        mutableStateOf(
+            TextFieldValue(
+                sourceLines.mapIndexed { i, line ->
+                    if (initialData != null && initialData.size == sourceLines.size && initialData[i].chorus)
+                        LyricsManager.CHORUS_MARKER + line else line
+                }.joinToString("\n")
+            )
+        )
+    }
     var texts by remember { mutableStateOf(sourceLines) }
     // 既存の同期データが渡されていれば先読みする（行時刻は打刻済みに、単語は保存されていた
     // 区切りをカスタム区切りとして復元する）。テキストが一致し、時刻が付いている場合だけ使う
@@ -402,12 +415,30 @@ fun LyricsTimingEditor(
     fun stampedLineIndices(): List<Int> = texts.indices.filter { stamps.getOrNull(it) != null }
 
     fun applyTextDraft() {
-        val parsed = textDraft.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (parsed == texts) return
+        // M675: 行頭の <chorus> マーカーをコーラス指定として読み取り、本文からは外す
+        val parsedPairs = textDraft.text.lines().map { raw ->
+            val t = raw.trim()
+            if (t.startsWith(LyricsManager.CHORUS_MARKER))
+                true to t.removePrefix(LyricsManager.CHORUS_MARKER).trim()
+            else false to t
+        }.filter { it.second.isNotEmpty() }
+        val parsed = parsedPairs.map { it.second }
+        val parsedChorus = parsedPairs.indices.filter { parsedPairs[it].first }.toSet()
+        if (parsed == texts) {
+            if (parsedChorus != chorusSet) {
+                chorusSet = parsedChorus
+                chLinePos = 0
+                chSeg = 0
+            }
+            return
+        }
         if (parsed.size == texts.size) {
             // 行数が同じなら行の時刻はそのまま使える。文面が変わった行だけ、単語同期をリセットする
             val changed = texts.indices.filter { texts[it] != parsed[it] }
             texts = parsed
+            chorusSet = parsedChorus
+            chLinePos = 0
+            chSeg = 0
             if (changed.isNotEmpty()) {
                 wordStamps = wordStamps.filterKeys { it !in changed }
                 endStamps = endStamps.filterKeys { it !in changed }
@@ -416,9 +447,9 @@ fun LyricsTimingEditor(
             segEditMode = false
             return
         }
-        // 行数が変わったときは従来どおり全リセット（コーラス指定も行対応がずれるので消す）
+        // 行数が変わったときは従来どおり全リセット（コーラス指定はマーカーから読み直す）
         texts = parsed
-        chorusSet = emptySet()
+        chorusSet = parsedChorus
         chLinePos = 0
         chSeg = 0
         stamps = List(parsed.size) { null }
@@ -574,9 +605,15 @@ fun LyricsTimingEditor(
         }
     }
 
-    // 縦画面では上流の共通ヘッダー（SongInfoHeader）と重ならないよう、タイトルをヘッダーの下から始める（M255）
+    // M675: 共通ヘッダー（SongInfoHeader）と被らないよう、エディタはヘッダーの下から始める。
+    // ヘッダーは縦画面 topPadding+48dp、横画面 +16dp から始まり高さ約90dp。
+    // ヘッダーが出ない場合（showOwnClose）は余白を詰める
     val editorConfig = LocalConfiguration.current
-    val editorTopPad = if (editorConfig.screenWidthDp > editorConfig.screenHeightDp) topPaddingDp + 42.dp else topPaddingDp + 52.dp
+    val editorTopPad = when {
+        showOwnClose -> topPaddingDp + 16.dp
+        editorConfig.screenWidthDp > editorConfig.screenHeightDp -> topPaddingDp + 116.dp
+        else -> topPaddingDp + 148.dp
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -663,7 +700,7 @@ fun LyricsTimingEditor(
 
         when (phase) {
             0 -> {
-                Text("1行が歌詞の1行になるよう、テキストを整えてください。行数を変えなければ行の時刻は残ります（文面を直した行だけ単語同期がリセット）。下の一覧でバックコーラスの行にタグを付けられます", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                Text("1行が歌詞の1行になるよう、テキストを整えてください。行数を変えなければ行の時刻は残ります（文面を直した行だけ単語同期がリセット）。バックコーラスの行は、カーソルを置いて下のボタンを押すと行頭に <chorus> が付きます", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = textDraft,
@@ -677,39 +714,50 @@ fun LyricsTimingEditor(
                         cursorColor = accentColor
                     )
                 )
-                // M669: バックコーラスのタグ付け（行タップで付け外し）
-                val draftLines = textDraft.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                if (draftLines.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text("バックコーラス（タップで付け外し）", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(170.dp)) {
-                        itemsIndexed(draftLines) { idx, lineText ->
-                            val isChorus = idx in chorusSet
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isChorus) subColor.copy(alpha = 0.18f) else Color.Transparent)
-                                    .clickable {
-                                        chorusSet = if (isChorus) chorusSet - idx else chorusSet + idx
-                                        chLinePos = 0
-                                        chSeg = 0
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                                        .background(if (isChorus) subColor else Color.White.copy(alpha = 0.15f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text("コーラス", color = Color.White.copy(alpha = if (isChorus) 1f else 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Text(lineText, color = Color.White.copy(alpha = if (isChorus) 0.95f else 0.6f), fontSize = 14.sp, fontFamily = fontFamily, maxLines = 1)
-                            }
+                // M675: バックコーラスはボタン1つ。カーソル行の先頭に <chorus> マーカー文字を付け外しする
+                val draftText = textDraft.text
+                val cursorPos = textDraft.selection.start.coerceIn(0, draftText.length)
+                val cursorLineStart = draftText.lastIndexOf('\n', cursorPos - 1) + 1
+                val cursorLineEnd = draftText.indexOf('\n', cursorLineStart).let { if (it < 0) draftText.length else it }
+                val cursorLineText = draftText.substring(cursorLineStart, cursorLineEnd)
+                val cursorIsChorus = cursorLineText.trimStart().startsWith(LyricsManager.CHORUS_MARKER)
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EditorChip(
+                        if (cursorIsChorus) "バックコーラス解除" else "この行をバックコーラス",
+                        cursorIsChorus,
+                        subColor
+                    ) {
+                        val marker = LyricsManager.CHORUS_MARKER
+                        if (cursorIsChorus) {
+                            val markerStart = cursorLineStart + (cursorLineText.length - cursorLineText.trimStart().length)
+                            val newText = draftText.removeRange(markerStart, markerStart + marker.length)
+                            val shift = if (cursorPos > markerStart) marker.length else 0
+                            textDraft = TextFieldValue(
+                                newText,
+                                TextRange(
+                                    (textDraft.selection.start - shift).coerceAtLeast(0),
+                                    (textDraft.selection.end - shift).coerceAtLeast(0)
+                                )
+                            )
+                        } else {
+                            val newText = draftText.substring(0, cursorLineStart) + marker + draftText.substring(cursorLineStart)
+                            textDraft = TextFieldValue(
+                                newText,
+                                TextRange(textDraft.selection.start + marker.length, textDraft.selection.end + marker.length)
+                            )
                         }
                     }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        cursorLineText.trimStart().removePrefix(LyricsManager.CHORUS_MARKER).trim(),
+                        color = if (cursorIsChorus) subColor else Color.White.copy(alpha = 0.6f),
+                        fontSize = 13.sp,
+                        fontFamily = fontFamily,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
             1 -> {
