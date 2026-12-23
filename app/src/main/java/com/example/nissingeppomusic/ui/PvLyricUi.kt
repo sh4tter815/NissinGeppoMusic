@@ -5126,36 +5126,37 @@ fun LyricsBrowseOverlay(
                 }
             }
         }
-        // タイミング作成エディタ（最前面に出す）
-        if (showTimingEditor) {
-            Box(modifier = Modifier.fillMaxSize().zIndex(400f)) {
-                LyricsTimingEditor(
-                    sourceLines = lines.map { it.text },
-                    initialData = lines,
-                    positionMs = positionMs,
-                    positionProvider = positionProvider,
-                    durationMs = durationMs,
-                    isPlaying = isPlaying,
-                    isLocal = isLocal,
-                    playbackSpeed = playbackSpeed,
-                    accentColor = accentColor,
-                    subColor = subColor,
-                    fontFamily = fontFamily,
-                    enFontFamily = enFontFamily,
-                    uiFontFamily = uiFontFamily,
-                    lyricWeight = lyricWeight,
-                    topPaddingDp = topPaddingDp,
-                    onPlayPause = onPlayPause,
-                    onSeek = onSeek,
-                    onSetSpeed = onSetSpeed,
-                    canSaveLocal = onSaveLocalLrc != null,
-                    onSaveInApp = { text, sub -> onSaveEditedLyrics?.invoke(text, sub) },
-                    onSaveLocal = onSaveLocalLrc,
-                    onPublish = { text, report -> onPublishLyrics?.invoke(text, report) },
-                    showOwnClose = isFullscreen || trackTitle.isBlank(),
-                    onClose = { showTimingEditor = false }
-                )
-            }
+    }
+    // タイミング作成エディタ（最前面に出す）
+    // M674: 下部Column（!showTimingEditorで非表示）の外に置く。中に入れると作成中に本体が描かれない
+    if (showTimingEditor) {
+        Box(modifier = Modifier.fillMaxSize().zIndex(400f)) {
+            LyricsTimingEditor(
+                sourceLines = lines.map { it.text },
+                initialData = lines,
+                positionMs = positionMs,
+                positionProvider = positionProvider,
+                durationMs = durationMs,
+                isPlaying = isPlaying,
+                isLocal = isLocal,
+                playbackSpeed = playbackSpeed,
+                accentColor = accentColor,
+                subColor = subColor,
+                fontFamily = fontFamily,
+                enFontFamily = enFontFamily,
+                uiFontFamily = uiFontFamily,
+                lyricWeight = lyricWeight,
+                topPaddingDp = topPaddingDp,
+                onPlayPause = onPlayPause,
+                onSeek = onSeek,
+                onSetSpeed = onSetSpeed,
+                canSaveLocal = onSaveLocalLrc != null,
+                onSaveInApp = { text, sub -> onSaveEditedLyrics?.invoke(text, sub) },
+                onSaveLocal = onSaveLocalLrc,
+                onPublish = { text, report -> onPublishLyrics?.invoke(text, report) },
+                showOwnClose = isFullscreen || trackTitle.isBlank(),
+                onClose = { showTimingEditor = false }
+            )
         }
     }
     }
