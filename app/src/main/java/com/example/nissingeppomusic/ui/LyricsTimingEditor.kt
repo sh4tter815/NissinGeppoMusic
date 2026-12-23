@@ -241,6 +241,8 @@ fun LyricsTimingEditor(
     isLocal: Boolean,
     playbackSpeed: Float,
     accentColor: Color,
+    // M669: バックコーラスの色（第2色）
+    subColor: Color = accentColor,
     fontFamily: FontFamily?,
     enFontFamily: FontFamily? = null,
     uiFontFamily: FontFamily? = null,
@@ -250,8 +252,9 @@ fun LyricsTimingEditor(
     onSeek: (Long) -> Unit,
     onSetSpeed: (Float) -> Unit,
     canSaveLocal: Boolean,
-    onSaveInApp: (String) -> Unit,
-    onSaveLocal: ((String, (String) -> Unit) -> Unit)?,
+    // M669: (本家テキスト, コーラス用サブテキスト?)
+    onSaveInApp: (String, String?) -> Unit,
+    onSaveLocal: ((String, String?, (String) -> Unit) -> Unit)?,
     onPublish: (String, (String) -> Unit) -> Unit,
     // M663: ヘッダー（♡の横）に✕を出せない場合だけ、エディタ自身に✕を出す
     showOwnClose: Boolean = false,
@@ -282,6 +285,18 @@ fun LyricsTimingEditor(
         m
     }
     var stamps by remember { mutableStateOf<List<Long?>>(preload?.map { it.timeMs.takeIf { ms -> ms >= 0L } } ?: List(sourceLines.size) { null }) }
+    // M669: バックコーラス指定の行index集合。既存データのコーラス行は復元する
+    var chorusSet by remember {
+        mutableStateOf<Set<Int>>(
+            if (initialData != null && initialData.size == sourceLines.size)
+                initialData.indices.filter { initialData[it].chorus }.toSet()
+            else emptySet()
+        )
+    }
+    // コーラス側カーソル（コーラス行リスト内の位置と区切り位置）と、最後に打ったトラック
+    var chLinePos by remember { mutableStateOf(0) }
+    var chSeg by remember { mutableStateOf(0) }
+    var lastTrack by remember { mutableStateOf(0) } // 0=メイン、1=コーラス（戻る／歌い切ったの対象）
     var curLine by remember { mutableStateOf(0) }
     // 再生中の行（打刻済みの時刻から推定。行リストと3行表示の「現在」タグ用）
     val playingIdx: Int = run {
@@ -300,7 +315,8 @@ fun LyricsTimingEditor(
         preload?.forEachIndexed { li, line ->
             val ends = mutableMapOf<Int, Long>()
             line.words.forEachIndexed { wi, w ->
-                val nextStart = line.words.getOrNull(wi + 1)?.startMs ?: preload.getOrNull(li + 1)?.timeMs
+                val nextStart = line.words.getOrNull(wi + 1)?.startMs
+                    ?: preload.drop(li + 1).firstOrNull { it.chorus == line.chorus }?.timeMs
                 if (w.endMs > w.startMs && nextStart != null && w.endMs < nextStart) ends[wi] = w.endMs
             }
             if (ends.isNotEmpty()) m[li] = ends
@@ -400,8 +416,11 @@ fun LyricsTimingEditor(
             segEditMode = false
             return
         }
-        // 行数が変わったときは従来どおり全リセット
+        // 行数が変わったときは従来どおり全リセット（コーラス指定も行対応がずれるので消す）
         texts = parsed
+        chorusSet = emptySet()
+        chLinePos = 0
+        chSeg = 0
         stamps = List(parsed.size) { null }
         wordStamps = emptyMap()
         endStamps = emptyMap()
@@ -513,7 +532,9 @@ fun LyricsTimingEditor(
                         words[wi] = words[wi].copy(startMs = words[wi - 1].startMs + 10L)
                     }
                 }
-                val nextLineStart = targetIdx.filter { it > li }.minOrNull()?.let { startOf(it) }
+                // M669: 単語の終了補完は同トラックの次の行まで（重なる相手で切らない）
+                val nextLineStart = targetIdx.filter { it > li && (it in chorusSet) == (li in chorusSet) }
+                    .minOrNull()?.let { startOf(it) }
                 for (wi in words.indices) {
                     val filled = words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (words[wi].startMs + 3000L)
                     // M664: 歌い切りがあればそこで終了を切り、次まで補完で伸ばさない
@@ -522,7 +543,7 @@ fun LyricsTimingEditor(
                     words[wi] = words[wi].copy(endMs = if (e > words[wi].startMs) e else words[wi].startMs + 1L)
                 }
             }
-            out.add(LyricLine(lineStart, texts[li], words))
+            out.add(LyricLine(lineStart, texts[li], words, li in chorusSet))
         }
         // M626: 間奏マーカー（♪行）を行の終わりとして差し込む
         interludeStamps.forEach { out.add(LyricLine(it, "♪")) }
@@ -642,7 +663,7 @@ fun LyricsTimingEditor(
 
         when (phase) {
             0 -> {
-                Text("1行が歌詞の1行になるよう、テキストを整えてください。行数を変えなければ行の時刻は残ります（文面を直した行だけ単語同期がリセット）", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                Text("1行が歌詞の1行になるよう、テキストを整えてください。行数を変えなければ行の時刻は残ります（文面を直した行だけ単語同期がリセット）。下の一覧でバックコーラスの行にタグを付けられます", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = textDraft,
@@ -656,6 +677,40 @@ fun LyricsTimingEditor(
                         cursorColor = accentColor
                     )
                 )
+                // M669: バックコーラスのタグ付け（行タップで付け外し）
+                val draftLines = textDraft.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                if (draftLines.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("バックコーラス（タップで付け外し）", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(modifier = Modifier.fillMaxWidth().height(170.dp)) {
+                        itemsIndexed(draftLines) { idx, lineText ->
+                            val isChorus = idx in chorusSet
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isChorus) subColor.copy(alpha = 0.18f) else Color.Transparent)
+                                    .clickable {
+                                        chorusSet = if (isChorus) chorusSet - idx else chorusSet + idx
+                                        chLinePos = 0
+                                        chSeg = 0
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                                        .background(if (isChorus) subColor else Color.White.copy(alpha = 0.15f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("コーラス", color = Color.White.copy(alpha = if (isChorus) 1f else 0.45f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(lineText, color = Color.White.copy(alpha = if (isChorus) 0.95f else 0.6f), fontSize = 14.sp, fontFamily = fontFamily, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
             1 -> {
                 // タイミング（M383: 行／単語を1ページに統合。モードは入る時のダイアログで選ぶ）
@@ -676,24 +731,33 @@ fun LyricsTimingEditor(
                 }
                 Spacer(Modifier.height(12.dp))
                 if (timingMode == 0) {
+                // M669: メインとコーラスでカーソルを分ける。メインはコーラス行を飛ばして進む
+                val mainIndices = texts.indices.filter { it !in chorusSet }
+                val chorusIndices = texts.indices.filter { it in chorusSet }
+                val effCurLine = if (curLine in chorusSet)
+                    mainIndices.firstOrNull { it >= curLine } ?: mainIndices.lastOrNull() ?: curLine
+                else curLine
+                val chLineIdx = chorusIndices.getOrNull(chLinePos.coerceIn(0, maxOf(0, chorusIndices.size - 1)))
                 // 打刻で現在の行が進んだら、一覧も追随してスクロールする
-                LaunchedEffect(curLine) {
+                LaunchedEffect(effCurLine) {
                     if (texts.isNotEmpty()) {
-                        lineListState.animateScrollToItem((curLine - 1).coerceIn(0, texts.size - 1))
+                        lineListState.animateScrollToItem((effCurLine - 1).coerceIn(0, texts.size - 1))
                     }
                 }
-                val prevText = texts.getOrNull(curLine - 1)
-                val curText = texts.getOrNull(curLine)
-                val nextText = texts.getOrNull(curLine + 1)
+                val prevText = texts.getOrNull(effCurLine - 1)
+                val curText = texts.getOrNull(effCurLine)
+                val nextText = texts.getOrNull(effCurLine + 1)
                 // M663: 前／次の行は歌詞表示領域の上下の▼アイコン
-                LineNavChevron(up = true, enabled = curLine > 0) { if (curLine > 0) curLine-- }
+                LineNavChevron(up = true, enabled = mainIndices.any { it < effCurLine }) {
+                    mainIndices.lastOrNull { it < effCurLine }?.let { curLine = it }
+                }
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(16.dp)
                 ) {
                     TimingPreviewLine(
                         text = prevText,
                         isSetting = false,
-                        isPlaying = prevText != null && playingIdx == curLine - 1,
+                        isPlaying = prevText != null && playingIdx == effCurLine - 1,
                         accentColor = accentColor,
                         fontFamily = fontFamily,
                         big = false,
@@ -704,7 +768,7 @@ fun LyricsTimingEditor(
                     TimingPreviewLine(
                         text = curText ?: "（おわり）",
                         isSetting = true,
-                        isPlaying = playingIdx == curLine,
+                        isPlaying = playingIdx == effCurLine,
                         accentColor = accentColor,
                         fontFamily = fontFamily,
                         big = true,
@@ -715,7 +779,7 @@ fun LyricsTimingEditor(
                     TimingPreviewLine(
                         text = nextText,
                         isSetting = false,
-                        isPlaying = nextText != null && playingIdx == curLine + 1,
+                        isPlaying = nextText != null && playingIdx == effCurLine + 1,
                         accentColor = accentColor,
                         fontFamily = fontFamily,
                         big = false,
@@ -723,7 +787,26 @@ fun LyricsTimingEditor(
                         availDp = editorConfig.screenWidthDp - 110f
                     )
                 }
-                LineNavChevron(up = false, enabled = curLine < texts.size - 1) { if (curLine < texts.size - 1) curLine++ }
+                LineNavChevron(up = false, enabled = mainIndices.any { it > effCurLine }) {
+                    mainIndices.firstOrNull { it > effCurLine }?.let { curLine = it }
+                }
+                // M669: コーラス側の現在行
+                if (chLineIdx != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                        TimingLineTag("コーラス", subColor)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            texts.getOrElse(chLineIdx) { "" },
+                            color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp,
+                            fontFamily = fontFamily, fontWeight = FontWeight.Bold, maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            stamps.getOrNull(chLineIdx)?.let { formatClock(it) } ?: "――",
+                            color = subColor, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 // M663: 一覧が余白を吸収し、下のタップボタン位置を固定する
                 LazyColumn(state = lineListState, modifier = Modifier.weight(1f)) {
@@ -732,8 +815,16 @@ fun LyricsTimingEditor(
                         Row(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (idx == curLine) accentColor.copy(alpha = 0.18f) else Color.Transparent)
-                                .clickable { curLine = idx }
+                                .background(when {
+                                    idx == effCurLine -> accentColor.copy(alpha = 0.18f)
+                                    idx == chLineIdx -> subColor.copy(alpha = 0.18f)
+                                    else -> Color.Transparent
+                                })
+                                .clickable {
+                                    if (idx in chorusSet) {
+                                        chLinePos = chorusIndices.indexOf(idx).coerceAtLeast(0)
+                                    } else curLine = idx
+                                }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -744,8 +835,12 @@ fun LyricsTimingEditor(
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.width(44.dp)
                             )
-                            if (idx == curLine) {
+                            if (idx == effCurLine) {
                                 TimingLineTag("設定中", accentColor)
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            if (idx in chorusSet) {
+                                TimingLineTag("コーラス", subColor)
                                 Spacer(Modifier.width(6.dp))
                             }
                             if (idx == playingIdx) {
@@ -765,44 +860,86 @@ fun LyricsTimingEditor(
                     EditorIconBtn(LucideTrash, "リセット", accentColor = accentColor) {
                         stamps = List(texts.size) { null }
                         curLine = 0
+                        chLinePos = 0
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)).background(accentColor)
-                        .pressScale()
-                        .clickable(enabled = curText != null) {
-                            val m = stamps.toMutableList()
-                            m[curLine] = currentPositionMs
-                            stamps = m
-                            if (curLine < texts.size - 1) curLine++
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("タップ（行の開始）", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                // M669: コーラスがあるときはタップボタンをメイン／コーラスに分ける
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier.weight(1f).height(68.dp).clip(RoundedCornerShape(16.dp)).background(accentColor)
+                            .pressScale()
+                            .clickable(enabled = curText != null) {
+                                lastTrack = 0
+                                val m = stamps.toMutableList()
+                                m[effCurLine] = currentPositionMs
+                                stamps = m
+                                mainIndices.firstOrNull { it > effCurLine }?.let { curLine = it }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (chorusIndices.isEmpty()) "タップ（行の開始）" else "タップ（メイン）", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (chorusIndices.isNotEmpty()) {
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier.weight(1f).height(68.dp).clip(RoundedCornerShape(16.dp)).background(subColor)
+                                .pressScale()
+                                .clickable(enabled = chLineIdx != null) {
+                                    if (chLineIdx != null) {
+                                        lastTrack = 1
+                                        val m = stamps.toMutableList()
+                                        m[chLineIdx] = currentPositionMs
+                                        stamps = m
+                                        if (chLinePos < chorusIndices.size - 1) chLinePos++
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("タップ（コーラス）", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 // M663: 戻る／歌い切ったはタップボタンの下に2分割で大きめに
                 Row(modifier = Modifier.fillMaxWidth()) {
                     BigSplitButton(LucideUndo2, "戻る", Modifier.weight(1f)) {
-                        val target = (curLine downTo 0).firstOrNull { stamps.getOrNull(it) != null }
-                        if (target != null) {
-                            val m = stamps.toMutableList()
-                            m[target] = null
-                            stamps = m
-                            curLine = target
+                        // M669: 最後に打ったトラック側を戻す
+                        if (lastTrack == 1 && chorusIndices.isNotEmpty()) {
+                            val target = chorusIndices.asReversed().firstOrNull { stamps.getOrNull(it) != null }
+                            if (target != null) {
+                                val m = stamps.toMutableList()
+                                m[target] = null
+                                stamps = m
+                                chLinePos = chorusIndices.indexOf(target).coerceAtLeast(0)
+                            }
+                        } else {
+                            val target = (effCurLine downTo 0).firstOrNull { it !in chorusSet && stamps.getOrNull(it) != null }
+                            if (target != null) {
+                                val m = stamps.toMutableList()
+                                m[target] = null
+                                stamps = m
+                                curLine = target
+                            }
                         }
                     }
                     Spacer(Modifier.width(10.dp))
                     BigSplitButton(LucideMusic, "歌い切った", Modifier.weight(1f)) {
                         // M663: 歌い終わり（間奏開始）を記録して次の行へ
                         interludeStamps = (interludeStamps + currentPositionMs).distinct().sorted()
-                        if (curLine < texts.size - 1) curLine++
+                        if (lastTrack == 1 && chorusIndices.isNotEmpty()) {
+                            if (chLinePos < chorusIndices.size - 1) chLinePos++
+                        } else {
+                            mainIndices.firstOrNull { it > effCurLine }?.let { curLine = it }
+                        }
                     }
                 }
                 } else {
                 // 単語同期は全行が対象（M383: 行の時刻が無くても、最初の単語が行頭になる）
-                val targets = texts.indices.toList()
+                // M669: メイン側はコーラス行を飛ばし、コーラスは別カーソルで打つ
+                val targets = texts.indices.filter { it !in chorusSet }
+                val chorusTargets = texts.indices.filter { it in chorusSet }
+                val chWordLineIdx = chorusTargets.getOrNull(chLinePos.coerceIn(0, maxOf(0, chorusTargets.size - 1)))
                 if (targets.isEmpty()) {
                     Text("歌詞のテキストがありません", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
                 } else {
@@ -890,6 +1027,42 @@ fun LyricsTimingEditor(
                     LineNavChevron(up = false, enabled = wordLinePos < targets.size - 1) {
                         if (wordLinePos < targets.size - 1) { wordLinePos++; curSeg = 0; editSegSel = 0 }
                     }
+                    // M669: コーラス側の現在行の区切り（第2色）
+                    if (chWordLineIdx != null) {
+                        val chSegs = segmentsOf(chWordLineIdx)
+                        val chWs = wordStamps[chWordLineIdx] ?: List(chSegs.size) { null }
+                        Column(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(subColor.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TimingLineTag("コーラス", subColor)
+                                Spacer(Modifier.width(8.dp))
+                                Text("${chLinePos + 1}/${chorusTargets.size}行", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            FlowRow {
+                                chSegs.forEachIndexed { si, seg ->
+                                    val done = chWs.getOrNull(si) != null
+                                    Box(
+                                        modifier = Modifier.clip(RoundedCornerShape(4.dp))
+                                            .background(if (si == chSeg) subColor.copy(alpha = 0.30f) else Color.Transparent)
+                                            .padding(horizontal = 2.dp)
+                                    ) {
+                                        Text(
+                                            seg,
+                                            color = if (done) subColor else Color.White.copy(alpha = 0.92f),
+                                            fontSize = fitFontSp(texts.getOrElse(chWordLineIdx) { "" }, 20f, 14f, editorConfig.screenWidthDp - 80f).sp,
+                                            fontFamily = fontFamily,
+                                            fontWeight = if (si == chSeg) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 1, softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                     Spacer(Modifier.weight(1f)) // M628/M663: タップボタンを画面下に固定
                     Row {
                         EditorIconBtn(LucideBan, if (timingMode == 2) "文字なし" else "単語なし", accentColor = accentColor) {
@@ -902,30 +1075,90 @@ fun LyricsTimingEditor(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)).background(accentColor)
-                            .pressScale()
-                            .clickable(enabled = curSeg < segs.size) {
-                                val m = wordStamps.toMutableMap()
-                                val list = (m[lineIdx] ?: List(segs.size) { null }).toMutableList()
-                                list[curSeg] = currentPositionMs
-                                m[lineIdx] = list
-                                wordStamps = m
-                                if (curSeg < segs.size - 1) {
-                                    curSeg++
-                                } else if (wordLinePos < targets.size - 1) {
-                                    wordLinePos++
-                                    curSeg = 0
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (timingMode == 2) "タップ（文字の開始）" else "タップ（単語の開始）", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    // M669: コーラスがあるときはタップボタンをメイン／コーラスに分ける
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier.weight(1f).height(68.dp).clip(RoundedCornerShape(16.dp)).background(accentColor)
+                                .pressScale()
+                                .clickable(enabled = curSeg < segs.size) {
+                                    lastTrack = 0
+                                    val m = wordStamps.toMutableMap()
+                                    val list = (m[lineIdx] ?: List(segs.size) { null }).toMutableList()
+                                    list[curSeg] = currentPositionMs
+                                    m[lineIdx] = list
+                                    wordStamps = m
+                                    if (curSeg < segs.size - 1) {
+                                        curSeg++
+                                    } else if (wordLinePos < targets.size - 1) {
+                                        wordLinePos++
+                                        curSeg = 0
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (chorusTargets.isEmpty()) (if (timingMode == 2) "タップ（文字の開始）" else "タップ（単語の開始）") else "タップ（メイン）",
+                                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (chorusTargets.isNotEmpty()) {
+                            Spacer(Modifier.width(10.dp))
+                            val chSegCount = chWordLineIdx?.let { segmentsOf(it).size } ?: 0
+                            Box(
+                                modifier = Modifier.weight(1f).height(68.dp).clip(RoundedCornerShape(16.dp)).background(subColor)
+                                    .pressScale()
+                                    .clickable(enabled = chWordLineIdx != null && chSeg < chSegCount) {
+                                        if (chWordLineIdx != null) {
+                                            lastTrack = 1
+                                            val chSegsNow = segmentsOf(chWordLineIdx)
+                                            val m = wordStamps.toMutableMap()
+                                            val list = (m[chWordLineIdx] ?: List(chSegsNow.size) { null }).toMutableList()
+                                            if (chSeg < list.size) {
+                                                list[chSeg] = currentPositionMs
+                                                m[chWordLineIdx] = list
+                                                wordStamps = m
+                                            }
+                                            if (chSeg < chSegsNow.size - 1) {
+                                                chSeg++
+                                            } else if (chLinePos < chorusTargets.size - 1) {
+                                                chLinePos++
+                                                chSeg = 0
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("タップ（コーラス）", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     // M663: 戻る／歌い切ったはタップボタンの下に2分割で大きめに
                     Row(modifier = Modifier.fillMaxWidth()) {
                         BigSplitButton(LucideUndo2, "戻る", Modifier.weight(1f)) {
+                            // M669: 最後に打ったのがコーラス側ならコーラス側を戻す
+                            if (lastTrack == 1 && chWordLineIdx != null) {
+                                val chSegsNow = segmentsOf(chWordLineIdx)
+                                if (chSeg == 0 && chLinePos > 0) {
+                                    chLinePos--
+                                    chSeg = (segmentsOf(chorusTargets[chLinePos]).size - 1).coerceAtLeast(0)
+                                } else {
+                                    val m = wordStamps.toMutableMap()
+                                    val list = (m[chWordLineIdx] ?: List(chSegsNow.size) { null }).toMutableList()
+                                    val target = (chSeg downTo 0).firstOrNull { list.getOrNull(it) != null }
+                                        ?: (chSegsNow.size - 1 downTo 0).firstOrNull { list.getOrNull(it) != null }
+                                    if (target != null) {
+                                        list[target] = null
+                                        m[chWordLineIdx] = list
+                                        wordStamps = m
+                                        endStamps[chWordLineIdx]?.let { ends ->
+                                            endStamps = endStamps + (chWordLineIdx to (ends - target))
+                                        }
+                                        chSeg = target
+                                    }
+                                }
+                                return@BigSplitButton
+                            }
                             // M627: 行の先頭で戻るを押したら前の行の最後の単語を選択
                             if (curSeg == 0 && wordLinePos > 0) {
                                 wordLinePos--
@@ -950,6 +1183,24 @@ fun LyricsTimingEditor(
                         }
                         Spacer(Modifier.width(10.dp))
                         BigSplitButton(LucideMusic, "歌い切った", Modifier.weight(1f)) {
+                            // M669: 最後に打ったのがコーラス側ならコーラス側で歌い切る
+                            if (lastTrack == 1 && chWordLineIdx != null) {
+                                val chSegsNow = segmentsOf(chWordLineIdx)
+                                val chWsNow = wordStamps[chWordLineIdx] ?: List(chSegsNow.size) { null }
+                                val lastStampedCh = (chSegsNow.size - 1 downTo 0).firstOrNull { chWsNow.getOrNull(it) != null }
+                                val alreadyCutCh = lastStampedCh != null && endStamps[chWordLineIdx]?.get(lastStampedCh) != null
+                                if (lastStampedCh != null && !alreadyCutCh) {
+                                    val ends = (endStamps[chWordLineIdx] ?: emptyMap()) + (lastStampedCh to currentPositionMs)
+                                    endStamps = endStamps + (chWordLineIdx to ends)
+                                }
+                                val hasRestCh = lastStampedCh != null && lastStampedCh < chSegsNow.size - 1
+                                if (!hasRestCh || alreadyCutCh) {
+                                    interludeStamps = (interludeStamps + currentPositionMs).distinct().sorted()
+                                    chSeg = 0
+                                    if (chLinePos < chorusTargets.size - 1) chLinePos++
+                                }
+                                return@BigSplitButton
+                            }
                             // M664: 直前に打った区切りの終了をここで切り、次まで補完で伸ばさない。
                             // 行の途中ならそのまま同じ行で続きを打てる（例: お腹が空く（歌い切り）眠たくなる）。
                             // 最後の区切りまで打った後、または同じ場所でもう一度押したら、
@@ -1046,7 +1297,9 @@ fun LyricsTimingEditor(
                     Text("先にタイミングを打ってください", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
                 } else {
                     val pos = currentPositionMs
-                    val curIdx = built.indexOfLast { it.timeMs <= pos }.let { if (it < 0) 0 else it }
+                    // M669: プレビューの基準はメイン行。コーラスは重なったら同時に塗る
+                    val curIdx = built.indexOfLast { !it.chorus && it.timeMs <= pos }
+                        .let { if (it < 0) built.indexOfLast { l -> l.timeMs <= pos }.coerceAtLeast(0) else it }
                     val cur = built[curIdx]
                     val prev = built.getOrNull(curIdx - 1)
                     val next = built.getOrNull(curIdx + 1)
@@ -1060,25 +1313,25 @@ fun LyricsTimingEditor(
                         modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         itemsIndexed(built) { idx, line ->
-                            val isCur = idx == curIdx
+                            val isCur = idx == curIdx || isLyricLineActive(built, idx, pos)
                             Column(modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 6.dp)) {
                                 if (isCur) {
                                     KaraokeLyricText(
                                         line = line,
                                         positionMs = pos,
-                                        sungColor = accentColor,
+                                        sungColor = if (line.chorus) subColor else accentColor,
                                         baseColor = Color.White.copy(alpha = 0.92f),
                                         fontSize = 26.sp,
                                         fontWeight = lyricWeight,
                                         fontFamily = fontFamily,
                                         lineHeight = 34.sp,
-                                        lineEndMs = built.getOrNull(idx + 1)?.timeMs ?: -1L
+                                        lineEndMs = lyricLineEndMs(built, idx)
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.15f))) {
-                                        val nx = built.getOrNull(idx + 1)
-                                        val frac = if (nx != null && nx.timeMs > line.timeMs) ((pos - line.timeMs).toFloat() / (nx.timeMs - line.timeMs)).coerceIn(0f, 1f) else 0f
-                                        Box(modifier = Modifier.fillMaxWidth(frac).height(3.dp).background(accentColor))
+                                        val endP = lyricLineEndMs(built, idx)
+                                        val frac = if (endP > line.timeMs) ((pos - line.timeMs).toFloat() / (endP - line.timeMs)).coerceIn(0f, 1f) else 0f
+                                        Box(modifier = Modifier.fillMaxWidth(frac).height(3.dp).background(if (line.chorus) subColor else accentColor))
                                     }
                                 } else {
                                     Text(
@@ -1102,7 +1355,8 @@ fun LyricsTimingEditor(
             else -> {
                 val built = buildLines()
                 val wordLineCount = built.count { it.words.isNotEmpty() }
-                Text("タイミング ${built.size}行 ／ 単語同期 ${wordLineCount}行", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                val chorusLineCount = built.count { it.chorus }
+                Text("タイミング ${built.size}行 ／ 単語同期 ${wordLineCount}行" + if (chorusLineCount > 0) " ／ コーラス ${chorusLineCount}行" else "", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text("行・単語どちらも打たなかった行は保存されません。単語だけ打った行は、先頭の単語の時刻が行の開始になります。単語タグはアプリ内とローカル（拡張LRC）で使われ、LRCLIBには行の時刻だけが投稿されます", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                 Spacer(Modifier.height(16.dp))
@@ -1145,15 +1399,17 @@ fun LyricsTimingEditor(
                         .background(if (built.isNotEmpty() && (destApp || destLocal || destPublish)) accentColor else Color.White.copy(alpha = 0.15f))
                         .pressScale()
                         .clickable(enabled = built.isNotEmpty() && (destApp || destLocal || destPublish)) {
-                            val enhanced = LyricsManager.buildEnhancedLrc(built)
+                            // M669: 本家には <chorus> マーカー、コーラスのタイミングはサブファイルへ
+                            val enhanced = LyricsManager.buildMainLrc(built)
+                            val chorusSub = LyricsManager.buildChorusSubLrc(built)
                             val lineLrc = LyricsManager.buildLineLrc(built)
                             val results = mutableListOf<String>()
                             if (destApp) {
-                                onSaveInApp(enhanced)
+                                onSaveInApp(enhanced, chorusSub)
                                 results.add("アプリ内に保存しました")
                             }
                             if (destLocal && onSaveLocal != null) {
-                                onSaveLocal(enhanced) { msg ->
+                                onSaveLocal(enhanced, chorusSub) { msg ->
                                     saveStatus = (if (saveStatus.isEmpty()) "" else saveStatus + "\n") +
                                         if (msg == "OK") "ローカルファイルに保存しました" else "ローカル保存に失敗: $msg"
                                 }
