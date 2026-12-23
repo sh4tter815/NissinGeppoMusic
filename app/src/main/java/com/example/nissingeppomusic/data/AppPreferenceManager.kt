@@ -5,6 +5,9 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** 背景画像の切り取り範囲（曲ごと）。fitWhole=true は横向き全体表示（切り抜かず fit） */
+data class BgCrop(val focusX: Float, val focusY: Float, val zoom: Float, val fitWhole: Boolean = false)
+
 class AppPreferenceManager(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("nisshin_geppo_prefs", Context.MODE_PRIVATE)
 
@@ -820,28 +823,29 @@ class AppPreferenceManager(private val context: Context) {
         for ((k, v) in map) obj.put(k, v)
         prefs.edit().putString("lyric_furigana_overrides", obj.toString()).apply()
     }
-    // 背景画像の切り取り範囲（曲ごと、M593）: "focusX,focusY,zoom"（focusは-1..1、zoomは1以上）
-    fun getBgCrop(title: String, artist: String): Triple<Float, Float, Float>? {
+    // 背景画像の切り取り範囲（曲ごと、M593）: "focusX,focusY,zoom[,fit]"（focusは-1..1、zoomは1以上）。
+    // M669: 4つ目の fit=1 は横向き全体表示。旧データ（3つ）は縦（切り取り）扱いで互換維持
+    fun getBgCrop(title: String, artist: String): BgCrop? {
         val raw = prefs.getString("bg_crop_map", null) ?: return null
         return try {
             val obj = org.json.JSONObject(raw)
             val v = obj.optString("$title|$artist", "")
             if (v.isBlank()) null else {
                 val parts = v.split(",")
-                Triple(parts[0].toFloat(), parts[1].toFloat(), parts[2].toFloat())
+                BgCrop(parts[0].toFloat(), parts[1].toFloat(), parts[2].toFloat(), parts.getOrNull(3) == "1")
             }
         } catch (e: Exception) {
             null
         }
     }
-    fun setBgCrop(title: String, artist: String, crop: Triple<Float, Float, Float>?) {
+    fun setBgCrop(title: String, artist: String, crop: BgCrop?) {
         val obj = try {
             org.json.JSONObject(prefs.getString("bg_crop_map", null) ?: "{}")
         } catch (e: Exception) {
             org.json.JSONObject()
         }
         if (crop == null) obj.remove("$title|$artist")
-        else obj.put("$title|$artist", "${crop.first},${crop.second},${crop.third}")
+        else obj.put("$title|$artist", "${crop.focusX},${crop.focusY},${crop.zoom},${if (crop.fitWhole) 1 else 0}")
         prefs.edit().putString("bg_crop_map", obj.toString()).apply()
     }
     fun getKaraokeUnderlayHalo(): Float = prefs.getFloat("karaoke_underlay_halo", 0.75f)
