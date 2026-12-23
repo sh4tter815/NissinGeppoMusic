@@ -115,11 +115,16 @@ private fun splitSegmentsAuto(text: String): List<String> {
     return segs.filter { it.isNotBlank() }.ifEmpty { listOf(text) }
 }
 
-/** 文字ごとの区切り（空白は直前の文字に付ける） */
+/**
+ * 文字ごとの区切り（空白は直前の文字に付ける）。
+ * M664: 拗音・促音・小書き仮名（ゃゅょっぁぃぅぇぉ等）は前の文字とひとまとまりにする。
+ * 例: しっかり → しっ／か／り、ちょ → ちょ
+ */
 private fun splitSegmentsChar(text: String): List<String> {
+    val smallKana = "ゃゅょャュョっッぁぃぅぇぉァィゥェォゎヮ"
     val segs = mutableListOf<String>()
     for (c in text) {
-        if ((c == ' ' || c == '　') && segs.isNotEmpty()) {
+        if (segs.isNotEmpty() && (c == ' ' || c == '　' || c in smallKana)) {
             segs[segs.lastIndex] = segs.last() + c
         } else {
             segs.add(c.toString())
@@ -288,6 +293,21 @@ fun LyricsTimingEditor(
         idx
     }
     var wordStamps by remember { mutableStateOf<Map<Int, List<Long?>>>(preloadWordStamps) }
+    // M664: 歌い切り（区切りごとの終了時刻）。行index → 区切りindex → 終了ms。
+    // 既存データで単語の終了が次より前で切れていれば復元する
+    val preloadEndStamps: Map<Int, Map<Int, Long>> = remember {
+        val m = mutableMapOf<Int, Map<Int, Long>>()
+        preload?.forEachIndexed { li, line ->
+            val ends = mutableMapOf<Int, Long>()
+            line.words.forEachIndexed { wi, w ->
+                val nextStart = line.words.getOrNull(wi + 1)?.startMs ?: preload.getOrNull(li + 1)?.timeMs
+                if (w.endMs > w.startMs && nextStart != null && w.endMs < nextStart) ends[wi] = w.endMs
+            }
+            if (ends.isNotEmpty()) m[li] = ends
+        }
+        m
+    }
+    var endStamps by remember { mutableStateOf<Map<Int, Map<Int, Long>>>(preloadEndStamps) }
     var interludeStamps by remember { mutableStateOf<List<Long>>(emptyList()) } // M626: 間奏開始（行の終わり）
     // 区切りモード（自動/文字ごと）は全行共通。行を移動してもリセットされない
     var charModeAll by remember { mutableStateOf(false) }
@@ -374,6 +394,7 @@ fun LyricsTimingEditor(
             texts = parsed
             if (changed.isNotEmpty()) {
                 wordStamps = wordStamps.filterKeys { it !in changed }
+                endStamps = endStamps.filterKeys { it !in changed }
                 customSegs = customSegs.filterKeys { it !in changed }
             }
             segEditMode = false
@@ -383,6 +404,7 @@ fun LyricsTimingEditor(
         texts = parsed
         stamps = List(parsed.size) { null }
         wordStamps = emptyMap()
+        endStamps = emptyMap()
         charModeAll = false
         customSegs = emptyMap()
         segEditMode = false
@@ -429,12 +451,14 @@ fun LyricsTimingEditor(
             charModeAll = false
             segEditMode = false
             customSegs = emptyMap()
+            endStamps = emptyMap()
             wordStamps = remapped
             curSeg = 0
         } else if (charModeAll != charMode || preloadCharSegs != charMode) {
             charModeAll = charMode
             segEditMode = false
             customSegs = emptyMap()
+            endStamps = emptyMap()
             wordStamps = emptyMap()
             curSeg = 0
         }
@@ -464,15 +488,21 @@ fun LyricsTimingEditor(
             val words = mutableListOf<LyricWord>()
             if (ws != null && ws.any { it != null }) {
                 var prefix = ""
+                // M664: 各単語がどの区切りで終わるか（歌い切り終了の対応付け用）
+                val wordSegIdx = mutableListOf<Int>()
+                val cuts = endStamps[li] ?: emptyMap()
                 for (si in segs.indices) {
                     val sStart = ws.getOrNull(si)
                     if (sStart != null) {
                         words.add(LyricWord(prefix + segs[si], sStart, sStart))
+                        wordSegIdx.add(si)
                         prefix = ""
-                    } else if (words.isNotEmpty()) {
+                    } else if (words.isNotEmpty() && cuts[wordSegIdx.last()] == null) {
                         val last = words.last()
                         words[words.lastIndex] = last.copy(text = last.text + segs[si])
+                        wordSegIdx[wordSegIdx.lastIndex] = si
                     } else {
+                        // 歌い切り後の未打刻区切りは前の単語に吸収しない（塗りがそこで終わる）
                         prefix += segs[si]
                     }
                 }
@@ -485,7 +515,10 @@ fun LyricsTimingEditor(
                 }
                 val nextLineStart = targetIdx.filter { it > li }.minOrNull()?.let { startOf(it) }
                 for (wi in words.indices) {
-                    val e = words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (words[wi].startMs + 3000L)
+                    val filled = words.getOrNull(wi + 1)?.startMs ?: nextLineStart ?: (words[wi].startMs + 3000L)
+                    // M664: 歌い切りがあればそこで終了を切り、次まで補完で伸ばさない
+                    val cut = cuts[wordSegIdx.getOrElse(wi) { -1 }]
+                    val e = if (cut != null && cut > words[wi].startMs) minOf(cut, filled) else filled
                     words[wi] = words[wi].copy(endMs = if (e > words[wi].startMs) e else words[wi].startMs + 1L)
                 }
             }
@@ -863,6 +896,7 @@ fun LyricsTimingEditor(
                             val m = wordStamps.toMutableMap()
                             m.remove(lineIdx)
                             wordStamps = m
+                            endStamps = endStamps - lineIdx
                             curSeg = 0
                             if (wordLinePos < targets.size - 1) wordLinePos++
                         }
@@ -906,17 +940,33 @@ fun LyricsTimingEditor(
                                     list[target] = null
                                     m[lineIdx] = list
                                     wordStamps = m
+                                    // M664: 打刻を戻したらその区切りの歌い切りも消す
+                                    endStamps[lineIdx]?.let { ends ->
+                                        endStamps = endStamps + (lineIdx to (ends - target))
+                                    }
                                     curSeg = target
                                 }
                             }
                         }
                         Spacer(Modifier.width(10.dp))
                         BigSplitButton(LucideMusic, "歌い切った", Modifier.weight(1f)) {
-                            // M663: 行の途中でも押せる。残りの単語は未打刻のまま間奏開始を記録し、次の行へ進む
-                            interludeStamps = (interludeStamps + currentPositionMs).distinct().sorted()
-                            curSeg = 0
-                            editSegSel = 0
-                            if (wordLinePos < targets.size - 1) wordLinePos++
+                            // M664: 直前に打った区切りの終了をここで切り、次まで補完で伸ばさない。
+                            // 行の途中ならそのまま同じ行で続きを打てる（例: お腹が空く（歌い切り）眠たくなる）。
+                            // 最後の区切りまで打った後、または同じ場所でもう一度押したら、
+                            // 間奏開始（♪）を記録して次の行へ進む
+                            val lastStamped = (segs.size - 1 downTo 0).firstOrNull { ws.getOrNull(it) != null }
+                            val alreadyCut = lastStamped != null && endStamps[lineIdx]?.get(lastStamped) != null
+                            if (lastStamped != null && !alreadyCut) {
+                                val ends = (endStamps[lineIdx] ?: emptyMap()) + (lastStamped to currentPositionMs)
+                                endStamps = endStamps + (lineIdx to ends)
+                            }
+                            val hasRest = lastStamped != null && lastStamped < segs.size - 1
+                            if (!hasRest || alreadyCut) {
+                                interludeStamps = (interludeStamps + currentPositionMs).distinct().sorted()
+                                curSeg = 0
+                                editSegSel = 0
+                                if (wordLinePos < targets.size - 1) wordLinePos++
+                            }
                         }
                     }
                     } else {
