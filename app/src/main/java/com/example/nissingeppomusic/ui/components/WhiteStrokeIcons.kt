@@ -183,3 +183,14 @@ fun WhitePersonIcon(size: Dp = 22.dp, color: Color = Color.White) {
 fun WhiteAlbumIcon(size: Dp = 22.dp, color: Color = Color.White) {
     LucideIcon(LucideDisc, size, color)
 }
+
+// M663: 歌詞タイミング作成画面のアイコンボタン用
+val LucideChevronUp = LucideDraw(listOf("m18 15-6-6-6 6"))
+val LucideChevronDown = LucideDraw(listOf("m6 9 6 6 6-6"))
+val LucideChevronLeft = LucideDraw(listOf("m15 18-6-6 6-6"))
+val LucideChevronRight = LucideDraw(listOf("m9 18 6-6-6-6"))
+val LucideUndo2 = LucideDraw(listOf("M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"))
+val LucideBan = LucideDraw(listOf("m4.9 4.9 14.2 14.2"), listOf(Triple(12f, 12f, 10f)))
+val LucideScissors = LucideDraw(listOf("M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12"), listOf(Triple(6f, 6f, 3f), Triple(6f, 18f, 3f)))
+val LucideMinus = LucideDraw(listOf("M5 12h14"))
+val LucideRedo2 = LucideDraw(listOf("m15 14 5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13"))
