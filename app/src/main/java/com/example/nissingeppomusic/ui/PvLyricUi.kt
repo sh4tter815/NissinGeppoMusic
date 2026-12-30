@@ -4378,7 +4378,7 @@ fun LyricsBrowseOverlay(
         // 没入（isFullscreen）では2カラムを解除して歌詞を全画面に出す
         val isLandscapeList = browseWidthDp > maxHeight.value
         val twoColumn = isLandscapeList && !isFullscreen
-        val listLeftDp = if (twoColumn) browseWidthDp * 0.36f + 24f else 40f
+        val listLeftDp = if (twoColumn) browseWidthDp * 0.36f + 24f else if (isLandscapeList && isFullscreen) browseWidthDp * 0.12f else 40f
         val listRightDp = if (twoColumn) browseWidthDp - 96f else browseWidthDp
         val progressMeasurer = rememberTextMeasurer()
         val firstIdx = maxOf(0, floor(virtualPos - 7f).toInt())
@@ -6201,9 +6201,9 @@ fun KaraokeTelopOverlay(
             modifier = (if (isLandscape) {
                 // M683: 横画面2カラムでは右カラムにテロップ。没入では全幅（右ボタン列分だけ空ける）
                 Modifier
-                    .align(Alignment.CenterStart)
+                    .align(if (isFullscreen) Alignment.BottomStart else Alignment.CenterStart)
                     .fillMaxWidth()
-                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else 32.dp, end = 96.dp, bottom = if (karaokeTwoColumn) 0.dp else 96.dp)
+                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else 32.dp, end = 96.dp, bottom = if (karaokeTwoColumn) 0.dp else if (isFullscreen) 40.dp else 96.dp)
             } else {
                 // 縦画面（M483）: 操作パネル表示時は下に余白を取り、テロップの中心を上へ逃がす
                 // （折り返して背が伸びても下のパネルに被らないように）
