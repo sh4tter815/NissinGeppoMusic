@@ -4592,9 +4592,10 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 36.dp, top = 176.dp)
+                .fillMaxWidth(0.36f)
+                .padding(end = 64.dp, top = 176.dp)
                 .zIndex(95f)
-                .size(52.dp)
+                .height(52.dp)
                 .pressScale()
                 .clickable { showBrowseMenu = !showBrowseMenu },
             contentAlignment = Alignment.Center
@@ -4605,9 +4606,10 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 100.dp, top = 176.dp)
+                .fillMaxWidth(0.36f)
+                .padding(start = 64.dp, top = 176.dp)
                 .zIndex(95f)
-                .size(52.dp)
+                .height(52.dp)
                 .pressScale()
                 .clickable { FuriganaState.suppressFollow = false; follow = true },
             contentAlignment = Alignment.Center

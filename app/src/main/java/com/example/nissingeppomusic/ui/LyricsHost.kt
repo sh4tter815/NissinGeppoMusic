@@ -473,10 +473,10 @@ fun BoxScope.LyricsBrowseChrome(
             )
         }
         Box(
-            modifier = (if (chromeLandscape) Modifier.align(Alignment.CenterStart).padding(start = 36.dp, top = 176.dp)
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).padding(end = 64.dp, top = 176.dp)
                 else Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp))
                 .zIndex(300f)
-                .size(52.dp)
+                .then(if (chromeLandscape) Modifier.height(52.dp) else Modifier.size(52.dp))
                 .pressScale()
                 .clickable { onPvMenuOpen() },
             contentAlignment = Alignment.Center
@@ -494,7 +494,8 @@ fun BoxScope.LyricsBrowseChrome(
             modifier = Modifier
                 .align(if (chromeLandscape) Alignment.CenterStart else Alignment.TopStart)
                 .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
-                .padding(start = if (chromeLandscape) 20.dp else 28.dp, end = if (chromeLandscape) 12.dp else 28.dp, top = if (chromeLandscape) 0.dp else topPaddingDp + 122.dp, bottom = if (chromeLandscape) (if (browseCrt43) (-28).dp else 0.dp) else 0.dp)
+                .padding(start = 28.dp, end = if (chromeLandscape) 4.dp else 28.dp, top = if (chromeLandscape) 0.dp else topPaddingDp + 122.dp)
+                .offset(y = if (chromeLandscape && browseCrt43) (-28).dp else 0.dp)
                 .zIndex(295f)
         )
     }
