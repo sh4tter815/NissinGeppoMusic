@@ -78,6 +78,8 @@ fun SongInfoHeader(
     accentColor: Color = Color(0xFFE53935),
     // 曲オプションダイアログ用: 右上ボタンを検索ではなく✕（閉じる）にする（M281）
     onCloseClick: (() -> Unit)? = null,
+    // 4:3時など横幅が狭いとき、アートワークの下に曲情報を縦積みする（M691）
+    stacked: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // ラック表示などでボタンを隠すときは、ぱっと消さずフェードで消す（M295）
@@ -88,7 +90,82 @@ fun SongInfoHeader(
     )
     Box(modifier = modifier.padding(end = 20.dp)) {
         Crossfade(targetState = info, animationSpec = tween(250), label = "songInfoDissolve") { cur ->
-            Row(
+            if (stacked) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        if (cur.artwork != null) {
+                            Image(
+                                bitmap = cur.artwork.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.10f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                DiscGlyph("music", Color.White.copy(alpha = 0.5f))
+                            }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (buttonsFade > 0.001f) Box(
+                            modifier = Modifier.size(44.dp).graphicsLayer { alpha = buttonsFade }.pointerInput(Unit) {
+                                detectTapGestures(onTap = { if (showButtons) onFavoriteClick() }, onLongPress = {})
+                            },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LucideIcon(
+                                icon = LucideHeart,
+                                size = 24.dp,
+                                color = if (isFavorite) Color(0xFFFF5C8A) else Color.White.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = cur.title.ifBlank { "楽曲未選択" },
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.0.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee()
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = cur.artist.ifBlank { "アーティスト名" },
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp,
+                        letterSpacing = 1.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (cur.album.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = cur.album,
+                            color = Color.White.copy(alpha = 0.5f),
+                            fontSize = 12.sp,
+                            letterSpacing = 1.0.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (bitrateKbps > 0 || status != SongHeaderStatus.NONE) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SongSpecLine(
+                            sampleRateHz = sampleRateHz,
+                            bitsPerSample = bitsPerSample,
+                            bitrateKbps = bitrateKbps,
+                            status = status,
+                            accentColor = accentColor
+                        )
+                    }
+                }
+            } else Row(
                 verticalAlignment = Alignment.Top,
                 // M246: ラック表示中（showButtons=false）は右上に✕が出るため、ボタンが無くても同じ余白を確保する
                 modifier = Modifier.padding(end = if (onSearchClick != null || onCloseClick != null) 52.dp else 0.dp)

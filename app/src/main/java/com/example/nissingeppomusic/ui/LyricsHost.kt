@@ -462,6 +462,7 @@ fun BoxScope.LyricsBrowseChrome(
                 bitrateKbps = if (isLocalPlayback) musicPlayerManager.currentBitrateKbps else 0,
                 status = SongHeaderStatus.NOW_PLAYING,
                 accentColor = accentColor,
+                stacked = browseCrt43 && chromeLandscape,
                 sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
                 modifier = if (chromeLandscape) {
                     // M683: 横画面2カラムの左カラムに収める
@@ -564,6 +565,7 @@ fun BoxScope.LyricsBrowseChrome(
 fun LyricsBrowseOverlayHost(
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
+    browseCrt43State: androidx.compose.runtime.MutableState<Boolean>,
     pvEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     lyricsMasterEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeUnderlayState: androidx.compose.runtime.MutableState<Boolean>,
@@ -748,6 +750,7 @@ fun LyricsBrowseOverlayHost(
         sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
         isFullscreen = browseFullscreen,
         onToggleFullscreen = { browseFullscreen = !browseFullscreen },
+        crt43Mode = browseCrt43State.value,
         pvEnabled = pvEnabled,
         onTogglePv = {
             pvEnabled = !pvEnabled
@@ -876,10 +879,9 @@ fun LyricsBrowseLayer(
     // ブラウン管最適化（4:3）: 横画面中だけ歌詞領域を中央の4:3へ絞り、左右を黒帯にする（M688）
     val crtConfig = androidx.compose.ui.platform.LocalConfiguration.current
     val crtActive = browseCrt43State.value && crtConfig.screenWidthDp > crtConfig.screenHeightDp
-    // 黒帯は背景画像の上に半透明で重ねるだけにし、背景自体は消さない（M690）
+    // 4:3の外側は背景画像をそのまま見せる（暗転させない、M691）
     Box(
-        modifier = Modifier.fillMaxSize()
-            .then(if (crtActive) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier),
+        modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
     Box(
@@ -943,6 +945,7 @@ fun LyricsBrowseLayer(
         LyricsBrowseOverlayHost(
             isLyricsBrowsingState = isLyricsBrowsingState,
             browseFullscreenState = browseFullscreenState,
+            browseCrt43State = browseCrt43State,
             pvEnabledState = pvEnabledState,
             lyricsMasterEnabledState = lyricsMasterEnabledState,
             karaokeUnderlayState = karaokeUnderlayState,
