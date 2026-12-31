@@ -223,6 +223,7 @@ fun BoxScope.LyricsBrowseChrome(
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
+    browseCrt43State: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcHighCutState: androidx.compose.runtime.MutableState<Float>,
@@ -271,6 +272,7 @@ fun BoxScope.LyricsBrowseChrome(
     var browsePvMode by browsePvModeState
     var browseFullscreen by browseFullscreenState
     var browseLandscape by browseLandscapeState
+    var browseCrt43 by browseCrt43State
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeVcWidth by karaokeVcWidthState
     var karaokeVcHighCut by karaokeVcHighCutState
@@ -420,10 +422,22 @@ fun BoxScope.LyricsBrowseChrome(
                 modifier = Modifier
                     .size(44.dp)
                     .pressScale()
-                    .clickable { browseLandscape = !browseLandscape },
+                    .clickable { browseLandscape = !browseLandscape; if (!browseLandscape) browseCrt43 = false },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (browseLandscape) accentColor else Color.White.copy(alpha = 0.8f))
+            }
+            if (chromeLandscape) {
+                // ブラウン管最適化（4:3）: 横画面のときだけ出す（M688）
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .pressScale()
+                        .clickable { browseCrt43 = !browseCrt43 },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "4:3", color = if (browseCrt43) accentColor else Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -511,7 +525,9 @@ fun BoxScope.LyricsBrowseChrome(
                 isFullscreen = browseFullscreen,
                 onToggleFullscreen = { browseFullscreen = !browseFullscreen },
                 landscapeMode = browseLandscape,
-                onToggleLandscape = { browseLandscape = !browseLandscape },
+                onToggleLandscape = { browseLandscape = !browseLandscape; if (!browseLandscape) browseCrt43 = false },
+                crt43Mode = browseCrt43,
+                onToggleCrt43 = { browseCrt43 = !browseCrt43 },
                 onClose = { isLyricsBrowsing = false },
                 showControls = !browseFullscreen,
                 controlsEnabled = isLocalPlayback,
@@ -834,6 +850,7 @@ fun LyricsBrowseLayer(
     positionProvider: () -> Long,
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
+    browseCrt43State: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     tiltX: androidx.compose.runtime.State<Float>? = null,
     tiltY: androidx.compose.runtime.State<Float>? = null,
@@ -856,6 +873,17 @@ fun LyricsBrowseLayer(
     isFavorite: Boolean,
     onFavoriteClick: () -> Unit
 ) {
+    // ブラウン管最適化（4:3）: 横画面中だけ歌詞領域を中央の4:3へ絞り、左右を黒帯にする（M688）
+    val crtConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val crtActive = browseCrt43State.value && crtConfig.screenWidthDp > crtConfig.screenHeightDp
+    Box(
+        modifier = Modifier.fillMaxSize()
+            .then(if (crtActive) Modifier.background(Color.Black) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+    Box(
+        modifier = if (crtActive) Modifier.fillMaxHeight().aspectRatio(4f / 3f) else Modifier.fillMaxSize()
+    ) {
     if (isLyricsBrowsing) {
         if (browsePvModeState.value && !karaokeMode) {
             // PVモード: 標準リスト（オーバーレイ本体）は出さず、PVレイヤーだけを描く。
@@ -972,6 +1000,7 @@ fun LyricsBrowseLayer(
             browsePvModeState = browsePvModeState,
             browseFullscreenState = browseFullscreenState,
             browseLandscapeState = browseLandscapeState,
+            browseCrt43State = browseCrt43State,
             karaokeVcLevelState = karaokeVcLevelState,
             karaokeVcWidthState = karaokeVcWidthState,
             karaokeVcHighCutState = karaokeVcHighCutState,
@@ -1016,3 +1045,5 @@ fun LyricsBrowseLayer(
         }
     }
 }
+    }
+    }
