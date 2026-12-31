@@ -296,9 +296,9 @@ fun BoxScope.LyricsBrowseChrome(
     if (isLyricsBrowsing && karaokeMode && !browseFullscreen) {
         Box(
             modifier = Modifier
-                .align(if (chromeLandscape) Alignment.BottomStart else Alignment.BottomCenter)
+                .align(if (chromeLandscape) Alignment.CenterStart else Alignment.BottomCenter)
                 .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
-                .padding(bottom = bottomPaddingDp + 100.dp)
+                .padding(top = if (chromeLandscape) 176.dp else 0.dp, bottom = if (chromeLandscape) 0.dp else bottomPaddingDp + 100.dp)
                 .zIndex(300f),
             contentAlignment = Alignment.Center
         ) {
@@ -375,7 +375,7 @@ fun BoxScope.LyricsBrowseChrome(
         if (chromeLandscape) {
             // M683: 横画面2カラムの左カラム内、ヘッダー＋再生バーの下に置く
             Box(
-                modifier = Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).padding(top = topPaddingDp + 152.dp).zIndex(300f),
+                modifier = Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).padding(top = 116.dp).zIndex(300f),
                 contentAlignment = Alignment.TopCenter
             ) { pillContent() }
         } else {
@@ -466,14 +466,14 @@ fun BoxScope.LyricsBrowseChrome(
                 sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
                 modifier = if (chromeLandscape) {
                     // M683: 横画面2カラムの左カラムに収める
-                    Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).zIndex(300f).padding(start = 20.dp, top = topPaddingDp + 16.dp, end = 8.dp)
+                    Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).zIndex(300f).padding(start = 20.dp, bottom = 116.dp, end = 8.dp)
                 } else {
                     Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
                 }
             )
         }
         Box(
-            modifier = (if (chromeLandscape) Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 42.dp)
+            modifier = (if (chromeLandscape) Modifier.align(Alignment.CenterStart).padding(start = 20.dp, top = 176.dp)
                 else Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = bottomPaddingDp + 42.dp))
                 .zIndex(300f)
                 .size(52.dp)
@@ -492,9 +492,9 @@ fun BoxScope.LyricsBrowseChrome(
             player = musicPlayerManager,
             accentColor = accentColor,
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(if (chromeLandscape) Alignment.CenterStart else Alignment.TopStart)
                 .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
-                .padding(start = if (chromeLandscape) 20.dp else 28.dp, end = if (chromeLandscape) 12.dp else 28.dp, top = topPaddingDp + if (chromeLandscape) 104.dp else 122.dp)
+                .padding(start = if (chromeLandscape) 20.dp else 28.dp, end = if (chromeLandscape) 12.dp else 28.dp, top = if (chromeLandscape) 0.dp else topPaddingDp + 122.dp, bottom = if (chromeLandscape) 28.dp else 0.dp)
                 .zIndex(295f)
         )
     }
