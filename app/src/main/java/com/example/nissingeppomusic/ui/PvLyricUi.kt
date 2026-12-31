@@ -5845,6 +5845,8 @@ fun KaraokeTelopOverlay(
     onToggleFullscreen: () -> Unit = {},
     landscapeMode: Boolean = false,
     onToggleLandscape: () -> Unit = {},
+    crt43Mode: Boolean = false,
+    onToggleCrt43: () -> Unit = {},
     onClose: () -> Unit,
     showControls: Boolean = false,
     vocalCancelLevel: Float = 0.7f,
@@ -6002,6 +6004,13 @@ fun KaraokeTelopOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (landscapeMode) accentColor else Color.White.copy(alpha = 0.8f))
+                }
+                // ブラウン管最適化（4:3）: 横画面のときだけ出す（M688）
+                Box(
+                    modifier = Modifier.size(44.dp).pressScale().clickable { onToggleCrt43() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "4:3", color = if (crt43Mode) accentColor else Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         } else {
@@ -6203,7 +6212,7 @@ fun KaraokeTelopOverlay(
                 Modifier
                     .align(if (isFullscreen) Alignment.BottomStart else Alignment.CenterStart)
                     .fillMaxWidth()
-                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else 32.dp, end = 96.dp, bottom = if (karaokeTwoColumn) 0.dp else if (isFullscreen) 40.dp else 96.dp)
+                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else (maxWidth.value * 0.10f).dp, end = if (karaokeTwoColumn) 96.dp else (maxWidth.value * 0.10f + 64f).dp, bottom = if (karaokeTwoColumn) 0.dp else if (isFullscreen) 40.dp else 96.dp)
             } else {
                 // 縦画面（M483）: 操作パネル表示時は下に余白を取り、テロップの中心を上へ逃がす
                 // （折り返して背が伸びても下のパネルに被らないように）
