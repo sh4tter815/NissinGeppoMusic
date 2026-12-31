@@ -1469,7 +1469,9 @@ fun PvLyricLine(
         rowsDisp.size == 2 -> 52f
         else -> 64f
     }
-    val heightCap = if (bigText) heightCapBase * 1.8f else heightCapBase
+    // M696: 没入横は画面高さから逆算して下にはみ出さない上限にする（2行＋ルビ＋行間で約2.6行分）
+    val fsHeightCap = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.30f)
+    val heightCap = if (bigText) minOf(heightCapBase * 1.8f, fsHeightCap) else heightCapBase
     val fitSize = minOf((screenWidthDp - 8f) / (longestRowEm * 1.06f), heightCap) * fontScale
     val lineOffsetX = ((baseSeed / 7) % 17 - 8).dp
     val lineOffsetY = ((baseSeed / 11) % 13 - 6).dp

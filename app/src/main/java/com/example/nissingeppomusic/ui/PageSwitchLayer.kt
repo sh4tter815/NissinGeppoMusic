@@ -1,9 +1,22 @@
 package com.example.nissingeppomusic.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
@@ -27,10 +40,18 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.nissingeppomusic.ui.components.BottomPageDial
+import com.example.nissingeppomusic.ui.components.LucideFolder
+import com.example.nissingeppomusic.ui.components.LucideHome
+import com.example.nissingeppomusic.ui.components.LucideIcon
+import com.example.nissingeppomusic.ui.components.LucideListMusic
+import com.example.nissingeppomusic.ui.components.LucideSettings
+import com.example.nissingeppomusic.ui.components.pressScale
 import com.example.nissingeppomusic.ui.components.PeekPageDial
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -213,6 +234,45 @@ fun BoxScope.PageSwitchLayer(
                     switchState = state,
                     accentGlow = accentGlow
                 )
+            }
+        } else if (pageSwitchStyle == "tabs") {
+            // M696: タブ式。選択中だけ文字が出る（アプリ全体のタブ共通ルール）
+            val tabStops = listOf(
+                Triple(LucideSettings, "設定", 0),
+                Triple(LucideHome, "再生中", 1),
+                Triple(LucideListMusic, "曲一覧", 2),
+                Triple(LucideFolder, "プレイリスト", 3)
+            )
+            Row(
+                modifier = dialModifier,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                tabStops.forEachIndexed { i, (icon, label, stop) ->
+                    if (i > 0) {
+                        Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+                    }
+                    val selected = currentPage == stop
+                    val tint = if (selected) accentColor else Color.White.copy(alpha = 0.55f)
+                    Row(
+                        modifier = Modifier
+                            .pressScale()
+                            .clickable { onPageSelected(stop) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LucideIcon(icon, size = 18.dp, color = tint)
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = expandHorizontally() + fadeIn(),
+                            exit = shrinkHorizontally() + fadeOut()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         } else {
             BottomPageDial(

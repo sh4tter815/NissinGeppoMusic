@@ -1,5 +1,5 @@
 {
- "version": 103,
+ "version": 104,
  "items": {
   "reverse": {
    "label": "スクロール方向の反転",
@@ -23,7 +23,7 @@
   },
   "pageSwitch": {
    "label": "ページ切替方法",
-   "desc": "オフにすると下部のダイヤルで切り替えます",
+   "desc": "下部のページ切替の形（ダイヤル／タブ／ボタン）",
    "glyph": "arrow-left-right",
    "type": "choices",
    "bind": "pageSwitchStyle",
@@ -35,6 +35,10 @@
     {
      "v": "dial",
      "label": "ダイヤル"
+    },
+    {
+     "v": "tabs",
+     "label": "タブ"
     }
    ]
   },
