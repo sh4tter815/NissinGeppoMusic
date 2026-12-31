@@ -4250,11 +4250,17 @@ fun LyricsBrowseOverlay(
             else -> "行同期"
         }
         val chipText = if (source.isNotBlank()) "$syncLabel ・ $source" else syncLabel
+        // M693: 横画面は左カラム幅の外箱でチップを中央に置く
         Box(
             modifier = Modifier
                 .align(if (isLandscape && !isFullscreen) Alignment.CenterStart else Alignment.BottomCenter)
-                .padding(top = if (isLandscape && !isFullscreen) 244.dp else 0.dp, bottom = if (isLandscape && !isFullscreen) 0.dp else 64.dp, start = if (isLandscape && !isFullscreen) 20.dp else 0.dp)
-                .zIndex(91f)
+                .then(if (isLandscape && !isFullscreen) Modifier.fillMaxWidth(0.36f) else Modifier)
+                .padding(top = if (isLandscape && !isFullscreen) 244.dp else 0.dp, bottom = if (isLandscape && !isFullscreen) 0.dp else 64.dp)
+                .zIndex(91f),
+            contentAlignment = Alignment.Center
+        ) {
+        Box(
+            modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White.copy(alpha = 0.10f))
                 .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
@@ -4267,6 +4273,7 @@ fun LyricsBrowseOverlay(
                 fontSize = 11.sp,
                 fontFamily = LocalLauncherFontFamily.current
             )
+        }
         }
     }
         val virtualPos = scrollAnim.value
@@ -4585,7 +4592,7 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 20.dp, top = 176.dp)
+                .padding(start = 36.dp, top = 176.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .pressScale()
@@ -4598,7 +4605,7 @@ fun LyricsBrowseOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 84.dp, top = 176.dp)
+                .padding(start = 100.dp, top = 176.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .pressScale()
