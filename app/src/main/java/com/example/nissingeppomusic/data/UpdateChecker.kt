@@ -78,8 +78,13 @@ object UpdateChecker {
             for (i in 0 until releases.length()) {
                 val rel = releases.getJSONObject(i)
                 val tag = rel.optString("tag_name")
-                if (!tag.startsWith("debug-build-")) continue
-                val num = tag.removePrefix("debug-build-").toIntOrNull() ?: continue
+                // タグは v0.2.170 形式（旧 debug-build-1234 形式も受ける）。
+                // 版番号は末尾の数字をビルド番号として使う（M689）
+                val num = when {
+                    tag.startsWith("debug-build-") -> tag.removePrefix("debug-build-").toIntOrNull()
+                    tag.startsWith("v") -> tag.removePrefix("v").substringAfterLast(".").toIntOrNull()
+                    else -> null
+                } ?: continue
                 val assets = rel.getJSONArray("assets")
                 var dl: String? = null
                 for (j in 0 until assets.length()) {
