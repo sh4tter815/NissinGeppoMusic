@@ -4087,6 +4087,7 @@ fun LyricsBrowseOverlay(
     onMenuOpenSignalConsumed: () -> Unit = {},
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
+    crt43Mode: Boolean = false,
     artwork: Bitmap? = null,
     trackTitle: String = "",
     trackArtist: String = "",
@@ -4251,8 +4252,8 @@ fun LyricsBrowseOverlay(
         val chipText = if (source.isNotBlank()) "$syncLabel ・ $source" else syncLabel
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 64.dp, start = if (isLandscape && !isFullscreen) (browseConfig.screenWidthDp * 0.36f).dp else 0.dp)
+                .align(if (isLandscape && !isFullscreen) Alignment.BottomStart else Alignment.BottomCenter)
+                .padding(bottom = 64.dp, start = if (isLandscape && !isFullscreen) 20.dp else 0.dp)
                 .zIndex(91f)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White.copy(alpha = 0.10f))
@@ -4567,6 +4568,7 @@ fun LyricsBrowseOverlay(
             status = SongHeaderStatus.NOW_PLAYING,
             accentColor = accentColor,
             sourceApp = sourceApp,
+            stacked = crt43Mode && isLandscape,
             modifier = if (isLandscape && !showTimingEditor) {
                 // M683: 横画面2カラムの左カラムに収める（タイミング作成中は従来どおり全幅）
                 Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).zIndex(96f).padding(start = 20.dp, top = topPaddingDp + 16.dp, end = 8.dp)
@@ -4592,11 +4594,11 @@ fun LyricsBrowseOverlay(
         ) {
             LucideIcon(LucideMenu, size = 26.dp, color = if (showBrowseMenu) accentColor else Color.White.copy(alpha = 0.85f))
         }
-        // M664: 横画面の同期ボタン（磁石・背景なし）は右下
+        // M691: 横画面の同期ボタン（磁石）は左下、☰の右隣に収める
         Box(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 42.dp)
+                .align(Alignment.BottomStart)
+                .padding(start = 84.dp, bottom = 42.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .pressScale()
