@@ -4252,8 +4252,8 @@ fun LyricsBrowseOverlay(
         val chipText = if (source.isNotBlank()) "$syncLabel ・ $source" else syncLabel
         Box(
             modifier = Modifier
-                .align(if (isLandscape && !isFullscreen) Alignment.BottomStart else Alignment.BottomCenter)
-                .padding(bottom = 64.dp, start = if (isLandscape && !isFullscreen) 20.dp else 0.dp)
+                .align(if (isLandscape && !isFullscreen) Alignment.CenterStart else Alignment.BottomCenter)
+                .padding(top = if (isLandscape && !isFullscreen) 244.dp else 0.dp, bottom = if (isLandscape && !isFullscreen) 0.dp else 64.dp, start = if (isLandscape && !isFullscreen) 20.dp else 0.dp)
                 .zIndex(91f)
                 .clip(RoundedCornerShape(999.dp))
                 .background(Color.White.copy(alpha = 0.10f))
@@ -4571,7 +4571,7 @@ fun LyricsBrowseOverlay(
             stacked = crt43Mode && isLandscape,
             modifier = if (isLandscape && !showTimingEditor) {
                 // M683: 横画面2カラムの左カラムに収める（タイミング作成中は従来どおり全幅）
-                Modifier.align(Alignment.TopStart).fillMaxWidth(0.36f).zIndex(96f).padding(start = 20.dp, top = topPaddingDp + 16.dp, end = 8.dp)
+                Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).zIndex(96f).padding(start = 20.dp, bottom = 116.dp, end = 8.dp)
             } else if (isLandscape) {
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(401f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 20.dp)
             } else {
@@ -4584,8 +4584,8 @@ fun LyricsBrowseOverlay(
     if (!isFullscreen && isLandscape && !showTimingEditor) {
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp, bottom = 42.dp)
+                .align(Alignment.CenterStart)
+                .padding(start = 20.dp, top = 176.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .pressScale()
@@ -4597,8 +4597,8 @@ fun LyricsBrowseOverlay(
         // M691: 横画面の同期ボタン（磁石）は左下、☰の右隣に収める
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 84.dp, bottom = 42.dp)
+                .align(Alignment.CenterStart)
+                .padding(start = 84.dp, top = 176.dp)
                 .zIndex(95f)
                 .size(52.dp)
                 .pressScale()
