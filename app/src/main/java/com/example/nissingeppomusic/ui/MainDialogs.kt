@@ -3,6 +3,11 @@ package com.example.nissingeppomusic.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -347,8 +352,17 @@ fun ArtworkViewerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LucideIcon(icon = tabIcon, size = 16.dp, color = tint)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    // M695: 選択中のタブだけ文字を出す
+                    AnimatedVisibility(
+                        visible = selected,
+                        enter = expandHorizontally() + fadeIn(),
+                        exit = shrinkHorizontally() + fadeOut()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
                 }
             }
         }

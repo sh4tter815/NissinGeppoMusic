@@ -1,6 +1,11 @@
 package com.example.nissingeppomusic.ui
 
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -817,8 +822,17 @@ fun LyricsTimingEditor(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LucideIcon(icon, size = 18.dp, color = if (phase == idx) accentColor else Color.White.copy(alpha = 0.55f))
-                    Spacer(Modifier.width(6.dp))
-                    Text(label, color = if (phase == idx) accentColor else Color.White.copy(alpha = 0.55f), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    // M695: 選択中のタブだけ文字を出す
+                    AnimatedVisibility(
+                        visible = phase == idx,
+                        enter = expandHorizontally() + fadeIn(),
+                        exit = shrinkHorizontally() + fadeOut()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(label, color = accentColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
