@@ -508,7 +508,7 @@ fun BoxScope.LyricsBrowseChrome(
                 .align(if (chromeLandscape) Alignment.CenterStart else Alignment.TopStart)
                 .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
                 .padding(start = 28.dp, end = if (chromeLandscape) 4.dp else 28.dp, top = if (chromeLandscape) 0.dp else topPaddingDp + 122.dp)
-                .offset(y = if (chromeLandscape && browseCrt43) (-28).dp else 0.dp)
+                .offset(y = if (chromeLandscape && browseCrt43) (-56).dp else 0.dp)
                 .zIndex(295f)
         )
     }
@@ -926,7 +926,8 @@ fun LyricsBrowseLayer(
                     fontFamily = lyricsFontFamily,
                     accentColor = accentColor,
                     subColor = effectiveSub,
-                    screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat() * if (pvTwoColumn) 0.64f else 1f,
+                    // M696: 4:3時は枠の実幅（高さ×4/3）で文字を組む。画面幅のままだと右にはみ出す
+                    screenWidthDp = (if (crtActive) crtConfig.screenHeightDp * 4f / 3f else pvConfig.screenWidthDp.toFloat()) * if (pvTwoColumn) 0.64f else 1f,
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
                     pvTopDp = browsePvTopDp,
