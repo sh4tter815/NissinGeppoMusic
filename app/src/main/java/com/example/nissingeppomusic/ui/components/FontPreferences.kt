@@ -44,7 +44,7 @@ fun parseFontFamily(fontChoice: String, customPath: String?): FontFamily {
     return when (fontChoice) {
         "denkichip" -> DenkiChipFontFamily
         "tsukuhou" -> TsukuhouFontFamily
-        "receipt", "freelicense", "montserratbi", "f56", "f18", "lubrifont" ->
+        "receipt", "freelicense", "montserratbi", "f56", "f18", "lubrifont", "notoserifblack" ->
             DownloadedFontStore.pathFor(fontChoice)?.let { loadCustomFontFamily(it) } ?: FontFamily.Default
         "custom" -> loadCustomFontFamily(customPath) ?: FontFamily.Default
         else -> {
@@ -59,7 +59,7 @@ fun parseFontFamily(fontChoice: String, customPath: String?): FontFamily {
 
 fun parseNativeTypeface(context: Context, fontChoice: String, customPath: String?): Typeface {
     return when (fontChoice) {
-        "receipt", "freelicense", "montserratbi", "f56", "f18", "lubrifont" -> {
+        "receipt", "freelicense", "montserratbi", "f56", "f18", "lubrifont", "notoserifblack" -> {
             val name = FontDownloadSpec.fileNameFor(fontChoice)
             val f = if (name != null) File(context.filesDir, "downloaded_fonts/$name") else null
             if (f != null && f.exists()) {

@@ -4089,7 +4089,6 @@ fun LyricsBrowseOverlay(
     onMenuOpenSignalConsumed: () -> Unit = {},
     isFullscreen: Boolean = false,
     onToggleFullscreen: () -> Unit = {},
-    crt43Mode: Boolean = false,
     artwork: Bitmap? = null,
     trackTitle: String = "",
     trackArtist: String = "",
@@ -4577,10 +4576,9 @@ fun LyricsBrowseOverlay(
             status = SongHeaderStatus.NOW_PLAYING,
             accentColor = accentColor,
             sourceApp = sourceApp,
-            stacked = crt43Mode && isLandscape,
             modifier = if (isLandscape && !showTimingEditor) {
                 // M683: 横画面2カラムの左カラムに収める（タイミング作成中は従来どおり全幅）
-                Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).zIndex(96f).padding(start = 20.dp, bottom = 116.dp, end = 8.dp)
+                Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).zIndex(96f).padding(start = 44.dp, bottom = 116.dp, end = 8.dp)
             } else if (isLandscape) {
                 Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(401f).padding(start = 28.dp, top = topPaddingDp + 16.dp, end = 20.dp)
             } else {
@@ -5599,7 +5597,7 @@ fun LyricsFullscreenOverlay(
                     Text(
                         text = title,
                         color = Color.White,
-                        fontSize = 30.sp,
+                        fontSize = fontSizeSp.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -5781,7 +5779,8 @@ private fun KaraokeTelopSlot(
     underlayHaloDp: Float,
     widthDp: Float,
     lineEndMs: Long = -1L,
-    maxLines: Int = 1
+    maxLines: Int = 1,
+    fontSizeSp: Float = 30f
 ) {
     Box(
         modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
@@ -5793,7 +5792,7 @@ private fun KaraokeTelopSlot(
                     Text(
                         text = "♪",
                         color = Color.White,
-                        fontSize = 30.sp,
+                        fontSize = fontSizeSp.sp,
                         fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(fontFamily = fontFamily)
                     )
@@ -5810,7 +5809,7 @@ private fun KaraokeTelopSlot(
                     // M669: コーラス行は第2色で塗る（薄くはしない）
                     sungColor = lyricSungColor(line, accentColor, subColor, thirdColor),
                     baseColor = if (isCurrent) Color.White else Color.White.copy(alpha = 0.85f),
-                    fontSize = 30.sp,
+                    fontSize = fontSizeSp.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = fontFamily,
                     enFontFamily = enFontFamily,
@@ -5858,8 +5857,6 @@ fun KaraokeTelopOverlay(
     onToggleFullscreen: () -> Unit = {},
     landscapeMode: Boolean = false,
     onToggleLandscape: () -> Unit = {},
-    crt43Mode: Boolean = false,
-    onToggleCrt43: () -> Unit = {},
     onClose: () -> Unit,
     showControls: Boolean = false,
     vocalCancelLevel: Float = 0.7f,
@@ -5996,7 +5993,7 @@ fun KaraokeTelopOverlay(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(end = 22.dp)
+                    .padding(end = 44.dp)
                     .zIndex(95f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -6017,13 +6014,6 @@ fun KaraokeTelopOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (landscapeMode) accentColor else Color.White.copy(alpha = 0.8f))
-                }
-                // ブラウン管最適化（4:3）: 横画面のときだけ出す（M688）
-                Box(
-                    modifier = Modifier.size(44.dp).pressScale().clickable { onToggleCrt43() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "4:3", color = if (crt43Mode) accentColor else Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         } else {
@@ -6199,7 +6189,9 @@ fun KaraokeTelopOverlay(
         // 上下2スロット合計で最大4行に収め、今歌っているスロットを優先して行数を配る
         val telopMeasurer = rememberTextMeasurer()
         val telopDensity = LocalDensity.current
-        val telopStyle = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, letterSpacing = 1.0.sp)
+        // M698: 横画面はテロップを大きく（44sp）。計測も同じサイズで行う
+        val telopFontSp = if (isLandscape) 44f else 30f
+        val telopStyle = TextStyle(fontSize = telopFontSp.sp, fontWeight = FontWeight.Bold, fontFamily = fontFamily, letterSpacing = 1.0.sp)
         fun telopNeedLines(line: LyricLine?): Int {
             if (line == null) return 0
             val maxPx = with(telopDensity) { ((widthDp - 48f).coerceAtLeast(40f)).dp.roundToPx() }
@@ -6225,7 +6217,7 @@ fun KaraokeTelopOverlay(
                 Modifier
                     .align(if (isFullscreen) Alignment.BottomStart else Alignment.CenterStart)
                     .fillMaxWidth()
-                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else (maxWidth.value * 0.10f).dp, end = if (karaokeTwoColumn) 96.dp else (maxWidth.value * 0.10f + 64f).dp, bottom = if (karaokeTwoColumn) 0.dp else if (isFullscreen) 40.dp else 96.dp)
+                    .padding(start = if (karaokeTwoColumn) (maxWidth.value * 0.36f + 24f).dp else (maxWidth.value * 0.08f).dp, end = if (karaokeTwoColumn) 96.dp else (maxWidth.value * 0.08f + 88f).dp, bottom = if (karaokeTwoColumn) 0.dp else if (isFullscreen) 56.dp else 96.dp)
             } else {
                 // 縦画面（M483）: 操作パネル表示時は下に余白を取り、テロップの中心を上へ逃がす
                 // （折り返して背が伸びても下のパネルに被らないように）
@@ -6250,7 +6242,8 @@ fun KaraokeTelopOverlay(
                 accentGlow = accentGlow,
                 underlayHaloDp = underlayHaloDp,
                 widthDp = widthDp,
-                maxLines = topMaxLines
+                maxLines = topMaxLines,
+                fontSizeSp = telopFontSp
             )
             Spacer(modifier = Modifier.height(14.dp))
             KaraokeTelopSlot(
@@ -6268,7 +6261,8 @@ fun KaraokeTelopOverlay(
                 accentGlow = accentGlow,
                 underlayHaloDp = underlayHaloDp,
                 widthDp = widthDp,
-                maxLines = bottomMaxLines
+                maxLines = bottomMaxLines,
+                fontSizeSp = telopFontSp
             )
         }
     }

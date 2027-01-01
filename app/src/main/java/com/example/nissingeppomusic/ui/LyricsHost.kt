@@ -226,7 +226,6 @@ fun BoxScope.LyricsBrowseChrome(
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
-    browseCrt43State: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcWidthState: androidx.compose.runtime.MutableState<Float>,
     karaokeVcHighCutState: androidx.compose.runtime.MutableState<Float>,
@@ -256,6 +255,7 @@ fun BoxScope.LyricsBrowseChrome(
     karaokeUnderlay: Boolean,
     lyricsEnFontFamily: androidx.compose.ui.text.font.FontFamily?,
     lyricsFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    karaokeFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     music: MusicController,
     musicPlayerManager: com.example.nissingeppomusic.data.MusicPlayerManager,
     pagesLyricWeight: androidx.compose.ui.text.font.FontWeight,
@@ -275,7 +275,6 @@ fun BoxScope.LyricsBrowseChrome(
     var browsePvMode by browsePvModeState
     var browseFullscreen by browseFullscreenState
     var browseLandscape by browseLandscapeState
-    var browseCrt43 by browseCrt43State
     var karaokeVcLevel by karaokeVcLevelState
     var karaokeVcWidth by karaokeVcWidthState
     var karaokeVcHighCut by karaokeVcHighCutState
@@ -405,7 +404,7 @@ fun BoxScope.LyricsBrowseChrome(
         Column(
             modifier = (if (chromeLandscape) Modifier.align(Alignment.CenterEnd)
                 else Modifier.align(Alignment.TopEnd).padding(top = topPaddingDp + 48.dp))
-                .padding(end = 22.dp + navEndInsetDp)
+                .padding(end = (if (chromeLandscape) 44.dp else 22.dp) + navEndInsetDp)
                 .zIndex(300f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -435,22 +434,10 @@ fun BoxScope.LyricsBrowseChrome(
                 modifier = Modifier
                     .size(44.dp)
                     .pressScale()
-                    .clickable { browseLandscape = !browseLandscape; if (!browseLandscape) browseCrt43 = false },
+                    .clickable { browseLandscape = !browseLandscape },
                 contentAlignment = Alignment.Center
             ) {
                 LucideIcon(LucideSmartphoneLandscape, size = 24.dp, color = if (browseLandscape) accentColor else Color.White.copy(alpha = 0.8f))
-            }
-            if (chromeLandscape) {
-                // ブラウン管最適化（4:3）: 横画面のときだけ出す（M688）
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .pressScale()
-                        .clickable { browseCrt43 = !browseCrt43 },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = "4:3", color = if (browseCrt43) accentColor else Color.White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
             }
         }
     }
@@ -475,11 +462,10 @@ fun BoxScope.LyricsBrowseChrome(
                 bitrateKbps = if (isLocalPlayback) musicPlayerManager.currentBitrateKbps else 0,
                 status = SongHeaderStatus.NOW_PLAYING,
                 accentColor = accentColor,
-                stacked = browseCrt43 && chromeLandscape,
                 sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
                 modifier = if (chromeLandscape) {
                     // M683: 横画面2カラムの左カラムに収める
-                    Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).zIndex(300f).padding(start = 20.dp, bottom = 116.dp, end = 8.dp)
+                    Modifier.align(Alignment.CenterStart).fillMaxWidth(0.36f).zIndex(300f).padding(start = 44.dp, bottom = 116.dp, end = 8.dp)
                 } else {
                     Modifier.align(Alignment.TopStart).fillMaxWidth().zIndex(300f).padding(start = 28.dp, top = topPaddingDp + 48.dp, end = 56.dp)
                 }
@@ -507,8 +493,7 @@ fun BoxScope.LyricsBrowseChrome(
             modifier = Modifier
                 .align(if (chromeLandscape) Alignment.CenterStart else Alignment.TopStart)
                 .then(if (chromeLandscape) Modifier.fillMaxWidth(0.36f) else Modifier.fillMaxWidth())
-                .padding(start = 28.dp, end = if (chromeLandscape) 4.dp else 28.dp, top = if (chromeLandscape) 0.dp else topPaddingDp + 122.dp)
-                .offset(y = if (chromeLandscape && browseCrt43) (-56).dp else 0.dp)
+                .padding(start = if (chromeLandscape) 44.dp else 28.dp, end = if (chromeLandscape) 4.dp else 28.dp, top = if (chromeLandscape) 0.dp else topPaddingDp + 122.dp)
                 .zIndex(295f)
         )
     }
@@ -520,7 +505,7 @@ fun BoxScope.LyricsBrowseChrome(
                 lines = activeLyricsLines ?: emptyList(),
                 positionMs = activePositionMs,
                 lyricOffsetMs = activeOffsetMs,
-                fontFamily = lyricsFontFamily,
+                fontFamily = karaokeFontFamily ?: lyricsFontFamily,
                 enFontFamily = lyricsEnFontFamily,
                 lyricWeight = pagesLyricWeight,
                 accentColor = accentColor,
@@ -540,9 +525,7 @@ fun BoxScope.LyricsBrowseChrome(
                 isFullscreen = browseFullscreen,
                 onToggleFullscreen = { browseFullscreen = !browseFullscreen },
                 landscapeMode = browseLandscape,
-                onToggleLandscape = { browseLandscape = !browseLandscape; if (!browseLandscape) browseCrt43 = false },
-                crt43Mode = browseCrt43,
-                onToggleCrt43 = { browseCrt43 = !browseCrt43 },
+                onToggleLandscape = { browseLandscape = !browseLandscape },
                 onClose = { isLyricsBrowsing = false },
                 showControls = !browseFullscreen,
                 controlsEnabled = isLocalPlayback,
@@ -579,7 +562,6 @@ fun BoxScope.LyricsBrowseChrome(
 fun LyricsBrowseOverlayHost(
     isLyricsBrowsingState: androidx.compose.runtime.MutableState<Boolean>,
     browseFullscreenState: androidx.compose.runtime.MutableState<Boolean>,
-    browseCrt43State: androidx.compose.runtime.MutableState<Boolean>,
     pvEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     lyricsMasterEnabledState: androidx.compose.runtime.MutableState<Boolean>,
     karaokeUnderlayState: androidx.compose.runtime.MutableState<Boolean>,
@@ -613,6 +595,7 @@ fun LyricsBrowseOverlayHost(
     lyricsBrowseStartIndex: Int,
     lyricsEnFontFamily: androidx.compose.ui.text.font.FontFamily?,
     lyricsFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    karaokeFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     music: MusicController,
     musicPlayerManager: com.example.nissingeppomusic.data.MusicPlayerManager,
     pagesLyricWeight: androidx.compose.ui.text.font.FontWeight,
@@ -764,7 +747,6 @@ fun LyricsBrowseOverlayHost(
         sourceApp = if (!isLocalPlayback) music.sourceAppName.ifBlank { null } else null,
         isFullscreen = browseFullscreen,
         onToggleFullscreen = { browseFullscreen = !browseFullscreen },
-        crt43Mode = browseCrt43State.value,
         pvEnabled = pvEnabled,
         onTogglePv = {
             pvEnabled = !pvEnabled
@@ -855,6 +837,7 @@ fun LyricsBrowseLayer(
     lyricsBrowseStartIndex: Int,
     lyricsEnFontFamily: androidx.compose.ui.text.font.FontFamily?,
     lyricsFontFamily: androidx.compose.ui.text.font.FontFamily?,
+    karaokeFontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     music: MusicController,
     musicPlayerManager: com.example.nissingeppomusic.data.MusicPlayerManager,
     pagesLyricWeight: androidx.compose.ui.text.font.FontWeight,
@@ -867,7 +850,6 @@ fun LyricsBrowseLayer(
     positionProvider: () -> Long,
     browsePvModeState: androidx.compose.runtime.MutableState<Boolean>,
     browseLandscapeState: androidx.compose.runtime.MutableState<Boolean>,
-    browseCrt43State: androidx.compose.runtime.MutableState<Boolean>,
     karaokeVcLevelState: androidx.compose.runtime.MutableState<Float>,
     tiltX: androidx.compose.runtime.State<Float>? = null,
     tiltY: androidx.compose.runtime.State<Float>? = null,
@@ -890,16 +872,8 @@ fun LyricsBrowseLayer(
     isFavorite: Boolean,
     onFavoriteClick: () -> Unit
 ) {
-    // ブラウン管最適化（4:3）: 横画面中だけ歌詞領域を中央の4:3へ絞り、左右を黒帯にする（M688）
-    val crtConfig = androidx.compose.ui.platform.LocalConfiguration.current
-    val crtActive = browseCrt43State.value && crtConfig.screenWidthDp > crtConfig.screenHeightDp
-    // 4:3の外側は背景画像をそのまま見せる（暗転させない、M691）
     Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-    Box(
-        modifier = if (crtActive) Modifier.fillMaxHeight().aspectRatio(4f / 3f) else Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize()
     ) {
     if (isLyricsBrowsing) {
         if (browsePvModeState.value && !karaokeMode) {
@@ -926,8 +900,7 @@ fun LyricsBrowseLayer(
                     fontFamily = lyricsFontFamily,
                     accentColor = accentColor,
                     subColor = effectiveSub,
-                    // M696: 4:3時は枠の実幅（高さ×4/3）で文字を組む。画面幅のままだと右にはみ出す
-                    screenWidthDp = (if (crtActive) crtConfig.screenHeightDp * 4f / 3f else pvConfig.screenWidthDp.toFloat()) * if (pvTwoColumn) 0.64f else 1f,
+                    screenWidthDp = pvConfig.screenWidthDp.toFloat() * if (pvTwoColumn) 0.64f else 1f,
                     translationEnabled = translationEnabledState.value,
                     translations = activeTranslations,
                     pvTopDp = browsePvTopDp,
@@ -960,7 +933,6 @@ fun LyricsBrowseLayer(
         LyricsBrowseOverlayHost(
             isLyricsBrowsingState = isLyricsBrowsingState,
             browseFullscreenState = browseFullscreenState,
-            browseCrt43State = browseCrt43State,
             pvEnabledState = pvEnabledState,
             lyricsMasterEnabledState = lyricsMasterEnabledState,
             karaokeUnderlayState = karaokeUnderlayState,
@@ -994,6 +966,7 @@ fun LyricsBrowseLayer(
             lyricsBrowseStartIndex = lyricsBrowseStartIndex,
             lyricsEnFontFamily = lyricsEnFontFamily,
             lyricsFontFamily = lyricsFontFamily,
+            karaokeFontFamily = karaokeFontFamily,
             music = music,
             musicPlayerManager = musicPlayerManager,
             pagesLyricWeight = pagesLyricWeight,
@@ -1019,7 +992,6 @@ fun LyricsBrowseLayer(
             browsePvModeState = browsePvModeState,
             browseFullscreenState = browseFullscreenState,
             browseLandscapeState = browseLandscapeState,
-            browseCrt43State = browseCrt43State,
             karaokeVcLevelState = karaokeVcLevelState,
             karaokeVcWidthState = karaokeVcWidthState,
             karaokeVcHighCutState = karaokeVcHighCutState,
@@ -1048,6 +1020,7 @@ fun LyricsBrowseLayer(
             karaokeUnderlay = karaokeUnderlay,
             lyricsEnFontFamily = lyricsEnFontFamily,
             lyricsFontFamily = lyricsFontFamily,
+            karaokeFontFamily = karaokeFontFamily,
             music = music,
             musicPlayerManager = musicPlayerManager,
             pagesLyricWeight = pagesLyricWeight,
@@ -1064,5 +1037,4 @@ fun LyricsBrowseLayer(
         }
     }
 }
-    }
     }
