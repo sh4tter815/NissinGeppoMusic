@@ -76,14 +76,29 @@ object FontDownloader {
             // フォントのダウンロードはモバイルデータ制限の確認対象（M348）
             if (!NetworkGate.confirmIfNeeded(context)) return@withContext false
             val tmp = File(dir, "$name.tmp")
-            val conn = URL(BASE_URL + name).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15000
-            conn.readTimeout = 30000
-            conn.instanceFollowRedirects = true
-            conn.inputStream.use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
+            if (key == "notoserifblack") {
+                // 源ノ明朝Blackはバイナリを直接pushできないため、base64分割テキスト8個で置いてある（M698）
+                val sb = StringBuilder()
+                for (i in 0 until 8) {
+                    val partUrl = BASE_URL + "noto_serif_jp_black.b64." + i.toString().padStart(2, '0')
+                    val c = URL(partUrl).openConnection() as HttpURLConnection
+                    c.connectTimeout = 15000
+                    c.readTimeout = 60000
+                    c.instanceFollowRedirects = true
+                    c.inputStream.use { input -> sb.append(input.readBytes().decodeToString()) }
+                    c.disconnect()
+                }
+                tmp.writeBytes(android.util.Base64.decode(sb.toString(), android.util.Base64.DEFAULT))
+            } else {
+                val conn = URL(BASE_URL + name).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                conn.instanceFollowRedirects = true
+                conn.inputStream.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                conn.disconnect()
             }
-            conn.disconnect()
             if (tmp.length() <= 0L) {
                 tmp.delete()
                 return@withContext false
