@@ -195,10 +195,12 @@ fun BoxScope.PageSwitchLayer(
     val dialBlockVisible = !isRackShown && !isLyricsBrowsing && !pvFullscreen && state.dialVisibility != "hidden" && (state.dialVisibility == "auto" || dialOut || dialAnim > 0.01f)
     state.dialTrackingActive = dialBlockVisible && pageSwitchStyle == "dial"
     if (dialBlockVisible) {
+        // M697: タブ／ボタンはタップが要るので前面へ（-1fだと円盤ジェスチャ層に食われて押せなかった）。
+        // ダイヤルはルート追跡で拾うので背面のままでよい
         val dialModifier = Modifier
             .align(Alignment.BottomCenter)
             .padding(bottom = bottomPaddingDp + 4.dp)
-            .zIndex(-1f)
+            .zIndex(if (pageSwitchStyle == "dial") -1f else 50f)
             .onGloballyPositioned { state.dialStripTopPx = it.positionInRoot().y }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
