@@ -5597,7 +5597,7 @@ fun LyricsFullscreenOverlay(
                     Text(
                         text = title,
                         color = Color.White,
-                        fontSize = fontSizeSp.sp,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
