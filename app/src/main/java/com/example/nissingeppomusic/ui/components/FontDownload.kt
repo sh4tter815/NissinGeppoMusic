@@ -49,7 +49,9 @@ object FontDownloadSpec {
         "montserratbi" to "montserrat_bold_italic.ttf",
         "f56" to "f56.otf",
         "f18" to "f18.otf",
-        "lubrifont" to "lubrifont.ttf"
+        "lubrifont" to "lubrifont.ttf",
+        // 源ノ明朝 Black（Noto Serif JP Black、OFL）。カラオケテロップ専用（M698）
+        "notoserifblack" to "noto_serif_jp_black.otf"
     )
 
     fun fileNameFor(key: String): String? = FILES[key]
@@ -107,7 +109,9 @@ object AppFontHolder {
 class AppFontFamilies(
     val ui: FontFamily,
     val lyrics: FontFamily,
-    val lyricsEn: FontFamily
+    val lyricsEn: FontFamily,
+    // カラオケテロップ専用（源ノ明朝Black、M698）。未取得の間は歌詞フォントで代用する
+    val karaoke: FontFamily = lyrics
 )
 
 /**
@@ -125,7 +129,7 @@ fun rememberAppFontFamilies(
 ): AppFontFamilies {
     var dlTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont()).distinct()
+        val keys = listOf(fontChoice, lyricsPvFont, prefs.getLyricsEnFont(), "notoserifblack").distinct()
         var changed = false
         for (k in keys) {
             if (FontDownloadSpec.isDownloadable(k) && !FontDownloader.isDownloaded(context, k)) {
@@ -144,5 +148,6 @@ fun rememberAppFontFamilies(
     val en = if (enChoice == "same") lyrics else parseFontFamily(enChoice, if (enChoice == "custom") prefs.getLyricsEnCustomFontPath() else null)
     // MergeScreen の外の表示でも選択フォントが効くよう、解決結果を共有ホルダーへ出す（M389）
     SideEffect { AppFontHolder.uiFamily = ui; AppFontHolder.lyricsFamily = lyrics }
-    return AppFontFamilies(ui, lyrics, en)
+    val karaoke = parseFontFamily("notoserifblack", null).let { if (it == FontFamily.Default) lyrics else it }
+    return AppFontFamilies(ui, lyrics, en, karaoke)
 }

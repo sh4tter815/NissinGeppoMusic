@@ -18,8 +18,6 @@ class LyricsBrowseState {
     val browsePvModeState = mutableStateOf(false)
     val browseFullscreenState = mutableStateOf(false)
     val browseLandscapeState = mutableStateOf(false)
-    // ブラウン管最適化（4:3）: 横画面中に歌詞領域を4:3へ絞る（M688）
-    val browseCrt43State = mutableStateOf(false)
     val browseMenuSignalState = mutableIntStateOf(0)
     val showLyricSearchState = mutableStateOf(false)
     val artworkViewerOpenState = mutableStateOf(false)

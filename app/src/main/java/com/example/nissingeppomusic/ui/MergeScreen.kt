@@ -506,7 +506,6 @@ fun MergeScreen() {
     var browsePvMode by lyricsUi.browsePvModeState
     var browseFullscreen by lyricsUi.browseFullscreenState
     var browseLandscape by lyricsUi.browseLandscapeState
-    var browseCrt43 by lyricsUi.browseCrt43State
     // PV側の☰から標準側のメニューを開くための信号（増えるたびにメニューを開く）
     // カラオケモード（歌詞ページ内）: ボーカルキャンセルのオンオフはトグル側に任せ、
     // モードの出入りでは自動で切り替えない（M332）
@@ -521,7 +520,6 @@ fun MergeScreen() {
             browsePvMode = false
             browseFullscreen = false
             browseLandscape = false
-            browseCrt43 = false
             // メニュー表示信号は使い切り: 閉じるときに戻さないと、次に開いた瞬間に
             // 前回の信号（>0）でメニューが自動で開いてしまう
             lyricsUi.browseMenuSignalState.intValue = 0
@@ -3098,6 +3096,7 @@ DisposableEffect(overlayLifecycleOwner) {
                         lyricsBrowseStartIndex = lyricsUi.lyricsBrowseStartIndex,
                         lyricsEnFontFamily = lyricsEnFontFamily,
                         lyricsFontFamily = lyricsFontFamily,
+                        karaokeFontFamily = fontFamilies.karaoke,
                         music = music,
                         musicPlayerManager = musicPlayerManager,
                         pagesLyricWeight = pagesLyricWeight,
@@ -3110,7 +3109,6 @@ DisposableEffect(overlayLifecycleOwner) {
                         positionProvider = activePositionProvider,
                         browsePvModeState = lyricsUi.browsePvModeState,
                         browseLandscapeState = lyricsUi.browseLandscapeState,
-                        browseCrt43State = lyricsUi.browseCrt43State,
                         karaokeVcLevelState = karaokeSettings.karaokeVcLevelState,
                         karaokeVcWidthState = karaokeSettings.karaokeVcWidthState,
                         karaokeVcHighCutState = karaokeSettings.karaokeVcHighCutState,
